@@ -44,6 +44,11 @@ import * as THREE from "./vendor/three.module.min.js";
   satEl.id = "car-sat"; satEl.setAttribute("aria-hidden", "true"); satEl.style.display = "none";
   document.body.appendChild(satEl);
   var slx = satEl.getContext("2d");
+  /* the day layer: tyre trails and flung dirt lie on the page, under the car (the dirt takes the colour of the surface it is thrown off) */
+  var fxCv = document.createElement("canvas");
+  fxCv.id = "car-fx"; fxCv.setAttribute("aria-hidden", "true"); fxCv.style.display = "none";
+  document.body.appendChild(fxCv);
+  var fctx = fxCv.getContext("2d");
   function setLightDisplay(on) { var v = on ? "" : "none"; lightCv.style.display = v; beamEl.style.display = v; satEl.style.display = v; if (!on) clearGlow(); }
   var lightScale = 1, lightShown = false;
   var beamCv = document.createElement("canvas"), bctx = beamCv.getContext("2d"), beamImg = null;
@@ -93,6 +98,22 @@ import * as THREE from "./vendor/three.module.min.js";
   var bodyMat = new THREE.MeshBasicMaterial({ map: texRed, transparent: true, alphaTest: 0.02, depthWrite: false });
   var bodyPlane = new THREE.Mesh(spriteGeo, bodyMat); bodyPlane.position.z = 8; body.add(bodyPlane);
   var spriteIsWhite = false;
+  var tintTex = null, tintKey = "", tintN = 0;
+  function carTint() {
+    var acc = (getComputedStyle(document.documentElement).getPropertyValue("--accent") || "").trim();
+    var img = texWhite.image;
+    if (!acc || !img || !img.width) return tintTex;
+    if (acc === tintKey && tintTex) return tintTex;
+    var cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+    var g = cv.getContext("2d");
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = "multiply"; g.fillStyle = acc; g.fillRect(0, 0, cv.width, cv.height);
+    g.globalCompositeOperation = "destination-in"; g.drawImage(img, 0, 0);
+    var t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    if (tintTex) tintTex.dispose();
+    tintTex = t; tintKey = acc;
+    return t;
+  }
 
   /* back lamps: slim red strips over the rear lamp bar, lit only while braking */
   var tailMat = new THREE.MeshBasicMaterial({ color: 0xff2b2b, transparent: true, opacity: 0 });
@@ -107,12 +128,26 @@ import * as THREE from "./vendor/three.module.min.js";
     h.position.set(2.17 * K, sd * 0.62 * K, 9); h.rotation.z = sd * -0.55; body.add(h);
   });
 
+  /* a sun glint: a soft highlight on the roof and bonnet, from a sun fixed at the top left. It slides across the car and
+     brightens and fades as the car turns. Cut to the car's own outline by the sprite's alpha. Daytime only. */
+  var glintMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { tBody: { value: texRed }, uC: { value: new THREE.Vector2(0.5, 0.5) }, uK: { value: 0 } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform sampler2D tBody; uniform vec2 uC; uniform float uK; varying vec2 vUv;" +
+      "void main() { float a = texture2D(tBody, vUv).a; vec2 d = (vUv - uC) * vec2(4.9, 2.5) / vec2(0.95, 0.4); float r2 = dot(d, d);" +
+      "float g = 0.5 * exp(-r2) + 0.55 * exp(-r2 * 6.0); gl_FragColor = vec4(1.0, 1.0, 1.0, a * g * uK); }"
+  });
+  var glintMesh = new THREE.Mesh(spriteGeo, glintMat); glintMesh.position.z = 9.4; glintMesh.visible = false; body.add(glintMesh);
+
   /* wheels: drawn under the body, as in the real top view; the front pair turns with the steering */
   var wheelMat = new THREE.MeshBasicMaterial({ map: texWheel, transparent: true, alphaTest: 0.02, depthWrite: false });
   var frontWheels = [];
+  /* the tyres are tucked under the body, so they are not seen when driving straight; the front pair swings out of the arches
+     as the car steers (see draw) */
   [[-1.43, 0.8, false], [-1.43, -0.8, false], [1.5, 0.8, true], [1.5, -0.8, true]].forEach(function (w) {
-    var g = new THREE.Group(); g.position.set(w[0] * K, w[1] * K, 3);
-    var m = new THREE.Mesh(spriteGeo, wheelMat); g.add(m); car3d.add(g);
+    var g = new THREE.Group(); g.position.set(w[0] * K, w[1] * K, 3); g.userData.sy = w[1];
+    var m = new THREE.Mesh(spriteGeo, wheelMat); g.add(m); g.userData.mesh = m; car3d.add(g);
     if (w[2]) frontWheels.push(g);
   });
   scene.add(car3d);
@@ -202,12 +237,13 @@ import * as THREE from "./vendor/three.module.min.js";
   var inkRects = [];     /* text rows and pictures, in document pixels: [left, top, right, bottom] */
   var boxes = [];        /* blocks with a background colour, which catch the light at their edges */
   var marked = [];       /* small blocks that are drawn above the car */
+  var markedRects = [];  /* their places in the document: [left, top, right, bottom] */
+  var textObs = [];      /* rows of ordinary text, which the car drives around: [left, top, right, bottom] in document pixels */
   var glowEls = [];      /* white buttons and boxes: [{el, l, t, w, h, box, lv}] in document pixels */
-  var glowWords = [];    /* the words of white text: {range, cx, cy} in document pixels */
+  var glowWords = [];    /* the words of the page's text: {n: text node, o: offset, len, l, w, cy, lv: light level per character, act} */
   /* the words themselves glow: ranges are handed to the CSS highlight API (::highlight(car-g1..3) carries a text-shadow) */
   var HL = (window.CSS && CSS.highlights && window.Highlight) ? [1, 2, 3].map(function (i) { var h = new Highlight(); CSS.highlights.set("car-g" + i, h); return h; }) : null;
-  var wordLv = new Uint8Array(0);
-  function clearWords() { if (HL) HL.forEach(function (h) { h.clear(); }); wordLv.fill(0); }
+  function clearWords() { if (HL) HL.forEach(function (h) { h.clear(); }); glowWords.forEach(function (g) { if (g.act) { g.lv.fill(0); g.act = 0; } }); }
   function clearGlow() {
     clearWords();
     glowEls.forEach(function (g) { if (g.lv) { g.el.classList.remove("lit-b" + g.lv); g.lv = 0; } });
@@ -220,10 +256,10 @@ import * as THREE from "./vendor/three.module.min.js";
   }
   function collectPage() {
     marked.forEach(function (m) { m.classList.remove("above-car"); });
-    marked = [];
+    marked = []; markedRects = [];
     clearGlow(); var glow2 = [], words2 = [], glowSeen = new Map();
     var sx = window.pageXOffset || 0, sy = window.pageYOffset || 0, cache = new Map(), range = document.createRange();
-    var ink = [], bx = [], seen = new Set(), lastMarked = null;
+    var ink = [], bx = [], seen = new Set(), lastMarked = null, smallRows = [];
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: function (n) {
         if (!n.nodeValue || !/\S/.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
@@ -238,11 +274,24 @@ import * as THREE from "./vendor/three.module.min.js";
       range.selectNodeContents(n);
       var rs = range.getClientRects();
       var pe = n.parentElement, white = glowSeen.get(pe);
-      if (white === undefined) { white = brightRgb(getComputedStyle(pe).color, 185); glowSeen.set(pe, white); }
+      if (white === undefined) {      /* every visible text colour glows, so long as the letters are actually painted (not clear gradient text) */
+        var pcs = getComputedStyle(pe), fill = pcs.webkitTextFillColor;
+        var paint = fill && fill.indexOf("rgb") > -1 ? fill : pcs.color;
+        white = alphaOf(pcs.color) > 0.3 && alphaOf(paint) > 0.3;
+        if (white) {                    /* dark letters (on a white button, say) cannot glow: a glow in their own colour would be a dark smudge */
+          var pm = /rgba?\(([^)]+)\)/.exec(paint);
+          if (pm) {
+            var pp = pm[1].split(/[ ,\/]+/).map(parseFloat);
+            if ((0.2126 * pp[0] + 0.7152 * pp[1] + 0.0722 * pp[2]) / 255 < 0.25) white = false;
+          }
+        }
+        glowSeen.set(pe, white);
+      }
       for (var i = 0; i < rs.length; i++) {
         var r0 = rs[i];
         if (r0.width < 2 || r0.height < 2) continue;
         ink.push([r0.left + sx, r0.top + sy, r0.right + sx, r0.bottom + sy]);
+        smallRows.push([pe, r0.left + sx, r0.top + sy, r0.right + sx, r0.bottom + sy]);
       }
       if (white && night() && HL) {
         var txt = n.nodeValue, wre = /\S+/g, wm;
@@ -250,8 +299,7 @@ import * as THREE from "./vendor/three.module.min.js";
           range.setStart(n, wm.index); range.setEnd(n, wm.index + wm[0].length);
           var wr = range.getBoundingClientRect();
           if (wr.width < 1 || wr.height < 1) continue;
-          var wrg = document.createRange(); wrg.setStart(n, wm.index); wrg.setEnd(n, wm.index + wm[0].length);
-          words2.push({ range: wrg, cx: (wr.left + wr.right) / 2 + sx, cy: (wr.top + wr.bottom) / 2 + sy });
+          words2.push({ n: n, o: wm.index, len: wm[0].length, l: wr.left + sx, w: wr.width, cy: (wr.top + wr.bottom) / 2 + sy, lv: new Uint8Array(wm[0].length), act: 0 });
         }
       }
     }
@@ -278,7 +326,7 @@ import * as THREE from "./vendor/three.module.min.js";
       /* a button, chip, label or block with a single row of text goes above the car */
       if (!fx && !big && r.height <= 120 && r.width * r.height <= 60000 && !(lastMarked && lastMarked.contains(el2)) &&
           (cs.position === "static" || cs.position === "relative") && textRows(el2) === 1) {
-        el2.classList.add("above-car"); marked.push(el2); lastMarked = el2;
+        el2.classList.add("above-car"); marked.push(el2); markedRects.push([r.left + sx, r.top + sy, r.right + sx, r.bottom + sy]); lastMarked = el2;
       }
       if (hasBg && night() && !fx && brightRgb(cs.backgroundColor, 200)) glow2.push({ el: el2, l: r.left + sx, t: r.top + sy, w: r.width, h: r.height, box: true, lv: 0 });
       if (!hasBg) continue;                      /* only blocks with a visible fill have an edge to light */
@@ -286,9 +334,33 @@ import * as THREE from "./vendor/three.module.min.js";
       if (seen.has(key)) continue;
       seen.add(key);
       var rads = cornerRadii(cs, r.width, r.height);
+      /* a block inside a rounded box that clips its content (overflow hidden) has its corners cut by that box: where its own
+         corner sits in the clipping box's corner, it takes that corner's curve instead of showing a right angle */
+      for (var pa = el2.parentElement; pa && pa !== document.body; pa = pa.parentElement) {
+        var pcs2 = getComputedStyle(pa);
+        if (pcs2.overflow === "visible" && pcs2.overflowX === "visible" && pcs2.overflowY === "visible") continue;
+        var prr = cornerRadii(pcs2, pa.offsetWidth || 1, pa.offsetHeight || 1);
+        if (Math.max(prr[0], prr[1], prr[2], prr[3]) < 1) continue;
+        var pr0 = pa.getBoundingClientRect(), bl = parseFloat(pcs2.borderLeftWidth) || 0, bt = parseFloat(pcs2.borderTopWidth) || 0,
+            brr = parseFloat(pcs2.borderRightWidth) || 0, bbm = parseFloat(pcs2.borderBottomWidth) || 0;
+        var pl = pr0.left + bl, ptp = pr0.top + bt, pright = pr0.right - brr, pbot = pr0.bottom - bbm;
+        var ins = [Math.max(bl, bt), Math.max(brr, bt), Math.max(brr, bbm), Math.max(bl, bbm)];
+        var nearL = Math.abs(r.left - pl) < 2, nearR = Math.abs(r.right - pright) < 2, nearT = Math.abs(r.top - ptp) < 2, nearB = Math.abs(r.bottom - pbot) < 2;
+        var cut = [nearL && nearT, nearR && nearT, nearR && nearB, nearL && nearB];
+        for (var ci2 = 0; ci2 < 4; ci2++) if (cut[ci2]) rads[ci2] = Math.max(rads[ci2], Math.max(0, prr[ci2] - ins[ci2]));
+        break;
+      }
       bx.push({ el: el2, l: r.left + (fx ? 0 : sx), t: r.top + (fx ? 0 : sy), w: r.width, h: r.height, rads: rads, fixed: fx, big: !!big });
     }
-    inkRects = ink; boxes = bx; glowEls = glow2; glowWords = words2; wordLv = new Uint8Array(words2.length);
+    /* headings, section headers and the text of buttons and chips are driven under; everything else is small text to go around */
+    var under = new Map(), obs = [];
+    smallRows.forEach(function (q) {
+      var u = under.get(q[0]);
+      if (u === undefined) { u = !!q[0].closest("h1,h2,h3,h4,h5,h6,.sec-head,.kicker,.above-car"); under.set(q[0], u); }
+      if (!u) obs.push([q[1], q[2], q[3], q[4]]);
+    });
+    textObs = obs;
+    inkRects = ink; boxes = bx; glowEls = glow2; glowWords = words2; bgCache.clear();
   }
   /* is this viewport point clear of text and pictures by at least pad pixels? */
   function isBlank(x, y, pad) {
@@ -305,8 +377,107 @@ import * as THREE from "./vendor/three.module.min.js";
     rebuildTimer = setTimeout(function () { collectPage(); wake(); }, delay == null ? 450 : delay);
   }
 
-  /* the route is a straight line: the car steers, brakes and reverses the way a car does, so it makes its own curves */
-  function plan(sx0, sy0, gx, gy) { return [{ x: sx0, y: sy0 }, { x: gx, y: gy }]; }
+  /* The route goes around ordinary text. The viewport is cut into a grid; cells near small text are walls (expensive, not
+     forbidden, so a car that starts on text, or is sent to a spot on text, can still get there by the shortest crossing).
+     A* finds the way, the path is pulled straight where it can be, and its corners are cut so the car can follow them. */
+  function plan(sx0, sy0, gx, gy) {
+    var straight = [{ x: sx0, y: sy0 }, { x: gx, y: gy }];
+    if (!textObs.length) return straight;
+    var cs = Math.max(8 * S, Math.sqrt(W * H / 16000)), nx = Math.ceil(W / cs), ny = Math.ceil(H / cs);
+    var blocked = new Uint8Array(nx * ny), pad = 18 * S, sy = scrollNow, i, j;
+    for (i = 0; i < textObs.length; i++) {
+      var q = textObs[i];
+      var c0 = Math.max(0, Math.floor((q[0] - pad) / cs)), c1 = Math.min(nx - 1, Math.floor((q[2] + pad) / cs));
+      var r0 = Math.max(0, Math.floor((q[1] - sy - pad) / cs)), r1 = Math.min(ny - 1, Math.floor((q[3] - sy + pad) / cs));
+      for (j = r0; j <= r1; j++) for (var ii = c0; ii <= c1; ii++) blocked[j * nx + ii] = 1;
+    }
+    function clearAround(px, py) {          /* the car's own spot and the goal are open ground */
+      var rad = 26 * S, c0 = Math.max(0, Math.floor((px - rad) / cs)), c1 = Math.min(nx - 1, Math.floor((px + rad) / cs));
+      var r0 = Math.max(0, Math.floor((py - rad) / cs)), r1 = Math.min(ny - 1, Math.floor((py + rad) / cs));
+      for (var jj = r0; jj <= r1; jj++) for (var ci = c0; ci <= c1; ci++) {
+        if (Math.hypot((ci + 0.5) * cs - px, (jj + 0.5) * cs - py) < rad) blocked[jj * nx + ci] = 0;
+      }
+    }
+    clearAround(sx0, sy0); clearAround(gx, gy);
+    function cellOf(x, y) { return clamp(Math.floor(y / cs), 0, ny - 1) * nx + clamp(Math.floor(x / cs), 0, nx - 1); }
+    var sc = cellOf(sx0, sy0), gc = cellOf(gx, gy);
+    if (sc === gc) return straight;
+    /* A* with a binary heap */
+    var N = nx * ny, g = new Float32Array(N).fill(1e9), par = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    var heap = [], hf = [];
+    function push(c, f) {
+      var k = heap.length; heap.push(c); hf.push(f);
+      while (k > 0) { var p = (k - 1) >> 1; if (hf[p] <= hf[k]) break; var tc = heap[p], tf = hf[p]; heap[p] = heap[k]; hf[p] = hf[k]; heap[k] = tc; hf[k] = tf; k = p; }
+    }
+    function pop() {
+      var top = heap[0], lc = heap.pop(), lf = hf.pop();
+      if (heap.length) {
+        heap[0] = lc; hf[0] = lf; var k = 0, n = heap.length;
+        for (;;) {
+          var l = 2 * k + 1, r = l + 1, m = k;
+          if (l < n && hf[l] < hf[m]) m = l;
+          if (r < n && hf[r] < hf[m]) m = r;
+          if (m === k) break;
+          var tc = heap[m], tf = hf[m]; heap[m] = heap[k]; hf[m] = hf[k]; heap[k] = tc; hf[k] = tf; k = m;
+        }
+      }
+      return top;
+    }
+    var gx0 = gc % nx, gy0 = (gc / nx) | 0;
+    function hEst(c) { var dxc = Math.abs((c % nx) - gx0), dyc = Math.abs(((c / nx) | 0) - gy0); return Math.max(dxc, dyc) + 0.4142 * Math.min(dxc, dyc); }
+    g[sc] = 0; push(sc, hEst(sc));
+    var found = false;
+    while (heap.length) {
+      var cur = pop();
+      if (closed[cur]) continue;
+      closed[cur] = 1;
+      if (cur === gc) { found = true; break; }
+      var cx = cur % nx, cy = (cur / nx) | 0;
+      for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
+        if (!ox && !oy) continue;
+        var ex = cx + ox, ey = cy + oy;
+        if (ex < 0 || ey < 0 || ex >= nx || ey >= ny) continue;
+        var nc = ey * nx + ex;
+        if (closed[nc]) continue;
+        if (ox && oy && (blocked[cy * nx + ex] || blocked[ey * nx + cx]) && !(blocked[nc] && blocked[cur])) continue;   /* no squeezing between two corners */
+        var stepc = (ox && oy ? 1.4142 : 1) * (blocked[nc] ? 5 : 1);
+        var ng = g[cur] + stepc;
+        if (ng < g[nc]) { g[nc] = ng; par[nc] = cur; push(nc, ng + hEst(nc)); }
+      }
+    }
+    if (!found) return straight;
+    var cells = [], c = gc;
+    while (c !== sc && c >= 0) { cells.push(c); c = par[c]; }
+    cells.reverse();
+    var pts = [{ x: sx0, y: sy0 }];
+    for (i = 0; i < cells.length - 1; i++) pts.push({ x: (cells[i] % nx + 0.5) * cs, y: (((cells[i] / nx) | 0) + 0.5) * cs });
+    pts.push({ x: gx, y: gy });
+    function los(ax, ay, bx, by) {
+      var d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d / (cs * 0.4)));
+      for (var s = 1; s < n; s++) if (blocked[cellOf(ax + (bx - ax) * s / n, ay + (by - ay) * s / n)]) return false;
+      return true;
+    }
+    /* pull the path straight: from each point, jump to the furthest point that can be seen from it */
+    var out = [pts[0]], from = 0;
+    while (from < pts.length - 1) {
+      var to = from + 1, fails = 0;
+      for (var k2 = from + 2; k2 < pts.length && fails < 10; k2++) {
+        if (los(pts[from].x, pts[from].y, pts[k2].x, pts[k2].y)) { to = k2; fails = 0; } else fails++;
+      }
+      out.push(pts[to]); from = to;
+    }
+    /* cut each corner short, so the car's turn fits */
+    var res = [out[0]];
+    for (i = 1; i < out.length - 1; i++) {
+      var P = out[i], A = out[i - 1], B = out[i + 1], da = Math.hypot(A.x - P.x, A.y - P.y), db = Math.hypot(B.x - P.x, B.y - P.y);
+      var cut = Math.min(28 * S, da * 0.4, db * 0.4);
+      if (cut < 6 * S) { res.push(P); continue; }
+      var p1 = { x: P.x + (A.x - P.x) / da * cut, y: P.y + (A.y - P.y) / da * cut }, p2 = { x: P.x + (B.x - P.x) / db * cut, y: P.y + (B.y - P.y) / db * cut };
+      if (los(p1.x, p1.y, p2.x, p2.y)) { res.push(p1); res.push(p2); } else res.push(P);
+    }
+    res.push(out[out.length - 1]);
+    return res;
+  }
 
   /* ================================================================= car physics */
   var car = { x: 0, y: 0, th: -0.6, v: 0, delta: 0, yaw: 0, accel: 0, mode: 1, hop: 0 };
@@ -325,12 +496,17 @@ import * as THREE from "./vendor/three.module.min.js";
   function wrap(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-  var routeTurns = [];
+  var routeTurns = [], routeCorners = [];
   function setRoute(pts) {
     route = pts; routeCum = [0];
     for (var i = 1; i < pts.length; i++) routeCum.push(routeCum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     routeLen = routeCum[routeCum.length - 1]; seg = 0;
-    routeTurns = [];
+    routeTurns = []; routeCorners = [];
+    for (var cj = 1; cj < pts.length - 1; cj++) {
+      var ax1 = pts[cj].x - pts[cj - 1].x, ay1 = pts[cj].y - pts[cj - 1].y, ax2 = pts[cj + 1].x - pts[cj].x, ay2 = pts[cj + 1].y - pts[cj].y;
+      var phi = Math.abs(wrap(Math.atan2(ay2, ax2) - Math.atan2(ay1, ax1)));
+      if (phi > 0.12) routeCorners.push({ s: routeCum[cj], phi: phi });
+    }
     for (var j = 0; j < pts.length; j++) {
       if (!pts[j].arc) continue;
       var k = j; while (k + 1 < pts.length && pts[k + 1].arc) k++;
@@ -361,6 +537,8 @@ import * as THREE from "./vendor/three.module.min.js";
   }
 
   var scrollNow = 0, simTime = 0, gearTime = 0, closeTime = 0, closeGX = 0, closeGY = 0;
+  var fwdTravel = 1e9;       /* how far the car has driven forward since it last was in reverse: a reverse needs some forward driving before it */
+  var gearLog = [], shuffleLock = 0;   /* recent gear changes; too many in a short time is a shuffle, and the car stops it */
   /* ---- roaming: a second mode, switched on by tapping the car ---- */
   var roam = true, roamGoal = null, roamWaiting = true, roamWaitUntil = 1.2, roamGoalAt = 0, lastScrollY = 0;
   /* a random spot in plain view where nothing is written: a street, a gutter, or an empty patch of page */
@@ -374,8 +552,20 @@ import * as THREE from "./vendor/three.module.min.js";
     }
     return null;
   }
+  var roamRev = false;   /* the current goal is behind the car, and is reached by reversing */
   function pickRoamGoal() {
-    var spot = blankSpot(150);
+    /* a lively drive: half the goals are behind the car (it backs up to them), the rest are off to the side or behind so that
+       it has to turn properly, rather than rolling on in a straight line */
+    var cth = Math.cos(car.th), sth = Math.sin(car.th), wantRev = Math.random() < 0.5 && fwdTravel >= 30 * S, spot = null;
+    roamRev = false;
+    for (var tries = 0; tries < 16 && !spot; tries++) {
+      var q = blankSpot(wantRev ? 70 : 90);
+      if (!q) break;
+      var qd = Math.hypot(q.x - car.x, q.y - car.y), cosA = ((q.x - car.x) * cth + (q.y - car.y) * sth) / (qd || 1);
+      if (wantRev) { if (cosA < -0.5 && qd < 360 * S) { spot = q; roamRev = true; } }
+      else if (cosA < 0.55) spot = q;
+    }
+    if (!spot) spot = blankSpot(70);
     if (!spot) { roamGoal = { x: car.x, y: car.y }; roamGoalAt = simTime; roamWaiting = true; roamWaitUntil = simTime + 1; return; }
     roamGoal = spot; roamGoalAt = simTime; roamWaiting = false;
   }
@@ -409,7 +599,7 @@ import * as THREE from "./vendor/three.module.min.js";
 
     /* replan when the goal or the page has moved, or now and then while driving */
     var moved = Math.hypot(goalX - planGoalX, goalY - planGoalY) > 14 || Math.abs(scrollNow - planScroll) > 6;
-    if (!route || (moved && now - planAt > 0.08) || (now - planAt > 0.5 && dist > 12)) {
+    if (!route || (moved && now - planAt > 0.12) || (now - planAt > 0.5 && dist > 12)) {
       setRoute(plan(car.x, car.y, goalX, goalY));
       planAt = now; planGoalX = goalX; planGoalY = goalY; planScroll = scrollNow;
     }
@@ -424,18 +614,27 @@ import * as THREE from "./vendor/three.module.min.js";
     var along = dxg * cth + dyg * sth, side = -dxg * sth + dyg * cth;
     function reach(gr) { var fx = along * gr, fy = Math.abs(side); var Rt = R - 13 * S; return fx > 0 && fx * fx + (fy - R) * (fy - R) >= Rt * Rt; }
     var want = car.mode, escape = false;
-    if (dist < 2.8 * R && dist > 13 * S) {
+    var gd = route.length > 2 ? Math.max(dist, rem) : dist;       /* the way left to go, not as the crow flies */
+    if (roam && roamRev && !roamWaiting && dist > 13 * S && gd < 380 * S && reach(-1)) want = -1;      /* back up to the spot */
+    else if (roam && !roamRev && car.mode === -1 && !roamWaiting && dist > 13 * S && reach(1)) want = 1;   /* a forward goal after a reverse: drive forward */
+    else if (gd < 2.8 * R && dist > 13 * S) {
       if (!reach(car.mode)) {
         if (reach(-car.mode)) want = -car.mode;
         else { escape = true; want = along > 0 ? -1 : 1; }
       }
-    } else if (dist > 150 * S) want = 1;
+    } else if (gd > 150 * S) want = 1;
     gearTime += dt;
-    if (want !== car.mode && Math.abs(car.v) < 10 && gearTime > 0.45) { car.mode = want; gearTime = 0; }
+    if (want === -1 && car.mode === 1 && fwdTravel < 30 * S) want = 1;       /* never two reverses in a row: some forward driving must come between */
+    if (want !== car.mode && Math.abs(car.v) < 10 && gearTime > 0.45) {
+      car.mode = want; gearTime = 0;
+      gearLog.push(simTime);
+      while (gearLog.length && simTime - gearLog[0] > 5) gearLog.shift();
+      if (gearLog.length >= 3) { shuffleLock = simTime + 3.5; gearLog.length = 0; }       /* to and fro: stop and call it done */
+    }
     var switching = want !== car.mode;
     if (dist < 34 * S) closeTime += dt; else closeTime = 0;
     if (Math.hypot(goalX - closeGX, goalY - closeGY) > 20) { closeTime = 0; closeGX = goalX; closeGY = goalY; }
-    var arrived = dist < 14 * S || closeTime > 4.5;   /* close enough is good enough: stop shuffling */
+    var arrived = dist < 14 * S || closeTime > 4.5 || simTime < shuffleLock;   /* close enough is good enough: stop shuffling */
 
     /* pure pursuit toward a point further along the route */
     var Ld = clamp(0.32 * Math.abs(car.v) + 34 * S, 30 * S, 120 * S);
@@ -455,7 +654,7 @@ import * as THREE from "./vendor/three.module.min.js";
     var vStop = Math.sqrt(2 * aBrake * 0.5 * Math.max(0, rem - 3 * S));
     var vCorner = Math.sqrt(aLat / Math.max(Math.abs(kappa), 1e-4));
     var vTurn = Math.abs(alpha) > 1.3 ? 150 * S : vLim;
-    var vNear = Math.max(55 * S, dist * 4.5);       /* creep when close, so tight manoeuvres stay controlled */
+    var vNear = Math.max(55 * S, gd * 4.5);       /* creep when close, so tight manoeuvres stay controlled */
     /* each right-angle turn is taken slowly: brake in time for it, hold a turning speed through it, then accelerate away */
     var vRoute = vLim;
     for (var tn = 0; tn < routeTurns.length; tn++) {
@@ -464,6 +663,12 @@ import * as THREE from "./vendor/three.module.min.js";
       var vArc = Math.sqrt(550 * S * Math.max(20 * S, T.r * 0.6));
       vRoute = sProj >= T.s0 ? vArc : Math.sqrt(vArc * vArc + 2 * aBrake * 0.4 * (T.s0 - sProj));
       break;
+    }
+    for (var rc = 0; rc < routeCorners.length; rc++) {
+      var C = routeCorners[rc], dC = C.s - sProj;
+      if (dC < -12 * S) continue;
+      var vc = Math.max(85 * S, vLim / (1 + 2.2 * C.phi * C.phi));
+      vRoute = Math.min(vRoute, Math.sqrt(vc * vc + 2 * aBrake * 0.4 * Math.max(0, dC)));
     }
     var vDes = Math.min(vLim, vStop, vCorner, vTurn, vNear, vRoute);
     if (escape) vDes = Math.min(vDes, 95 * S);
@@ -483,9 +688,11 @@ import * as THREE from "./vendor/three.module.min.js";
     car.y += car.v * Math.sin(car.th + beta) * dt;
     car.yaw = car.v * Math.cos(beta) * Math.tan(car.delta) / wheelbase;
     car.th += car.yaw * dt;
+    if (car.mode === 1) { if (car.v > 0) fwdTravel += car.v * dt; } else fwdTravel = 0;
 
-    if (roam && !roamWaiting && arrived && Math.abs(car.v) < 8) { roamWaiting = true; roamWaitUntil = simTime + rnd(0.9, 2.8); }
+    if (roam && !roamWaiting && arrived && Math.abs(car.v) < 8) { roamWaiting = true; roamWaitUntil = simTime + rnd(0.3, 1.2); }
     brakeOn = (car.v > 8 && a < -260 * S) || (car.v < -8 && a > 260 * S) || (vDes === 0 && Math.abs(car.v) > 8);
+    fxSample(dt, a);
     /* puffs when pulling away hard */
     puffClock -= dt;
     if (puffClock <= 0 && Math.abs(a) > aMax * 0.75 && Math.abs(car.v) < 280 * S && a * car.mode > 0) {
@@ -498,6 +705,130 @@ import * as THREE from "./vendor/three.module.min.js";
     }
   }
   function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  /* ================================================================= day effects: tyre trails, flung dirt, bumped chips */
+  var TRAIL_LIFE = 3.4, trail = [], trailHead = 0, lastWheel = [null, null, null, null];
+  var DIRT_LIFE = 1.7, dirt = [], dirtHead = 0;
+  var WHEELS = [[-1.43, 0.8], [-1.43, -0.8], [1.5, 0.8], [1.5, -0.8]];
+  function fxSample(dt, a) {
+    if (night() || !enabled) { lastWheel = [null, null, null, null]; return; }
+    var ct = Math.cos(car.th), st = Math.sin(car.th), dY = scrollNow;
+    var moving = Math.abs(car.v) > 8 * S;
+    /* how hard the tyres are working: a hard start, hard braking and cornering all scrub the tyres */
+    var lat = Math.min(1, Math.abs(car.v * car.yaw) / (0.55 * aLat));
+    var brk = (car.v > 8 && a < -0.35 * aBrake) || (car.v < -8 && a > 0.35 * aBrake) ? Math.min(1, Math.abs(a) / aBrake) : 0;
+    var go = Math.abs(a) > 0.6 * aMax && a * car.v >= 0 ? 0.65 : 0;
+    var work = Math.max(lat, brk, go);
+    for (var w = 0; w < 4; w++) {
+      var lx = WHEELS[w][0] * K * S, ly = WHEELS[w][1] * K * S;
+      var wx = car.x + ct * lx - st * ly, wy = car.y + st * lx + ct * ly + dY;
+      var lw = lastWheel[w];
+      if (!moving) { lastWheel[w] = null; continue; }
+      if (lw && Math.hypot(wx - lw[0], wy - lw[1]) < 3.5 * S) continue;
+      if (lw && Math.hypot(wx - lw[0], wy - lw[1]) < 60) {
+        trail.push({ x0: lw[0], y0: lw[1], x1: wx, y1: wy, t: simTime, a: 0.05 + 0.3 * work, w: (2.5 + 1.4 * work) * S });
+      }
+      lastWheel[w] = [wx, wy];
+      /* dirt is kicked back from the driven rear tyres when they work hard */
+      if (w < 2 && work > 0.3 && Math.abs(car.v) > 22 * S && dirt.length - dirtHead < 160 && Math.random() < 0.35 + 0.5 * work) {
+        var dirn = car.v >= 0 ? -1 : 1, sp = rnd(45, 130) * (0.6 + work);
+        var ang = Math.atan2(st * dirn, ct * dirn) + rnd(-0.65, 0.65) + (w ? 0.35 : -0.35);
+        var tn0 = Math.random();
+        dirt.push({ x: wx, y: wy, vx: Math.cos(ang) * sp + ct * car.v * 0.25, vy: Math.sin(ang) * sp + st * car.v * 0.25, z: 1, vz: rnd(40, 110),
+                    t: simTime, r: rnd(0.8, 2.1) * S, land: 0, tone: tn0, rgb: dirtRgb(wx, wy - scrollNow, tn0) });
+      }
+    }
+    /* dirt in flight: it goes up and comes down, then lies on the page and fades */
+    for (var i = 0; i < dirt.length; i++) {
+      var d = dirt[i];
+      if (d.land) continue;
+      d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 1 - 2.2 * dt; d.vy *= 1 - 2.2 * dt;
+      d.z += d.vz * dt; d.vz -= 420 * dt;
+      if (d.z <= 0) { d.z = 0; d.land = simTime; }
+    }
+  }
+  /* The dirt takes its colour from the surface it is thrown off: a little darker than that surface, or, when the surface is already
+     dark, a little lighter. The surface under a point is its element's background laid over the backgrounds behind it. */
+  var bgCache = new Map();
+  function parseRgba(s) {
+    var m = /^rgba?\(([^)]+)\)/.exec(s), p;
+    if (m) { p = m[1].split(/[ ,\/]+/).map(parseFloat); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+    m = /^color\(srgb ([^)]+)\)/.exec(s);
+    if (m) { p = m[1].split(/[ \/]+/).map(parseFloat); return [p[0] * 255, p[1] * 255, p[2] * 255, p.length > 3 ? p[3] : 1]; }
+    return null;
+  }
+  function surfaceRgb(x, y) {
+    var el = document.elementFromPoint(x, y), layers = [], opaque = false;
+    for (; el; el = el.parentElement) {
+      var b = bgCache.get(el);
+      if (b === undefined) { b = parseRgba(getComputedStyle(el).backgroundColor); if (b && b[3] < 0.02) b = null; bgCache.set(el, b); }
+      if (b) { layers.push(b); if (b[3] > 0.97) { opaque = true; break; } }
+    }
+    var base = [251, 250, 248];
+    if (!opaque) { var rb = parseRgba(getComputedStyle(root).backgroundColor); if (rb && rb[3] > 0.9) base = rb; }
+    for (var i = layers.length - 1; i >= 0; i--) {
+      var L = layers[i], a = L[3];
+      base = [base[0] * (1 - a) + L[0] * a, base[1] * (1 - a) + L[1] * a, base[2] * (1 - a) + L[2] * a];
+    }
+    return base;
+  }
+  function dirtRgb(x, y, tone) {
+    var s = surfaceRgb(x, y), lum = (0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2]) / 255, k, out;
+    if (lum > 0.3) { k = 0.7 + 0.14 * tone; out = [s[0] * k, s[1] * k, s[2] * k]; }                         /* slightly darker */
+    else { k = 0.2 + 0.14 * tone; out = [s[0] + (255 - s[0]) * k, s[1] + (255 - s[1]) * k, s[2] + (255 - s[2]) * k]; }   /* slightly lighter */
+    return [Math.round(out[0]), Math.round(out[1]), Math.round(out[2])];
+  }
+  function clearFx() { trail = []; trailHead = 0; dirt = []; dirtHead = 0; lastWheel = [null, null, null, null]; fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.clearRect(0, 0, fxCv.width, fxCv.height); }
+  var fxShown = false;
+  function fxIdle() { return trail.length === trailHead && dirt.length === dirtHead; }
+  function drawFx() {
+    var show = enabled && !night();
+    if (show !== fxShown) { fxShown = show; fxCv.style.display = show ? "" : "none"; if (!show) clearFx(); }
+    if (!show) return;
+    var c = fctx, sy = scrollNow;
+    c.setTransform(lightScale, 0, 0, lightScale, 0, 0); c.clearRect(0, 0, W, H);
+    while (trailHead < trail.length && simTime - trail[trailHead].t > TRAIL_LIFE) trailHead++;
+    if (trailHead > 400) { trail = trail.slice(trailHead); trailHead = 0; }
+    c.lineCap = "butt";
+    for (var i = trailHead; i < trail.length; i++) {
+      var s = trail[i], k = 1 - (simTime - s.t) / TRAIL_LIFE;
+      var y0 = s.y0 - sy, y1 = s.y1 - sy;
+      if ((y0 < -20 && y1 < -20) || (y0 > H + 20 && y1 > H + 20)) continue;
+      c.strokeStyle = "rgba(45,38,34," + (s.a * k * k).toFixed(3) + ")"; c.lineWidth = s.w;
+      c.beginPath(); c.moveTo(s.x0, y0); c.lineTo(s.x1, y1); c.stroke();
+    }
+    while (dirtHead < dirt.length && dirt[dirtHead].land && simTime - dirt[dirtHead].land > DIRT_LIFE) dirtHead++;
+    if (dirtHead > 60) { dirt = dirt.slice(dirtHead); dirtHead = 0; }
+    for (var j = dirtHead; j < dirt.length; j++) {
+      var d = dirt[j];
+      if (d.land && simTime - d.land > DIRT_LIFE) continue;
+      var al = d.land ? 0.8 * (1 - (simTime - d.land) / DIRT_LIFE) : 0.9, py = d.y - sy - d.z * 0.5;
+      c.fillStyle = "rgba(" + d.rgb[0] + "," + d.rgb[1] + "," + d.rgb[2] + "," + al.toFixed(3) + ")";
+      c.beginPath(); c.arc(d.x, py, d.r * (d.land ? 1 : 1 + d.z / 90), 0, 6.2832); c.fill();
+    }
+  }
+
+  /* a button or chip the car drives under gives a little hop, away from the car, and settles */
+  function bumpStep() {
+    if (!marked.length || Math.abs(car.v) < 30 * S || !enabled) return;
+    var cy = car.y + scrollNow, pad = 10 * S, now = performance.now();
+    for (var i = 0; i < marked.length; i++) {
+      var q = markedRects[i];
+      if (car.x < q[0] - pad || car.x > q[2] + pad || cy < q[1] - pad || cy > q[3] + pad) continue;
+      var el = marked[i];
+      if (el._bumpAt && now - el._bumpAt < 900) continue;
+      el._bumpAt = now;
+      var mx = (q[0] + q[2]) / 2, my = (q[1] + q[3]) / 2, vx = mx - car.x, vy = my - cy, vl = Math.hypot(vx, vy) || 1;
+      var bx2 = vx / vl * 2.4, by2 = vy / vl * 2.4 - 2.2;
+      try {
+        el.animate([
+          { transform: "translate(0px,0px) scale(1)" },
+          { transform: "translate(" + bx2.toFixed(2) + "px," + by2.toFixed(2) + "px) scale(1.05)", offset: 0.33 },
+          { transform: "translate(0px,0px) scale(1)" }
+        ], { duration: 420, easing: "cubic-bezier(.25,.8,.3,1)", composite: "add" });
+      } catch (err) {}
+    }
+  }
 
   /* ================================================================= drawing */
   var lastDrawn = { x: -1, y: -1, th: 0 };
@@ -514,13 +845,32 @@ import * as THREE from "./vendor/three.module.min.js";
       car3d.position.z = h * 8; car3d.scale.setScalar(S * (1 + h * 0.12));
       if (car.hop <= 0) { car3d.position.z = 0; car3d.scale.setScalar(S); }
     }
-    frontWheels.forEach(function (w) { w.rotation.z = -car.delta; });
-    /* white in the dark theme, red in the light theme */
-    var wantWhite = isDark();
-    if (wantWhite !== spriteIsWhite) { spriteIsWhite = wantWhite; bodyMat.map = wantWhite ? texWhite : texRed; bodyMat.needsUpdate = true; }
+    /* steering: the front tyres turn and, the more lock there is, the further they come out from under the body */
+    var lock = Math.min(1, Math.abs(car.delta) / 0.42); lock = lock * lock * (3 - 2 * lock);
+    frontWheels.forEach(function (w) {
+      w.rotation.z = -car.delta;
+      w.position.y = w.userData.sy * (0.8 + 0.17 * lock) * K;
+      w.userData.mesh.scale.set(1 + 0.2 * lock, 1 + 0.5 * lock, 1);
+    });
+    /* the body is painted in the site's accent colour (the white sprite, multiplied by the accent); until it has loaded,
+       white in the dark theme and red in the light theme */
+    var tt = (tintTex && (tintN++ % 15)) ? tintTex : carTint();
+    if (tt) { if (bodyMat.map !== tt) { bodyMat.map = tt; bodyMat.needsUpdate = true; } }
+    else {
+      var wantWhite = isDark();
+      if (wantWhite !== spriteIsWhite) { spriteIsWhite = wantWhite; bodyMat.map = wantWhite ? texWhite : texRed; bodyMat.needsUpdate = true; }
+    }
     /* back lamps: red, and only while braking; the headlamps are lit in the dark theme */
     tailMat.opacity = brakeOn ? 1 : 0;
     headMat.opacity = isDark() ? 1 : 0;
+    /* the glint: its place and strength follow the car's heading against a fixed sun */
+    if (!isDark()) {
+      var gc = Math.cos(car.th), gs = Math.sin(car.th), sxs = -0.6, sys = 0.8;      /* sun direction, in scene axes */
+      var glx = sxs * gc - sys * gs, gly = sxs * gs + sys * gc;
+      glintMat.uniforms.uC.value.set(0.5 + glx * 1.0 / 4.9, 0.5 + gly * 0.42 / 2.5);
+      glintMat.uniforms.uK.value = Math.min(1, 0.34 + 0.8 * Math.abs(gly) + 0.15 * Math.max(0, glx));
+      glintMesh.visible = true;
+    } else glintMesh.visible = false;
     var tilt = car3d.position.z;
     var lift = 1 - Math.min(0.55, tilt / 14);                  /* a hop lifts the car off its shadow */
     var sa = night() ? 0 : 0.26;                                /* the car casts a shadow by day, none at night */
@@ -559,6 +909,34 @@ import * as THREE from "./vendor/three.module.min.js";
     c.lineTo(x + r[3], y + h); if (r[3] > 0) c.arc(x + r[3], y + h - r[3], r[3], Math.PI / 2, Math.PI);
     c.lineTo(x, y + r[0]); if (r[0] > 0) c.arc(x + r[0], y + r[0], r[0], Math.PI, 1.5 * Math.PI);
     c.closePath();
+  }
+  /* the outline of a rounded rectangle as short pieces in order: [x, y, outward normal x, y]. Pieces outside the window
+     (wx0..wx1, wy0..wy1) are left out and leave a null, so a big block costs only the part near the beam. */
+  function outlinePts(x0, y0, x1, y1, r, wx0, wy0, wx1, wy1, step) {
+    var P = [], PI = Math.PI;
+    function put(x, y, nx, ny) {
+      if (x < wx0 || x > wx1 || y < wy0 || y > wy1) { if (P.length && P[P.length - 1]) P.push(null); return; }
+      P.push([x, y, nx, ny]);
+    }
+    function line(ax, ay, bx, by, nx, ny) {
+      var d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d / step));
+      for (var i = 0; i < n; i++) { var u = i / n; put(ax + (bx - ax) * u, ay + (by - ay) * u, nx, ny); }
+    }
+    function arc(cx, cy, rad, a0, a1) {
+      if (rad < 0.5) return;
+      var n = Math.max(3, Math.ceil(rad * (a1 - a0) / 4));
+      for (var i = 0; i < n; i++) { var a = a0 + (a1 - a0) * i / n; put(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, Math.cos(a), Math.sin(a)); }
+    }
+    line(x0 + r[0], y0, x1 - r[1], y0, 0, -1);
+    arc(x1 - r[1], y0 + r[1], r[1], -PI / 2, 0);
+    line(x1, y0 + r[1], x1, y1 - r[2], 1, 0);
+    arc(x1 - r[2], y1 - r[2], r[2], 0, PI / 2);
+    line(x1 - r[2], y1, x0 + r[3], y1, 0, 1);
+    arc(x0 + r[3], y1 - r[3], r[3], PI / 2, PI);
+    line(x0, y1 - r[3], x0, y0 + r[0], -1, 0);
+    arc(x0 + r[0], y0 + r[0], r[0], PI, 1.5 * PI);
+    if (P.length && P[0] && P[P.length - 1]) P.push(P[0]);
+    return P;
   }
   /* a round glow that fades out smoothly: the falloff is eased to zero slope at the rim, so there is no visible edge */
   function glow(c, x, y, rad, rgb, a) {
@@ -652,19 +1030,35 @@ import * as THREE from "./vendor/three.module.min.js";
     /* items that are already white cannot get brighter, so they get a tiny glow where the beam reaches them:
        a soft halo behind each row of white text, and a drop-shadow halo on white buttons */
     if (HL) {
+      /* each character takes its own level of light, so the glow follows the beam through a word, letter by letter */
       var changed = false;
       for (var wi = 0; wi < glowWords.length; wi++) {
-        var gw = glowWords[wi], lvw = 0;
-        var wdx = gw.cx - bx, wdy = gw.cy - sy - by;
-        if (Math.abs(wdx) < R + 40 && Math.abs(wdy) < R + 40) {
-          var wv = beamVal(wdx, wdy);
-          lvw = wv > 0.4 ? 3 : (wv > 0.2 ? 2 : (wv > 0.08 ? 1 : 0));
+        var gw = glowWords[wi], wdy = gw.cy - sy - by;
+        if (Math.abs(wdy) > R + 40 || gw.l - bx > R + 40 || gw.l + gw.w - bx < -R - 40) {
+          if (gw.act) { gw.lv.fill(0); gw.act = 0; changed = true; }
+          continue;
         }
-        if (lvw !== wordLv[wi]) { wordLv[wi] = lvw; changed = true; }
+        var cw = gw.w / gw.len, any = 0;
+        for (var ck = 0; ck < gw.len; ck++) {
+          var wv = beamVal(gw.l + cw * (ck + 0.5) - bx, wdy);
+          var lvc = wv > 0.4 ? 3 : (wv > 0.2 ? 2 : (wv > 0.08 ? 1 : 0));
+          if (lvc !== gw.lv[ck]) { gw.lv[ck] = lvc; changed = true; }
+          if (lvc) any = 1;
+        }
+        gw.act = any;
       }
       if (changed) {
         HL.forEach(function (h) { h.clear(); });
-        for (var wj = 0; wj < glowWords.length; wj++) if (wordLv[wj]) HL[wordLv[wj] - 1].add(glowWords[wj].range);
+        for (var wj = 0; wj < glowWords.length; wj++) {
+          var gx = glowWords[wj];
+          if (!gx.act) continue;
+          for (var rs0 = 0; rs0 < gx.len;) {                     /* runs of characters at the same level share one range */
+            var lv0 = gx.lv[rs0], re0 = rs0 + 1;
+            while (re0 < gx.len && gx.lv[re0] === lv0) re0++;
+            if (lv0) HL[lv0 - 1].add(new StaticRange({ startContainer: gx.n, startOffset: gx.o + rs0, endContainer: gx.n, endOffset: gx.o + re0 }));
+            rs0 = re0;
+          }
+        }
       }
     }
     for (var gi = 0; gi < glowEls.length; gi++) {
@@ -702,38 +1096,32 @@ import * as THREE from "./vendor/three.module.min.js";
       var x0 = bb.l, x1 = bb.l + bb.w, y0 = top, y1 = top + bb.h, R4 = bb.rads;
       var inside = bx > x0 && bx < x1 && by > y0 && by < y1;
       if (!bb.big) { e.globalAlpha = 0.2; e.fillStyle = "rgb(" + WARM + ")"; e.beginPath(); rr4(e, x0, y0, bb.w, bb.h, R4); e.fill(); }
-      /* only the edges that face the car light up: seen from outside, the near side and not the far side;
-         from inside the box, the sides the car is driving towards. Each straight edge runs between its two corners' radii. */
-      var sides = [
-        [by < y0 || inside, x0 + R4[0], y0, x1 - R4[1], y0],     /* top */
-        [by > y1 || inside, x0 + R4[3], y1, x1 - R4[2], y1],     /* bottom */
-        [bx < x0 || inside, x0, y0 + R4[0], x0, y1 - R4[3]],     /* left */
-        [bx > x1 || inside, x1, y0 + R4[1], x1, y1 - R4[2]]      /* right */
-      ];
-      e.strokeStyle = col; e.lineCap = "round";
-      for (var sd = 0; sd < 4; sd++) {
-        var S4 = sides[sd];
-        if (!S4[0]) continue;
-        e.beginPath(); e.moveTo(S4[1], S4[2]); e.lineTo(S4[3], S4[4]);
-        e.globalAlpha = bb.big ? 0.3 : 0.24; e.lineWidth = bb.big ? 7 : 5; e.stroke();
-        e.globalAlpha = bb.big ? 0.95 : 0.8; e.lineWidth = bb.big ? 2.2 : 1.4; e.stroke();
+      /* the edge is one continuous outline, straight sides and rounded corners alike. It is cut into short pieces and each piece
+         is lit by how squarely it faces the car (smoothly, so nothing switches on or off at a corner); from inside the box
+         every piece is lit. Pieces of the same strength are stroked together as one path. */
+      var op = outlinePts(x0, y0, x1, y1, R4, ox - 12, oy - 12, ox + 2 * R + 12, oy + 2 * R + 12, bb.big ? 18 : 9);
+      var curQ = 0, started = false, aW = bb.big ? 0.3 : 0.24, aN = bb.big ? 0.95 : 0.8, wW = bb.big ? 7 : 5, wN = bb.big ? 2.2 : 1.4;
+      e.strokeStyle = col; e.lineCap = "butt"; e.lineJoin = "round";
+      var flush = function () {
+        if (!started) return;
+        e.globalAlpha = aW * curQ / 8; e.lineWidth = wW; e.stroke();
+        e.globalAlpha = aN * curQ / 8; e.lineWidth = wN; e.stroke();
+        started = false;
+      };
+      for (var oi = 0; oi < op.length; oi++) {
+        var P0 = op[oi];
+        if (!P0) { flush(); continue; }
+        var qv = 8;
+        if (!inside) {
+          var vx = bx - P0[0], vy = by - P0[1], vd = Math.hypot(vx, vy) || 1, fc = (P0[2] * vx + P0[3] * vy) / vd, uu = Math.max(0, Math.min(1, fc / 0.35));
+          qv = Math.round(uu * uu * (3 - 2 * uu) * 8);
+        }
+        if (started) {
+          e.lineTo(P0[0], P0[1]);                                  /* the piece leading to this point keeps the strength it started with */
+          if (qv !== curQ) { flush(); if (qv > 0) { e.beginPath(); e.moveTo(P0[0], P0[1]); started = true; curQ = qv; } }
+        } else if (qv > 0) { e.beginPath(); e.moveTo(P0[0], P0[1]); started = true; curQ = qv; }
       }
-      /* the rounded corners light up too, when they face the car, each with its own radius */
-      var arcs = [
-        [x0 + R4[0], y0 + R4[0], Math.PI, 1.5 * Math.PI, -1, -1, R4[0]],
-        [x1 - R4[1], y0 + R4[1], 1.5 * Math.PI, 2 * Math.PI, 1, -1, R4[1]],
-        [x1 - R4[2], y1 - R4[2], 0, 0.5 * Math.PI, 1, 1, R4[2]],
-        [x0 + R4[3], y1 - R4[3], 0.5 * Math.PI, Math.PI, -1, 1, R4[3]]
-      ];
-      for (var ac = 0; ac < 4; ac++) {
-        var A4 = arcs[ac], rd = A4[6];
-        if (rd < 0.5) continue;
-        var mx = A4[0] + A4[4] * rd * 0.7071, my = A4[1] + A4[5] * rd * 0.7071;
-        if (!inside && ((bx - mx) * A4[4] + (by - my) * A4[5]) <= 0) continue;
-        e.beginPath(); e.arc(A4[0], A4[1], rd, A4[2], A4[3]);
-        e.globalAlpha = bb.big ? 0.3 : 0.24; e.lineWidth = bb.big ? 7 : 5; e.stroke();
-        e.globalAlpha = bb.big ? 0.95 : 0.8; e.lineWidth = bb.big ? 2.2 : 1.4; e.stroke();
-      }
+      flush();
     }
     if (any) {
       e.setTransform(1, 0, 0, 1, 0, 0);
@@ -767,7 +1155,9 @@ import * as THREE from "./vendor/three.module.min.js";
     for (var i = 0; i < sub; i++) step(dt / sub);
     draw(dt);
     drawLight();
-    var settled = Math.abs(car.v) < 0.5 && Math.abs(car.delta) < 0.02 && !car.hop && puffs.every(function (p) { return p.age >= 1; });
+    bumpStep();
+    drawFx();
+    var settled = Math.abs(car.v) < 0.5 && Math.abs(car.delta) < 0.02 && !car.hop && puffs.every(function (p) { return p.age >= 1; }) && fxIdle();
     var near = pointer && (Math.hypot(goalX - car.x, goalY - car.y) < 14 * S || closeTime > 4.5);
     if (settled && !roam && (near || !pointer)) {
       if (!idleSince) idleSince = t;
@@ -787,6 +1177,7 @@ import * as THREE from "./vendor/three.module.min.js";
     lightCv.style.width = W + "px"; lightCv.style.height = H + "px";
     satEl.width = lightCv.width; satEl.height = lightCv.height; satEl.style.width = W + "px"; satEl.style.height = H + "px";
     beamEl.width = lightCv.width; beamEl.height = lightCv.height; beamEl.style.width = W + "px"; beamEl.style.height = H + "px";
+    fxCv.width = lightCv.width; fxCv.height = lightCv.height; fxCv.style.width = W + "px"; fxCv.style.height = H + "px";
     cam.left = 0; cam.right = W; cam.top = 0; cam.bottom = -H; cam.updateProjectionMatrix();
     setScale(); route = null;
   }
@@ -843,7 +1234,7 @@ import * as THREE from "./vendor/three.module.min.js";
   btn.type = "button"; btn.className = "toycar-btn";
   btn.title = "Toy car on or off"; btn.setAttribute("aria-label", "Toy car on or off");
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/><path d="M5 12h14"/></svg>';
-  function syncBtn() { btn.setAttribute("aria-pressed", String(enabled)); btn.classList.toggle("on", enabled); canvas.style.display = enabled ? "" : "none"; lightShown = !isDark(); if (!enabled) setLightDisplay(false); }
+  function syncBtn() { btn.setAttribute("aria-pressed", String(enabled)); btn.classList.toggle("on", enabled); canvas.style.display = enabled ? "" : "none"; lightShown = !isDark(); if (!enabled) { setLightDisplay(false); clearFx(); fxCv.style.display = "none"; fxShown = false; } }
   btn.addEventListener("click", function () {
     enabled = !enabled; store.set("toycar", enabled ? "on" : "off"); syncBtn();
     lastScrollY = window.pageYOffset || 0;

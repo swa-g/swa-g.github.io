@@ -27,5 +27,6 @@ organisations and are used only to indicate affiliation. Remove any file and the
 | c-dot.png | Centre for Development of Telematics | Wikipedia/Wikimedia Commons |
 | adamas-university.png | Adamas University (timeline) | Wikipedia/Wikimedia Commons |
 | rcc-institute.png | RCC Institute of Information Technology (timeline) | Wikipedia/Wikimedia Commons |
+| makaut.png | Maulana Abul Kalam Azad University of Technology (formerly West Bengal University of Technology), education timeline | English Wikipedia, "Maulana Abul Kalam Azad University of Technology Logo.svg" (non-free logo, used only to indicate affiliation) |
 
 No logo: Interbiz Arizona (none found).
