@@ -278,6 +278,7 @@ import * as THREE from "./vendor/three.module.min.js";
   var boxes = [];        /* blocks with a background colour, which catch the light at their edges */
   var marked = [];       /* small blocks that are drawn above the car */
   var markedRects = [];  /* their places in the document: [left, top, right, bottom] */
+  var paneRects = [];    /* the panes of glass the car drives under, never parks under: [left, top, right, bottom] in document pixels */
   var textObs = [];      /* rows of ordinary text, which the car drives around: [left, top, right, bottom] in document pixels */
   var glowEls = [];      /* white buttons and boxes: [{el, l, t, w, h, box, lv}] in document pixels */
   var glowWords = [];    /* the words of the page's text: {n: text node, o: offset, len, l, w, cy, lv: light level per character, act} */
@@ -440,6 +441,17 @@ import * as THREE from "./vendor/three.module.min.js";
       h.classList.add("above-car", "car-glass"); h.setAttribute("data-cg", "page"); glassEls.push(h);
       if (glassIO) glassIO.observe(h);
     });
+    /* where the panes are (a heading counts as the width of its words, not of its whole row) */
+    var panes = [];
+    glassEls.forEach(function (g) {
+      if (!g.classList.contains("above-car") && !g.classList.contains("car-glass-abs")) return;      /* a pane inside another is covered by it */
+      var rr;
+      if (g.getAttribute("data-cg") === "page") { var rg = document.createRange(); rg.selectNodeContents(g); rr = rg.getBoundingClientRect(); }
+      else rr = g.getBoundingClientRect();
+      if (rr.width < 8 || rr.height < 8) return;
+      panes.push([rr.left + sx, rr.top + sy, rr.right + sx, rr.bottom + sy]);
+    });
+    paneRects = panes;
     /* headings, section headers and the text of buttons and chips are driven under; everything else is small text to go around */
     var under = new Map(), obs = [];
     smallRows.forEach(function (q) {
@@ -450,14 +462,38 @@ import * as THREE from "./vendor/three.module.min.js";
     textObs = obs;
     inkRects = ink; boxes = bx; glowEls = glow2; glowWords = words2; bgCache.clear();
   }
-  /* is this viewport point clear of text and pictures by at least pad pixels? */
+  /* is this viewport point clear of text, pictures and panes of glass by at least pad pixels? */
   function isBlank(x, y, pad) {
     var dy = y + (window.pageYOffset || 0);
     for (var i = 0; i < inkRects.length; i++) {
       var q = inkRects[i];
       if (x > q[0] - pad && x < q[2] + pad && dy > q[1] - pad && dy < q[3] + pad) return false;
     }
+    for (var j = 0; j < paneRects.length; j++) {
+      var p = paneRects[j];
+      if (x > p[0] - pad && x < p[2] + pad && dy > p[1] - pad && dy < p[3] + pad) return false;
+    }
     return true;
+  }
+  /* The car may drive under the glass but never stops there: a goal that lies under a pane is moved to the nearest place just outside it. */
+  function pushOut(x, y) {
+    var sy0 = window.pageYOffset || 0, dy = y + sy0, pad = 26 * S;
+    for (var n = 0; n < 6; n++) {
+      var hit = null;
+      for (var j = 0; j < paneRects.length; j++) {
+        var p = paneRects[j];
+        if (x > p[0] - pad && x < p[2] + pad && dy > p[1] - pad && dy < p[3] + pad) { hit = p; break; }
+      }
+      if (!hit) break;
+      var cands = [[hit[0] - pad - x, 0], [hit[2] + pad - x, 0], [0, hit[1] - pad - dy], [0, hit[3] + pad - dy]], best = null, bestD = 1e9;
+      for (var c = 0; c < 4; c++) {
+        var nx = x + cands[c][0], ny = dy + cands[c][1] - sy0, d = Math.abs(cands[c][0]) + Math.abs(cands[c][1]);
+        if (nx < 30 || nx > W - 30 || ny < 70 || ny > H - 30) d += 4000;      /* prefer a way out that stays in view */
+        if (d < bestD) { bestD = d; best = cands[c]; }
+      }
+      x += best[0]; dy += best[1];
+    }
+    return [clamp(x, 24, W - 24), clamp(dy - sy0, 24, H - 24)];
   }
   var rebuildTimer = 0;
   function scheduleRebuild(delay) {
@@ -682,6 +718,7 @@ import * as THREE from "./vendor/three.module.min.js";
       if (Math.hypot(pointer.x - car.x, pointer.y - car.y) < 30 * S) { goalX = car.x; goalY = car.y; }
       else { goalX = clamp(pointer.x + offX, 24, W - 24); goalY = clamp(pointer.y + offY, 24, H - 24); }
     }
+    if (paneRects.length) { var po = pushOut(goalX, goalY); goalX = po[0]; goalY = po[1]; }      /* never park under a pane */
     var dxg = goalX - car.x, dyg = goalY - car.y, dist = Math.hypot(dxg, dyg);
     var now = simTime;
 
