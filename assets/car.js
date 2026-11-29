@@ -98,7 +98,7 @@ import * as THREE from "./vendor/three.module.min.js";
   var bodyMat = new THREE.MeshBasicMaterial({ map: texRed, transparent: true, alphaTest: 0.02, depthWrite: false });
   var bodyPlane = new THREE.Mesh(spriteGeo, bodyMat); bodyPlane.position.z = 8; body.add(bodyPlane);
   var spriteIsWhite = false;
-  var tintTex = null, tintKey = "", tintN = 0;
+  var tintTex = null, tintKey = "", tintN = 0, revOn = false;
   function carTint() {
     var acc = (getComputedStyle(document.documentElement).getPropertyValue("--accent") || "").trim();
     var img = texWhite.image;
@@ -119,6 +119,12 @@ import * as THREE from "./vendor/three.module.min.js";
   var tailMat = new THREE.MeshBasicMaterial({ color: 0xff2b2b, transparent: true, opacity: 0 });
   [-1, 1].forEach(function (sd) {
     var t = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 5.4), tailMat); t.position.set(-2.24 * K, sd * 0.56 * K, 9); body.add(t);
+  });
+
+  /* reverse lamps: small white strips on the inner side of each rear lamp, lit while the car is backing up */
+  var revMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+  [-1, 1].forEach(function (sd) {
+    var r = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 4.2), revMat); r.position.set(-2.21 * K, sd * 0.38 * K, 9); body.add(r);
   });
 
   /* headlamps: bright white strips over the sprite's lamps, lit in the dark theme */
@@ -538,7 +544,7 @@ import * as THREE from "./vendor/three.module.min.js";
 
   var scrollNow = 0, simTime = 0, gearTime = 0, closeTime = 0, closeGX = 0, closeGY = 0;
   var fwdTravel = 1e9;       /* how far the car has driven forward since it last was in reverse: a reverse needs some forward driving before it */
-  var gearLog = [], shuffleLock = 0;   /* recent gear changes; too many in a short time is a shuffle, and the car stops it */
+  var gearLog = [], shuffleLock = 0, revT = -99;     /* revT: when the car last backed up (the reverse lamps stay on a moment after it stops) */   /* recent gear changes; too many in a short time is a shuffle, and the car stops it */
   /* ---- roaming: a second mode, switched on by tapping the car ---- */
   var roam = true, roamGoal = null, roamWaiting = true, roamWaitUntil = 1.2, roamGoalAt = 0, lastScrollY = 0;
   /* a random spot in plain view where nothing is written: a street, a gutter, or an empty patch of page */
@@ -626,7 +632,7 @@ import * as THREE from "./vendor/three.module.min.js";
     gearTime += dt;
     if (want === -1 && car.mode === 1 && fwdTravel < 30 * S) want = 1;       /* never two reverses in a row: some forward driving must come between */
     if (want !== car.mode && Math.abs(car.v) < 10 && gearTime > 0.45) {
-      car.mode = want; gearTime = 0;
+      car.mode = want; gearTime = 0; if (car.mode === -1) revT = simTime;
       gearLog.push(simTime);
       while (gearLog.length && simTime - gearLog[0] > 5) gearLog.shift();
       if (gearLog.length >= 3) { shuffleLock = simTime + 3.5; gearLog.length = 0; }       /* to and fro: stop and call it done */
@@ -688,7 +694,7 @@ import * as THREE from "./vendor/three.module.min.js";
     car.y += car.v * Math.sin(car.th + beta) * dt;
     car.yaw = car.v * Math.cos(beta) * Math.tan(car.delta) / wheelbase;
     car.th += car.yaw * dt;
-    if (car.mode === 1) { if (car.v > 0) fwdTravel += car.v * dt; } else fwdTravel = 0;
+    if (car.mode === 1) { if (car.v > 0) fwdTravel += car.v * dt; } else { fwdTravel = 0; if (Math.abs(car.v) > 3) revT = simTime; }
 
     if (roam && !roamWaiting && arrived && Math.abs(car.v) < 8) { roamWaiting = true; roamWaitUntil = simTime + rnd(0.3, 1.2); }
     brakeOn = (car.v > 8 && a < -260 * S) || (car.v < -8 && a > 260 * S) || (vDes === 0 && Math.abs(car.v) > 8);
@@ -861,6 +867,8 @@ import * as THREE from "./vendor/three.module.min.js";
       if (wantWhite !== spriteIsWhite) { spriteIsWhite = wantWhite; bodyMat.map = wantWhite ? texWhite : texRed; bodyMat.needsUpdate = true; }
     }
     /* back lamps: red, and only while braking; the headlamps are lit in the dark theme */
+    revOn = car.mode === -1 && simTime - revT < 0.9;
+    revMat.opacity = revOn ? 1 : 0;
     tailMat.opacity = brakeOn ? 1 : 0;
     headMat.opacity = isDark() ? 1 : 0;
     /* the glint: its place and strength follow the car's heading against a fixed sun */
@@ -1136,6 +1144,12 @@ import * as THREE from "./vendor/three.module.min.js";
     for (var sgn = -1; sgn <= 1; sgn += 2) {
       var hx = cx + dx * 2.17 * K * S + nx * 0.62 * K * S * sgn, hy = cy + dy * 2.17 * K * S + ny * 0.62 * K * S * sgn;
       glow(c, hx, hy, 24 * S, "255,255,255", 1);          /* one glow, bright in the middle and fading out smoothly */
+    }
+    if (revOn) {                                           /* the reverse lamps are white, each with a small glow */
+      for (var r2 = -1; r2 <= 1; r2 += 2) {
+        var rx = cx - dx * 2.21 * K * S + nx * 0.38 * K * S * r2, ry = cy - dy * 2.21 * K * S + ny * 0.38 * K * S * r2;
+        glow(c, rx, ry, 17 * S, "255,255,255", 0.85);
+      }
     }
     if (brakeOn) {
       for (var t2 = -1; t2 <= 1; t2 += 2) {
