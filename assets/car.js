@@ -20,6 +20,7 @@ import * as THREE from "./vendor/three.module.min.js";
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   var enabled = store.get("toycar", "on") !== "off";
+  root.classList.toggle("car-on", enabled);       /* with the car on, the sections are frosted glass above it (see car.css) */
 
   /* ================================================================= scene */
   var canvas = document.createElement("canvas");
@@ -50,7 +51,7 @@ import * as THREE from "./vendor/three.module.min.js";
   document.body.appendChild(fxCv);
   var fctx = fxCv.getContext("2d");
   function setLightDisplay(on) { var v = on ? "" : "none"; lightCv.style.display = v; beamEl.style.display = v; satEl.style.display = v; if (!on) clearGlow(); }
-  var lightScale = 1, lightShown = false;
+  var lightScale = 1, lightShown = false, lightOp = "";
   var beamCv = document.createElement("canvas"), bctx = beamCv.getContext("2d"), beamImg = null;
   var airCv = document.createElement("canvas"), actx = airCv.getContext("2d"), airImg = null;   /* the two beams lit in the air */
   var edgeCv = document.createElement("canvas"), ectx = edgeCv.getContext("2d");
@@ -164,7 +165,40 @@ import * as THREE from "./vendor/three.module.min.js";
     var m = new THREE.Mesh(spriteGeo, new THREE.MeshBasicMaterial({ map: texRed, color: 0x000000, transparent: true, alphaTest: 0.02, opacity: 0.3, depthWrite: false }));
     m.position.z = -6; scene.add(m); return m;
   }
-  var shadowContact = shadowMesh(), shadowCast = shadowMesh();
+  var shadowContact = shadowMesh(), shadowCast = [];
+  for (var sci = 0; sci < 12; sci++) shadowCast.push(shadowMesh());     /* the long shadow is the silhouette swept away from the sun, in twelve steps, the first right under the car */
+
+  /* the sun: where it stands decides how long the shadow is and which way it points, how bright the sun is on the paint,
+     and the tint of the shadow. Each theme has its own; a change blends over the same 1.2 s as the page colours.
+     [shadow dx, dy (px, at the far end), shadow strength, shadow rgb, sun x, y (for the glint), daylight 0..1, body light rgb] */
+  var SKY = {
+    sunrise: [ 30,  5, 0.24, [12, 30, 66],  -0.95, 0.30, 0.80, [0.93, 0.97, 1.00]],
+    noon:    [  4,  6, 0.28, [0, 0, 0],     -0.30, 0.90, 1.00, [1.00, 1.00, 1.00]],
+    sunset:  [-36,  7, 0.26, [52, 16, 10],   0.95, 0.30, 0.85, [1.00, 0.90, 0.80]],
+    night:   [  0,  1, 0.00, [0, 0, 0],     -0.30, 0.90, 0.00, [0.78, 0.82, 0.95]]
+  };
+  var SKY_MS = 1200, LAMP_DELAY = 1300;
+  function palName() { var p = root.getAttribute("data-palette"); return SKY[p] ? p : (night() ? "night" : "noon"); }
+  var skyTo = palName(), skyFrom = SKY[skyTo].slice(), skyT0 = -1e9, nightT0 = skyTo === "night" ? -1e9 : 0, lampK = skyTo === "night" ? 1 : 0;
+  var skyNowV = SKY[skyTo].slice(), skyLast = 0;
+  function mix(a, b, e) { return a + (b - a) * e; }
+  function skyBusy(now) { return now - skyT0 < SKY_MS + 60 || (skyTo === "night" ? lampK < 1 : lampK > 0); }
+  /* the sky values right now: the old theme's values eased into the new theme's over SKY_MS */
+  function skyStep(now, dt) {
+    var p = palName();
+    if (p !== skyTo) { skyFrom = skyNowV; skyTo = p; skyT0 = now; if (p === "night") nightT0 = now; }
+    var u = clamp((now - skyT0) / SKY_MS, 0, 1), e = u * u * u * (u * (6 * u - 15) + 10), T = SKY[skyTo], v = [];
+    for (var i = 0; i < 8; i++) {
+      if (i === 3 || i === 7) { var f = skyFrom[i], t = T[i]; v.push([mix(f[0], t[0], e), mix(f[1], t[1], e), mix(f[2], t[2], e)]); }
+      else v.push(mix(skyFrom[i], T[i], e));
+    }
+    skyNowV = v;
+    /* the lamps come on only after the night colours have fully settled, and go out at once when it is no longer night */
+    var lampWant = skyTo === "night" && now - nightT0 >= LAMP_DELAY;
+    var wall = clamp((now - skyLast) / 1000, 0, 0.5); skyLast = now;      /* real elapsed time, so a slow frame rate does not stretch the fade */
+    lampK = clamp(lampK + (lampWant ? wall / 0.7 : -wall / 0.25), 0, 1);
+    return v;
+  }
 
   /* exhaust puffs */
   var puffTex = (function () {
@@ -260,12 +294,30 @@ import * as THREE from "./vendor/three.module.min.js";
     var p = m[1].split(/[ ,\/]+/).map(parseFloat);
     return (p.length < 4 || p[3] > 0.5) && p[0] >= min && p[1] >= min && p[2] >= min;
   }
+  /* Frosted glass. Anything drawn above the page (a tag, a chip, a button, a card, any box with a fill) is above the car, which drives
+     under it; each such box becomes a pane of glass: its own fill, made see-through, with a blur behind it, so the car shows
+     through softly. The fill is found by which theme colour it is (data-cg), and the CSS makes that colour translucent. */
+  var GLASS_INLINE = /^(SPAN|LABEL|CODE|MARK|SMALL)$/;      /* inline elements that can carry a fill of their own */
+  var glassEls = [], GLASS_TOKENS = ["--surface", "--chip", "--accent-soft", "--line", "--ink", "--accent"];
+  var glassIO = "IntersectionObserver" in window ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) { e.target.classList.toggle("cg-vis", e.isIntersecting); });      /* the blur is only paid for while a pane is on screen */
+  }, { rootMargin: "160px" }) : null;
+  var tokProbe = document.createElement("i");      /* one permanent probe (adding and removing one would look like a page change) */
+  tokProbe.setAttribute("aria-hidden", "true"); tokProbe.style.cssText = "position:fixed;left:-9px;top:-9px;width:1px;height:1px;pointer-events:none;visibility:hidden";
+  document.body.appendChild(tokProbe);
+  function tokenMap() {
+    var map = {};
+    GLASS_TOKENS.forEach(function (t) { tokProbe.style.backgroundColor = "var(" + t + ")"; map[getComputedStyle(tokProbe).backgroundColor] = t.slice(2); });
+    return map;
+  }
   function collectPage() {
     marked.forEach(function (m) { m.classList.remove("above-car"); });
     marked = []; markedRects = [];
+    glassEls.forEach(function (g) { g.classList.remove("above-car", "car-glass", "car-glass-abs", "cg-vis"); g.removeAttribute("data-cg"); if (glassIO) glassIO.unobserve(g); });
+    glassEls = []; var tokMap = tokenMap();
     clearGlow(); var glow2 = [], words2 = [], glowSeen = new Map();
     var sx = window.pageXOffset || 0, sy = window.pageYOffset || 0, cache = new Map(), range = document.createRange();
-    var ink = [], bx = [], seen = new Set(), lastMarked = null, smallRows = [];
+    var ink = [], bx = [], seen = new Set(), lastMarked = null, lastGlass = null, smallRows = [];
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: function (n) {
         if (!n.nodeValue || !/\S/.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
@@ -318,7 +370,8 @@ import * as THREE from "./vendor/three.module.min.js";
     var all = document.body.getElementsByTagName("*"), vh = window.innerHeight;
     for (var e = 0; e < all.length; e++) {
       var el2 = all[e], tag = el2.tagName;
-      if (SKIP_TAG.test(tag) || el2.closest(SKIP_IN)) continue;
+      var inline = SKIP_TAG.test(tag);
+      if ((inline && !GLASS_INLINE.test(tag)) || el2.closest(SKIP_IN)) continue;
       var r = el2.getBoundingClientRect();
       if (r.width < 22 || r.height < 14) continue;
       var big = tag === "SECTION" || el2.classList.contains("hero") || (el2.parentElement && el2.parentElement.id === "main");
@@ -329,10 +382,31 @@ import * as THREE from "./vendor/three.module.min.js";
       var hasBorder = (parseFloat(cs.borderTopWidth) || 0) > 0 && cs.borderTopStyle !== "none" && alphaOf(cs.borderTopColor) > 0.05;
       if (!hasBg && !hasBorder) continue;
       var fx = fixedAncestor(el2, cache);
+      if (inline) {      /* a span (a pill, a badge, a count) matters here only if it has a fill: it is a pane of glass too */
+        var cgi = hasBg && !fx && (cs.position === "static" || cs.position === "relative") ? tokMap[cs.backgroundColor] : null;
+        if (cgi) {
+          el2.classList.add("car-glass"); el2.setAttribute("data-cg", cgi); glassEls.push(el2);
+          if (!(lastGlass && lastGlass.contains(el2))) { el2.classList.add("above-car"); lastGlass = el2; lastMarked = el2; if (glassIO) glassIO.observe(el2); }
+        }
+        continue;
+      }
       /* a button, chip, label or block with a single row of text goes above the car */
-      if (!fx && !big && r.height <= 120 && r.width * r.height <= 60000 && !(lastMarked && lastMarked.contains(el2)) &&
-          (cs.position === "static" || cs.position === "relative") && textRows(el2) === 1) {
+      var inPlace = !fx && !big && !(lastMarked && lastMarked.contains(el2)) && (cs.position === "static" || cs.position === "relative");
+      if (inPlace && r.height <= 120 && r.width * r.height <= 60000 && textRows(el2) === 1) {
         el2.classList.add("above-car"); marked.push(el2); markedRects.push([r.left + sx, r.top + sy, r.right + sx, r.bottom + sy]); lastMarked = el2;
+      }
+      /* a pane of glass: any other box with a fill (or a rounded outline), above the car; it does not hop when the car passes */
+      var cg = hasBg ? tokMap[cs.backgroundColor] : ((parseFloat(cs.borderTopLeftRadius) || 0) >= 6 ? "veil" : null);
+      var inGlass = !!(lastGlass && lastGlass.contains(el2));
+      /* a box laid out with position:absolute (a card on a stage) keeps its place: it only gets a z-index. Hidden pop-ups are left alone. */
+      var absGlass = !fx && !big && cs.position === "absolute" && cs.visibility === "visible" && parseFloat(cs.opacity) > 0.5;
+      if ((inPlace || absGlass) && cg && !el2.classList.contains("ph-stack") && !inGlass) {   /* (the portrait is a photograph: nothing to see through) */
+        el2.classList.add(inPlace ? "above-car" : "car-glass-abs", "car-glass"); el2.setAttribute("data-cg", cg); glassEls.push(el2); lastGlass = el2; lastMarked = el2;
+        if (glassIO) glassIO.observe(el2);
+      } else if (inGlass && hasBg && cg !== "veil" && !fx && (cs.position === "static" || cs.position === "relative")) {
+        /* a box with its own fill inside a pane (a cell in the stats block, a pill in a list): its fill is see-through too, or it would
+           hide the car behind it. The pane's blur already reaches it, so it needs no blur of its own. */
+        el2.classList.add("car-glass"); el2.setAttribute("data-cg", cg); glassEls.push(el2);
       }
       if (hasBg && night() && !fx && brightRgb(cs.backgroundColor, 200)) glow2.push({ el: el2, l: r.left + sx, t: r.top + sy, w: r.width, h: r.height, box: true, lv: 0 });
       if (!hasBg) continue;                      /* only blocks with a visible fill have an edge to light */
@@ -358,6 +432,14 @@ import * as THREE from "./vendor/three.module.min.js";
       }
       bx.push({ el: el2, l: r.left + (fx ? 0 : sx), t: r.top + (fx ? 0 : sy), w: r.width, h: r.height, rads: rads, fixed: fx, big: !!big });
     }
+    /* headings and section headers are driven under too, so they get a pane of glass as well (a faint veil of the page colour and a blur) */
+    Array.prototype.forEach.call(document.querySelectorAll("h1,h2,h3,h4,h5,h6,.sec-head,.kicker"), function (h) {
+      if (h.closest(SKIP_IN) || h.closest(".car-glass") || fixedAncestor(h, cache)) return;      /* (a heading inside a pane is already behind glass) */
+      var hr = h.getBoundingClientRect();
+      if (hr.width < 22 || hr.height < 10) return;
+      h.classList.add("above-car", "car-glass"); h.setAttribute("data-cg", "page"); glassEls.push(h);
+      if (glassIO) glassIO.observe(h);
+    });
     /* headings, section headers and the text of buttons and chips are driven under; everything else is small text to go around */
     var under = new Map(), obs = [];
     smallRows.forEach(function (q) {
@@ -494,7 +576,7 @@ import * as THREE from "./vendor/three.module.min.js";
 
   function setScale() {
     S = W < 640 ? 0.78 : 1;
-    car3d.scale.setScalar(S); shadowContact.scale.setScalar(S); shadowCast.scale.setScalar(S);
+    car3d.scale.setScalar(S); shadowContact.scale.setScalar(S); shadowCast.forEach(function (m) { m.scale.setScalar(S); });
     wheelbase = L * S;
     vMaxF = 400 * S; vMaxR = 140 * S; aMax = 480 * S; aBrake = 950 * S; aLat = 1000 * S;
     offX = 26 * S; offY = 30 * S;
@@ -870,24 +952,36 @@ import * as THREE from "./vendor/three.module.min.js";
     revOn = car.mode === -1 && simTime - revT < 0.9;
     revMat.opacity = revOn ? 1 : 0;
     tailMat.opacity = brakeOn ? 1 : 0;
-    headMat.opacity = isDark() ? 1 : 0;
-    /* the glint: its place and strength follow the car's heading against a fixed sun */
-    if (!isDark()) {
-      var gc = Math.cos(car.th), gs = Math.sin(car.th), sxs = -0.6, sys = 0.8;      /* sun direction, in scene axes */
+    var sky = skyStep(performance.now(), dt);
+    headMat.opacity = lampK;
+    /* the sun on the paint: its colour, and the glint, which follows the car's heading against the sun of the moment */
+    bodyMat.color.setRGB(sky[7][0], sky[7][1], sky[7][2]);
+    var dayK = sky[6];
+    if (dayK > 0.01) {
+      var gc = Math.cos(car.th), gs = Math.sin(car.th), sxs = sky[4], sys = sky[5];      /* sun direction, in scene axes */
       var glx = sxs * gc - sys * gs, gly = sxs * gs + sys * gc;
       glintMat.uniforms.uC.value.set(0.5 + glx * 1.0 / 4.9, 0.5 + gly * 0.42 / 2.5);
-      glintMat.uniforms.uK.value = Math.min(1, 0.34 + 0.8 * Math.abs(gly) + 0.15 * Math.max(0, glx));
+      glintMat.uniforms.uK.value = Math.min(1, 0.34 + 0.8 * Math.abs(gly) + 0.15 * Math.max(0, glx)) * dayK;
       glintMesh.visible = true;
     } else glintMesh.visible = false;
+    /* shadows: a tight one right under the tyres and the long one, both as long as the sun's height says and tinted by its light */
     var tilt = car3d.position.z;
     var lift = 1 - Math.min(0.55, tilt / 14);                  /* a hop lifts the car off its shadow */
-    var sa = night() ? 0 : 0.26;                                /* the car casts a shadow by day, none at night */
-    shadowContact.position.set(car.x + 1.4 + tilt * 0.4, -(car.y + 2 + tilt * 0.4), -6);
-    shadowCast.position.set(car.x + 3.6 + tilt * 0.6, -(car.y + 5.4 + tilt * 0.6), -6.5);
-    shadowContact.rotation.z = shadowCast.rotation.z = -car.th;
-    shadowContact.material.opacity = Math.min(0.6, sa * 1.4) * lift;
-    shadowCast.material.opacity = Math.min(0.28, sa * 0.7) * lift;
-    shadowContact.material.color.set("#000"); shadowCast.material.color.set("#000");
+    var sa = sky[2], sdx = sky[0] * S, sdy = sky[1] * S, sc = sky[3];
+    var scol = ((Math.round(sc[0]) << 16) | (Math.round(sc[1]) << 8) | Math.round(sc[2]));
+    var sl = Math.hypot(sdx, sdy) || 1, cox = sdx / sl * 2.4 * S, coy = sdy / sl * 2.4 * S;     /* the tight shadow leans a little towards the long one */
+    shadowContact.position.set(car.x + cox + tilt * 0.4, -(car.y + coy + tilt * 0.4), -6);
+    shadowContact.rotation.z = -car.th;
+    shadowContact.material.opacity = Math.min(0.8, sa * 2.6) * lift * Math.min(1, sa * 8);     /* dark right under the tyres, so the car sits on the page whatever the sun */
+    shadowContact.material.color.setHex(scol);
+    var NS = shadowCast.length, per = 1 - Math.pow(1 - Math.min(0.55, sa * 1.4), 1 / NS);     /* the stack of all the steps adds up to this under the car and thins out towards the far end */
+    for (var si = 0; si < NS; si++) {
+      var su = si / (NS - 1), m = shadowCast[si];                      /* from right under the car (no offset at all) to the far end, so the shadow always joins the car */
+      m.position.set(car.x + sdx * su + tilt * 0.6 * su, -(car.y + sdy * su + tilt * 0.6 * su), -6.5 - si * 0.01);
+      m.rotation.z = -car.th;
+      m.material.opacity = per * lift * (2.2 - 1.9 * su);                /* the steps nearest the car are the darkest; the shadow fades as it runs out */
+      m.material.color.setHex(scol);
+    }
     for (var i = 0; i < puffs.length; i++) {
       var p = puffs[i];
       if (p.age >= 1) { p.s.visible = false; continue; }
@@ -957,9 +1051,11 @@ import * as THREE from "./vendor/three.module.min.js";
   }
   var WARM = "250,252,255", COOL = "170,190,255";   /* neutral white; a cool tint only for big blocks */
   function drawLight() {
-    var dark = isDark();
+    var dark = lampK > 0.002;                   /* the lamps are lit only once the night colours have settled; they fade in */
     if (dark !== lightShown) { lightShown = dark; setLightDisplay(dark && enabled); }
     if (!dark || !enabled) return;
+    var lop = lampK.toFixed(3);
+    if (lop !== lightOp) { lightOp = lop; lightCv.style.opacity = beamEl.style.opacity = satEl.style.opacity = lop; }
     var c = lctx;
     c.setTransform(lightScale, 0, 0, lightScale, 0, 0);
     c.clearRect(0, 0, W, H);
@@ -1171,7 +1267,7 @@ import * as THREE from "./vendor/three.module.min.js";
     drawLight();
     bumpStep();
     drawFx();
-    var settled = Math.abs(car.v) < 0.5 && Math.abs(car.delta) < 0.02 && !car.hop && puffs.every(function (p) { return p.age >= 1; }) && fxIdle();
+    var settled = Math.abs(car.v) < 0.5 && Math.abs(car.delta) < 0.02 && !car.hop && puffs.every(function (p) { return p.age >= 1; }) && fxIdle() && !skyBusy(t);
     var near = pointer && (Math.hypot(goalX - car.x, goalY - car.y) < 14 * S || closeTime > 4.5);
     if (settled && !roam && (near || !pointer)) {
       if (!idleSince) idleSince = t;
@@ -1233,12 +1329,18 @@ import * as THREE from "./vendor/three.module.min.js";
   /* a tap that lands on the car should not also press the link or button underneath it */
   window.addEventListener("click", function (e) { if (carHit) { carHit = false; e.preventDefault(); e.stopPropagation(); } }, true);
   window.addEventListener("scroll", function () { wake(); }, { passive: true });
-  new MutationObserver(function () { wake(); }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  new MutationObserver(function () { wake(); }).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-palette"] });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { wake(); });
-  new MutationObserver(function () { scheduleRebuild(30); }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  new MutationObserver(function () { scheduleRebuild(1300); }).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-palette"] });   /* the colours blend for 1.2 s; read them once they have settled */
   window.addEventListener("resize", function () { resize(); scheduleRebuild(200); wake(); });
   if ("ResizeObserver" in window) new ResizeObserver(function () { scheduleRebuild(500); }).observe(document.body);
   new MutationObserver(function () { scheduleRebuild(700); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  /* a box whose class changes may change its fill (an active filter chip, say): look again, ignoring the classes this script adds itself */
+  var OWN_CLS = /^(above-car|car-glass|car-glass-abs|cg-vis|lit-b\d)$/;
+  function stripCls(s) { return (s || "").split(/\s+/).filter(function (c) { return c && !OWN_CLS.test(c); }).sort().join(" "); }
+  new MutationObserver(function (recs) {
+    for (var i = 0; i < recs.length; i++) if (stripCls(recs[i].oldValue) !== stripCls(recs[i].target.getAttribute("class"))) { scheduleRebuild(350); return; }
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"], attributeOldValue: true, subtree: true });
   window.addEventListener("load", function () { scheduleRebuild(300); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { scheduleRebuild(200); });
   document.addEventListener("visibilitychange", function () { if (document.hidden) stopLoop(); else wake(); });
@@ -1248,7 +1350,7 @@ import * as THREE from "./vendor/three.module.min.js";
   btn.type = "button"; btn.className = "toycar-btn";
   btn.title = "Toy car on or off"; btn.setAttribute("aria-label", "Toy car on or off");
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/><path d="M5 12h14"/></svg>';
-  function syncBtn() { btn.setAttribute("aria-pressed", String(enabled)); btn.classList.toggle("on", enabled); canvas.style.display = enabled ? "" : "none"; lightShown = !isDark(); if (!enabled) { setLightDisplay(false); clearFx(); fxCv.style.display = "none"; fxShown = false; } }
+  function syncBtn() { btn.setAttribute("aria-pressed", String(enabled)); btn.classList.toggle("on", enabled); root.classList.toggle("car-on", enabled); canvas.style.display = enabled ? "" : "none"; lightShown = !(lampK > 0.002); if (!enabled) { setLightDisplay(false); clearFx(); fxCv.style.display = "none"; fxShown = false; } }
   btn.addEventListener("click", function () {
     enabled = !enabled; store.set("toycar", enabled ? "on" : "off"); syncBtn();
     lastScrollY = window.pageYOffset || 0;

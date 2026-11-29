@@ -3,25 +3,68 @@
   "use strict";
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  /* ---------- Theme: sunrise -> noon -> sunset -> night ----------
+     data-palette names the palette; data-theme stays "light" or "dark" (night is the only dark one) so the rules written for light and dark keep working. */
   var root = document.documentElement;
-
   var themeBtn = $("#theme-toggle");
-  function current() { return root.getAttribute("data-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
-  function sync() {
-    if (!themeBtn) return;
-    var dark = current() === "dark";
-    themeBtn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
-    themeBtn.setAttribute("aria-pressed", String(dark));
+  var ORDER = ["sunrise", "noon", "sunset", "night"];
+  var NAME = { sunrise: "Sunrise", noon: "Noon", sunset: "Sunset", night: "Night" };
+  /* the button is a small sky (see style.css): a horizon, a sun and a moon that slide along the arc as the palette changes */
+  var SKY = '<svg class="tg" viewBox="0 0 24 24" fill="none" stroke-linecap="round" aria-hidden="true">' +
+    '<defs><clipPath id="tg-sky"><rect x="-4" y="-6" width="32" height="23.5"/></clipPath></defs>' +
+    '<g clip-path="url(#tg-sky)">' +
+      '<g class="tg-star"><circle cx="5.5" cy="5.5" r=".8"/><circle cx="18.5" cy="4.5" r=".65"/><circle cx="19.5" cy="11" r=".55"/></g>' +
+      '<g class="tg-sun"><path class="tg-ray" stroke-width="1.6" d="M5.2 0h1.6M-5.2 0h-1.6M0 5.2v1.6M0-5.2v-1.6M3.68 3.68l1.13 1.13M-3.68-3.68l-1.13-1.13M3.68-3.68l1.13-1.13M-3.68 3.68l-1.13 1.13"/><circle class="tg-sun-core" r="3.3"/></g>' +
+      '<g class="tg-moon"><g transform="scale(.42) translate(-12 -12)"><path class="tg-moon-core" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></g></g>' +
+    '</g>' +
+    '<path class="tg-hz" stroke-width="1.6" d="M2 17.5h20"/><path class="tg-hz" stroke-width="1.4" opacity=".5" d="M7 20.7h10M10 23.4h4"/></svg>';
+  function palette() {
+    var p = root.getAttribute("data-palette");
+    if (ORDER.indexOf(p) >= 0) return p;
+    var th = root.getAttribute("data-theme");
+    return (th ? th === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches) ? "night" : "noon";
+  }
+  /* the favicon is the signature in the palette's accent on its background */
+  var favHref = null, favSrc = null, favUrl = null;
+  function favicon() {
+    var link = $('link[rel="icon"][type="image/svg+xml"]');
+    if (!link || !window.fetch || !window.Blob || !URL.createObjectURL) return;
+    if (!favHref) favHref = link.href;
+    function put() {
+      var cs = getComputedStyle(root), dark = root.getAttribute("data-theme") === "dark";
+      var css = "<style>.bg{fill:" + cs.getPropertyValue("--bg").trim() + ";stroke:" + (dark ? "none" : cs.getPropertyValue("--line").trim()) + ";stroke-width:6}.ink{fill:" + cs.getPropertyValue("--accent").trim() + ";stroke:" + cs.getPropertyValue("--accent").trim() + "}</style>";
+      var url = URL.createObjectURL(new Blob([favSrc.replace(/<style>[\s\S]*?<\/style>/, css)], { type: "image/svg+xml" }));
+      if (favUrl) URL.revokeObjectURL(favUrl);
+      favUrl = url; link.href = url;
+    }
+    if (favSrc) put(); else fetch(favHref).then(function (r) { return r.text(); }).then(function (t) { favSrc = t; put(); }).catch(function () {});
+  }
+  function syncThemeBtn() {
+    var p = palette(), next = ORDER[(ORDER.indexOf(p) + 1) % ORDER.length];
+    if (themeBtn) {
+      if (!themeBtn.querySelector(".tg")) themeBtn.innerHTML = SKY;   /* built once; CSS moves the sun and moon when the palette changes */
+      themeBtn.setAttribute("aria-label", "Theme: " + NAME[p] + ". Switch to " + NAME[next]);
+      themeBtn.setAttribute("title", NAME[p] + " (next: " + NAME[next] + ")");
+    }
+  }
+  function chrome() {
+    var bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+    $$('meta[name="theme-color"]').forEach(function (m) { m.setAttribute("content", bg); });
+    favicon();
+  }
+  var chromeTimer = 0;
+  function setPalette(p) {
+    root.setAttribute("data-palette", p);
+    root.setAttribute("data-theme", p === "night" ? "dark" : "light");
+    try { localStorage.setItem("theme", p); } catch (e) {}
+    syncThemeBtn();
+    clearTimeout(chromeTimer); chromeTimer = setTimeout(chrome, 1300);
   }
   if (themeBtn) {
-    themeBtn.addEventListener("click", function () {
-      var next = current() === "dark" ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      try { localStorage.setItem("theme", next); } catch (e) {}
-      sync();
-    });
-    sync();
+    themeBtn.addEventListener("click", function () { setPalette(ORDER[(ORDER.indexOf(palette()) + 1) % ORDER.length]); });
+    syncThemeBtn();
   }
+  chrome();
 
   var menuBtn = $("#menu-toggle"), links = $("#nav-links");
   if (menuBtn && links) {
