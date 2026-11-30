@@ -147,6 +147,20 @@ import * as THREE from "./vendor/three.module.min.js";
   });
   var glintMesh = new THREE.Mesh(spriteGeo, glintMat); glintMesh.position.z = 9.4; glintMesh.visible = false; body.add(glintMesh);
 
+  /* light and shade across the body: the side of the car that faces the light is brightened, in the colour of that light, and the side
+     away from it darkened, in the colour of its shadow. Cut to the car's outline by the sprite's alpha, and drawn under the lamps. */
+  var shadeMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { tBody: { value: texRed }, uDir: { value: new THREE.Vector2(0, 1) }, uD: { value: 0 }, uL: { value: 0 },
+                uDc: { value: new THREE.Vector3(0, 0, 0) }, uLc: { value: new THREE.Vector3(1, 1, 1) } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform sampler2D tBody; uniform vec2 uDir; uniform float uD, uL; uniform vec3 uDc, uLc; varying vec2 vUv;" +
+      "void main() { float a = texture2D(tBody, vUv).a; float s = dot((vUv - 0.5) * 2.0, uDir);" +
+      "float d = smoothstep(0.0, 0.85, -s) * uD, l = smoothstep(0.0, 0.85, s) * uL, w = d + l;" +
+      "gl_FragColor = vec4((uDc * d + uLc * l) / max(w, 0.0001), a * w); }"
+  });
+  var shadeMesh = new THREE.Mesh(spriteGeo, shadeMat); shadeMesh.position.z = 8.6; body.add(shadeMesh);
+
   /* wheels: drawn under the body, as in the real top view; the front pair turns with the steering */
   var wheelMat = new THREE.MeshBasicMaterial({ map: texWheel, transparent: true, alphaTest: 0.02, depthWrite: false });
   var frontWheels = [];
@@ -170,12 +184,14 @@ import * as THREE from "./vendor/three.module.min.js";
 
   /* the sun: where it stands decides how long the shadow is and which way it points, how bright the sun is on the paint,
      and the tint of the shadow. Each theme has its own; a change blends over the same 1.2 s as the page colours.
-     [shadow dx, dy (px, at the far end), shadow strength, shadow rgb, sun x, y (for the glint), daylight 0..1, body light rgb] */
+     [shadow length (px, at the far end), (unused), shadow strength, shadow rgb, (unused), (unused), daylight 0..1, body light rgb,
+      light x, y (the glow's centre, as a fraction of the window: the light the car is lit by and casts its shadow away from)]
+     The shadow points away from that light, to wherever the car is, and the car's sides are lit from it. */
   var SKY = {
-    sunrise: [ 30,  5, 0.24, [12, 30, 66],  -0.95, 0.30, 0.80, [0.93, 0.97, 1.00]],
-    noon:    [  4,  6, 0.28, [0, 0, 0],     -0.30, 0.90, 1.00, [1.00, 1.00, 1.00]],
-    sunset:  [-36,  7, 0.26, [52, 16, 10],   0.95, 0.30, 0.85, [1.00, 0.90, 0.80]],
-    night:   [  0,  1, 0.00, [0, 0, 0],     -0.30, 0.90, 0.00, [0.78, 0.82, 0.95]]
+    sunrise: [ 30, 0, 0.24, [12, 30, 66],  0, 0, 0.80, [0.93, 0.97, 1.00], -0.02, -0.04],     /* the glow at the top left corner */
+    noon:    [  9, 0, 0.28, [0, 0, 0],     0, 0, 1.00, [1.00, 1.00, 1.00],  0.50, -0.06],     /* the glow at the top, so the shadow is short */
+    sunset:  [ 36, 0, 0.26, [52, 16, 10],  0, 0, 0.85, [1.00, 0.90, 0.80],  1.02, -0.04],     /* the glow at the top right corner */
+    night:   [ 20, 0, 0.09, [0, 0, 0],     0, 0, 0.00, [0.78, 0.82, 0.95],  0.88,  0.09]      /* the moon's glow at the top right: a faint shadow */
   };
   var SKY_MS = 1200, LAMP_DELAY = 1300;
   function palName() { var p = root.getAttribute("data-palette"); return SKY[p] ? p : (night() ? "night" : "noon"); }
@@ -188,7 +204,7 @@ import * as THREE from "./vendor/three.module.min.js";
     var p = palName();
     if (p !== skyTo) { skyFrom = skyNowV; skyTo = p; skyT0 = now; if (p === "night") nightT0 = now; }
     var u = clamp((now - skyT0) / SKY_MS, 0, 1), e = u * u * u * (u * (6 * u - 15) + 10), T = SKY[skyTo], v = [];
-    for (var i = 0; i < 8; i++) {
+    for (var i = 0; i < 10; i++) {
       if (i === 3 || i === 7) { var f = skyFrom[i], t = T[i]; v.push([mix(f[0], t[0], e), mix(f[1], t[1], e), mix(f[2], t[2], e)]); }
       else v.push(mix(skyFrom[i], T[i], e));
     }
@@ -311,7 +327,15 @@ import * as THREE from "./vendor/three.module.min.js";
     GLASS_TOKENS.forEach(function (t) { tokProbe.style.backgroundColor = "var(" + t + ")"; map[getComputedStyle(tokProbe).backgroundColor] = t.slice(2); });
     return map;
   }
+  /* While the page is read, transitions are switched off (html.cg-scan): a box with a background transition (a round icon link, say)
+     would otherwise still show its old, see-through glass fill a moment after its classes are cleared, miss its theme colour, and
+     so lose its pane of glass until the next scan. */
   function collectPage() {
+    root.classList.add("cg-scan");
+    try { collectPageNow(); }
+    finally { void document.body.offsetWidth; root.classList.remove("cg-scan"); }
+  }
+  function collectPageNow() {
     marked.forEach(function (m) { m.classList.remove("above-car"); });
     marked = []; markedRects = [];
     glassEls.forEach(function (g) { g.classList.remove("above-car", "car-glass", "car-glass-abs", "cg-vis"); g.removeAttribute("data-cg"); if (glassIO) glassIO.unobserve(g); });
@@ -994,9 +1018,17 @@ import * as THREE from "./vendor/three.module.min.js";
     /* the sun on the paint: its colour, and the glint, which follows the car's heading against the sun of the moment */
     bodyMat.color.setRGB(sky[7][0], sky[7][1], sky[7][2]);
     var dayK = sky[6];
+    /* the light: the glow's centre. The shadow points from it to the car; the car is lit from the side that faces it. */
+    var lvx = car.x - sky[8] * W, lvy = car.y - sky[9] * H, ld = Math.hypot(lvx, lvy) || 1, ux = lvx / ld, uy = lvy / ld;
+    var gc = Math.cos(car.th), gs = Math.sin(car.th), sxs = -ux * 0.95, sys = uy * 0.95;      /* the direction to the light, in scene axes */
+    var glx = sxs * gc - sys * gs, gly = sxs * gs + sys * gc;                                 /* ... and in the car's own axes */
+    var shC = clamp(sky[0] / 36, 0, 1), shK = 0.45 + 0.55 * shC;                              /* a low light (a long shadow) shades the sides more */
+    shadeMat.uniforms.uDir.value.set(glx, gly);
+    shadeMat.uniforms.uD.value = (0.20 + 0.26 * dayK) * shK;
+    shadeMat.uniforms.uL.value = (0.13 + 0.22 * dayK) * shK;
+    shadeMat.uniforms.uDc.value.set(sky[3][0] / 255, sky[3][1] / 255, sky[3][2] / 255);
+    shadeMat.uniforms.uLc.value.set(Math.min(1, sky[7][0] + 0.1), Math.min(1, sky[7][1] + 0.1), Math.min(1, sky[7][2] + 0.1));
     if (dayK > 0.01) {
-      var gc = Math.cos(car.th), gs = Math.sin(car.th), sxs = sky[4], sys = sky[5];      /* sun direction, in scene axes */
-      var glx = sxs * gc - sys * gs, gly = sxs * gs + sys * gc;
       glintMat.uniforms.uC.value.set(0.5 + glx * 1.0 / 4.9, 0.5 + gly * 0.42 / 2.5);
       glintMat.uniforms.uK.value = Math.min(1, 0.34 + 0.8 * Math.abs(gly) + 0.15 * Math.max(0, glx)) * dayK;
       glintMesh.visible = true;
@@ -1004,7 +1036,8 @@ import * as THREE from "./vendor/three.module.min.js";
     /* shadows: a tight one right under the tyres and the long one, both as long as the sun's height says and tinted by its light */
     var tilt = car3d.position.z;
     var lift = 1 - Math.min(0.55, tilt / 14);                  /* a hop lifts the car off its shadow */
-    var sa = sky[2], sdx = sky[0] * S, sdy = sky[1] * S, sc = sky[3];
+    var shLen = sky[0] * clamp(0.75 + 0.5 * ld / Math.max(W, H), 0.75, 1.3);      /* (a car farther from the light casts a slightly longer shadow) */
+    var sa = sky[2], sdx = ux * shLen * S, sdy = uy * shLen * S, sc = sky[3];
     var scol = ((Math.round(sc[0]) << 16) | (Math.round(sc[1]) << 8) | Math.round(sc[2]));
     var sl = Math.hypot(sdx, sdy) || 1, cox = sdx / sl * 2.4 * S, coy = sdy / sl * 2.4 * S;     /* the tight shadow leans a little towards the long one */
     shadowContact.position.set(car.x + cox + tilt * 0.4, -(car.y + coy + tilt * 0.4), -6);
@@ -1016,7 +1049,7 @@ import * as THREE from "./vendor/three.module.min.js";
       var su = si / (NS - 1), m = shadowCast[si];                      /* from right under the car (no offset at all) to the far end, so the shadow always joins the car */
       m.position.set(car.x + sdx * su + tilt * 0.6 * su, -(car.y + sdy * su + tilt * 0.6 * su), -6.5 - si * 0.01);
       m.rotation.z = -car.th;
-      m.material.opacity = per * lift * (2.2 - 1.9 * su);                /* the steps nearest the car are the darkest; the shadow fades as it runs out */
+      m.material.opacity = per * lift * (0.1 + 2.7 * Math.pow(1 - su, 1.6));      /* the steps nearest the car are the darkest; the shadow fades steadily as it runs out */
       m.material.color.setHex(scol);
     }
     for (var i = 0; i < puffs.length; i++) {
