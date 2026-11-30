@@ -5,7 +5,7 @@
 /* ---------- Tokens ---------- */
 /* The colour tokens are registered as real colours, so changing the palette fades every colour on the page into the next
    (browsers without @property just switch at once). A steep curve in the middle keeps the moment where text and background\n   share a brightness short when the blend crosses between light and dark. */
-@property --bg { syntax: "<color>"; inherits: true; initial-value: #fcfcfb; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
 @property --surface { syntax: "<color>"; inherits: true; initial-value: #f4f4f3; }
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #121212; }
 @property --muted { syntax: "<color>"; inherits: true; initial-value: #5d5f60; }
@@ -16,8 +16,20 @@
 @property --accent-ink { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
 html { transition: --bg 1.2s cubic-bezier(.65, 0, .35, 1), --surface 1.2s cubic-bezier(.65, 0, .35, 1), --ink 1.2s cubic-bezier(.65, 0, .35, 1), --muted 1.2s cubic-bezier(.65, 0, .35, 1), --line 1.2s cubic-bezier(.65, 0, .35, 1), --chip 1.2s cubic-bezier(.65, 0, .35, 1), --accent 1.2s cubic-bezier(.65, 0, .35, 1), --accent-soft 1.2s cubic-bezier(.65, 0, .35, 1), --accent-ink 1.2s cubic-bezier(.65, 0, .35, 1); }
 @media (prefers-reduced-motion: reduce) { html { transition: none; } }
+
+/* The sun glow: one fixed layer behind the page whose centre, colour, size and strength are animated variables, so the
+   glow travels from theme to theme with the same easing as the colours (body::before, below). */
+@property --gx { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+@property --gy { syntax: "<percentage>"; inherits: true; initial-value: -6%; }
+@property --gr { syntax: "<length>"; inherits: true; initial-value: 70vmax; }
+@property --gc { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --ga { syntax: "<number>"; inherits: true; initial-value: .95; }
+@property --gw { syntax: "<color>"; inherits: true; initial-value: rgba(18, 18, 18, .03); }
+html { transition-property: --bg, --surface, --ink, --muted, --line, --chip, --accent, --accent-soft, --accent-ink, --gx, --gy, --gr, --gc, --ga, --gw;
+       transition-duration: 1.2s; transition-timing-function: cubic-bezier(.65, 0, .35, 1); }
+@media (prefers-reduced-motion: reduce) { html { transition: none; } }
 :root {
-  --bg: #fcfcfb;                /* noon: a neutral white + sea green (the default light palette) */
+  --bg: #ffffff;                /* noon: pure white + sea green (the default light palette) */
   --surface: #f4f4f3;
   --ink: #121212;
   --muted: #5d5f60;
@@ -73,6 +85,11 @@ html[data-theme="dark"] {      /* night: graphite + amber */
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .35);
   color-scheme: dark;
 }
+/* Where the sun is, and what it looks like. Noon is the default (top, soft bright yellow). */
+:root { --gx: 50%; --gy: -6%; --gr: 70vmax; --gc: #ffe03d; --ga: .62; --gw: rgba(0, 0, 0, 0); }
+html[data-palette="sunrise"] { --gx: -2%; --gy: -4%; --gr: 88vmax; --gc: #ffe27a; --ga: .8; --gw: rgba(0, 0, 0, 0); }   /* from the top left corner: soft yellow */
+html[data-palette="sunset"]  { --gx: 102%; --gy: -4%; --gr: 90vmax; --gc: #ff8a2a; --ga: .74; --gw: rgba(0, 0, 0, 0); }  /* from the top right corner: orange */
+html[data-theme="dark"]      { --gx: 88%; --gy: 9%; --gr: 60vmax; --gc: #f4f7ff; --ga: .36; --gw: rgba(0, 0, 0, 0); }    /* night: a soft white moon glow, top right */
 
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
@@ -86,6 +103,19 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
+/* the sun glow itself: it sits at the top of the page and scrolls away with it, behind everything (the car and all page
+   content paint above it) */
+body::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100vh; z-index: -3; pointer-events: none;
+  background:
+    radial-gradient(circle at var(--gx) var(--gy),
+      color-mix(in srgb, var(--gc) calc(var(--ga) * 100%), transparent) 0,
+      color-mix(in srgb, var(--gc) calc(var(--ga) * 46%), transparent) calc(var(--gr) * .34),
+      color-mix(in srgb, var(--gc) calc(var(--ga) * 14%), transparent) calc(var(--gr) * .66),
+      transparent var(--gr)),
+    linear-gradient(var(--gw), var(--gw));
+}
+@media print { body::before { display: none; } }
 img { max-width: 100%; height: auto; display: block; }
 a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -172,12 +202,6 @@ html[data-palette="night"]   #theme-toggle .tg-star { opacity: 1; }
 
 /* ---------- Hero ---------- */
 .hero { position: relative; overflow: hidden; padding: clamp(48px, 9vw, 104px) 0 clamp(40px, 6vw, 72px); }
-.hero::before {
-  content: ""; position: absolute; inset: -20% -10% auto auto; width: 620px; height: 620px; z-index: -1;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%);
-  filter: blur(10px);
-}
-html[data-theme="dark"] .hero::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 9%, transparent), transparent 70%); }   /* a cool graphite glow, not the accent */
 .hero::after {
   content: ""; position: absolute; inset: 0; z-index: -2; opacity: .5;
   background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
