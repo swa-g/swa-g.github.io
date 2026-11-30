@@ -728,6 +728,8 @@
   }
 
   var yr = $("#year"); if (yr) yr.textContent = new Date().getFullYear();
+  /* "36 years", "14 years" in the About text: counted from the year in data-since, so they stay right without editing */
+  $$("[data-since]").forEach(function (el) { var n = new Date().getFullYear() - parseInt(el.getAttribute("data-since"), 10); if (n > 0) el.textContent = n; });
 })();
 
 
