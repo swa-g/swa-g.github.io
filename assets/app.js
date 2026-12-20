@@ -66,6 +66,31 @@
   }
   chrome();
 
+  /* ---------- Handwritten hint: an arrow up to the theme button, shown until the visitor first uses it ---------- */
+  (function () {
+    var KEY = "themeHintSeen", nav = themeBtn && themeBtn.closest(".nav"), hint;
+    try { if (!nav || localStorage.getItem(KEY) === "1") return; } catch (e) { return; }
+    hint = document.createElement("div");
+    hint.className = "theme-hint";
+    hint.setAttribute("aria-hidden", "true");
+    hint.innerHTML = '<span>try another time of day!</span><svg viewBox="0 0 56 54"><path class="th-line" d="M3 47C21 50 43 38 47 6"/><path class="th-head" d="M39.5 13.5 47.2 5l5.3 9.8"/></svg>';
+    nav.appendChild(hint);
+    /* the arrow's tip is 8px in from the hint's right edge: put it under the middle of the button */
+    function place() { var n = nav.getBoundingClientRect(), b = themeBtn.getBoundingClientRect(); hint.style.setProperty("--hint-right", Math.max(4, n.right - (b.left + b.width / 2) - 8) + "px"); }
+    function onScroll() { hint.classList.toggle("show", window.scrollY < 120); }
+    place();
+    setTimeout(onScroll, 900);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", place);
+    themeBtn.addEventListener("click", function () {
+      try { localStorage.setItem(KEY, "1"); } catch (e) {}
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", place);
+      hint.classList.remove("show");
+      setTimeout(function () { hint.remove(); }, 600);
+    }, { once: true });
+  })();
+
   /* ---------- Mobile menu ---------- */
   var menuBtn = $("#menu-toggle"), links = $("#nav-links");
   if (menuBtn && links) {
