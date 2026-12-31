@@ -68,7 +68,7 @@
 
   /* ---------- Pop-up under the theme button: home page only, once per browser. It closes after 5 seconds, on scroll or on a click ---------- */
   (function () {
-    var KEY = "themeMagicSeen", nav = themeBtn && themeBtn.closest(".nav"), box, timer, y0;
+    var KEY = "themeMagicSeen", nav = themeBtn && themeBtn.closest(".nav"), box, timer, y0, tries = 0;
     try { if (!nav || localStorage.getItem(KEY) === "1") return; } catch (e) { return; }
     box = document.createElement("button");
     box.type = "button"; box.className = "magic"; box.textContent = "CLICK THIS TO SEE MAGIC";
@@ -86,6 +86,7 @@
     }
     function open() {
       if (document.hidden) { document.addEventListener("visibilitychange", open, { once: true }); return; }   /* wait until someone is looking */
+      if (root.classList.contains("intro") && tries++ < 40) { setTimeout(open, 250); return; }   /* wait until the signature intro has cleared */
       nav.appendChild(box); place(); void box.offsetWidth; box.classList.add("show");
       try { localStorage.setItem(KEY, "1"); } catch (e) {}
       y0 = window.scrollY;
