@@ -118,7 +118,7 @@
       choose(w, show); show("cpu");
     },
     cpu: function (w) {
-      var o = outs(w), list = $(".cells", w), say = o.say, step = $('[data-a="step"]', w), cells = {}, P = ["LOAD 10", "ADD 11", "STORE 12", "STOP"], s, inp = {};
+      var o = outs(w), list = $(".cells", w), say = o.say, step = $('[data-a="step"]', w), back = $('[data-a="back"]', w), count = 0, cells = {}, P = ["LOAD 10", "ADD 11", "STORE 12", "STOP"], s, inp = {};
       [0, 1, 2, 3, null, 10, 11, 12].forEach(function (a) {
         if (a === null) { list.appendChild(el("li", "gap", "⋮")); return; }
         var li = el("li"), box = el("span"); li.appendChild(el("small", "", a)); li.appendChild(box); list.appendChild(li); cells[a] = li;
@@ -132,8 +132,9 @@
         $$(".phases span", w).forEach(function (p, i) { p.classList.toggle("on", i === phase); });
         o.pc.textContent = s.pc; o.ir.textContent = s.ir || "–"; o.acc.textContent = s.acc; $("span", cells[12]).textContent = s.r;
       }
-      function reset() { s = { pc: 0, ir: "", acc: 0, r: 0, ph: 0, cur: 0 }; step.disabled = false; mark(-1, 0, -1); say.textContent = "Ready. The program counter points to box 0, where the program starts."; }
+      function reset() { s = { pc: 0, ir: "", acc: 0, r: 0, ph: 0, cur: 0 }; count = 0; back.disabled = true; step.disabled = false; mark(-1, 0, -1); say.textContent = "Ready. The program counter points to box 0, where the program starts."; }
       function go() {
+        count++; back.disabled = false;
         var a = +s.ir.split(" ")[1], op = s.ir.split(" ")[0];
         if (s.ph === 0) { s.cur = s.pc; s.ir = P[s.pc]; s.pc++; mark(0, -1, s.cur); say.textContent = "Fetch: copy the instruction from box " + s.cur + " into the processor. The program counter moves on to " + s.pc + "."; s.ph = 1; return; }
         if (s.ph === 1) { mark(1, s.cur, -1); say.textContent = "Decode: " + { LOAD: "LOAD means “copy a number from memory”. The number is in box " + a + ".", ADD: "ADD means “add a number from memory”. The number is in box " + a + ".", STORE: "STORE means “copy the accumulator to memory”. It goes to box " + a + ".", STOP: "STOP means the program is finished." }[op]; s.ph = 2; return; }
@@ -143,7 +144,9 @@
         if (op === "STOP") { say.textContent = "Execute: the machine stops. The answer, " + s.r + ", is in box 12."; step.disabled = true; }
         mark(2, s.cur, op === "STOP" ? -1 : a); s.ph = 0;
       }
-      step.addEventListener("click", go); $('[data-a="reset"]', w).addEventListener("click", reset); reset();
+      step.addEventListener("click", go);
+      back.addEventListener("click", function () { var n = count - 1; reset(); while (n-- > 0) go(); });   /* replay, one step shorter */
+      $('[data-a="reset"]', w).addEventListener("click", reset); reset();
     },
     encode: function (w) {
       var o = outs(w), r = $("input", w), op = "LOAD", C = { LOAD: 1, ADD: 2, STORE: 3, STOP: 15 };
@@ -154,11 +157,11 @@
       choose(w, function (k) { op = k; show(); }); r.addEventListener("input", show); show();
     },
     translate: function (w) {
-      var box = $("input", w), step = $('[data-a="step"]', w), n, seq, out = ["Hello", "5", "Bye"];
+      var box = $("input", w), step = $('[data-a="step"]', w), back = $('[data-a="back"]', w), n, seq, out = ["Hello", "5", "Bye"];
       function src() { return ['print("Hello")', "print(2 + 3)", box.checked ? 'prnt("Bye")' : 'print("Bye")']; }
       var S = { c: $('[data-side="c"]', w), i: $('[data-side="i"]', w) };
       function reset() {
-        n = 0; step.disabled = false;
+        n = 0; back.disabled = true; step.disabled = false;
         ["c", "i"].forEach(function (k) {
           var ol = $(".code", S[k]); ol.textContent = ""; src().forEach(function (t) { var li = el("li", "", t); li.appendChild(el("small")); ol.appendChild(li); });
           $(".out", S[k]).textContent = "";
@@ -182,7 +185,9 @@
         if (e[2]) { var p = $(".out", S[k]); p.textContent += (p.textContent ? "\n" : "") + e[2]; }
         $(".say", S[k]).textContent = e[3]; if (e[4]) $('[data-o="file"]', S[k]).textContent = e[4];
       }
-      step.addEventListener("click", function () { apply("c"); apply("i"); n++; if (n >= Math.max(seq.c.length, seq.i.length)) step.disabled = true; });
+      function go() { apply("c"); apply("i"); n++; back.disabled = false; if (n >= Math.max(seq.c.length, seq.i.length)) step.disabled = true; }
+      step.addEventListener("click", go);
+      back.addEventListener("click", function () { var k = n - 1; reset(); while (k-- > 0) go(); });
       $('[data-a="reset"]', w).addEventListener("click", reset); box.addEventListener("change", reset); reset();
     },
     quiz: function (w) {

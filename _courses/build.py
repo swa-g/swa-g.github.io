@@ -14,7 +14,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "1"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "2"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -30,6 +30,8 @@ ICONS = {
     "disk": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 17h.01M12 17h4"/>',
     "keyboard": '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
     "pot": '<path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 12h2M20 12h2M9 3c-1 1.500 1 2.500 0 4M14 3c-1 1.500 1 2.500 0 4"/>',
+    "left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    "right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "check": '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
 }
 
@@ -166,17 +168,23 @@ def course(folder):
     for i, s in enumerate(stops):
         text = expand((d / (s["id"] + ".html")).read_text(encoding="utf-8")).rstrip()
         nxt = stops[i + 1] if i + 1 < n else None
+        prv = stops[i - 1] if i else None
+        # arrows at the top only move between lessons; the buttons at the end also mark this one as done (not "back")
+        arrow = lambda x, ic, word: ('<a class="icon-btn" href="%s%s.html" aria-label="%s: %s" title="%s: %s">%s</a>' % (url, x["id"], word, x["title"], word, x["title"], icon(ic))
+                                     if x else '<span class="icon-btn off" aria-hidden="true">%s</span>' % icon(ic))
+        hop = '<div class="hop">%s%s</div>' % (arrow(prv, "left", "Previous"), arrow(nxt, "right", "Next"))
         segs = "".join('<i data-stop="%s"%s></i>' % (x["id"], ' class="now"' if x is s else "") for x in stops)
-        end = '''<div class="finish"><a class="btn primary" data-finish href="{u}">{l}</a>{nx}</div>'''.format(
+        end = '''<div class="finish">{pv}<a class="btn primary" data-finish href="{u}">{l}</a>{nx}</div>'''.format(
             u=url, l="Finish and drive on" if nxt else "Back to the road",
-            nx='<a class="btn" data-finish href="%s%s.html">Next: %s</a>' % (url, nxt["id"], nxt["title"]) if nxt else "")
+            pv='<a class="btn" href="%s%s.html">%s%s</a>' % (url, prv["id"], icon("left"), prv["title"]) if prv else "",
+            nx='<a class="btn" data-finish href="%s%s.html">%s%s</a>' % (url, nxt["id"], nxt["title"], icon("right")) if nxt else "")
         write("%s/%s.html" % (out, s["id"]), "%s%s.html" % (url, s["id"]), "%s, %s" % (s["title"], c["title"]), s["desc"] + ".",
               '''    <div class="wrap lesson">
-      <div class="l-top">%s<div class="segs" role="img" aria-label="Stop %d of %d">%s</div></div>
+      <div class="l-top">%s<div class="segs" role="img" aria-label="Stop %d of %d">%s</div>%s</div>
       <h1>%s</h1>
 %s
       %s
-    </div>''' % (crumbs((url, c["title"])), i + 1, n, segs, s["title"], text, end),
+    </div>''' % (crumbs((url, c["title"])), i + 1, n, segs, hop, s["title"], text, end),
               "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), js)
 
 
