@@ -66,29 +66,34 @@
   }
   chrome();
 
-  /* ---------- Handwritten hint: an arrow up to the theme button, shown until the visitor first uses it ---------- */
+  /* ---------- Pop-up under the theme button: home page only, once per browser. It closes after 5 seconds, on scroll or on a click ---------- */
   (function () {
-    var KEY = "themeHintSeen", nav = themeBtn && themeBtn.closest(".nav"), hint;
+    var KEY = "themeMagicSeen", nav = themeBtn && themeBtn.closest(".nav"), box, timer, y0;
     try { if (!nav || localStorage.getItem(KEY) === "1") return; } catch (e) { return; }
-    hint = document.createElement("div");
-    hint.className = "theme-hint";
-    hint.setAttribute("aria-hidden", "true");
-    hint.innerHTML = '<span>try another time of day!</span><svg viewBox="0 0 56 54"><path class="th-line" d="M3 47C21 50 43 38 47 6"/><path class="th-head" d="M39.5 13.5 47.2 5l5.3 9.8"/></svg>';
-    nav.appendChild(hint);
-    /* the arrow's tip is 8px in from the hint's right edge: put it under the middle of the button */
-    function place() { var n = nav.getBoundingClientRect(), b = themeBtn.getBoundingClientRect(); hint.style.setProperty("--hint-right", Math.max(4, n.right - (b.left + b.width / 2) - 8) + "px"); }
-    function onScroll() { hint.classList.toggle("show", window.scrollY < 120); }
-    place();
-    setTimeout(onScroll, 900);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", place);
-    themeBtn.addEventListener("click", function () {
+    box = document.createElement("button");
+    box.type = "button"; box.className = "magic"; box.textContent = "CLICK THIS TO SEE MAGIC";
+    /* centred under the button where there is room; the pointer always sits under the middle of the button */
+    function place() {
+      var n = nav.getBoundingClientRect(), b = themeBtn.getBoundingClientRect(), c = n.right - (b.left + b.width / 2), r = Math.max(12, c - box.offsetWidth / 2);
+      box.style.right = r + "px"; box.style.setProperty("--tip", c - r + "px");
+    }
+    function onScroll() { if (Math.abs(window.scrollY - y0) > 8) close(); }
+    function close() {
+      clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", place); themeBtn.removeEventListener("click", close);
+      box.classList.remove("show");
+      setTimeout(function () { box.remove(); }, 350);
+    }
+    function open() {
+      if (document.hidden) { document.addEventListener("visibilitychange", open, { once: true }); return; }   /* wait until someone is looking */
+      nav.appendChild(box); place(); void box.offsetWidth; box.classList.add("show");
       try { localStorage.setItem(KEY, "1"); } catch (e) {}
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", place);
-      hint.classList.remove("show");
-      setTimeout(function () { hint.remove(); }, 600);
-    }, { once: true });
+      y0 = window.scrollY;
+      window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("resize", place);
+      themeBtn.addEventListener("click", close); box.addEventListener("click", close);
+      timer = setTimeout(close, 5000);
+    }
+    setTimeout(open, 900);
   })();
 
   /* ---------- Mobile menu ---------- */
