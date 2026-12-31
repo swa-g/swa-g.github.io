@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inside a compiler, Programming Basics | Swarnendu Ghosh</title>
+  <meta name="description" content="Tokens, trees, instructions, linking.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/basics/inside-a-compiler.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=3">
+</head>
+<body data-course="programming-basics" data-stop="inside-a-compiler">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/basics/">Programming Basics</a></nav><div class="segs" role="img" aria-label="Stop 9 of 11"><i data-stop="what-a-computer-does"></i><i data-stop="zeros-and-ones"></i><i data-stop="text-images-fractions"></i><i data-stop="logic-gates"></i><i data-stop="inside-the-machine"></i><i data-stop="how-a-processor-works"></i><i data-stop="from-bits-to-languages"></i><i data-stop="compilers-and-interpreters"></i><i data-stop="inside-a-compiler" class="now"></i><i data-stop="virtual-machines"></i><i data-stop="checkpoint"></i></div><div class="hop"><a class="icon-btn" href="/courses/programming/basics/compilers-and-interpreters.html" aria-label="Previous: Compilers and interpreters" title="Previous: Compilers and interpreters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" href="/courses/programming/basics/virtual-machines.html" aria-label="Next: Bytecode and virtual machines" title="Next: Bytecode and virtual machines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <h1>Inside a compiler</h1>
+<p class="lead">How does a program read another program? It seems to need understanding, but it's really a chain of small, mechanical steps. In this lesson you'll type a line of code and watch a working compiler take it apart and put it back together as instructions.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Name the main stages of a compiler and what each one does</li><li>Draw the syntax tree of an expression</li><li>Explain how a grammar settles which operation comes first</li><li>Follow a C file until it is a running program</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-whole-route">The whole route</a></li><li><a href="#stage-1-from-characters-to-words">Stage 1: from characters to words</a></li><li><a href="#stage-2-from-words-to-structure">Stage 2: from words to structure</a></li><li><a href="#between-the-stages-does-it-make-sense">Between the stages: does it make sense?</a></li><li><a href="#stage-3-from-the-tree-to-instructions">Stage 3: from the tree to instructions</a></li><li><a href="#stage-4-do-less-work">Stage 4: do less work</a></li><li><a href="#from-one-file-to-a-running-program">From one file to a running program</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+
+<h2 id="the-whole-route">The whole route</h2>
+<div class="route"><div><b>Characters</b><code>x = 1 + 2</code></div><div><b>Tokens</b><code>x, =, 1, +, 2</code></div><div><b>Tree</b><code>=(x, +(1, 2))</code></div><div><b>Instructions</b><code>t1 = 1 + 2</code></div><div><b>Optimised</b><code>x = 3</code></div></div>
+<p>Each stage takes a simpler job off the next one. Type any formula with names, numbers, + − * / and brackets, and look at each stage. The three buttons load examples, and one of them has a mistake in it.</p>
+<div class="widget" data-widget="compiler"><h3>A small compiler</h3></div>
+
+<h2 id="stage-1-from-characters-to-words">Stage 1: from characters to words</h2>
+<p>The <b>lexer</b> reads characters from left to right and groups them into <b>tokens</b>: names, numbers, operators, brackets. It drops spaces and comments. It doesn't care whether the tokens make sense together. For the lexer, <code>* * 3 (</code> is four perfectly good tokens.</p>
+<p>It always takes the longest piece that fits. This is why <code>total2</code> is one name, and not the name “total” followed by the number 2.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> How many tokens are in “count = count + 10”?</p><div class="opts"><button type="button">4</button><button type="button">5</button><button type="button">13</button></div><p class="why" aria-live="polite" hidden>count, =, count, + and 10. Spaces aren't tokens, and 10 is a single number.</p></div>
+
+<h2 id="stage-2-from-words-to-structure">Stage 2: from words to structure</h2>
+<p>A list of tokens is flat, but meaning has levels. In <code>b + c * 2</code> the multiplication belongs together. The <b>parser</b> builds a <b>syntax tree</b> that shows this. Compare the first two example buttons in the “Tree” stage: brackets change the tree, and then they're gone. The tree no longer needs them.</p>
+<p>The parser follows a <b>grammar</b>, a short list of rules that defines the language. This is the real grammar of the small compiler above:</p>
+<pre>expression = term,   then any number of  (+ or -) term
+term       = factor, then any number of  (* or /) factor
+factor     = number  or  name  or  - factor  or  ( expression )</pre>
+<p>Read it closely. An expression is made of terms, and a term is made of factors. So a multiplication is always tied together <i>before</i> an addition can use it. The rule “multiply before you add” isn't written anywhere. It follows from the shape of the grammar.</p>
+<p>Notice also that <code>factor</code> can contain an <code>expression</code>, which contains factors. A rule that refers to itself is <b>recursive</b>. With three finite rules you can describe infinitely many formulas, with brackets nested as deep as you like.</p>
+<div class="check" data-a="0"><p><b>Quick check.</b> In the tree for a - b - c, which subtraction is at the bottom?</p><div class="opts"><button type="button">a - b</button><button type="button">b - c</button><button type="button">Neither, they are side by side</button></div><p class="why" aria-live="polite" hidden>The rule adds terms from left to right, so it means (a - b) - c. If b - c were done first, 10 - 5 - 2 would give 7 instead of 3.</p></div>
+<div class="example">
+  <h3>Worked example: where does an error message come from?</h3>
+  <p>Take <code>a = b + * 2</code>, the third example button.</p>
+  <ol class="steps"><li>The lexer is happy: a, =, b, +, *, 2.</li><li>The parser reads <code>b +</code>. By the first rule, a <i>term</i> must follow. A term starts with a factor.</li><li>A factor is a number, a name, a minus or an opening bracket. The next token is <code>*</code>, so no rule fits.</li><li>The parser reports the position of that token and what it expected.</li></ol>
+  <p>This is why compilers often point to a place <i>just after</i> the real mistake. Forget a bracket on line 5, and you may see an error on line 6. The parser notices only when something no longer fits. Always look at the line before, too.</p>
+</div>
+
+<h2 id="between-the-stages-does-it-make-sense">Between the stages: does it make sense?</h2>
+<p>“The table drinks yesterday” is good grammar and nonsense. Programs can be like that as well. A step called <b>semantic analysis</b> checks what the grammar can't: does every name exist? Do the types fit? Are there the right number of arguments? For this the compiler keeps a <b>symbol table</b>, a list of every name with its type and place.</p>
+
+<h2 id="stage-3-from-the-tree-to-instructions">Stage 3: from the tree to instructions</h2>
+<p>The compiler walks through the tree from the bottom up. For each operator it first makes the code for the left side, then for the right side, then one instruction that combines them. Results in between get temporary names: t1, t2 and so on. This simple form is called <b>three-address code</b>.</p>
+<p>It isn't tied to any processor yet. A last step, the <b>back end</b>, chooses real instructions and decides which values live in registers. So a new language needs only a new <b>front end</b>, and a new processor needs only a new back end. The LLVM project is built on this idea. C++, Rust and Swift all share its back ends.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Without a shared middle form, how many compilers do you need for 5 languages and 4 processors? With one, how many parts do you need?</p><div class="opts"><button type="button">9 and 20</button><button type="button">20 and 9</button><button type="button">20 and 20</button></div><p class="why" aria-live="polite" hidden>Without it, every pair needs its own compiler: 5 × 4 = 20. With it, you need 5 front ends and 4 back ends.</p></div>
+
+<h2 id="stage-4-do-less-work">Stage 4: do less work</h2>
+<p>The <b>optimiser</b> rewrites the code so that it does the same thing with less effort. Go back to the tool, load your own line with some constants, and look at “Optimised”. Some of the common tricks:</p>
+<ul><li><b>Constant folding:</b> <code>60 * 60</code> becomes <code>3600</code> while compiling. So write what reads best. It costs nothing.</li><li><b>Simplifying:</b> <code>x * 1</code> becomes <code>x</code>.</li><li><b>Removing dead code:</b> a result that's never used needn't be worked out.</li><li><b>Moving code out of loops:</b> work that gives the same result on every round is done once, before the loop.</li></ul>
+<details class="deep"><summary><span><em>Go deeper</em> Why doesn't a compiler replace x * 0 with 0?</span></summary><div><p>For whole numbers it does. For floating point it mustn't. If x is infinity or NaN, then x * 0 is NaN, not 0. A compiler may change your program only if nobody can see the difference.</p><p>For the same reason, (a + b) + c isn't changed into a + (b + c) for fractions. Rounding can make the two results differ. Many compilers have a “fast math” option that allows it, for people who can live with that.</p></div></details>
+
+<h2 id="from-one-file-to-a-running-program">From one file to a running program</h2>
+<p>Real programs consist of many files and use code that others wrote. For a language such as C, the compiler is only one station on the way. Follow a small program until it runs.</p>
+<div class="widget" data-widget="pipeline"></div>
+<p>You wrote <code>printf</code>, but the assembly calls <code>puts</code>. The compiler saw that no formatting was needed and chose the simpler function. That's the optimiser at work.</p>
+<p>The gaps left by the assembler explain a common message. “Undefined reference to …” doesn't come from the compiler but from the <b>linker</b>. Your code is fine, but the piece it wants to call wasn't found in any file or library.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Who compiled the first compiler?</span></summary><div><p>Many compilers are written in their own language. The C compiler is a C program, more or less. How can that start?</p><p>By <b>bootstrapping</b>. Write a tiny compiler for a small part of the language in assembly or in another language. Use it to compile a better compiler written in that small part. Repeat until the language can compile its full self.</p><p>In 1984 Ken Thompson showed a disturbing consequence. A compiler could be changed so that it secretly adds a back door to programs, <i>and</i> adds that trick again whenever it compiles a clean version of itself. The source code would show nothing. His lecture “Reflections on Trusting Trust” is short and still worth reading.</p></div></details>
+<div class="myth"><p><b>Common mistake:</b> “Short code runs faster than long, clear code.”</p><p>After the optimiser, both often become the same instructions. Choose the clear version. If speed matters, measure before you change anything.</p></div>
+
+<div class="exercises"><h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><p>Which stage reports each mistake: lexer, parser or semantic analysis?</p><ol class="steps"><li><code>price = 5 $ 3</code></li><li><code>price = (5 + 3</code></li><li><code>price = cost + 3</code>, but <code>cost</code> was never defined</li></ol><details><summary>Show solution</summary><div><ol><li><b>Lexer.</b> <code>$</code> isn't part of any token in our language.</li><li><b>Parser.</b> Every token is fine, but the bracket is never closed.</li><li><b>Semantic analysis.</b> The grammar is fine. The name is missing from the symbol table.</li></ol></div></details></div>
+<div class="ex"><small class="lvl">Warm-up</small><p>Draw the tree for <code>y = 2 * (a + b) - 1</code> on paper. Then check it with the tool.</p><details><summary>Show solution</summary><div><pre>        =
+      /   \
+     y     -
+         /   \
+        *     1
+      /   \
+     2     +
+          / \
+         a   b</pre><p>The subtraction is at the top of the right side, so it's done last.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><p>Write the three-address code for <code>r = (a + b) * (a + b)</code>. How could an optimiser improve it?</p><details><summary>Show solution</summary><div><pre>t1 = a + b
+t2 = a + b
+t3 = t1 * t2
+r = t3</pre><p>t1 and t2 are always equal, so one of them is enough:</p><pre>t1 = a + b
+r = t1 * t1</pre><p>This is called <b>common subexpression elimination</b>. Our small compiler doesn't do it. Try it there and you'll see the double work.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><p>Extend the grammar with a power operator <code>^</code>, so that <code>2 * 3 ^ 2</code> means 18. Which rule changes?</p><details><summary>Show solution</summary><div><p>Power binds more tightly than multiplication, so it needs a level <i>below</i> term:</p><pre>term   = power,  then any number of  (* or /) power
+power  = factor, then optionally     ^ power
+factor = number  or  name  or  - factor  or  ( expression )</pre><p>The power rule refers to itself on the <b>right</b>. So <code>2 ^ 3 ^ 2</code> means 2 ^ (3 ^ 2) = 512, as in mathematics, and not (2 ^ 3) ^ 2 = 64.</p></div></details></div>
+<div class="ex"><small class="lvl">Challenge</small><p>By this grammar, is <code>a - -b</code> allowed? What about <code>a - - - b</code> and <code>- a * b</code>? Give the tree for the last one.</p><details><summary>Show solution</summary><div><p>All three are allowed. A factor may be a minus followed by another factor, as often as you like.</p><p>In <code>- a * b</code>, the minus belongs to the factor <code>a</code>, so it means (−a) * b:</p><pre>      *
+    /   \
+   −     b
+   |
+   a</pre><p>The result is the same as −(a * b), but the tree is different. The grammar has to choose one.</p></div></details></div>
+</div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>The lexer makes tokens, the parser makes a tree, and the code generator walks through the tree</li><li>A grammar decides which operations come first</li><li>An error is reported where the text stops fitting the rules, which is often after the real mistake</li><li>Front ends and back ends meet in a shared middle form</li><li>The linker joins compiled pieces and the loader starts the result</li></ul></div>
+<div class="reading"><h3>Read further</h3><ul><li><b>Crafting Interpreters</b> by Robert Nystrom: chapters 4 to 6 at <a href="https://craftinginterpreters.com">craftinginterpreters.com</a> build a lexer and a parser step by step</li><li><b>Compilers: Principles, Techniques, and Tools</b> by Aho, Lam, Sethi and Ullman: the classic, known as the Dragon Book</li></ul></div>
+      <div class="finish"><a class="btn" href="/courses/programming/basics/compilers-and-interpreters.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Compilers and interpreters</a><a class="btn primary" data-finish href="/courses/programming/basics/">Finish and drive on</a><a class="btn" data-finish href="/courses/programming/basics/virtual-machines.html">Bytecode and virtual machines<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2026 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/assets/course-widgets.js?v=3"></script>
+  <script src="/assets/courses.js?v=3"></script>
+</body>
+</html>

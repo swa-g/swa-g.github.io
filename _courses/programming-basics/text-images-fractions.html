@@ -1,0 +1,53 @@
+<p class="lead">Bits can count. But how do they hold a name, a photo or a price such as 0.10? Each time, people agree on a rule for turning the thing into whole numbers. Some of those rules lose information, and a programmer needs to know which.</p>
+[[goals: Explain the difference between a character, its code point and its bytes | Work out how much memory an image needs | Explain why 0.1 + 0.2 is not exactly 0.3 | Choose a safe way to store money]]
+
+<h2>Text</h2>
+<p>A computer stores a letter as a number from an agreed table. <b>ASCII</b>, from the 1960s, used seven bits: 65 is A, 97 is a, 48 is the <i>character</i> 0. That covers English and not much else.</p>
+<p><b>Unicode</b> is the modern table. It gives every character in nearly all writing systems its own number, called a <b>code point</b>, written like U+0041. There are more than 150,000 so far, so one byte isn't enough.</p>
+<p>How do you store them without making English text four times larger? The answer is <b>UTF-8</b>, which uses one to four bytes per character. The first bits of each byte say how to read it. Type your own name, or something in another script.</p>
+<div class="widget" data-widget="utf8"><h3>From characters to bytes</h3></div>
+<div class="scroll"><table><thead><tr><th>Code points</th><th>Byte pattern</th><th>Bits left for the character</th></tr></thead><tbody><tr><td>up to U+007F</td><td><code>0xxxxxxx</code></td><td>7</td></tr><tr><td>up to U+07FF</td><td><code>110xxxxx 10xxxxxx</code></td><td>11</td></tr><tr><td>up to U+FFFF</td><td><code>1110xxxx 10xxxxxx 10xxxxxx</code></td><td>16</td></tr><tr><td>up to U+10FFFF</td><td><code>11110xxx 10xxxxxx 10xxxxxx 10xxxxxx</code></td><td>21</td></tr></tbody></table></div>
+<p>It's a neat design. Old ASCII files are already valid UTF-8. And a byte that starts with <code>10</code> can never be the start of a character, so a program that lands in the middle of a text can find its way again.</p>
+[[check: A web page shows “cafÃ©” instead of “café”. What happened? || The file was damaged | *The bytes are fine, but they were read with the wrong table | The font has no é || é is two bytes in UTF-8. Software that expects one byte per character reads them as two separate characters, Ã and ©.]]
+[[deep Is the length of a text its number of characters?]]<p>Not always. The family emoji 👨‍👩‍👧 looks like one symbol but is five code points: three people joined by two invisible “joiner” characters. In UTF-8 it takes 18 bytes. Paste it into the tool and count.</p><p>The letter é has two valid forms as well: one code point (U+00E9), or an e followed by a combining accent (U+0065 U+0301). They look the same, but a simple comparison says they're different. Programs that compare names should <b>normalise</b> the text first.</p>[[/deep]]
+
+<h2>Images</h2>
+<p>A picture is a grid of dots called <b>pixels</b>. In this one, 1 is a coloured dot and 0 is an empty one. Each row is one byte, so the whole heart is eight numbers.</p>
+[[heart]]
+<p>For full colour, each pixel gets three numbers: red, green and blue light, each from 0 to 255. That's 256 × 256 × 256, or about 16.8 million colours.</p>
+<div class="widget" data-widget="rgb"><h3>Mix a colour</h3></div>
+<p>Red and green light together make yellow. That surprises people who learned to mix paint. A screen <i>adds</i> light, while paint removes it.</p>
+<div class="example">
+  <h3>Worked example: how large is a photo?</h3>
+  <p>A phone takes a photo of 4,000 × 3,000 pixels.</p>
+  <ol class="steps"><li>4,000 × 3,000 = 12,000,000 pixels, or 12 megapixels.</li><li>Each needs 3 bytes: 36,000,000 bytes, or 36 megabytes.</li><li>But the file is often only 3 to 5 megabytes.</li></ol>
+  <p>The difference is <b>compression</b>. JPEG throws away fine detail that the eye hardly notices. This is <b>lossy</b>: the exact original can't be recovered. PNG and ZIP are <b>lossless</b>. They only describe repeated patterns more briefly, so everything comes back.</p>
+</div>
+[[check: You want to send a program's source code in a smaller file. Which kind of compression is safe? || Lossy | *Lossless | Either one || Changing a single character can break a program. Lossy compression suits only photos, sound and video, where small changes don't matter.]]
+
+<h2>Fractions</h2>
+<p>To the right of the point, binary places are worth one half, one quarter, one eighth and so on. So 0.75 is <code>0.11</code>, because ½ + ¼ = ¾.</p>
+<p>Now try one tenth. No finite sum of halves, quarters and eighths gives exactly 0.1. It goes on forever: <code>0.000110011001100…</code>. Decimal has the same trouble with one third, 0.333…</p>
+<p>Computers store such numbers as <b>floating point</b>, which is scientific notation in binary. A 64-bit number has a sign, an exponent that says where the point goes, and 52 bits for the digits. The rest is cut off. See what's really stored.</p>
+<div class="widget" data-widget="float"><h3>What does the computer store?</h3></div>
+<p><b>Predict first:</b> which of the buttons will be exact? Then press each one. Look at 0.1 + 0.2 and at 0.3. They're two <i>different</i> stored numbers.</p>
+<h3>What to do about it</h3>
+<ul><li><b>Never test fractions with “equals”.</b> Ask whether the difference is tiny: <code>abs(a - b) < 0.000001</code>.</li><li><b>Store money as whole cents.</b> 19.99 becomes 1999, and whole numbers are exact. Most languages also have a decimal type made for this.</li><li><b>Beware of adding thousands of small numbers.</b> Tiny errors pile up.</li></ul>
+[[check: Which of these can be stored exactly in binary floating point? || 0.1 | 0.7 | *0.625 | 0.3 || 0.625 = ½ + ⅛. The others need infinitely many binary digits.]]
+[[deep A tenth of a second in 1991]]<p>A Patriot air-defence system counted time in tenths of a second and multiplied by a stored value of 0.1 that had been cut to 24 bits. The error is about 0.000000095 for each tick. After 100 hours of running there had been 3.6 million ticks, so the clock was off by about 0.34 seconds. In that time a missile travels more than 500 metres, and the system looked in the wrong place. An official US report (GAO, 1992) describes the failure.</p>[[/deep]]
+[[deep Special values]]<p>The standard, called IEEE 754, sets aside a few bit patterns for special results. Dividing 1 by 0 gives <b>infinity</b>, and 0 divided by 0 gives <b>NaN</b>, “not a number”. NaN has a strange property: it isn't equal to anything, not even itself. That's the quickest way to detect it.</p><p>Some languages, Python among them, raise an error when you divide by zero instead.</p>[[/deep]]
+
+<div class="exercises"><h2>Exercises</h2>
+[[ex Warm-up]]<p>The word “Hello” is saved in UTF-8. How many bytes does it take? What about “Živjo”, the Slovene greeting?</p>[[sol]]<p>“Hello” takes <b>5</b>. “Živjo” takes <b>6</b>: the letter Ž is U+017D, which is above U+007F, so it needs two bytes. The other four letters need one each.</p>[[/ex]]
+[[ex Warm-up]]<p>What's the difference between the number 7 and the character “7” in memory?</p>[[sol]]<p>The number 7 is the byte <code>0000 0111</code>. The character “7” has code 55, which is <code>0011 0111</code>. This is why many languages give “77” when you add the texts “7” and “7”, and 14 when you add the numbers.</p>[[/ex]]
+[[ex Core]]<p>A one-minute video has 1,920 × 1,080 pixels, 3 bytes per pixel and 30 pictures per second. How large is it without compression?</p>[[sol]]<p>1,920 × 1,080 × 3 = 6,220,800 bytes per picture. Times 30 pictures times 60 seconds is about 11,200,000,000 bytes, or <b>about 11 gigabytes</b>. A compressed video of this length is often under 100 megabytes, more than a hundred times smaller.</p>[[/ex]]
+[[ex Core]]<p>Encode é (U+00E9) in UTF-8 by hand, using the table.</p>[[sol]]<ol><li>E9 is above 7F, so it needs two bytes and has 11 bits to fill.</li><li>E9 is <code>1110 1001</code>. With 11 bits: <code>00011 101001</code>.</li><li>Put them into the pattern <code>110xxxxx 10xxxxxx</code>: <b><code>11000011 10101001</code></b>, or C3 A9.</li></ol><p>Check it with the tool.</p>[[/ex]]
+[[ex Challenge]]<p>This program is meant to stop when <code>x</code> reaches 1. Why might it run forever, and how do you fix it?</p><pre>x = 0
+while x != 1:
+    x = x + 0.1</pre>[[sol]]<p>After ten rounds x is 0.9999999999999999, not 1, because of the rounding in every step. Then it goes to about 1.1 and on. It never equals 1 exactly.</p><p>Count with whole numbers and work out the fraction from them:</p><pre>i = 0
+while i != 10:
+    i = i + 1
+    x = i / 10</pre><p>Changing the test to <code>x < 1</code> would stop the loop, but after 11 rounds instead of 10.</p>[[/ex]]
+</div>
+[[sum: Unicode gives each character a number and UTF-8 turns it into one to four bytes | An image needs width × height × 3 bytes before compression | Lossless compression can be undone exactly and lossy compression can't | Most decimal fractions are rounded in binary, so never compare them with “equals” | Store money in whole cents or in a decimal type]]
+[[read: <b>What Every Computer Scientist Should Know About Floating-Point Arithmetic</b> by David Goldberg (1991): demanding, and the classic paper | <b>The Unicode Standard</b>: free at unicode.org | <b>Computer Systems: A Programmer's Perspective</b>: section 2.4 covers floating point]]

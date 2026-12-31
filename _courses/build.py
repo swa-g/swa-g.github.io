@@ -3,8 +3,12 @@
 
     python3 _courses/build.py
 
+- Shorthand in the lesson text: [[icon:x]] [[art:x]] [[heart]]  [[goals: a | b]]  [[sum: a | b]]  [[read: a | b]]
+  [[check: question || option | *right option | option || why]]   [[myth: wrong idea || what is true]]
+  [[ex Level]]question[[sol]]solution[[/ex]]   [[deep Title]]text[[/deep]]
 - Course outline: _courses/<course>/course.json     Lesson text: _courses/<course>/<lesson id>.html
-- Looks: assets/courses.css     Interactive parts and saved progress: assets/courses.js
+- Looks: assets/courses.css     Saved progress, quick checks, quiz: assets/courses.js
+- Interactive tools: assets/course-widgets.js and assets/courses.js
 - GitHub Pages does not serve folders that start with "_", so this folder stays off the website.
 - To launch the courses publicly: change ROBOTS to "index, follow", add the pages to sitemap.xml and link /courses/.
 """
@@ -14,7 +18,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "2"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "3"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -30,6 +34,10 @@ ICONS = {
     "disk": '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 17h.01M12 17h4"/>',
     "keyboard": '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
     "pot": '<path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 12h2M20 12h2M9 3c-1 1.500 1 2.500 0 4M14 3c-1 1.500 1 2.500 0 4"/>',
+    "letters": '<path d="m3 18 5-12 5 12M4.800 14h6.400M21 18v-7M21 14.500a3 3.500 0 1 1-6 0 3 3.500 0 0 1 6 0z"/>',
+    "gate": '<path d="M7 5h5a7 7 0 0 1 0 14H7zM2 9h5M2 15h5M19 12h3"/>',
+    "tree": '<circle cx="12" cy="5" r="2.500"/><circle cx="6" cy="18" r="2.500"/><circle cx="18" cy="18" r="2.500"/><path d="m11 7.500-4 8M13 7.500l4 8"/>',
+    "stack": '<rect x="5" y="4" width="14" height="4.500" rx="1.200"/><rect x="5" y="10" width="14" height="4.500" rx="1.200"/><rect x="5" y="16" width="14" height="4.500" rx="1.200"/>',
     "left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
     "right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "check": '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
@@ -66,10 +74,42 @@ def heart():
     return "".join(out) + "</div>"
 
 
+def items(s):
+    return "".join("<li>%s</li>" % x.strip() for x in s.split(" | "))
+
+
+def check(m):
+    q, opts, why = [x.strip() for x in m.group(1).split("||")]
+    opts = [o.strip() for o in opts.split(" | ")]
+    right = [i for i, o in enumerate(opts) if o.startswith("*")]
+    assert len(right) == 1, "a quick check needs exactly one right answer: " + q
+    return '<div class="check" data-a="%d"><p><b>Quick check.</b> %s</p><div class="opts">%s</div><p class="why" aria-live="polite" hidden>%s</p></div>' % (
+        right[0], q, "".join('<button type="button">%s</button>' % o.lstrip("*") for o in opts), why)
+
+
+def slug(t):
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>", "", t).lower()).strip("-")
+
+
 def expand(s):
+    s = re.sub(r"\[\[check: (.*?)\]\]", check, s)
+    s = re.sub(r"\[\[myth: (.*?) \|\| (.*?)\]\]", r'<div class="myth"><p><b>Common mistake:</b> “\1”</p><p>\2</p></div>', s)
+    s = re.sub(r"\[\[sum: (.*?)\]\]", lambda m: '<div class="summary"><h2>Key points</h2><ul>%s</ul></div>' % items(m.group(1)), s)
+    s = re.sub(r"\[\[read: (.*?)\]\]\s*$", lambda m: '<div class="reading"><h3>Read further</h3><ul>%s</ul></div>' % items(m.group(1)), s)
+    s = re.sub(r"\[\[ex (.+?)\]\](.*?)\[\[sol\]\](.*?)\[\[/ex\]\]", r'<div class="ex"><small class="lvl">\1</small>\2<details><summary>Show solution</summary><div>\3</div></details></div>', s, flags=re.S)
+    s = re.sub(r"\[\[deep (.+?)\]\](.*?)\[\[/deep\]\]", r'<details class="deep"><summary><span><em>Go deeper</em> \1</span></summary><div>\2</div></details>', s, flags=re.S)
+    heads = []
+    def h2(m):
+        heads.append((slug(m.group(1)), m.group(1)))
+        return '<h2 id="%s">%s</h2>' % heads[-1]
+    s = re.sub(r"<h2>(.*?)</h2>", h2, s)
+    s = re.sub(r"\[\[goals: (.*?)\]\]", lambda m: '<div class="goals"><div><h2>After this lesson you can</h2><ul>%s</ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol>%s</ol></nav></div>' % (
+        items(m.group(1)), "".join('<li><a href="#%s">%s</a></li>' % h for h in heads)), s)
     s = re.sub(r"\[\[icon:(\w+)\]\]", lambda m: icon(m.group(1)), s)
     s = re.sub(r"\[\[art:(\w+)\]\]", lambda m: art(m.group(1)), s)
-    return s.replace("[[heart]]", heart())
+    s = s.replace("[[heart]]", heart())
+    assert "[[" not in s, "unknown shorthand: " + s[s.index("[["):][:80]
+    return s
 
 
 PAGE = '''<!DOCTYPE html>
@@ -149,20 +189,22 @@ def course(folder):
     stops, url = c["stops"], c["url"]
     out = url.strip("/")
     n = len(stops)
-    js = '  <script src="/assets/courses.js?v=%s"></script>\n' % V
+    js = '  <script src="/assets/course-widgets.js?v=%s"></script>\n  <script src="/assets/courses.js?v=%s"></script>\n' % (V, V)
+    hours = round(sum(s["min"] for s in stops) / 60)
 
     items = "".join(
-        '<li data-stop="{id}"><a href="{url}{id}.html"><span class="node">{ic}<span class="tick">{ck}</span></span>'
+        '<li data-stop="{id}">{part}<a href="{url}{id}.html"><span class="node">{ic}<span class="tick">{ck}</span></span>'
         '<span class="lab"><b>{t}</b><span class="d">{d}</span><small><span class="st"></span>{m} min</small></span></a></li>'.format(
-            id=s["id"], url=url, ic=icon(s["icon"]), ck=icon("check"), t=s["title"], d=s["desc"], m=s["min"]) for s in stops)
+            id=s["id"], url=url, ic=icon(s["icon"]), ck=icon("check"), t=s["title"], d=s["desc"], m=s["min"],
+            part='<span class="sign">%s</span>' % s["part"] if s.get("part") else "") for s in stops)
     write(out + "/index.html", url, c["title"], c["intro"], '''    <div class="wrap c-head">%s<h1>%s</h1><p class="lede">%s</p></div>
     <div class="wrap path">
       <div class="chap"><div><small>Chapter 1</small><h2>%s</h2></div>
-        <div class="prog"><div class="bar"><i></i></div><span data-o="count">0 of %d stops</span></div></div>
+        <div class="prog"><div class="bar"><i></i></div><span data-o="count">0 of %d stops</span><span>, about %d hours</span></div></div>
       <div class="road"><svg class="tarmac" aria-hidden="true"></svg><div class="car" aria-hidden="true"></div><ol>%s</ol></div>
       <div class="chap next"><div><small>Chapter 2</small><h2>To be launched</h2></div></div>
       <button type="button" class="reset" hidden>Clear my progress</button>
-    </div>''' % (crumbs(("/courses/", "Courses"), ("/courses/programming/", "Programming")), c["title"], c["intro"], c["chapter"], n, items),
+    </div>''' % (crumbs(("/courses/", "Courses"), ("/courses/programming/", "Programming")), c["title"], c["intro"], c["chapter"], n, hours, items),
           "c-path", ' data-course="%s"' % c["slug"], js)
 
     for i, s in enumerate(stops):

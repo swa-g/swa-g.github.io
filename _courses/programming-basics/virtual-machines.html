@@ -1,0 +1,85 @@
+<p class="lead">Compile, or interpret? Most popular languages today do both. Python, Java, C# and JavaScript first translate your code into instructions for a machine that doesn't exist, and then imitate that machine. It sounds roundabout, but there are very good reasons.</p>
+[[goals: Explain what bytecode is and why it is used | Trace a stack machine | Read simple Python bytecode | Explain how a just-in-time compiler works]]
+
+<h2>A machine made of software</h2>
+<p>A <b>virtual machine</b>, or VM, is a program that behaves like a processor. It has its own instruction set, called <b>bytecode</b>, because each opcode is often one byte. The steps are:</p>
+<ol class="steps"><li>A compiler turns your source code into bytecode. This is quick, because bytecode is close to the syntax tree.</li><li>The virtual machine fetches, decodes and executes the bytecode, just like the processor you programmed, but in software.</li></ol>
+<p>Two things are gained. The program is parsed only once, not on every round of a loop. And the same bytecode runs on any computer that has the virtual machine.</p>
+[[check: A company wants its app to run on five kinds of processor. It uses bytecode. What must exist for each kind? || A new version of the app | *The virtual machine | A new programming language || The bytecode stays the same. Only the virtual machine has to be made for each processor. This is Java's old promise: “write once, run anywhere”.]]
+
+<h2>Working with a stack</h2>
+<p>Our small processor had one accumulator. Many virtual machines use a <b>stack</b> instead: a pile where you can only add to the top or take from the top. Instructions need no addresses for their inputs. ADD always takes the top two values and puts back their sum.</p>
+<p>Follow the calculation, then type a formula of your own and change the values.</p>
+<div class="widget" data-widget="vm"><h3>A stack machine</h3></div>
+<p>Compare the order of the instructions with the syntax tree from the last lesson. The bytecode is the tree read from the bottom up: left side, right side, operator. That's why it's so easy to produce.</p>
+<div class="example">
+  <h3>Worked example: real Python bytecode</h3>
+  <p>Python can show you its bytecode. Type this on any computer with Python:</p>
+  <pre>import dis
+dis.dis("total = price + tax * 2")</pre>
+  <p>Version 3.13 shows these lines, among a few others:</p>
+  <pre>LOAD_NAME    price
+LOAD_NAME    tax
+LOAD_CONST   2
+BINARY_OP    *
+BINARY_OP    +
+STORE_NAME   total</pre>
+  <p>You can read this now. It's the same program that the stack machine above runs. Other versions of Python use slightly different names.</p>
+</div>
+[[check: The stack holds 10, then 4 on top. SUBTRACT runs. What is on the stack? || −6 | *6 | 10, 4 and 6 || The top value, 4, was put there last, so it's the right-hand side: 10 − 4 = 6. Both inputs are removed.]]
+[[deep Stack or registers?]]<p>Stack code is compact and easy to generate. But it needs many instructions just to move values about. <b>Register machines</b> name their inputs, like the three-address code of the last lesson. They need fewer but longer instructions.</p><p>Java's and Python's virtual machines use a stack. Android's and the one for the language Lua use registers. Since each instruction has a fixed cost in an interpreter, fewer instructions can be an advantage.</p>[[/deep]]
+
+<h2>Why bytecode is still slower than machine code</h2>
+<p>For one ADD, the virtual machine has to read the opcode, find the right piece of code for it, take two values off the stack, add them and put the result back. That's many real instructions for one addition.</p>
+<p>In Python there's more. The value of <code>a</code> could be a number, a text or a list, and it could change at any time. So before each + the machine checks the types and picks the right kind of addition. This often costs more than the addition itself.</p>
+
+<h2>Just-in-time: compile only what matters</h2>
+<p>Most programs spend nearly all their time in a small part of their code. A <b>just-in-time compiler</b>, or JIT, uses this:</p>
+<ol class="steps"><li>Start by interpreting, so the program runs at once.</li><li>Count how often each piece of code runs.</li><li>When a piece is <b>hot</b>, compile it to machine code while the program is running.</li><li>Use the machine code from then on.</li></ol>
+<p>Compare all three methods. Move the slider slowly past 40,000 rounds and watch the JIT.</p>
+<div class="widget" data-widget="cost" data-jit><h3>Compiler, interpreter and JIT</h3></div>
+<p class="fine">Invented but realistic numbers. Here the JIT compiles the loop after 40,000 rounds.</p>
+<p>A JIT also knows something that an ordinary compiler can't: what actually happens. If a value has been a whole number 40,000 times, it can produce very fast code for whole numbers, with a quick check in front. If the check ever fails, it goes back to interpreting. This is called <b>deoptimisation</b>.</p>
+<p>This is how JavaScript became fast enough for games and office software in a browser. The engine in Chrome, called V8, has an interpreter and several compilers. Each one takes more time and produces better code, and hot code moves up from one to the next.</p>
+[[check: A JIT-compiled program is often slow in its first seconds and then speeds up. Why? || The processor warms up | *Code is interpreted first and compiled only once it proves to be hot | The cache is being emptied || People call this “warm-up”. If you measure speed, ignore the first rounds or you'll measure the interpreter.]]
+[[myth: Python doesn't need a compiler. || It has one. Each time you import a file, Python compiles it to bytecode and keeps the result in a folder called <code>__pycache__</code>. It just does so without telling you.]]
+
+<h2>Safety: a machine with walls</h2>
+<p>A virtual machine can refuse. Machine code can try to read any address, but bytecode can only do what the machine offers. When you open a web page, you run code from strangers. The browser's virtual machine lets it change the page and stops it from reading your files. A closed area like this is a <b>sandbox</b>.</p>
+
+<h2>The whole journey</h2>
+<p>Follow <code>print(2 + 3)</code> from your keyboard to the screen. You now know every step.</p>
+<ol class="steps"><li>Each character you type is stored as a number, in UTF-8. <span class="ref">Text, images and fractions</span></li><li>Python's lexer and parser turn the text into tokens and a tree. <span class="ref">Inside a compiler</span></li><li>Its compiler sees two constants, folds 2 + 3 into 5, and writes bytecode. <span class="ref">Inside a compiler</span></li><li>The virtual machine, itself a compiled C program, runs the bytecode. <span class="ref">This lesson</span></li><li>For each bytecode, the processor fetches, decodes and executes real instructions. <span class="ref">How a processor works</span></li><li>The data comes from caches, or from main memory if it isn't there. <span class="ref">Memory and speed</span></li><li>Additions happen in rows of logic gates. <span class="ref">From switches to arithmetic</span></li><li>The number 5, or <code>101</code>, becomes the character “5”, number 53. <span class="ref">Text, images and fractions</span></li><li>The screen lights the right pixels. <span class="ref">Text, images and fractions</span></li></ol>
+<p>None of these steps is magic. Each is simple enough to understand completely. What's remarkable is how many layers fit together, and that you can write <code>print(2 + 3)</code> without thinking about any of them.</p>
+
+<div class="exercises"><h2>Exercises</h2>
+[[ex Warm-up]]<p>What's on the stack at the end?</p><pre>PUSH 7
+PUSH 2
+ADD
+PUSH 3
+MULTIPLY</pre>[[sol]]<p><b>27.</b> 7 + 2 = 9, and 9 × 3 = 27. The formula is <code>(7 + 2) * 3</code>.</p>[[/ex]]
+[[ex Warm-up]]<p>Write the bytecode for <code>7 + 2 * 3</code>. How does it differ from the last exercise?</p>[[sol]]<pre>PUSH 7
+PUSH 2
+PUSH 3
+MULTIPLY
+ADD</pre><p>It gives 13. Only the order of the instructions differs. Bytecode needs no brackets.</p>[[/ex]]
+[[ex Core]]<p>How high does the stack get for <code>a + b + c + d</code>? And for <code>a + (b + (c + d))</code>? Test both in the tool.</p>[[sol]]<p>The first never needs more than <b>2</b> places: add as you go. The second needs <b>4</b>, because all four values are loaded before the first ADD.</p><p>Both give the same result for whole numbers. A virtual machine has to know the greatest height in advance to reserve enough memory, and the compiler works it out.</p>[[/ex]]
+[[ex Core]]<p>Run this in Python with <code>dis</code>, or predict the result: does the bytecode for <code>seconds = 60 * 60 * 24</code> contain a multiplication?</p>[[sol]]<p><b>No.</b> The constant 86400 is loaded directly. Python's compiler does constant folding, so the readable version costs nothing at run time.</p>[[/ex]]
+[[ex Challenge]]<p>Write a stack machine as an algorithm, in the style of the first lesson. The program is a list of instructions: PUSH with a number, ADD and MULTIPLY. Report the result, and handle a faulty program.</p>[[sol]]<pre>stack = empty list
+for each instruction in the program:
+    if it is PUSH n:
+        put n on the stack
+    else:
+        if the stack has fewer than 2 values:
+            report "faulty program" and stop
+        b = take the top value
+        a = take the top value
+        if it is ADD:      put a + b on the stack
+        if it is MULTIPLY: put a * b on the stack
+if the stack has exactly 1 value:
+    report it
+else:
+    report "faulty program"</pre><p>That's a real interpreter in about 15 lines. The one in CPython has the same shape: a loop that fetches an instruction and picks what to do. Notice that b comes off <i>before</i> a. For adding it doesn't matter, but for subtracting it would.</p>[[/ex]]
+</div>
+[[sum: Bytecode is machine code for a machine made of software | A stack machine takes its inputs from the top and puts the result back | Bytecode is a syntax tree read from the bottom up | A JIT interprets first and compiles only the hot code | Virtual machines also give portability and safety]]
+[[read: <b>Crafting Interpreters</b> by Robert Nystrom: part III at <a href="https://craftinginterpreters.com">craftinginterpreters.com</a> builds a bytecode virtual machine in C | <b>Python documentation</b>: the page on the <code>dis</code> module lists every bytecode instruction]]

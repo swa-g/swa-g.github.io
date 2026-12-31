@@ -193,14 +193,22 @@
     quiz: function (w) {
       /* [question, options, index of the right one, why] */
       var Q = [
-        ["A thermostat reads the room temperature. Which job is that?", ["Output", "Processing", "Input", "Storage"], 2, "The temperature comes into the machine from outside."],
-        ["What is the binary number 110 in ordinary digits?", ["6", "3", "110", "12"], 0, "The places are worth 4, 2 and 1. The 4 and the 2 are on."],
-        ["You switch off a laptop. What is lost?", ["Files in storage", "Everything in memory", "The programs you installed", "Nothing at all"], 1, "Memory needs power to hold on to its contents. Storage doesn't."],
-        ["What does a processor do first with each instruction?", ["Execute it", "Store it", "Decode it", "Fetch it"], 3, "The order is fetch, decode, execute."],
-        ["What does the program counter hold?", ["The number of programs that are open", "Where the next instruction is", "The result of the last sum", "The speed of the processor"], 1, "It tells the processor which box to fetch from next."],
-        ["Which of these can a processor run directly?", ["Python code", "Assembly language", "Machine code", "All of them"], 2, "Everything else has to be translated into machine code first."],
-        ["You compile a program for a phone. Will the same file run on a typical Windows laptop?", ["No, the laptop's processor uses different machine code", "Yes, machine code is the same everywhere", "Yes, but more slowly", "Only without an internet connection"], 0, "You need to compile the code again for the other type of processor."],
-        ["A program shows some output and then stops at a misspelled word in line 30. What probably ran it?", ["A compiler", "An assembler", "The storage drive", "An interpreter"], 3, "It ran the first 29 lines before it ever looked at line 30."]
+        ["What does it mean that a computer stores its program?", ["The program is wired into the processor", "Instructions sit in memory, just like data", "Programs can't be changed", "Each program needs its own memory chip"], 1, "That's why loading different contents into memory makes the same machine do a different job."],
+        ["A sorted list has 1,000 names. You look in the middle and drop half of it each time. How many looks do you need at most?", ["About 10", "About 100", "500", "1,000"], 0, "2 to the power 10 is 1,024, so after 10 looks nothing is left to search."],
+        ["What is the binary number 1101 0110 in hexadecimal?", ["0x6D", "0xC6", "0x214", "0xD6"], 3, "1101 is 13, which is D, and 0110 is 6."],
+        ["You add 100 and 50 in signed bytes. What does the machine give you?", ["150", "An error message", "−106", "127"], 2, "150 is above 127, so it wraps round: 150 − 256 = −106. No message appears."],
+        ["Why is 0.1 + 0.2 == 0.3 false in most languages?", ["0.1 and 0.2 have no exact binary form, so they are rounded", "The processor is faulty", "The numbers are too small", "“==” works only for text"], 0, "Each number is rounded when it's stored, and the errors don't cancel out."],
+        ["A text has 10 characters and takes 12 bytes in UTF-8. What must be true?", ["The file is damaged", "It contains two spaces", "At least one character is not in ASCII", "It was compressed"], 2, "ASCII characters take one byte each. The two extra bytes come from characters outside it."],
+        ["In a full adder, all three inputs are 1. What are the outputs?", ["Sum 0, carry 1", "Sum 1, carry 0", "Sum 1, carry 1", "Sum 3, carry 0"], 2, "1 + 1 + 1 = 3, which is 11 in binary."],
+        ["A cache hit takes 1 ns and a miss costs 100 ns more. The hit rate goes from 90% to 95%. What happens to the average time?", ["It falls by 5%", "It falls from 11 to 6 ns", "It falls from 90 to 95 ns", "It stays the same"], 1, "1 + 0.10 × 100 = 11 and 1 + 0.05 × 100 = 6. Halving the misses nearly halves the time."],
+        ["Why is reading a large table row by row often faster than column by column?", ["Rows are shorter", "Columns need more additions", "The compiler skips empty rows", "Neighbours in a row share a block of memory"], 3, "One miss brings in a whole block. Going down a column uses only one value from each."],
+        ["What does the processor do for JZERO 8 when the accumulator holds 3?", ["It goes on with the next instruction", "It jumps to box 8", "It sets the accumulator to 0", "It stops"], 0, "The jump happens only when the accumulator is 0."],
+        ["What does a while loop become in machine instructions?", ["A single loop instruction", "One copy of the body for each round", "A test, a jump out, the body and a jump back", "A call to the operating system"], 2, "Test at the top, leave if it fails, do the work, jump back."],
+        ["A program prints ten lines and then stops with “name ‘totl’ is not defined”. Which kind of error is it?", ["Syntax error", "Run-time error", "Logic error", "Linker error"], 1, "The grammar was fine, or nothing would have run. The name was looked up only when that line was reached."],
+        ["Which part of a compiler notices that a closing bracket is missing?", ["The lexer", "The optimiser", "The linker", "The parser"], 3, "All the tokens are fine. It's the structure that doesn't fit the grammar."],
+        ["In the tree for a + b * c, what is at the top?", ["The multiplication", "The addition", "a", "It depends on the values"], 1, "The top is done last. b * c is lower in the tree, so it's done first."],
+        ["What's left on the stack after PUSH 8, PUSH 3, PUSH 2, MULTIPLY, SUBTRACT?", ["2", "10", "−2", "48"], 0, "3 × 2 = 6, then 8 − 6 = 2."],
+        ["Why does a JIT compiler interpret the code first?", ["Interpreted code is more accurate", "To save electricity", "To start at once and find out which code is worth compiling", "Because it can't read source code"], 2, "Compiling everything would waste time on code that runs once."]
       ], right, answered;
       function start() {
         right = 0; answered = 0; w.textContent = "";
@@ -221,14 +229,25 @@
         });
       }
       function end() {
-        var pass = right >= 6, s = el("div", "score"); s.setAttribute("role", "status");
+        var need = Math.ceil(Q.length * .75), pass = right >= need, s = el("div", "score"); s.setAttribute("role", "status");
         s.appendChild(el("h2", "", right + " of " + Q.length + " correct"));
-        s.appendChild(el("p", "", pass ? "You've completed chapter 1. You can now explain what happens between a line of code and the screen." : "You need six to complete the chapter. Read the explanations above, then try again."));
+        s.appendChild(el("p", "", pass ? "You've completed chapter 1. You can now explain what happens between a line of code and the screen." : "You need " + need + " to complete the chapter. Read the explanations above, then try again."));
         var c = el("div", "chips"), b = el("button", pass ? "" : "go", "Try again"); b.type = "button"; b.addEventListener("click", function () { start(); window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); }); c.appendChild(b); s.appendChild(c); w.appendChild(s);
         if (pass) finish("checkpoint");
       }
       start();
     }
   };
-  $$("[data-widget]").forEach(function (w) { W[w.getAttribute("data-widget")](w); });
+  var X = window.CourseWidgets || {};
+  $$("[data-widget]").forEach(function (w) { var n = w.getAttribute("data-widget"); (W[n] || X[n])(w); });
+
+  /* ---------- Quick checks between the paragraphs ---------- */
+  $$(".check").forEach(function (c) {
+    var bs = $$("button", c), a = +c.getAttribute("data-a"), why = $(".why", c);
+    bs.forEach(function (b, i) { b.addEventListener("click", function () {
+      var ok = i === a; b.classList.add(ok ? "right" : "wrong");
+      if (!ok) { b.disabled = true; why.hidden = false; why.className = "why no"; if (!why.t) why.t = why.textContent; why.innerHTML = "<b>Not quite.</b> Try another answer."; return; }
+      bs.forEach(function (x) { x.disabled = true; }); var t = why.t || why.textContent; why.hidden = false; why.className = "why"; why.textContent = ""; why.appendChild(el("b", "", "Correct. ")); why.appendChild(document.createTextNode(t));
+    }); });
+  });
 })();

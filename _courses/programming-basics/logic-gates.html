@@ -1,0 +1,51 @@
+<p class="lead">You can now add binary numbers on paper. How does a piece of silicon do it? In this lesson you'll start with one switch and finish with a circuit that adds, using nothing except “and”, “or” and “not”.</p>
+[[goals: Explain how a transistor acts as a switch | Read and write truth tables | Build an adder out of logic gates | Explain how circuits remember]]
+
+<h2>A switch that is controlled by electricity</h2>
+<p>A light switch is moved by a finger. A <b>transistor</b> is a switch moved by a voltage: put a voltage on its control input, and current can flow through it. Since the output of one switch can control the next, you can chain them.</p>
+<p>Put two switches in a row and current flows only if the first <b>and</b> the second are on. Put them side by side and it flows if the first <b>or</b> the second is on. So a handful of transistors can already make a decision. A small circuit like this is a <b>logic gate</b>.</p>
+<div class="widget" data-widget="gate"><h3>Try the gates</h3></div>
+<p>The table lists the output for every possible input. It's called a <b>truth table</b>, and it describes a gate completely. With two inputs there are four rows. With n inputs there are 2<sup>n</sup>.</p>
+[[check: An alarm should ring when the door is open AND the system is armed. The door is open and the system is not armed. What does the gate give? || *0 | 1 || AND gives 1 only when both inputs are 1.]]
+
+<h2>Building big gates from small ones</h2>
+<p>Gates combine like bricks. NAND deserves special attention, because <i>every</i> other gate can be built from it alone:</p>
+<ul><li>NOT A is <code>A NAND A</code>.</li><li>A AND B is NOT (<code>A NAND B</code>).</li><li>A OR B is <code>(NOT A) NAND (NOT B)</code>.</li></ul>
+<p>We say NAND is <b>universal</b>. In principle a whole processor could be made of this one gate. In the usual kind of chip, a NAND takes just four transistors.</p>
+[[deep De Morgan's laws]]<p>The rule for OR above comes from two laws that programmers use all the time:</p><ul><li>NOT (A AND B) is the same as (NOT A) OR (NOT B).</li><li>NOT (A OR B) is the same as (NOT A) AND (NOT B).</li></ul><p>In words: “not both” means “at least one isn't”. You can prove each law by writing out all four rows of the truth table for both sides. In code, they let you turn <code>not (age >= 18 and has_ticket)</code> into <code>age < 18 or not has_ticket</code>.</p>[[/deep]]
+
+<h2>A circuit that adds</h2>
+<p>Look again at adding two bits. There are two outputs, the sum and the carry:</p>
+<div class="scroll"><table><thead><tr><th>A</th><th>B</th><th>Carry</th><th>Sum</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>1</td><td>0</td></tr></tbody></table></div>
+<p>Do you recognise the columns? Carry is AND. Sum is XOR. So two gates can add two bits. This is a <b>half adder</b>.</p>
+<p>In a longer sum each column has a third input: the carry from the right. A <b>full adder</b> handles all three with five gates. Switch the inputs and follow the lit wires.</p>
+<div class="widget" data-widget="fulladder"><h3>A full adder</h3></div>
+<p>The first XOR adds A and B. The second adds the incoming carry. The two ANDs find the two ways in which a carry can arise, and the OR joins them.</p>
+[[check: Which inputs make both the sum and the carry 1? || A and B only | Any two of the three | *All three || 1 + 1 + 1 = 3, which is 11 in binary: carry 1, sum 1.]]
+<p>Now put four full adders in a row and pass each carry to the left. You have a circuit that adds four-bit numbers. Tap the input bits.</p>
+<div class="widget" data-widget="ripple"><h3>A four-bit adder</h3></div>
+<p>Nothing here “calculates” in the way a person does. Electricity flows through switches, and the wires at the bottom happen to show the sum. A 64-bit adder is the same idea with 64 columns.</p>
+<div class="example">
+  <h3>Worked example: subtract with the same circuit</h3>
+  <p>How do you get A − B without building a new circuit?</p>
+  <ol class="steps"><li>From the last lessons, A − B = A + (−B).</li><li>In two's complement, −B is “flip every bit of B, then add 1”.</li><li>To flip a bit only when we want to, use XOR with a control wire S. <code>B XOR 0</code> is B, and <code>B XOR 1</code> is NOT B.</li><li>To add 1, feed S into the carry input of the rightmost adder, which was unused.</li></ol>
+  <p>So one extra gate per bit and one wire turn an adder into an adder and subtractor. When S is 0 it adds. When S is 1 it subtracts.</p>
+</div>
+[[deep Why carries limit speed]]<p>In the row of adders above, the leftmost column can't finish until the carry has travelled through all the others. With 64 bits that's a long wait. This design is called a <b>ripple-carry adder</b>.</p><p>Faster designs work out carries in parallel. For each column, ask two questions: will it <i>generate</i> a carry whatever comes in (A AND B)? Will it <i>pass on</i> a carry (A XOR B)? Groups of columns can be combined like a tournament, so the delay grows with log n instead of n. It's the same win as halving a sorted list.</p>[[/deep]]
+
+<h2>Circuits that remember</h2>
+<p>So far the output depends only on the inputs at this moment. To remember, a circuit needs a loop: its output is fed back as an input.</p>
+<div class="latch"><div><b>Set</b><span>A short pulse turns the output to 1</span></div><div><b>Hold</b><span>The loop keeps the output at 1, even after the pulse is gone</span></div><div><b>Reset</b><span>A pulse on the other input turns it back to 0</span></div></div>
+<p>Two gates joined in such a loop store one bit. This is a <b>latch</b>. Rows of refined latches make the <b>registers</b> inside a processor. A regular tick, the <b>clock</b>, tells all of them when to take in new values, so that slow and fast paths stay in step.</p>
+<p>That's all a processor is made of: gates that compute, latches that remember, and a clock that keeps time.</p>
+[[myth: The clock speed is how many calculations a processor does per second. || The clock sets how often the registers update. One instruction may need several ticks, and a modern processor works on several instructions in the same tick. Two chips at 3 GHz can differ a lot in speed.]]
+
+<div class="exercises"><h2>Exercises</h2>
+[[ex Warm-up]]<p>Write the truth table for <code>A AND (NOT B)</code>. Describe in words when it's 1.</p>[[sol]]<div class="scroll"><table><thead><tr><th>A</th><th>B</th><th>NOT B</th><th>Out</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>1</td><td>0</td></tr><tr><td>0</td><td>1</td><td>0</td><td>0</td></tr><tr><td>1</td><td>0</td><td>1</td><td>1</td></tr><tr><td>1</td><td>1</td><td>0</td><td>0</td></tr></tbody></table></div><p>It's 1 only when A is on and B is off.</p>[[/ex]]
+[[ex Core]]<p>Build XOR out of AND, OR and NOT.</p>[[sol]]<p>“Different” means one is on and the other is off:</p><pre>(A AND NOT B) OR (NOT A AND B)</pre><p>Another answer is “at least one, but not both”: <code>(A OR B) AND NOT (A AND B)</code>. Check either one with all four rows.</p>[[/ex]]
+[[ex Core]]<p>A staircase lamp has a switch at the bottom and one at the top. Flipping either one always changes the lamp. Which gate is this, and what would you do for three switches?</p>[[sol]]<p><b>XOR.</b> Flipping one input of an XOR always flips its output. For three switches use <code>A XOR B XOR C</code>. It's 1 when an odd number of switches are on. The same trick, called a <b>parity bit</b>, detects a single wrong bit in transmitted data.</p>[[/ex]]
+[[ex Core]]<p>How many gates does an 8-bit adder made of full adders need? If each gate takes 10 picoseconds, how long must you wait for the last carry? A carry passes through two gates in each column, and the first XOR adds one more gate at the start.</p>[[sol]]<p>8 × 5 = <b>40 gates</b>.</p><p>The first XOR takes one gate delay. Then the carry goes through an AND and an OR in each of 8 columns: 1 + 2 × 8 = 17 gate delays, or <b>170 picoseconds</b>. For 64 bits it would be 129 delays, or 1,290 picoseconds. That alone would limit the clock to under 1 GHz, which is why real processors use faster adders.</p>[[/ex]]
+[[ex Challenge]]<p>How many different gates with two inputs are possible? Which of them ignore at least one of their inputs?</p>[[sol]]<p>A truth table has four rows, and each output can be 0 or 1. That makes 2<sup>4</sup> = <b>16</b> gates.</p><p>Six ignore an input: always 0, always 1, A, B, NOT A and NOT B. The other ten use both.</p>[[/ex]]
+</div>
+[[sum: A transistor is a switch controlled by a voltage | A truth table describes a gate completely | Every gate can be built from NAND alone | Sum is XOR and carry is AND, and a row of full adders adds whole numbers | Feedback loops store bits, and a clock keeps them in step]]
+[[read: <b>The Elements of Computing Systems</b> by Nisan and Schocken, and the free course at <a href="https://www.nand2tetris.org">nand2tetris.org</a>: build a whole computer from NAND gates | <b>Digital Design and Computer Architecture</b> by Harris and Harris]]

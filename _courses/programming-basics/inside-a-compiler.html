@@ -1,0 +1,77 @@
+<p class="lead">How does a program read another program? It seems to need understanding, but it's really a chain of small, mechanical steps. In this lesson you'll type a line of code and watch a working compiler take it apart and put it back together as instructions.</p>
+[[goals: Name the main stages of a compiler and what each one does | Draw the syntax tree of an expression | Explain how a grammar settles which operation comes first | Follow a C file until it is a running program]]
+
+<h2>The whole route</h2>
+<div class="route"><div><b>Characters</b><code>x = 1 + 2</code></div><div><b>Tokens</b><code>x, =, 1, +, 2</code></div><div><b>Tree</b><code>=(x, +(1, 2))</code></div><div><b>Instructions</b><code>t1 = 1 + 2</code></div><div><b>Optimised</b><code>x = 3</code></div></div>
+<p>Each stage takes a simpler job off the next one. Type any formula with names, numbers, + − * / and brackets, and look at each stage. The three buttons load examples, and one of them has a mistake in it.</p>
+<div class="widget" data-widget="compiler"><h3>A small compiler</h3></div>
+
+<h2>Stage 1: from characters to words</h2>
+<p>The <b>lexer</b> reads characters from left to right and groups them into <b>tokens</b>: names, numbers, operators, brackets. It drops spaces and comments. It doesn't care whether the tokens make sense together. For the lexer, <code>* * 3 (</code> is four perfectly good tokens.</p>
+<p>It always takes the longest piece that fits. This is why <code>total2</code> is one name, and not the name “total” followed by the number 2.</p>
+[[check: How many tokens are in “count = count + 10”? || 4 | *5 | 13 || count, =, count, + and 10. Spaces aren't tokens, and 10 is a single number.]]
+
+<h2>Stage 2: from words to structure</h2>
+<p>A list of tokens is flat, but meaning has levels. In <code>b + c * 2</code> the multiplication belongs together. The <b>parser</b> builds a <b>syntax tree</b> that shows this. Compare the first two example buttons in the “Tree” stage: brackets change the tree, and then they're gone. The tree no longer needs them.</p>
+<p>The parser follows a <b>grammar</b>, a short list of rules that defines the language. This is the real grammar of the small compiler above:</p>
+<pre>expression = term,   then any number of  (+ or -) term
+term       = factor, then any number of  (* or /) factor
+factor     = number  or  name  or  - factor  or  ( expression )</pre>
+<p>Read it closely. An expression is made of terms, and a term is made of factors. So a multiplication is always tied together <i>before</i> an addition can use it. The rule “multiply before you add” isn't written anywhere. It follows from the shape of the grammar.</p>
+<p>Notice also that <code>factor</code> can contain an <code>expression</code>, which contains factors. A rule that refers to itself is <b>recursive</b>. With three finite rules you can describe infinitely many formulas, with brackets nested as deep as you like.</p>
+[[check: In the tree for a - b - c, which subtraction is at the bottom? || *a - b | b - c | Neither, they are side by side || The rule adds terms from left to right, so it means (a - b) - c. If b - c were done first, 10 - 5 - 2 would give 7 instead of 3.]]
+<div class="example">
+  <h3>Worked example: where does an error message come from?</h3>
+  <p>Take <code>a = b + * 2</code>, the third example button.</p>
+  <ol class="steps"><li>The lexer is happy: a, =, b, +, *, 2.</li><li>The parser reads <code>b +</code>. By the first rule, a <i>term</i> must follow. A term starts with a factor.</li><li>A factor is a number, a name, a minus or an opening bracket. The next token is <code>*</code>, so no rule fits.</li><li>The parser reports the position of that token and what it expected.</li></ol>
+  <p>This is why compilers often point to a place <i>just after</i> the real mistake. Forget a bracket on line 5, and you may see an error on line 6. The parser notices only when something no longer fits. Always look at the line before, too.</p>
+</div>
+
+<h2>Between the stages: does it make sense?</h2>
+<p>“The table drinks yesterday” is good grammar and nonsense. Programs can be like that as well. A step called <b>semantic analysis</b> checks what the grammar can't: does every name exist? Do the types fit? Are there the right number of arguments? For this the compiler keeps a <b>symbol table</b>, a list of every name with its type and place.</p>
+
+<h2>Stage 3: from the tree to instructions</h2>
+<p>The compiler walks through the tree from the bottom up. For each operator it first makes the code for the left side, then for the right side, then one instruction that combines them. Results in between get temporary names: t1, t2 and so on. This simple form is called <b>three-address code</b>.</p>
+<p>It isn't tied to any processor yet. A last step, the <b>back end</b>, chooses real instructions and decides which values live in registers. So a new language needs only a new <b>front end</b>, and a new processor needs only a new back end. The LLVM project is built on this idea. C++, Rust and Swift all share its back ends.</p>
+[[check: Without a shared middle form, how many compilers do you need for 5 languages and 4 processors? With one, how many parts do you need? || 9 and 20 | *20 and 9 | 20 and 20 || Without it, every pair needs its own compiler: 5 × 4 = 20. With it, you need 5 front ends and 4 back ends.]]
+
+<h2>Stage 4: do less work</h2>
+<p>The <b>optimiser</b> rewrites the code so that it does the same thing with less effort. Go back to the tool, load your own line with some constants, and look at “Optimised”. Some of the common tricks:</p>
+<ul><li><b>Constant folding:</b> <code>60 * 60</code> becomes <code>3600</code> while compiling. So write what reads best. It costs nothing.</li><li><b>Simplifying:</b> <code>x * 1</code> becomes <code>x</code>.</li><li><b>Removing dead code:</b> a result that's never used needn't be worked out.</li><li><b>Moving code out of loops:</b> work that gives the same result on every round is done once, before the loop.</li></ul>
+[[deep Why doesn't a compiler replace x * 0 with 0?]]<p>For whole numbers it does. For floating point it mustn't. If x is infinity or NaN, then x * 0 is NaN, not 0. A compiler may change your program only if nobody can see the difference.</p><p>For the same reason, (a + b) + c isn't changed into a + (b + c) for fractions. Rounding can make the two results differ. Many compilers have a “fast math” option that allows it, for people who can live with that.</p>[[/deep]]
+
+<h2>From one file to a running program</h2>
+<p>Real programs consist of many files and use code that others wrote. For a language such as C, the compiler is only one station on the way. Follow a small program until it runs.</p>
+<div class="widget" data-widget="pipeline"></div>
+<p>You wrote <code>printf</code>, but the assembly calls <code>puts</code>. The compiler saw that no formatting was needed and chose the simpler function. That's the optimiser at work.</p>
+<p>The gaps left by the assembler explain a common message. “Undefined reference to …” doesn't come from the compiler but from the <b>linker</b>. Your code is fine, but the piece it wants to call wasn't found in any file or library.</p>
+[[deep Who compiled the first compiler?]]<p>Many compilers are written in their own language. The C compiler is a C program, more or less. How can that start?</p><p>By <b>bootstrapping</b>. Write a tiny compiler for a small part of the language in assembly or in another language. Use it to compile a better compiler written in that small part. Repeat until the language can compile its full self.</p><p>In 1984 Ken Thompson showed a disturbing consequence. A compiler could be changed so that it secretly adds a back door to programs, <i>and</i> adds that trick again whenever it compiles a clean version of itself. The source code would show nothing. His lecture “Reflections on Trusting Trust” is short and still worth reading.</p>[[/deep]]
+[[myth: Short code runs faster than long, clear code. || After the optimiser, both often become the same instructions. Choose the clear version. If speed matters, measure before you change anything.]]
+
+<div class="exercises"><h2>Exercises</h2>
+[[ex Warm-up]]<p>Which stage reports each mistake: lexer, parser or semantic analysis?</p><ol class="steps"><li><code>price = 5 $ 3</code></li><li><code>price = (5 + 3</code></li><li><code>price = cost + 3</code>, but <code>cost</code> was never defined</li></ol>[[sol]]<ol><li><b>Lexer.</b> <code>$</code> isn't part of any token in our language.</li><li><b>Parser.</b> Every token is fine, but the bracket is never closed.</li><li><b>Semantic analysis.</b> The grammar is fine. The name is missing from the symbol table.</li></ol>[[/ex]]
+[[ex Warm-up]]<p>Draw the tree for <code>y = 2 * (a + b) - 1</code> on paper. Then check it with the tool.</p>[[sol]]<pre>        =
+      /   \
+     y     -
+         /   \
+        *     1
+      /   \
+     2     +
+          / \
+         a   b</pre><p>The subtraction is at the top of the right side, so it's done last.</p>[[/ex]]
+[[ex Core]]<p>Write the three-address code for <code>r = (a + b) * (a + b)</code>. How could an optimiser improve it?</p>[[sol]]<pre>t1 = a + b
+t2 = a + b
+t3 = t1 * t2
+r = t3</pre><p>t1 and t2 are always equal, so one of them is enough:</p><pre>t1 = a + b
+r = t1 * t1</pre><p>This is called <b>common subexpression elimination</b>. Our small compiler doesn't do it. Try it there and you'll see the double work.</p>[[/ex]]
+[[ex Core]]<p>Extend the grammar with a power operator <code>^</code>, so that <code>2 * 3 ^ 2</code> means 18. Which rule changes?</p>[[sol]]<p>Power binds more tightly than multiplication, so it needs a level <i>below</i> term:</p><pre>term   = power,  then any number of  (* or /) power
+power  = factor, then optionally     ^ power
+factor = number  or  name  or  - factor  or  ( expression )</pre><p>The power rule refers to itself on the <b>right</b>. So <code>2 ^ 3 ^ 2</code> means 2 ^ (3 ^ 2) = 512, as in mathematics, and not (2 ^ 3) ^ 2 = 64.</p>[[/ex]]
+[[ex Challenge]]<p>By this grammar, is <code>a - -b</code> allowed? What about <code>a - - - b</code> and <code>- a * b</code>? Give the tree for the last one.</p>[[sol]]<p>All three are allowed. A factor may be a minus followed by another factor, as often as you like.</p><p>In <code>- a * b</code>, the minus belongs to the factor <code>a</code>, so it means (−a) * b:</p><pre>      *
+    /   \
+   −     b
+   |
+   a</pre><p>The result is the same as −(a * b), but the tree is different. The grammar has to choose one.</p>[[/ex]]
+</div>
+[[sum: The lexer makes tokens, the parser makes a tree, and the code generator walks through the tree | A grammar decides which operations come first | An error is reported where the text stops fitting the rules, which is often after the real mistake | Front ends and back ends meet in a shared middle form | The linker joins compiled pieces and the loader starts the result]]
+[[read: <b>Crafting Interpreters</b> by Robert Nystrom: chapters 4 to 6 at <a href="https://craftinginterpreters.com">craftinginterpreters.com</a> build a lexer and a parser step by step | <b>Compilers: Principles, Techniques, and Tools</b> by Aho, Lam, Sethi and Ullman: the classic, known as the Dragon Book]]
