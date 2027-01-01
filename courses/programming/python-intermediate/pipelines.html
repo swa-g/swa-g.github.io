@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=20">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
 </head>
 <body data-course="python-intermediate" data-stop="pipelines">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="how-for-works" class=""></i><i data-stop="generators" class=""></i><i data-stop="pipelines" class="now "></i><i data-stop="context-managers" class="opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/generators.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/context-managers.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="how-for-works" class=""></i><i data-stop="generators" class=""></i><i data-stop="two-way-generators" class="opt"></i><i data-stop="pipelines" class="now "></i><i data-stop="context-managers" class="opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/two-way-generators.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/context-managers.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 2: Iterators and generators</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Pipelines and itertools</h1>
 <p class="lead">You have a log file with ten million lines and want the sum of one column. Loading it all is out of the question. With generators you build a pipe instead: every line flows through alone.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Connect generators into a pipeline</li><li>Know the most useful parts of itertools</li><li>See in which order things happen</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#one-line-at-a-time">One line at a time</a></li><li><a href="#itertools-ready-made-parts">itertools: ready-made parts</a></li><li><a href="#groupby-needs-sorted-data">groupby needs sorted data</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Connect generators into a pipeline</li><li>Know the most useful parts of itertools</li><li>See in which order things happen</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#one-line-at-a-time">One line at a time</a></li><li><a href="#itertools-ready-made-parts">itertools: ready-made parts</a></li><li><a href="#groupby-needs-sorted-data">groupby needs sorted data</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Who pulls, who pushes?</a></li><li><a href="#deep-2">How large may a window be?</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="one-line-at-a-time">One line at a time</h2>
 <div class="widget"><h3>A pipeline</h3><div class="py" data-key="pipelines-1"><script type="application/json">{"code": "def read(name):\n    with open(name) as file:\n        for line in file:\n            yield line.split()\n\ndef successful(rows):\n    for row in rows:\n        if row[2] == \"200\":\n            yield row\n\ndef sizes(rows):\n    for row in rows:\n        yield int(row[3])\n\nprint(sum(sizes(successful(read(\"access.log\")))))", "files": {"access.log": "10.0.0.1 /index 200 512\n10.0.0.2 /shop 500 0\n10.0.0.1 /shop 200 2048\n10.0.0.3 /index 404 120\n10.0.0.2 /shop 200 1024\n"}}</script><noscript><pre>def read(name):
     with open(name) as file:
@@ -150,15 +150,80 @@ def merged(a, b):
     if y is not end:
         yield y
         yield from b</pre><p><code>end = object()</code> is a unique marker. <code>None</code> wouldn't do, because it could be a value in the data. The standard library has this function: <code>heapq.merge</code>.</p></div></details></div></div></details>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Who pulls, who pushes?</span></summary><div><p>In a pipeline of generators, the <i>last</i> stage pulls: <code>sum(...)</code> asks for a value, and the request travels back to the source. That's called <b>pull</b>. It has a great advantage: nobody produces more than is needed, and the memory never fills up.</p>
+<p>With <code>send</code> it's the other way round: the source pushes values into the stages (<b>push</b>). This is practical if one source has to feed <i>several</i> goals, since with pull, a value can only be fetched once.</p>
+<div class="widget"><h3>One source, three goals</h3><div class="py" data-key="pipelines-9"><script type="application/json">{"code": "from functools import wraps\n\ndef stage(f):                                 # starts the generator automatically\n    @wraps(f)\n    def start(*args):\n        g = f(*args)\n        next(g)\n        return g\n    return start\n\n@stage\ndef split(*goals):\n    while True:\n        x = yield\n        for g in goals:\n            g.send(x)\n\n@stage\ndef only(test, goal):\n    while True:\n        x = yield\n        if test(x):\n            goal.send(x)\n\n@stage\ndef collect(out):\n    while True:\n        out.append((yield))\n\neverything, large = [], []\nentry = split(collect(everything), only(lambda x: x > 10, collect(large)))\nfor x in (3, 15, 8, 42):\n    entry.send(x)\nprint(everything, large)"}</script><noscript><pre>from functools import wraps
+
+def stage(f):                                 # starts the generator automatically
+    @wraps(f)
+    def start(*args):
+        g = f(*args)
+        next(g)
+        return g
+    return start
+
+@stage
+def split(*goals):
+    while True:
+        x = yield
+        for g in goals:
+            g.send(x)
+
+@stage
+def only(test, goal):
+    while True:
+        x = yield
+        if test(x):
+            goal.send(x)
+
+@stage
+def collect(out):
+    while True:
+        out.append((yield))
+
+everything, large = [], []
+entry = split(collect(everything), only(lambda x: x &gt; 10, collect(large)))
+for x in (3, 15, 8, 42):
+    entry.send(x)
+print(everything, large)</pre></noscript></div></div></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> How large may a window be?</span></summary><div><p>Most questions about a stream can be answered with little memory: sum, count, maximum, average, the last k, the k largest. Others can't, and it's worth knowing which: the exact median, the number of different values, and "has this value occurred before?" need memory that grows with the stream. For them there are approximate methods: reservoir samples, Bloom filters, HyperLogLog (see Data Structures and Algorithms).</p>
+<p>The variance is a nice borderline case. With sum and sum of squares it seems easy, but large numbers cancel each other out badly. Welford's method (1962) updates mean and variance with each value, and stays exact:</p>
+<div class="widget"><h3>Mean and variance in a single pass</h3><div class="py" data-key="pipelines-10"><script type="application/json">{"code": "import statistics\n\ndef running(values):\n    n, mean, square = 0, 0.0, 0.0\n    for x in values:\n        n += 1\n        d = x - mean\n        mean += d / n\n        square += d * (x - mean)\n        yield n, mean, square / n\n\ndata = [1e9 + x for x in (4, 7, 13, 16)]\n*_, (n, mean, variance) = running(data)\nprint(mean, variance, statistics.pvariance(data))\nprint(\"naive:\", sum(x * x for x in data) / 4 - (sum(data) / 4) ** 2)"}</script><noscript><pre>import statistics
+
+def running(values):
+    n, mean, square = 0, 0.0, 0.0
+    for x in values:
+        n += 1
+        d = x - mean
+        mean += d / n
+        square += d * (x - mean)
+        yield n, mean, square / n
+
+data = [1e9 + x for x in (4, 7, 13, 16)]
+*_, (n, mean, variance) = running(data)
+print(mean, variance, statistics.pvariance(data))
+print(&quot;naive:&quot;, sum(x * x for x in data) / 4 - (sum(data) / 4) ** 2)</pre></noscript></div></div></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Sessions</h3><p>Given is a stream of (time, user), sorted by time. A <i>session</i> ends when the user does nothing for more than <code>gap</code> seconds. Write the generator <code>sessions(events, gap)</code>, which yields (user, start, end, number of events) as soon as it's clear that a session is over, and the remaining ones at the end, in the order of their start.</p><div class="py" data-key="pipelines-11"><script type="application/json">{"code": "def sessions(events, gap):\n    yield from ()", "tests": "list(sessions([(0, \"a\"), (5, \"b\"), (8, \"a\"), (50, \"a\")], 10)) == [(\"a\", 0, 8, 2), (\"b\", 5, 5, 1), (\"a\", 50, 50, 1)]\nlist(sessions([], 5)) == []\nnext(sessions(iter([(0, \"a\"), (100, \"b\"), None]), 10)) == (\"a\", 0, 0, 1)\nlist(sessions([(0, \"a\"), (10, \"a\"), (21, \"a\")], 10)) == [(\"a\", 0, 10, 2), (\"a\", 21, 21, 1)]"}</script><noscript><pre>def sessions(events, gap):
+    yield from ()</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def sessions(events, gap):
+    open_ = {}                                       # user -&gt; [start, last, count]
+    for time, user in events:
+        for u in [u for u, s in open_.items() if time - s[1] &gt; gap]:
+            yield (u, *open_.pop(u))
+        s = open_.setdefault(user, [time, time, 0])
+        s[1] = time
+        s[2] += 1
+    for u, s in open_.items():
+        yield (u, *s)</pre><p>A dictionary keeps the order of insertion, so the sessions are automatically sorted by their start. Only <i>open</i> sessions take memory, however long the stream is. Looking through all the open ones for each event is fine for hundreds. For many thousands, you'd keep them in the order of their last event, as in an LRU cache.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Generators connect into pipelines in which one value flows at a time</li><li>itertools has pairwise, chain, accumulate, product, combinations and many more</li><li>groupby only groups neighbours</li><li>Lazy code delays errors as well as work</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/generators.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Generators</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/context-managers.html"><span>Your own with</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/two-way-generators.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Talk to a generator</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/context-managers.html"><span>Your own with</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-intermediate/outline.js?v=20"></script>
-  <script src="/assets/course-widgets.js?v=20"></script>
-  <script src="/assets/courses.js?v=20"></script>
-  <script src="/assets/course-python.js?v=20"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
 </body>
 </html>

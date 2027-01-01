@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=20">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
 </head>
 <body data-course="python-intermediate" data-stop="waiting-or-working">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="waiting-or-working" class="now "></i><i data-stop="asyncio" class=""></i><i data-stop="threads-and-processes" class=""></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-5.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/asyncio.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="waiting-or-working" class="now "></i><i data-stop="asyncio" class=""></i><i data-stop="your-own-event-loop" class="opt"></i><i data-stop="threads-and-processes" class=""></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-5.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/asyncio.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 6: Doing things at the same time</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Waiting or working?</h1>
 <p class="lead">A program downloads 100 pages, each in half a second. One after the other: 50 seconds. But the computer hardly does anything in that time. It waits. Concurrency uses the waiting. And sometimes the computer really is working hard, and then you need something else entirely.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Tell waiting from calculating</li><li>Know the three tools and when they help</li><li>Estimate what you can gain</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-kinds-of-slow">Two kinds of slow</a></li><li><a href="#why-one-knife-the-gil">Why "one knife"? The GIL</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Tell waiting from calculating</li><li>Know the three tools and when they help</li><li>Estimate what you can gain</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-kinds-of-slow">Two kinds of slow</a></li><li><a href="#why-one-knife-the-gil">Why "one knife"? The GIL</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Latency and throughput</a></li><li><a href="#deep-2">The GIL, more precisely</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="two-kinds-of-slow">Two kinds of slow</h2>
 <ul><li><b>I/O-bound</b>: the program waits for something outside: the network, a disk, a person.</li><li><b>CPU-bound</b>: the processor is busy calculating.</li></ul>
 <p>Think of a cook. While the water heats up (waiting), he can chop onions. But he can't chop onions and carrots at the same time (calculating). For that you need a second cook.</p>
@@ -68,15 +68,36 @@ for workers in (2, 4, 16, 1000):
 
 def duration(n, t, w):
     return math.ceil(n / w) * t</pre></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Latency and throughput</span></summary><div><p>Two numbers that are often mixed up. <b>Latency</b>: how long does <i>one</i> request take? <b>Throughput</b>: how many are finished per second? A bus has a worse latency than a taxi, and a much better throughput.</p>
+<p><b>Little's law</b> connects them, and it holds for every stable system, whatever it looks like inside:</p>
+<p>number in the system = throughput · latency</p>
+<p>If your server handles 200 requests per second, and each takes 0.5 seconds, then 100 are on their way at the same time on average. So you need room for 100 open connections. And if you may only have 10 at once, it can be at most 20 per second. No cleverness in the code can change that, only a shorter latency or more at the same time.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> The GIL, more precisely</span></summary><div><p>In the standard build of CPython, only one thread carries out Python bytecode at a time. The lock changes hands every 5 milliseconds, or as soon as a thread waits. Why does it exist? Every object has a counter that says how many references there are to it. If two threads changed it at once without protection, objects would be released too early. One large lock is the simplest protection, and makes programs with a single thread fast.</p>
+<p>What it does <i>not</i> mean: that your program is safe. <code>x += 1</code> consists of several instructions, and the change can come in between.</p>
+<p>NumPy and other libraries release the GIL while they calculate. So threads are worthwhile for them. And since Python 3.13 there's a separate build <i>without</i> the GIL ("free-threaded"), which has been officially supported since 3.14. With it, threads really do calculate in parallel. Single threads are a little slower in it, and each library has to be adapted.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Simulate the queue</h3><p>Jobs arrive at the times <code>arrive</code> (sorted) and take <code>take</code> seconds each. There are k workers. Each job goes to the worker who's free first. Write <code>finish_times(arrive, take, k)</code>, the list of finishing times, with a heap.</p><div class="py" data-key="waiting-or-working-3"><script type="application/json">{"code": "import heapq\n\ndef finish_times(arrive, take, k):\n    return [a + t for a, t in zip(arrive, take)]", "tests": "finish_times([0, 0, 0], [5, 5, 5], 1) == [5, 10, 15]\nfinish_times([0, 0, 0], [5, 5, 5], 2) == [5, 5, 10]\nfinish_times([0, 1, 10], [3, 3, 3], 1) == [3, 6, 13]\nfinish_times([0, 0, 1, 1], [4, 1, 1, 9], 2) == [4, 1, 2, 11]\nfinish_times([], [], 3) == []"}</script><noscript><pre>import heapq
+
+def finish_times(arrive, take, k):
+    return [a + t for a, t in zip(arrive, take)]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import heapq
+
+def finish_times(arrive, take, k):
+    free = [0] * k                         # when each worker is free again
+    out = []
+    for a, t in zip(arrive, take):
+        end = max(a, heapq.heappop(free)) + t
+        heapq.heappush(free, end)
+        out.append(end)
+    return out</pre><p>With this function, you can ask questions before you build anything: what does a third worker gain? What happens with twice as many requests? Such simulations often show that the bottleneck is somewhere else than you thought.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>First ask: is the program waiting or calculating?</li><li>asyncio and threads use waiting time</li><li>Processes use several processors for calculating</li><li>The part that can't be divided limits the gain</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-5.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/asyncio.html"><span>asyncio</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-intermediate/outline.js?v=20"></script>
-  <script src="/assets/course-widgets.js?v=20"></script>
-  <script src="/assets/courses.js?v=20"></script>
-  <script src="/assets/course-python.js?v=20"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
 </body>
 </html>

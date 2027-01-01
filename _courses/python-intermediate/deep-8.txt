@@ -1,0 +1,466 @@
+=== plan-the-runner
+[[deep Who does this professionally?]]
+Your runner has famous relatives. It's worth knowing what they decided differently:
+
+- **make** (Stuart Feldman, 1976): the jobs produce *files*. Whether a job must run is decided by comparing the times of files. Nearly 50 years old and still in use.
+- **Airflow, Prefect, Dagster**: thousands of jobs on many computers, with a schedule, logs and a web page. The network of jobs is written in Python, as in yours.
+- **pytest** fixtures: the same idea, with dependencies read from the parameter names.
+- **Ninja, Bazel**: for building large programs. They work out a fingerprint (hash) of all inputs, and share results between computers.
+
+Two design questions come up in all of them. Are dependencies *written down* (`needs=["fetch"]`) or *read* from the parameters? And what's a result: a value in memory, or a file? You've chosen "written down" and "value". In the extra lesson of this chapter, results will survive the end of the program.
+[[/deep]]
+=== find-the-order
+[[deep Say where the circle is]]
+"circle: a, b, c, d" isn't a good message if only b and c are to blame, and a and d merely depend on them. Walk along the needs until you come to a job for the second time. From there on, it's the circle:
+
+[[run Show the circle]]
+def circle(needs):
+    done = set()
+    def walk(job, path):
+        if job in path:
+            return path[path.index(job):] + [job]
+        if job in done:
+            return None
+        for n in needs.get(job, ()):
+            if found := walk(n, path + [job]):
+                return found
+        done.add(job)
+        return None
+    for job in needs:
+        if found := walk(job, []):
+            return found
+
+needs = {"send": ["report"], "report": ["clean"], "clean": ["check"], "check": ["clean"], "fetch": []}
+print(" needs ".join(circle(needs)))
+print(circle({"a": ["b"], "b": []}))
+[[/run]]
+
+Good error messages are part of the product. They should say what's wrong, where it is, and if possible what one can do.
+[[/deep]]
+=== build-the-runner
+[[deep Trying again, but cleverly]]
+Trying again *immediately* is the worst idea if a server is overloaded: a thousand clients do it at the same time, and keep it on the floor. So wait, and longer each time: 1, 2, 4, 8 seconds (*exponential backoff*). And add chance, so that not all come back in the same moment (*jitter*):
+
+[[run Waiting times]]
+import random
+
+def waits(attempts, base=1.0, most=30.0):
+    """The pauses before each new attempt."""
+    for k in range(attempts):
+        yield random.uniform(0, min(most, base * 2 ** k))
+
+random.seed(2)
+print([round(w, 1) for w in waits(7)])
+[[/run]]
+
+Three more rules for retries:
+
+1. Only for errors that can go away by themselves (network, timeout). A `TypeError` doesn't get better.
+2. Only if the job may be carried out twice without harm. "Transfer 100 euros" isn't such a job, unless each order has a number, and the receiver ignores numbers that it already knows. Such operations are called **idempotent**.
+3. With a limit for the total time, and not only for the number.
+[[/deep]]
+=== all-at-once
+[[deep Not wave by wave: as early as possible]]
+Waves have a weakness: if one job of a wave takes long, all the jobs of the next one wait, even those that don't need it at all. Better: each job waits for *its own* needs only. With asyncio, that's surprisingly short, because one can await the same task several times:
+
+[[run Every job waits for its own]]
+import asyncio
+from time import perf_counter
+
+NEEDS = {"fast": [], "slow": [], "after fast": ["fast"], "after that": ["after fast"], "all": ["after that", "slow"]}
+TIME = {"fast": 0.1, "slow": 0.4, "after fast": 0.1, "after that": 0.1, "all": 0.1}
+
+async def waves():
+    done = set()
+    while len(done) < len(NEEDS):
+        ready = [j for j in NEEDS if j not in done and done.issuperset(NEEDS[j])]
+        await asyncio.gather(*(asyncio.sleep(TIME[j]) for j in ready))
+        done.update(ready)
+
+async def flowing():
+    tasks = {}
+    async def work(job):
+        for n in NEEDS[job]:
+            await tasks[n]                       # finished already? Then it goes on at once
+        await asyncio.sleep(TIME[job])
+    async with asyncio.TaskGroup() as group:
+        for job in NEEDS:
+            tasks[job] = group.create_task(work(job))
+
+for way in (waves, flowing):
+    t = perf_counter()
+    asyncio.run(way())
+    print(f"{way.__name__:<8} {perf_counter() - t:.2f} s")
+[[/run]]
+
+0.5 seconds is the best possible: that's how long the longest chain takes (the *critical path*). No number of workers can beat it.
+
+All the tasks are started before any of them runs, so `tasks[n]` always exists. But beware of circles: then every task would wait for another one, forever. So check the order first.
+[[/deep]]
+=== only-what-changed | Only what has changed | Results that survive | 0 | disk | after:all-at-once
+The report takes ten minutes, and you've changed one word in the title. Why should everything be calculated again? Professional tools notice what has *really* changed. You'll teach this to your runner.
+
+[[goals: Recognise changes with fingerprints | Store results safely on the disk | Explain when a cache must not be used]]
+
+## A fingerprint for each job
+A result can be used again if three things are the same as last time: the **code** of the job, its **inputs** (the results of its needs), and its **settings**. Put all three into a hash function. The result is a short text that changes completely with the smallest difference.
+
+[[run Fingerprints]]
+import hashlib, pickle
+
+def fingerprint(f, inputs):
+    code = f.__code__
+    parts = (code.co_code, code.co_consts, code.co_names, f.__defaults__, inputs)
+    return hashlib.sha256(repr(parts).encode()).hexdigest()[:12]
+
+def clean(fetch): return [x for x in fetch if x is not None]
+def clean2(fetch): return [x for x in fetch if x != 0]
+def same(fetch):
+    # another comment and another name, but the same instructions
+    return [x for x in fetch if x is not None]
+
+print(fingerprint(clean, [1, None]))
+print(fingerprint(clean, [1, None, 2]), "<- another input")
+print(fingerprint(clean2, [1, None]), "<- another code")
+print(fingerprint(same, [1, None]) == fingerprint(clean, [1, None]), "<- only the name and the comment are different")
+[[/run]]
+
+The beauty of it: if `clean` is changed, but gives the *same result* as before, the fingerprint of `report` stays the same, and it isn't calculated again. Changes stop spreading as soon as they don't matter any more.
+
+[[check: What does the fingerprint above *not* notice? || Changes to the input | *Changes to a helper function that the job calls | Changes to constants || Only the name of the helper is in co_names, and not its code. Real tools therefore have you enter a version, or look at whole files.]]
+
+## Store it, but safely
+Results go into files named after their fingerprint. So nothing is ever overwritten, and two versions can exist side by side. And don't write directly to the final name: if the program is stopped in the middle, half a file is left, and looks valid. Write to a temporary name, then *rename*. Renaming happens in one step.
+
+[[run The runner with a memory]]
+import hashlib, os, pickle
+from pathlib import Path
+
+class Store:
+    def __init__(self, folder):
+        self.folder = Path(folder)
+        self.folder.mkdir(exist_ok=True)
+    def path(self, key): return self.folder / f"{key}.pickle"
+    def __contains__(self, key): return self.path(key).exists()
+    def load(self, key): return pickle.loads(self.path(key).read_bytes())
+    def save(self, key, value):
+        temp = self.path(key).with_suffix(".tmp")
+        temp.write_bytes(pickle.dumps(value))
+        os.replace(temp, self.path(key))               # all or nothing
+
+class Runner:
+    def __init__(self, store): self.jobs, self.store = {}, store
+    def job(self, needs=()):
+        def register(f):
+            self.jobs[f.__name__] = (f, needs)
+            return f
+        return register
+    def run(self):
+        results, log = {}, []
+        def get(name):
+            if name not in results:
+                f, needs = self.jobs[name]
+                inputs = {n: get(n) for n in needs}
+                code = f.__code__
+                key = hashlib.sha256(repr((code.co_code, code.co_consts, code.co_names, inputs)).encode()).hexdigest()[:16]
+                if key in self.store:
+                    results[name] = self.store.load(key)
+                    log.append(f"{name}: from the store")
+                else:
+                    results[name] = f(**inputs)
+                    self.store.save(key, results[name])
+                    log.append(f"{name}: calculated")
+            return results[name]
+        for name in self.jobs:
+            get(name)
+        print("; ".join(log))
+        return results
+
+def build(title, data):
+    r = Runner(Store("cache"))
+    source = {"a": [3, None, 5], "b": [3, 5, None, None]}[data]
+    @r.job()
+    def fetch(): return source
+    fetch.__code__ = fetch.__code__.replace(co_consts=fetch.__code__.co_consts + (str(source),))    # the data belongs to the fingerprint
+    @r.job(needs=["fetch"])
+    def clean(fetch): return [x for x in fetch if x is not None]
+    @r.job(needs=["clean"])
+    def total(clean): return sum(clean)
+    return r
+
+print(build("x", "a").run()["total"])
+print(build("x", "a").run()["total"])
+print(build("x", "b").run()["total"])
+[[/run]]
+
+Look at the third run: the data was different, so `fetch` and `clean` were calculated again. But the cleaned list was the same as before, and `total` came from the store.
+
+## When a cache is wrong
+- The job reads something that isn't in the fingerprint: the time, chance, a file, a website. Then pass it in as an input (the date, the random seed, the hash of the file).
+- The job *does* something rather than calculating it: sending an e-mail. It must run every time, or exactly once.
+- The result can't be stored: an open connection, a generator.
+
+So caching rewards the same style as testing: pure functions in the middle, and the outside world at the edge.
+
+[[deep Content as an address]]
+A store in which the name of each thing is the hash of its content is called **content-addressed**. It has wonderful properties: the same content is stored only once, nothing can be changed unnoticed, and results can be shared with others without trusting them.
+
+Git works like this: each version of a file, each folder and each commit is named after its hash, and a commit contains the hash of its predecessor. So the short text `35ba239` stands for the complete history up to this point. Docker images, the package manager Nix, and BitTorrent are built in the same way. It was described by Ralph Merkle in 1979, and trees of hashes are named after him.
+[[/deep]]
+
+[[deep pickle: convenient and dangerous]]
+`pickle` can store nearly any Python object. But when loading, it can carry out *any code*: a prepared file can do everything that you're allowed to do. So never load pickles from the internet or from other people. For your own cache on your own disk, it's fine. For everything that's exchanged, take JSON, Parquet, or for machine-learning models `safetensors`.
+
+Besides, pickles are tied to the code: if you rename a class, the old files can't be read any more. For a cache that doesn't matter, for an archive it does.
+[[/deep]]
+
+## Exercises
+[[try Core | What has to run again?]]
+Write `outdated(needs, changed)`: `needs` is the network (job → list of needs), and `changed` the set of jobs whose code has changed. Return the sorted list of all jobs that *might* have to run again: the changed ones and everything that depends on them, directly or indirectly.
+[[start]]
+def outdated(needs, changed):
+    return sorted(changed)
+
+N = {"fetch": [], "rates": [], "clean": ["fetch"], "total": ["clean", "rates"], "plot": ["clean"], "page": ["plot", "total"]}
+[[tests]]
+outdated(N, {"clean"}) == ["clean", "page", "plot", "total"]
+outdated(N, {"rates"}) == ["page", "rates", "total"]
+outdated(N, {"page"}) == ["page"]
+outdated(N, set()) == []
+outdated(N, {"fetch", "rates"}) == ["clean", "fetch", "page", "plot", "rates", "total"]
+[[sol]]
+def outdated(needs, changed):
+    after = {job: [] for job in needs}
+    for job, before in needs.items():
+        for b in before:
+            after[b].append(job)               # turn the arrows round
+    found, todo = set(changed), list(changed)
+    while todo:
+        for job in after[todo.pop()]:
+            if job not in found:
+                found.add(job)
+                todo.append(job)
+    return sorted(found)
+
+N = {"fetch": [], "rates": [], "clean": ["fetch"], "total": ["clean", "rates"], "plot": ["clean"], "page": ["plot", "total"]}
+---
+That's the method of `make`: cautious, and without looking at results. With fingerprints, it's often fewer, since some changes come to nothing on the way. Test frameworks use the same search to run only the tests that a change can affect.
+[[/try]]
+
+[[try Challenge | Tidy up the store]]
+The cache grows forever. Write `evict(files, limit)`: `files` is a dictionary name → (size, time of last use). Return the sorted names of the files that have to be deleted so that the total is at most `limit`: the ones that haven't been used for longest go first. With equal times, the larger one goes first.
+[[start]]
+def evict(files, limit):
+    return sorted(files)
+
+F = {"a": (50, 1), "b": (20, 5), "c": (40, 3), "d": (10, 3)}
+[[tests]]
+evict(F, 200) == []
+evict(F, 120) == []
+evict(F, 119) == ["a"]
+evict(F, 69) == ["a", "c"]
+evict(F, 0) == ["a", "b", "c", "d"]
+evict({}, 5) == []
+[[sol]]
+def evict(files, limit):
+    total, gone = sum(size for size, _ in files.values()), []
+    for name, (size, _) in sorted(files.items(), key=lambda f: (f[1][1], -f[1][0])):
+        if total <= limit:
+            break
+        total -= size
+        gone.append(name)
+    return sorted(gone)
+
+F = {"a": (50, 1), "b": (20, 5), "c": (40, 3), "d": (10, 3)}
+---
+LRU again. Since everything in a cache can be calculated anew, deleting is never dangerous, only slow. This is the definition of a cache: the program must work without it.
+[[/try]]
+
+[[sum: A job has to run again only if its code, its inputs or its settings have changed | A hash makes a short fingerprint out of all three | Write to a temporary file and rename it | Caching works for pure functions, and everything else has to become an input]]
+=== a-real-package | Out into the world | Make a package out of it | 0 | box | after:only-what-changed
+Your runner works in the browser. What has to happen so that somebody else can write `pip install` and use it? This last lesson shows the path from a file to a package: structure, settings, a command, checks, and a version number that means something.
+
+[[goals: Lay out a project the way it's usual today | Describe it in pyproject.toml, with a command | Choose version numbers so that nobody is surprised]]
+
+## The structure
+[[code plain]]
+tinyrunner/
+├── pyproject.toml          everything about the project, in one file
+├── README.md               what it is, how to install it, one example
+├── LICENSE                 without one, nobody may use it
+├── src/
+│   └── tinyrunner/
+│       ├── __init__.py     what users import
+│       ├── order.py        the pure functions
+│       ├── runner.py       the class
+│       └── cli.py          the command
+└── tests/
+    ├── test_order.py
+    └── test_runner.py
+[[/code]]
+
+Why the folder `src`? Without it, `import tinyrunner` in the tests would simply take the folder next to them. You wouldn't notice that a file is missing in the finished package. With `src`, the tests run against what's really *installed*.
+
+`__init__.py` decides what the public interface is. Whoever imports `from tinyrunner import Runner` needn't know in which file it is, and you may move things around inside.
+
+[[code]]
+"""Run jobs in the right order."""
+from .order import waves
+from .runner import Runner
+
+__all__ = ["Runner", "waves"]
+[[/code]]
+
+## pyproject.toml
+[[run Read the settings]]
+import tomllib
+
+settings = tomllib.loads("""
+[project]
+name = "tinyrunner"
+version = "0.1.0"
+description = "Run jobs in the right order"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy"]
+
+[project.scripts]
+tinyrunner = "tinyrunner.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+""")
+print(settings["project"]["name"], settings["project"]["version"])
+print("command:", settings["project"]["scripts"])
+print("for developers:", settings["project"]["optional-dependencies"]["dev"])
+[[/run]]
+
+`[project.scripts]` creates a command: after installing, `tinyrunner` in the terminal calls the function `main` in `tinyrunner/cli.py`. A few commands for the daily work (with `uv`, or the same with `pip`, `python -m build` and `twine`):
+
+[[code plain]]
+uv venv && uv pip install -e ".[dev]"     an environment; -e: changes take effect at once
+pytest                                    test
+ruff check . && ruff format .             find mistakes, tidy up
+mypy src                                  check the types
+uv build                                  creates dist/tinyrunner-0.1.0-py3-none-any.whl
+uv publish                                upload to PyPI (try it with TestPyPI first)
+[[/code]]
+
+[[check: Your library needs `requests`. What do you write into the dependencies? || requests==2.32.3 | *requests>=2.28 | nothing || A library should allow as much as possible, otherwise it conflicts with others. Exact versions belong into the lock file of an *application*.]]
+
+## Numbers with a promise
+**Semantic versioning**: MAJOR.MINOR.PATCH.
+
+| Change | Example | New number
+| a mistake repaired, nothing else | a wrong error message | 1.4.2 → 1.4.3
+| something new, and the old still works | a new option | 1.4.3 → 1.5.0
+| something old doesn't work any more | a parameter renamed | 1.5.0 → 2.0.0
+
+Before 1.0.0, everything may change. And if something has to go, warn for at least one version beforehand:
+
+[[run A friendly farewell]]
+import warnings
+from functools import wraps
+
+def deprecated(instead):
+    def decorate(f):
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            warnings.warn(f"{f.__name__} will be removed, use {instead}", DeprecationWarning, stacklevel=2)
+            return f(*args, **kwargs)
+        return wrapper
+    return decorate
+
+@deprecated("waves()")
+def order(needs):
+    return sorted(needs)
+
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    print(order({"b": [], "a": []}))
+print(seen[0].category.__name__, "-", seen[0].message)
+[[/run]]
+
+(Since Python 3.13 this is built in as `warnings.deprecated`, and type checkers understand it, too.)
+
+[[deep Checks that run by themselves]]
+With each push to GitHub, a fresh computer can install the package and test it, on several systems and Python versions. A file `.github/workflows/test.yml` is enough:
+
+[[code plain]]
+name: test
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12", "3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: mypy src
+      - run: pytest
+[[/code]]
+
+Nine combinations, and a green tick or a red cross next to each commit. "It works on my machine" is thus settled.
+[[/deep]]
+
+[[deep What makes a project good for others?]]
+- **A README that answers in 30 seconds**: What is it? For whom? How does it look (an example to copy)? How do I install it?
+- **Examples before reference.** Hardly anyone reads the list of all parameters first. The framework Diátaxis distinguishes four kinds of documentation: tutorials (learning), how-to guides (reaching a goal), reference (looking up) and explanation (understanding).
+- **A CHANGELOG** written for people: what's new, what do I have to change?
+- **Few dependencies.** Each one is somebody else's code, which can break, disappear or be taken over.
+- **No as an answer.** A small tool that does one thing well is used. One that can do everything isn't understood.
+[[/deep]]
+
+## Exercises
+[[try Core | Which number comes next?]]
+Write `next_version(version, changes)`: `changes` is a list of texts that begin with "fix:", "feat:" or something else. If one of them has an exclamation mark before the colon ("feat!:"), it breaks something. Return the next version number by the rules above. For versions 0.x, a break only raises the middle number. If nothing relevant has changed, the version stays.
+[[start]]
+def next_version(version, changes):
+    return version
+[[tests]]
+next_version("1.4.2", ["fix: typo"]) == "1.4.3"
+next_version("1.4.2", ["fix: a", "feat: b"]) == "1.5.0"
+next_version("1.4.2", ["feat: b", "fix!: c"]) == "2.0.0"
+next_version("0.3.1", ["feat!: c"]) == "0.4.0"
+next_version("1.4.2", ["docs: readme"]) == "1.4.2"
+next_version("2.9.9", ["fix: x"]) == "2.9.10"
+[[sol]]
+def next_version(version, changes):
+    major, minor, patch = map(int, version.split("."))
+    kinds = {c.split(":")[0] for c in changes}
+    if any(k.endswith("!") for k in kinds):
+        return f"{major + 1}.0.0" if major else f"0.{minor + 1}.0"
+    if "feat" in kinds:
+        return f"{major}.{minor + 1}.0"
+    if "fix" in kinds:
+        return f"{major}.{minor}.{patch + 1}"
+    return version
+---
+This way of writing commit messages is called *Conventional Commits*. Tools read them, work out the next number, write the changelog and publish, all by themselves. And note 2.9.10: version numbers aren't decimals, so never compare them as texts.
+[[/try]]
+
+[[ex Core]]Which changes to your `Runner` would break something for others? a) `job(needs=(), retries=0)` gets a new parameter `timeout=None` at the end. b) The same, but between `needs` and `retries`. c) `run()` raises a `KeyError` instead of a `ValueError` for unknown names. d) `run()` becomes twice as fast. e) The results are now a class of your own instead of a dictionary.[[sol]]a) Nothing breaks: feat. b) It breaks calls by position, such as `job(["a"], 3)`. Therefore options should be keyword only from the start. c) It breaks everyone who catches the ValueError. Exceptions are part of the interface. A way out: a class of your own that inherits from both. d) Nothing breaks (fix or feat). e) It breaks everyone who uses dictionary methods, unless the class has them all, too. There's a half-serious rule by Hyrum Wright: with enough users, every observable behaviour will be relied upon by somebody.[[/ex]]
+
+[[read: *Python Packaging User Guide* (packaging.python.org) | Diátaxis, a guide to good documentation (diataxis.fr)]]
+
+[[sum: src layout, tests beside it, everything described in pyproject.toml | `__init__.py` decides what's public | Version numbers are a promise: repair, extension, break | Checks run automatically with every change]]
+=== checkpoint-8
+Why is trying again at once a bad idea? || It's never useful | *An overloaded server is then kept on the floor by everybody at the same time | It costs memory | Python forbids it || Wait longer each time, with some chance added.
+What's an idempotent operation? || A fast one | *One that may be carried out twice without harm | One without parameters | One that always fails || Only such jobs may simply be repeated.
+What belongs to the fingerprint of a job? || Only its name | The time | *Its code, its inputs and its settings | The result || If all three are the same, the old result can be used.
+Why write to a temporary file and then rename it? || It's faster | *So that there's never a half-written file with the valid name | To save space | It isn't necessary || Renaming happens in one step.
+You rename a parameter of your library, version 2.3.1. What's next? || 2.3.2 | 2.4.0 | *3.0.0 | 2.3.1b || It breaks the calls of others.
+In what way does `src/` protect you? || It's shorter | *The tests run against the installed package, and not against the folder next to them | It hides the code | It's required || Missing files are noticed that way.

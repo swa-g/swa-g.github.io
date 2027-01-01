@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your own event loop, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="asyncio in forty lines.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/your-own-event-loop.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
+</head>
+<body data-course="python-intermediate" data-stop="your-own-event-loop">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="waiting-or-working" class=""></i><i data-stop="asyncio" class=""></i><i data-stop="your-own-event-loop" class="now opt"></i><i data-stop="threads-and-processes" class=""></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/asyncio.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/threads-and-processes.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Doing things at the same time<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Your own event loop</h1>
+<p class="lead">How does <code>await asyncio.sleep(1)</code> manage to wait without blocking? You already have all the parts: generators that pause, a queue and a heap with alarm clocks. Put together, they're an event loop, and it runs real <code>async</code> functions.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain what await does, down to the yield</li><li>Build a loop with tasks and timers</li><li>Add a queue on which tasks wait for each other</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-coroutine-is-a-generator-in-disguise">A coroutine is a generator in disguise</a></li><li><a href="#the-loop">The loop</a></li><li><a href="#producer-and-consumer">Producer and consumer</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-coroutine-is-a-generator-in-disguise">A coroutine is a generator in disguise</h2>
+<p>An <code>async def</code> function returns a coroutine when it's called. It has <code>send</code>, <code>throw</code> and <code>close</code>, just like a generator. <code>await x</code> passes everything through to x, like <code>yield from</code>. At the very bottom, somebody has to really <code>yield</code>: an object with an <code>__await__</code> method.</p>
+<div class="widget"><h3>Drive it by hand</h3><div class="py" data-key="your-own-event-loop-1"><script type="application/json">{"code": "class Pause:\n    def __init__(self, message): self.message = message\n    def __await__(self):\n        answer = yield self.message          # this goes up to whoever called send\n        return answer\n\nasync def inner():\n    x = await Pause(\"give me a number\")\n    return 2 * x\n\nasync def outer():\n    return await inner() + await Pause(\"and another one\")\n\nc = outer()                                  # nothing has run yet\nprint(\"->\", c.send(None))\nprint(\"->\", c.send(10))\ntry:\n    c.send(5)\nexcept StopIteration as e:\n    print(\"result:\", e.value)"}</script><noscript><pre>class Pause:
+    def __init__(self, message): self.message = message
+    def __await__(self):
+        answer = yield self.message          # this goes up to whoever called send
+        return answer
+
+async def inner():
+    x = await Pause(&quot;give me a number&quot;)
+    return 2 * x
+
+async def outer():
+    return await inner() + await Pause(&quot;and another one&quot;)
+
+c = outer()                                  # nothing has run yet
+print(&quot;-&gt;&quot;, c.send(None))
+print(&quot;-&gt;&quot;, c.send(10))
+try:
+    c.send(5)
+except StopIteration as e:
+    print(&quot;result:&quot;, e.value)</pre></noscript></div></div>
+<p>The message passes through two levels of <code>await</code> without any of them noticing it. That's the whole secret: <b><code>await</code> is a tunnel between the loop on the outside and the place at the bottom that's waiting for something.</b></p>
+<h2 id="the-loop">The loop</h2>
+<p>Now the message becomes an order to the loop: "wake me up in t seconds".</p>
+<div class="widget"><h3>asyncio, built by yourself</h3><div class="py" data-key="your-own-event-loop-2"><script type="application/json">{"code": "import heapq\nfrom collections import deque\n\nclass Sleep:\n    def __init__(self, seconds): self.seconds = seconds\n    def __await__(self):\n        yield self\n\nclass Task:\n    def __init__(self, coro): self.coro, self.result, self.done, self.waiting = coro, None, False, []\n    def __await__(self):                     # await task: wait until it's finished\n        if not self.done:\n            yield self\n        return self.result\n\nclass Loop:\n    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0\n\n    def start(self, coro):\n        task = Task(coro)\n        self.ready.append(task)\n        return task\n\n    def run(self, coro):\n        main = self.start(coro)\n        while self.ready or self.alarms:\n            if not self.ready:                                       # nobody can go on: jump to the next alarm\n                self.time, _, task = heapq.heappop(self.alarms)\n                self.ready.append(task)\n            task = self.ready.popleft()\n            try:\n                wish = task.coro.send(None)\n            except StopIteration as e:\n                task.done, task.result = True, e.value\n                self.ready.extend(task.waiting)                      # wake up all who were waiting for it\n                continue\n            if isinstance(wish, Sleep):\n                self.number += 1\n                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, task))\n            else:\n                wish.waiting.append(task)\n        return main.result\n\nloop = Loop()\n\nasync def cook(dish, minutes):\n    print(f\"{loop.time:>3} {dish} on the stove\")\n    await Sleep(minutes)\n    print(f\"{loop.time:>3} {dish} ready\")\n    return dish\n\nasync def dinner():\n    tasks = [loop.start(cook(\"rice\", 15)), loop.start(cook(\"curry\", 25)), loop.start(cook(\"tea\", 4))]\n    return [await t for t in tasks]\n\nprint(loop.run(dinner()), \"after\", loop.time, \"minutes\")"}</script><noscript><pre>import heapq
+from collections import deque
+
+class Sleep:
+    def __init__(self, seconds): self.seconds = seconds
+    def __await__(self):
+        yield self
+
+class Task:
+    def __init__(self, coro): self.coro, self.result, self.done, self.waiting = coro, None, False, []
+    def __await__(self):                     # await task: wait until it&#x27;s finished
+        if not self.done:
+            yield self
+        return self.result
+
+class Loop:
+    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0
+
+    def start(self, coro):
+        task = Task(coro)
+        self.ready.append(task)
+        return task
+
+    def run(self, coro):
+        main = self.start(coro)
+        while self.ready or self.alarms:
+            if not self.ready:                                       # nobody can go on: jump to the next alarm
+                self.time, _, task = heapq.heappop(self.alarms)
+                self.ready.append(task)
+            task = self.ready.popleft()
+            try:
+                wish = task.coro.send(None)
+            except StopIteration as e:
+                task.done, task.result = True, e.value
+                self.ready.extend(task.waiting)                      # wake up all who were waiting for it
+                continue
+            if isinstance(wish, Sleep):
+                self.number += 1
+                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, task))
+            else:
+                wish.waiting.append(task)
+        return main.result
+
+loop = Loop()
+
+async def cook(dish, minutes):
+    print(f&quot;{loop.time:&gt;3} {dish} on the stove&quot;)
+    await Sleep(minutes)
+    print(f&quot;{loop.time:&gt;3} {dish} ready&quot;)
+    return dish
+
+async def dinner():
+    tasks = [loop.start(cook(&quot;rice&quot;, 15)), loop.start(cook(&quot;curry&quot;, 25)), loop.start(cook(&quot;tea&quot;, 4))]
+    return [await t for t in tasks]
+
+print(loop.run(dinner()), &quot;after&quot;, loop.time, &quot;minutes&quot;)</pre></noscript></div></div>
+<p>25 minutes instead of 44, with a single thread. Replace the jump in time by real waiting, and the loop is usable. The real asyncio additionally asks the operating system: "Which of these 5,000 network connections has received something?" (<code>epoll</code>, <code>kqueue</code>). That's just another source of wake-up calls.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What happens in this loop if a task calls <code>time.sleep(5)</code>?</p><div class="opts"><button type="button">Only this task waits</button><button type="button">The whole loop stands still for 5 seconds</button><button type="button">The loop cancels the task</button></div><p class="why" aria-live="polite" hidden><code>send</code> only returns when the task says yield. Until then, nobody else gets a turn.</p></div>
+<h2 id="producer-and-consumer">Producer and consumer</h2>
+<p>Tasks often work hand in hand: some fetch, others process. Between them is a <b>queue</b> with limited room. Whoever takes from an empty one waits, and whoever puts into a full one as well. So a fast producer is slowed down automatically (<i>backpressure</i>), instead of filling up the memory.</p>
+<div class="widget"><h3>With the real asyncio</h3><div class="py" data-key="your-own-event-loop-3"><script type="application/json">{"code": "import asyncio\n\nasync def producer(queue, n):\n    for i in range(n):\n        await queue.put(i)                       # waits if it's full\n        print(f\"+{i}\", end=\" \")\n\nasync def consumer(queue, name, results):\n    while True:\n        x = await queue.get()                    # waits if it's empty\n        await asyncio.sleep(0.01)                # the work\n        results.append((name, x * x))\n        print(f\"{name}:{x}\", end=\" \")\n        queue.task_done()\n\nasync def main():\n    queue, results = asyncio.Queue(maxsize=2), []\n    workers = [asyncio.create_task(consumer(queue, name, results)) for name in \"AB\"]\n    await producer(queue, 6)\n    await queue.join()                           # until everything has been processed\n    for w in workers:\n        w.cancel()                               # they'd wait forever otherwise\n    print(\"\\n\", sorted(x for _, x in results))\n\nasyncio.run(main())"}</script><noscript><pre>import asyncio
+
+async def producer(queue, n):
+    for i in range(n):
+        await queue.put(i)                       # waits if it&#x27;s full
+        print(f&quot;+{i}&quot;, end=&quot; &quot;)
+
+async def consumer(queue, name, results):
+    while True:
+        x = await queue.get()                    # waits if it&#x27;s empty
+        await asyncio.sleep(0.01)                # the work
+        results.append((name, x * x))
+        print(f&quot;{name}:{x}&quot;, end=&quot; &quot;)
+        queue.task_done()
+
+async def main():
+    queue, results = asyncio.Queue(maxsize=2), []
+    workers = [asyncio.create_task(consumer(queue, name, results)) for name in &quot;AB&quot;]
+    await producer(queue, 6)
+    await queue.join()                           # until everything has been processed
+    for w in workers:
+        w.cancel()                               # they&#x27;d wait forever otherwise
+    print(&quot;\n&quot;, sorted(x for _, x in results))
+
+asyncio.run(main())</pre></noscript></div></div>
+<details class="deep"><summary><span><em>Go deeper</em> Structured concurrency</span></summary><div><p>Started tasks are like <code>goto</code>: they run somewhere, and nobody knows for how long, or what happens with their errors. Nathaniel J. Smith put forward a counter-proposal in 2018: a task may only be started within a <i>block</i>, and the block ends only when all its tasks have finished. So the life of the tasks follows the structure of the program, like that of local variables.</p>
+<p><code>asyncio.TaskGroup</code> is this block. Its rules: if a task fails, all the others are cancelled, and the errors come together in an <code>ExceptionGroup</code> (to be caught with <code>except&#42;</code>). If you have the choice, always take it instead of a bare <code>create_task</code>. An additional trap: the loop keeps only a <i>weak</i> reference to tasks. If you don't store the result of <code>create_task</code> anywhere, the task can disappear in the middle of its work.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>An event for everybody</h3><p>Add an <code>Event</code> to the small loop: <code>await event.wait()</code> waits until somebody calls <code>event.set()</code>. Then all those who were waiting go on, in the order of their arrival. Whoever comes later doesn't wait at all. Tip: <code>wait</code> can yield any object with a list <code>waiting</code>, just like <code>Task</code>.</p><div class="py" data-key="your-own-event-loop-4"><script type="application/json">{"code": "import heapq\nfrom collections import deque\n\nclass Sleep:\n    def __init__(self, seconds): self.seconds = seconds\n    def __await__(self): yield self\n\nclass Loop:\n    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0\n    def start(self, coro): self.ready.append(coro)\n    def run(self):\n        while self.ready or self.alarms:\n            if not self.ready:\n                self.time, _, coro = heapq.heappop(self.alarms)\n                self.ready.append(coro)\n            coro = self.ready.popleft()\n            try:\n                wish = coro.send(None)\n            except StopIteration:\n                continue\n            if isinstance(wish, Sleep):\n                self.number += 1\n                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, coro))\n            else:\n                wish.waiting.append(coro)\n\nclass Event:\n    def __init__(self, loop):\n        self.loop, self.waiting, self.is_set = loop, [], False\n    async def wait(self):\n        pass\n    def set(self):\n        pass\n\nloop, log = Loop(), []\nstart = Event(loop)\nasync def runner(name, late=0):\n    await Sleep(late)\n    await start.wait()\n    log.append((loop.time, name))\nasync def referee():\n    await Sleep(3)\n    log.append((loop.time, \"bang\"))\n    start.set()\nfor c in (runner(\"Ana\"), runner(\"Ben\", 1), runner(\"Cleo\", 7), referee()):\n    loop.start(c)\nloop.run()", "tests": "log == [(3, \"bang\"), (3, \"Ana\"), (3, \"Ben\"), (7, \"Cleo\")]"}</script><noscript><pre>import heapq
+from collections import deque
+
+class Sleep:
+    def __init__(self, seconds): self.seconds = seconds
+    def __await__(self): yield self
+
+class Loop:
+    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0
+    def start(self, coro): self.ready.append(coro)
+    def run(self):
+        while self.ready or self.alarms:
+            if not self.ready:
+                self.time, _, coro = heapq.heappop(self.alarms)
+                self.ready.append(coro)
+            coro = self.ready.popleft()
+            try:
+                wish = coro.send(None)
+            except StopIteration:
+                continue
+            if isinstance(wish, Sleep):
+                self.number += 1
+                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, coro))
+            else:
+                wish.waiting.append(coro)
+
+class Event:
+    def __init__(self, loop):
+        self.loop, self.waiting, self.is_set = loop, [], False
+    async def wait(self):
+        pass
+    def set(self):
+        pass
+
+loop, log = Loop(), []
+start = Event(loop)
+async def runner(name, late=0):
+    await Sleep(late)
+    await start.wait()
+    log.append((loop.time, name))
+async def referee():
+    await Sleep(3)
+    log.append((loop.time, &quot;bang&quot;))
+    start.set()
+for c in (runner(&quot;Ana&quot;), runner(&quot;Ben&quot;, 1), runner(&quot;Cleo&quot;, 7), referee()):
+    loop.start(c)
+loop.run()</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import heapq
+from collections import deque
+
+class Sleep:
+    def __init__(self, seconds): self.seconds = seconds
+    def __await__(self): yield self
+
+class Loop:
+    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0
+    def start(self, coro): self.ready.append(coro)
+    def run(self):
+        while self.ready or self.alarms:
+            if not self.ready:
+                self.time, _, coro = heapq.heappop(self.alarms)
+                self.ready.append(coro)
+            coro = self.ready.popleft()
+            try:
+                wish = coro.send(None)
+            except StopIteration:
+                continue
+            if isinstance(wish, Sleep):
+                self.number += 1
+                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, coro))
+            else:
+                wish.waiting.append(coro)
+
+class Event:
+    def __init__(self, loop):
+        self.loop, self.waiting, self.is_set = loop, [], False
+    def __await__(self):
+        yield self
+    async def wait(self):
+        if not self.is_set:
+            await self
+    def set(self):
+        self.is_set = True
+        self.loop.ready.extend(self.waiting)
+        self.waiting.clear()
+
+loop, log = Loop(), []
+start = Event(loop)
+async def runner(name, late=0):
+    await Sleep(late)
+    await start.wait()
+    log.append((loop.time, name))
+async def referee():
+    await Sleep(3)
+    log.append((loop.time, "bang"))
+    start.set()
+for c in (runner("Ana"), runner("Ben", 1), runner("Cleo", 7), referee()):
+    loop.start(c)
+loop.run()</pre><p>The whole mechanism is a list of those who are waiting. Locks, semaphores and queues are built in the same way: whoever can't go on puts himself on a list, and whoever changes something wakes somebody up.</p></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Why does one have to write <code>async</code> and <code>await</code> everywhere ("coloured functions")? Couldn't Python pause any function by itself?<details><summary>Show solution</summary><div>It could: Go does it, and for Python there's <code>gevent</code>. Every function may then pause at any call. In return, one can't see any more where somebody else might interfere, and one is back to locks as with threads. Besides, an ordinary function lives on the C stack of its caller, and would need a stack of its own. <code>await</code> makes the places visible at which the world can change. The price is that the whole chain of callers must take part, up to <code>asyncio.run</code>. Whether that's a good trade has been argued about since 2015.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>Nathaniel J. Smith: <i>Notes on structured concurrency, or: Go statement considered harmful</i>, 2018</li><li>David Beazley: <i>Python Concurrency From the Ground Up</i>, a talk in which a loop is built live</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li><code>await</code> passes everything through, down to a real yield</li><li>The loop has a queue of ready tasks and a heap of alarms</li><li>Queues between tasks slow down the faster side</li><li>A TaskGroup gives tasks a clear beginning and end</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/asyncio.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>asyncio</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/threads-and-processes.html"><span>Threads and processes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
+</body>
+</html>

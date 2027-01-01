@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A tiny type checker, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="Look over the tool&#x27;s shoulder.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/write-a-checker.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
+</head>
+<body data-course="python-intermediate" data-stop="write-a-checker">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-hints" class=""></i><i data-stop="better-types" class=""></i><i data-stop="generics" class="opt"></i><i data-stop="write-a-checker" class="now opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/generics.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Type hints<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A tiny type checker</h1>
+<p class="lead">mypy, Pyright and the newer ty read your program without running it. How can they know that <code>len(x) + "a"</code> goes wrong? You'll build a checker for a small part of Python. It reads the syntax tree and calculates with <i>types</i> instead of values.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Walk through a syntax tree</li><li>Calculate types for expressions</li><li>Narrow types after a condition</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#calculating-with-types">Calculating with types</a></li><li><a href="#statements-and-narrowing">Statements, and narrowing</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="calculating-with-types">Calculating with types</h2>
+<p>The module <code>ast</code> turns source text into a tree. A usual interpreter would calculate the <i>value</i> of each node. We calculate its <i>type</i>:</p>
+<div class="widget"><h3>Expressions</h3><div class="py" data-key="write-a-checker-1"><script type="application/json">{"code": "import ast\n\ndef kind(node, names):\n    match node:\n        case ast.Constant(value):\n            return type(value).__name__\n        case ast.Name(id=name):\n            return names.get(name) or error(node, f\"unknown name {name}\")\n        case ast.BinOp(left, op, right):\n            a, b = kind(left, names), kind(right, names)\n            if {a, b} <= {\"int\", \"float\"}:\n                return \"float\" if \"float\" in (a, b) or isinstance(op, ast.Div) else \"int\"\n            if a == b == \"str\" and isinstance(op, ast.Add):\n                return \"str\"\n            return error(node, f\"{a} {type(op).__name__} {b} doesn't work\")\n        case ast.Call(func=ast.Name(id=f), args=args):\n            takes, gives = FUNCTIONS[f]\n            for arg, want in zip(args, takes):\n                got = kind(arg, names)\n                if got not in want.split(\"|\"):\n                    error(arg, f\"{f} wants {want}, but gets {got}\")\n            return gives\n\nFUNCTIONS = {\"len\": ([\"str\"], \"int\"), \"str\": ([\"int|float|str\"], \"str\"), \"abs\": ([\"int|float\"], \"float\")}\n\ndef error(node, text):\n    print(f\"   column {node.col_offset}: {text}\")\n    return \"?\"\n\nnames = {\"name\": \"str\", \"n\": \"int\"}\nfor line in [\"n * 2 + 0.5\", \"name + str(n)\", \"name + n\", \"len(n)\", \"len(name) / m\"]:\n    print(line)\n    result = kind(ast.parse(line, mode=\"eval\").body, names)\n    print(\"   ->\", result)"}</script><noscript><pre>import ast
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value):
+            return type(value).__name__
+        case ast.Name(id=name):
+            return names.get(name) or error(node, f&quot;unknown name {name}&quot;)
+        case ast.BinOp(left, op, right):
+            a, b = kind(left, names), kind(right, names)
+            if {a, b} &lt;= {&quot;int&quot;, &quot;float&quot;}:
+                return &quot;float&quot; if &quot;float&quot; in (a, b) or isinstance(op, ast.Div) else &quot;int&quot;
+            if a == b == &quot;str&quot; and isinstance(op, ast.Add):
+                return &quot;str&quot;
+            return error(node, f&quot;{a} {type(op).__name__} {b} doesn&#x27;t work&quot;)
+        case ast.Call(func=ast.Name(id=f), args=args):
+            takes, gives = FUNCTIONS[f]
+            for arg, want in zip(args, takes):
+                got = kind(arg, names)
+                if got not in want.split(&quot;|&quot;):
+                    error(arg, f&quot;{f} wants {want}, but gets {got}&quot;)
+            return gives
+
+FUNCTIONS = {&quot;len&quot;: ([&quot;str&quot;], &quot;int&quot;), &quot;str&quot;: ([&quot;int|float|str&quot;], &quot;str&quot;), &quot;abs&quot;: ([&quot;int|float&quot;], &quot;float&quot;)}
+
+def error(node, text):
+    print(f&quot;   column {node.col_offset}: {text}&quot;)
+    return &quot;?&quot;
+
+names = {&quot;name&quot;: &quot;str&quot;, &quot;n&quot;: &quot;int&quot;}
+for line in [&quot;n * 2 + 0.5&quot;, &quot;name + str(n)&quot;, &quot;name + n&quot;, &quot;len(n)&quot;, &quot;len(name) / m&quot;]:
+    print(line)
+    result = kind(ast.parse(line, mode=&quot;eval&quot;).body, names)
+    print(&quot;   -&gt;&quot;, result)</pre></noscript></div></div>
+<p>Nothing was calculated, and no variable has a value. And yet the mistakes are found, <i>in every branch</i>, even in one that no test ever runs through. That's the strength of static checking. Its weakness: it has to be careful. <code>x / y</code> can go wrong if y is 0, but the checker knows nothing about this.</p>
+<h2 id="statements-and-narrowing">Statements, and narrowing</h2>
+<p>In functions, types have to be <i>remembered</i>. And conditions change knowledge: after <code>if x is None: return</code>, x is certainly not None any more. This is called <b>narrowing</b>:</p>
+<div class="widget"><h3>Functions with Optional</h3><div class="py" data-key="write-a-checker-2"><script type="application/json">{"code": "import ast\n\ndef check(source):\n    for f in ast.parse(source).body:\n        names = {a.arg: ast.unparse(a.annotation) for a in f.args.args}\n        print(f\"{f.name}:\", \"; \".join(walk(f.body, names, ast.unparse(f.returns))) or \"ok\")\n\ndef walk(body, names, returns):\n    for s in body:\n        match s:\n            case ast.Assign(targets=[ast.Name(id=name)], value=v):\n                names[name] = kind(v, names)\n            case ast.Return(value=v):\n                got = kind(v, names)\n                if got not in returns.split(\" | \"):\n                    yield f\"line {s.lineno} returns {got}, promised was {returns}\"\n            case ast.If(test=ast.Compare(left=ast.Name(id=name), ops=[op], comparators=[ast.Constant(value=None)])):\n                rest = \" | \".join(t for t in names[name].split(\" | \") if t != \"None\")\n                inside, outside = (\"None\", rest) if isinstance(op, ast.Is) else (rest, \"None\")\n                yield from walk(s.body, names | {name: inside}, returns)\n                yield from walk(s.orelse, names | {name: outside}, returns)\n                if isinstance(s.body[-1], ast.Return):          # whoever gets past here came from the other side\n                    names[name] = outside\n\ndef kind(node, names):\n    match node:\n        case ast.Constant(value): return \"None\" if value is None else type(value).__name__\n        case ast.Name(id=name): return names[name]\n        case ast.BinOp(left, _, right):\n            a, b = kind(left, names), kind(right, names)\n            return a if a == b else f\"({a} with {b}?)\"\n\ncheck(\"\"\"\ndef good(x: int | None) -> int:\n    if x is None:\n        return 0\n    return x + 1\n\ndef bad(x: int | None) -> int:\n    return x + 1\n\ndef wrong(x: int | None) -> str:\n    if x is not None:\n        return x\n    return \"nothing\"\n\"\"\")"}</script><noscript><pre>import ast
+
+def check(source):
+    for f in ast.parse(source).body:
+        names = {a.arg: ast.unparse(a.annotation) for a in f.args.args}
+        print(f&quot;{f.name}:&quot;, &quot;; &quot;.join(walk(f.body, names, ast.unparse(f.returns))) or &quot;ok&quot;)
+
+def walk(body, names, returns):
+    for s in body:
+        match s:
+            case ast.Assign(targets=[ast.Name(id=name)], value=v):
+                names[name] = kind(v, names)
+            case ast.Return(value=v):
+                got = kind(v, names)
+                if got not in returns.split(&quot; | &quot;):
+                    yield f&quot;line {s.lineno} returns {got}, promised was {returns}&quot;
+            case ast.If(test=ast.Compare(left=ast.Name(id=name), ops=[op], comparators=[ast.Constant(value=None)])):
+                rest = &quot; | &quot;.join(t for t in names[name].split(&quot; | &quot;) if t != &quot;None&quot;)
+                inside, outside = (&quot;None&quot;, rest) if isinstance(op, ast.Is) else (rest, &quot;None&quot;)
+                yield from walk(s.body, names | {name: inside}, returns)
+                yield from walk(s.orelse, names | {name: outside}, returns)
+                if isinstance(s.body[-1], ast.Return):          # whoever gets past here came from the other side
+                    names[name] = outside
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value): return &quot;None&quot; if value is None else type(value).__name__
+        case ast.Name(id=name): return names[name]
+        case ast.BinOp(left, _, right):
+            a, b = kind(left, names), kind(right, names)
+            return a if a == b else f&quot;({a} with {b}?)&quot;
+
+check(&quot;&quot;&quot;
+def good(x: int | None) -&gt; int:
+    if x is None:
+        return 0
+    return x + 1
+
+def bad(x: int | None) -&gt; int:
+    return x + 1
+
+def wrong(x: int | None) -&gt; str:
+    if x is not None:
+        return x
+    return &quot;nothing&quot;
+&quot;&quot;&quot;)</pre></noscript></div></div>
+<p><code>good</code> and <code>bad</code> contain the same line <code>return x + 1</code>, and only in one of them is it right. The checker keeps book of what's known at each place, exactly as you do it in your head while reading.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> In what way is a type checker like the "step by step" view, and in what way not?</p><div class="opts"><button type="button">It's the same</button><button type="button">Both follow the program line by line, but the checker calculates with types instead of values, and goes into every branch</button><button type="button">It runs the program backwards</button></div><p class="why" aria-live="polite" hidden>So it checks all inputs at once, only less exactly.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> What no checker can do</span></summary><div><p>Whether a program ever reaches a certain line can't be decided in general (the halting problem). So every checker has to choose: does it report a few things that aren't errors, or does it overlook some errors? For types, Python's checkers choose a middle way, with <code>Any</code> as the emergency exit.</p>
+<p>There are languages whose checkers can prove much more. In <b>Rust</b>, it knows who owns a value and when it's released. In <b>Lean</b> or <b>Coq</b>, a type can say: "a <i>sorted</i> list with the same items as the input". If such a program is translated, it's proved to be correct. The price: one has to write the proof.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Extend the checker</h3><p>Extend <code>kind</code> by two things: comparisons (<code>&lt;</code>, <code>==</code> and so on give "bool", but <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code> only between two numbers or two texts) and the conditional expression <code>a if c else b</code> (the condition must be "bool"; result: the common type, or "a | b" in this order if they're different). Raise a <code>TypeError</code> for errors.</p><div class="py" data-key="write-a-checker-3"><script type="application/json">{"code": "import ast\n\ndef kind(node, names):\n    match node:\n        case ast.Constant(value):\n            return type(value).__name__\n        case ast.Name(id=name):\n            return names[name]\n    raise TypeError(\"unknown\")\n\ndef check(text, **names):\n    try:\n        return kind(ast.parse(text, mode=\"eval\").body, names)\n    except TypeError:\n        return \"error\"", "tests": "check(\"n < 3\", n=\"int\") == \"bool\"\ncheck(\"n < 'a'\", n=\"int\") == \"error\"\ncheck(\"n == 'a'\", n=\"int\") == \"bool\"\ncheck(\"s < 'a'\", s=\"str\") == \"bool\"\ncheck(\"1.5 >= n\", n=\"int\") == \"bool\"\ncheck(\"1 if b else 2\", b=\"bool\") == \"int\"\ncheck(\"1 if n > 2 else 'x'\", n=\"int\") == \"int | str\"\ncheck(\"1 if n else 2\", n=\"int\") == \"error\""}</script><noscript><pre>import ast
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value):
+            return type(value).__name__
+        case ast.Name(id=name):
+            return names[name]
+    raise TypeError(&quot;unknown&quot;)
+
+def check(text, **names):
+    try:
+        return kind(ast.parse(text, mode=&quot;eval&quot;).body, names)
+    except TypeError:
+        return &quot;error&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import ast
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value):
+            return type(value).__name__
+        case ast.Name(id=name):
+            return names[name]
+        case ast.Compare(left=left, ops=[op], comparators=[right]):
+            a, b = kind(left, names), kind(right, names)
+            if not isinstance(op, (ast.Eq, ast.NotEq)) and not (a == b == "str" or {a, b} &lt;= {"int", "float"}):
+                raise TypeError(f"{a} and {b} can't be ordered")
+            return "bool"
+        case ast.IfExp(test=test, body=yes, orelse=no):
+            if kind(test, names) != "bool":
+                raise TypeError("the condition isn't a bool")
+            a, b = kind(yes, names), kind(no, names)
+            return a if a == b else f"{a} | {b}"
+    raise TypeError("unknown")
+
+def check(text, **names):
+    try:
+        return kind(ast.parse(text, mode="eval").body, names)
+    except TypeError:
+        return "error"</pre><p>Each rule is one case: "if the parts have these types, the whole has that one". In textbooks, they're written as fractions, with the conditions above the line and the conclusion below. Real checkers have hundreds of them, but none is more complicated in principle.</p></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small><code>n == "a"</code> with n: int is allowed in Python, and always False. Should a checker complain?<details><summary>Show solution</summary><div>It's not an error, as the program runs. But it's nearly certainly a mistake: nobody compares things that can never be equal on purpose. mypy has the option <code>--strict-equality</code> for it, and Pyright reports it by default. It's a good example of the difference between "type error" (can't work) and "suspicious" (works, but surely isn't meant that way). Linters such as Ruff live from the second kind.</div></details></div></div></details></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A checker calculates with types instead of values, and looks into every branch</li><li>The syntax tree comes from <code>ast</code>, and each kind of node has a rule</li><li>After a condition, more is known: narrowing</li><li>No checker can find everything, or be right every time</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/generics.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Types with a gap</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
+</body>
+</html>

@@ -1,0 +1,581 @@
+=== why-test
+[[deep What's a good test?]]
+A test has four qualities, and they pull in different directions:
+
+- It finds **real mistakes** (if you break the code, it turns red).
+- It doesn't turn red for **no reason** (if you only tidy up, it stays green).
+- It's **fast**, so that you run it all the time.
+- It **tells** what's wrong, without having to debug first.
+
+Tests that look at the inside of a function ("was this helper called?") are bad at the second point. Tests that go through the whole program are bad at the third and fourth. So the usual advice is a *pyramid*: many small tests for pure functions, some for the interplay of a few parts, and a handful for the whole.
+
+Good cases come from four questions. What's the normal case? Where are the **borders** (0, 1, the last one, exactly the limit)? What's **empty or missing**? What must **fail**, and how? Most mistakes are at the borders.
+[[/deep]]
+
+[[deep Who tests the tests? Mutation testing]]
+Coverage only tells which lines *ran*, not whether anybody looked at the result. A better question: if I build a mistake into the code on purpose, does a test notice? Programs for this (mutmut, cosmic-ray) change one little thing at a time and run all the tests. A change that nobody notices is a **surviving mutant**, and shows a gap.
+
+[[run A small mutation tester]]
+import ast
+
+source = """
+def fee(age):
+    if age < 6:
+        return 0
+    if age >= 65:
+        return 5
+    return 10
+"""
+
+def weak(f):   return f(3) == 0 and f(30) == 10 and f(70) == 5
+def strong(f): return weak(f) and f(5) == 0 and f(6) == 10 and f(64) == 10 and f(65) == 5
+
+SWAP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt}
+
+def mutants(source):
+    places = [n for n in ast.walk(ast.parse(source)) if isinstance(n, (ast.Compare, ast.Constant))]
+    for k in range(len(places)):
+        tree = ast.parse(source)
+        n = [n for n in ast.walk(tree) if isinstance(n, (ast.Compare, ast.Constant))][k]
+        if isinstance(n, ast.Compare):
+            n.ops = [SWAP[type(n.ops[0])]()]
+        else:
+            n.value += 1
+        yield ast.unparse(tree), n.lineno
+
+for test in (weak, strong):
+    alive = []
+    for code, line in mutants(source):
+        space = {}
+        exec(code, space)
+        if test(space["fee"]):
+            alive.append(line)
+    print(f"{test.__name__}: survivors in the lines {alive}")
+[[/run]]
+
+With the weak test, four changes go unnoticed, all of them at the borders. Both tests have 100 percent coverage!
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Write a test that kills them all]]
+`ok` is right, and the others each contain a mistake. Write `good(f)`, which returns True for `ok` and False for all the others. The function is meant to shorten a text to at most n letters, with "…" as the last one if something was cut off.
+[[start]]
+def ok(s, n):
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+broken = [
+    lambda s, n: s if len(s) < n else s[:n - 1] + "…",
+    lambda s, n: s if len(s) <= n else s[:n] + "…",
+    lambda s, n: s[:n],
+    lambda s, n: s if len(s) <= n else s[:n - 1].strip() + "…",
+    lambda s, n: s[:n - 1] + "…" if s else s,
+]
+
+def good(f):
+    return f("hello", 10) == "hello"
+[[tests]]
+good(ok) == True
+[good(f) for f in broken] == [False] * 5
+[[sol]]
+def ok(s, n):
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+broken = [
+    lambda s, n: s if len(s) < n else s[:n - 1] + "…",
+    lambda s, n: s if len(s) <= n else s[:n] + "…",
+    lambda s, n: s[:n],
+    lambda s, n: s if len(s) <= n else s[:n - 1].strip() + "…",
+    lambda s, n: s[:n - 1] + "…" if s else s,
+]
+
+def good(f):
+    return (f("hello", 5) == "hello"            # exactly at the border
+            and f("hello", 4) == "hel…"         # one too many
+            and f("hi", 9) == "hi"
+            and f("ab cd", 4) == "ab …"         # a space just before the cut
+            and f("", 3) == "")
+---
+Exactly at the border, one above it, and one special case of the content. The fourth one shows that a test also *decides* something: whether the space should stay isn't a question of right or wrong. It has to be settled at some point, and the test is the place where it's written down.
+[[/try]]
+[[/deep]]
+=== pytest-basics
+[[deep How can assert show so much?]]
+In plain Python, a failed `assert a == b` only says `AssertionError`. pytest shows both values. How? When it loads a test file, it *rewrites* the `assert` lines before they're translated: it reads the syntax tree, and replaces each assert by code that remembers the intermediate results. The idea fits into 20 lines:
+
+[[run A small version of the trick]]
+import ast
+
+class Explain(ast.NodeTransformer):
+    def visit_Assert(self, node):
+        if not isinstance(node.test, ast.Compare):
+            return node
+        left, right = ast.unparse(node.test.left), ast.unparse(node.test.comparators[0])
+        message = ast.parse(f"f'{{({left})!r}} vs. {{({right})!r}}'", mode="eval").body
+        return ast.copy_location(ast.Assert(node.test, message), node)
+
+test = "def test_sum():\n    numbers = [1, 2, 3]\n    assert sum(numbers) == len(numbers)\n"
+tree = ast.fix_missing_locations(Explain().visit(ast.parse(test)))
+space = {}
+exec(compile(tree, "test_demo.py", "exec"), space)
+try:
+    space["test_sum"]()
+except AssertionError as e:
+    print("AssertionError:", e)
+[[/run]]
+
+That's why the nice messages only appear in files that pytest loads itself (`test_*.py` and `conftest.py`), and not in your helper modules.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Your own little pytest]]
+Write `run_tests(space)`: it gets a dictionary of names, calls all functions whose names begin with `test_` in alphabetical order, and returns a dictionary name → "passed", "failed" (AssertionError) or "error: ZeroDivisionError" (the name of any other exception).
+[[start]]
+def run_tests(space):
+    return {}
+
+def test_add(): assert 1 + 1 == 2
+def test_wrong(): assert 1 + 1 == 3
+def test_crash(): 1 / 0
+def helper(): raise SystemError
+test_data = [1, 2, 3]
+[[tests]]
+run_tests({"test_b": test_add, "test_a": test_wrong}) == {"test_a": "failed", "test_b": "passed"}
+list(run_tests({"test_b": test_add, "test_a": test_wrong})) == ["test_a", "test_b"]
+run_tests({"test_add": test_add, "test_wrong": test_wrong, "test_crash": test_crash, "helper": helper, "test_data": test_data}) == {"test_add": "passed", "test_crash": "error: ZeroDivisionError", "test_wrong": "failed"}
+run_tests({}) == {}
+[[sol]]
+def run_tests(space):
+    results = {}
+    for name in sorted(space):
+        f = space[name]
+        if not name.startswith("test_") or not callable(f):
+            continue
+        try:
+            f()
+            results[name] = "passed"
+        except AssertionError:
+            results[name] = "failed"
+        except Exception as e:
+            results[name] = f"error: {type(e).__name__}"
+    return results
+
+def test_add(): assert 1 + 1 == 2
+def test_wrong(): assert 1 + 1 == 3
+def test_crash(): 1 / 0
+def helper(): raise SystemError
+test_data = [1, 2, 3]
+---
+"Failed" and "error" are different news: in the first case, the code does something wrong. In the second, the test didn't even get to the question.
+[[/try]]
+[[/deep]]
+=== fixtures-and-parameters
+[[deep How fixtures find their way]]
+A test function has a parameter called `account`, and pytest calls the function `account`. There's no magic in it: pytest reads the *signature* of the test, looks for a fixture of the same name, reads the signature of this one as well, and so on. So it's a graph of dependencies, and it's worked through in topological order.
+
+[[run Fixtures in 15 lines]]
+import inspect
+
+fixtures, log = {}, []
+def fixture(f):
+    fixtures[f.__name__] = f
+    return f
+
+def call(f, ready, closing):
+    values = {}
+    for name in inspect.signature(f).parameters:
+        if name not in ready:
+            result = call(fixtures[name], ready, closing)
+            if inspect.isgenerator(result):          # with yield: clean up later
+                closing.append(result)
+                result = next(result)
+            ready[name] = result
+        values[name] = ready[name]
+    return f(**values)
+
+def run(test):
+    closing = []
+    call(test, {}, closing)
+    for g in reversed(closing):
+        next(g, None)                                # the part after yield
+
+@fixture
+def db():
+    log.append("open db"); yield ["Ana"]; log.append("close db")
+@fixture
+def user(db): return db[0]
+
+def test_user(db, user):
+    log.append(f"test with {user}")
+run(test_user)
+print(log)
+[[/run]]
+
+`db` is needed twice, but opened only once per test: that's what `ready` is for. With `scope="module"` this memory simply lives longer.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Cases from a table]]
+Domain experts like to write test cases in a table. Write `cases(text)`, which reads a table like the one below and returns a list of (inputs, expected): numbers become `int` or `float`, "yes"/"no" become True and False, and everything else stays a text. The last column is the expected result. Ignore the header and empty lines.
+[[start]]
+def cases(text):
+    return []
+
+TABLE = """
+age | member | price
+5   | no     | 0
+30  | yes    | 7.5
+30  | no     | full
+
+70  | yes    | 5
+"""
+[[tests]]
+cases(TABLE) == [((5, False), 0), ((30, True), 7.5), ((30, False), "full"), ((70, True), 5)]
+cases("a | b") == []
+type(cases(TABLE)[0][1]) is int
+[[sol]]
+def cases(text):
+    def value(s):
+        s = s.strip()
+        if s in ("yes", "no"):
+            return s == "yes"
+        for kind in (int, float):
+            try:
+                return kind(s)
+            except ValueError:
+                pass
+        return s
+    lines = [line for line in text.splitlines() if line.strip()][1:]
+    rows = [[value(c) for c in line.split("|")] for line in lines]
+    return [(tuple(r[:-1]), r[-1]) for r in rows]
+
+TABLE = """
+age | member | price
+5   | no     | 0
+30  | yes    | 7.5
+30  | no     | full
+
+70  | yes    | 5
+"""
+---
+Then it's `@pytest.mark.parametrize("inputs, expected", cases(TABLE))`. Such tables can be read and extended by people who can't program, and that's worth a lot.
+[[/try]]
+[[/deep]]
+=== property-testing | Let the computer invent the cases | Property-based testing | 0 | star | after:fixtures-and-parameters
+You write five examples, and the mistake is in the sixth. Why not let the computer try a thousand? The difficulty: it doesn't know the right answer. But there are statements that must hold for *every* input. This idea comes from Haskell (QuickCheck, 1999), and in Python the library is called Hypothesis.
+
+[[goals: Find properties that hold for all inputs | Generate random inputs and shrink a counterexample | Recognise the five most useful kinds of property]]
+
+## From example to property
+Example: `sort([3, 1, 2]) == [1, 2, 3]`. Property: for *every* list, the result is sorted, and contains the same items as before. Let's build the tool ourselves:
+
+[[run A thousand lists]]
+import random
+from collections import Counter
+
+def my_sort(a):                              # there's a mistake in here
+    if len(a) <= 1:
+        return a
+    p = a[0]
+    return my_sort([x for x in a if x < p]) + [p] + my_sort([x for x in a if x > p])
+
+def is_right(a):
+    out = my_sort(a)
+    return all(x <= y for x, y in zip(out, out[1:])) and Counter(out) == Counter(a)
+
+random.seed(1)
+for i in range(1000):
+    a = [random.randint(-20, 20) for _ in range(random.randint(0, 20))]
+    if not is_right(a):
+        print(f"attempt {i}: wrong for {a}")
+        break
+[[/run]]
+
+Found at once. But what exactly is the problem with this list? It's long and confusing.
+
+## Shrinking
+So make the counterexample smaller, as long as it stays one: leave out items, bring numbers closer to 0. What remains is usually so small that you see the mistake immediately.
+
+[[run Down to the core]]
+from collections import Counter
+
+def my_sort(a):
+    if len(a) <= 1:
+        return a
+    p = a[0]
+    return my_sort([x for x in a if x < p]) + [p] + my_sort([x for x in a if x > p])
+
+def fails(a):
+    out = my_sort(a)
+    return not (all(x <= y for x, y in zip(out, out[1:])) and Counter(out) == Counter(a))
+
+def smaller(a):
+    for i in range(len(a)):
+        yield a[:i] + a[i + 1:]                              # leave one out
+    for i, x in enumerate(a):
+        for y in {0, x // 2 if x > 0 else -(-x // 2)} - {x}:
+            yield [y if z == x else z for z in a]            # closer to 0, all equal ones together
+
+def shrink(a):
+    while True:
+        for b in smaller(a):
+            if fails(b):
+                a = b
+                break
+        else:
+            return a
+
+print(shrink([17, -3, 8, 12, -3, 5, 20, 8, 1]))
+[[/run]]
+
+`[0, 0]`: two equal numbers, and one disappears. The `x > p` should be `x >= p`, except for the pivot itself. In this way, Hypothesis turns monsters into examples that you can put into a bug report.
+
+[[check: Why isn't the property "the result is sorted" enough for a sorting function? || It is enough | *A function that always returns [] would pass | It's too slow || Always ask: which silly function would pass my test?]]
+
+## Five kinds of property
+Inventing properties needs practice. Most of them belong to one of these families:
+
+| Family | Example
+| **There and back** | `decode(encode(x)) == x`, `json.loads(json.dumps(x)) == x`
+| **Invariants** | the sum of all balances stays the same, the length stays the same
+| **Twice is like once** | `sorted(sorted(a)) == sorted(a)`, cleaning up twice changes nothing more
+| **Two ways, one result** | the fast version against the simple one
+| **Related inputs** | a larger shopping basket never costs less, sin(x + 2π) = sin(x)
+
+The fourth one is the strongest, if there's a simple version. The fifth (*metamorphic testing*) helps where nobody knows the right result: in simulations, search engines and machine learning.
+
+[[run There and back: a mistake in run-length encoding]]
+import random
+
+def pack(s):
+    out, i = "", 0
+    while i < len(s):
+        j = i
+        while j < len(s) and s[j] == s[i]:
+            j += 1
+        out += f"{j - i}{s[i]}"
+        i = j
+    return out
+
+def unpack(t):
+    out = ""
+    for n, c in zip(t[::2], t[1::2]):
+        out += int(n) * c
+    return out
+
+def works(s):
+    try:
+        return unpack(pack(s)) == s
+    except ValueError:                       # a crash is a mistake as well
+        return False
+
+random.seed(3)
+for i in range(10_000):
+    s = "".join(random.choice("ab") for _ in range(random.randint(0, 25)))
+    if not works(s):
+        print("attempt", i, repr(s), "->", pack(s))
+        break
+else:
+    print("nothing found in 10,000 attempts")
+[[/run]]
+
+Only from ten equal letters in a row on does it go wrong, since the number then has two digits. With five hand-written examples, you'd hardly have thought of it. And with an alphabet of 26 letters instead of 2, chance wouldn't have found it either! The *generator* decides what can be found. So choose small alphabets and small numbers, because then special cases such as repetitions are frequent.
+
+[[deep With Hypothesis it looks like this]]
+[[code]]
+from hypothesis import given, strategies as st
+
+@given(st.text())
+def test_there_and_back(s):
+    assert unpack(pack(s)) == s
+
+@given(st.lists(st.integers()))
+def test_sort(a):
+    out = my_sort(a)
+    assert Counter(out) == Counter(a)
+    assert all(x <= y for x, y in zip(out, out[1:]))
+[[/code]]
+
+Hypothesis tries 100 inputs per test, prefers nasty ones (empty, 0, very large, strange Unicode characters), shrinks counterexamples, and remembers them in a small database, so that they're tried first next time. It can also test objects with a state: it invents sequences of operations (*stateful testing*), and shrinks these too. That's how serious errors have been found in databases and even in Python's own library.
+[[/deep]]
+
+## Exercises
+[[try Core | Operations in a random order]]
+Here's a queue with a fixed size. It contains a mistake. Write `find(make, steps, rounds)`, which carries out random operations on `make(3)` and on a simple list in parallel, and returns the *first* sequence after which both differ, or None. Operations: ("put", number) and ("get",), chosen with `random.random()`. As the number, take the position in the sequence, so that all of them are different (why is that better than chance?). `put` returns False when it's full, and `get` returns None when it's empty.
+[[start]]
+import random
+
+class Ring:
+    def __init__(self, n): self.a, self.head, self.n = [None] * n, 0, 0
+    def put(self, x):
+        if self.n == len(self.a): return False
+        self.a[(self.head + self.n) % len(self.a)] = x
+        self.n += 1
+        return True
+    def get(self):
+        if self.n == 0: return None
+        x = self.a[self.head]
+        self.head = (self.head + 1) % len(self.a)
+        self.n -= 1
+        return x
+
+class Broken(Ring):
+    def get(self):
+        x = super().get()
+        if self.head == 0 and self.n: self.head = 1
+        return x
+
+def find(make, steps=12, rounds=500):
+    return None
+
+def differs(make, ops):                # a helper for the tests: does this sequence show a difference?
+    q, model = make(3), []
+    for op in ops:
+        if op[0] == "put":
+            want = len(model) < 3
+            if want: model.append(op[1])
+            got = q.put(op[1])
+        else:
+            want, got = model.pop(0) if model else None, q.get()
+        if want != got: return True
+    return False
+random.seed(1)
+[[tests]]
+find(Ring) is None
+differs(Broken, find(Broken) or []) == True
+differs(Broken, (find(Broken) or [1])[:-1]) == False
+[[sol]]
+import random
+
+class Ring:
+    def __init__(self, n): self.a, self.head, self.n = [None] * n, 0, 0
+    def put(self, x):
+        if self.n == len(self.a): return False
+        self.a[(self.head + self.n) % len(self.a)] = x
+        self.n += 1
+        return True
+    def get(self):
+        if self.n == 0: return None
+        x = self.a[self.head]
+        self.head = (self.head + 1) % len(self.a)
+        self.n -= 1
+        return x
+
+class Broken(Ring):
+    def get(self):
+        x = super().get()
+        if self.head == 0 and self.n: self.head = 1
+        return x
+
+def find(make, steps=12, rounds=500):
+    for _ in range(rounds):
+        q, model, done = make(3), [], []
+        for _ in range(steps):
+            if random.random() < 0.6:
+                x = len(done)
+                done.append(("put", x))
+                want = len(model) < 3
+                if want:
+                    model.append(x)
+                got = q.put(x)
+            else:
+                done.append(("get",))
+                want, got = model.pop(0) if model else None, q.get()
+            if want != got:
+                return done
+    return None
+
+def differs(make, ops):                # a helper for the tests: does this sequence show a difference?
+    q, model = make(3), []
+    for op in ops:
+        if op[0] == "put":
+            want = len(model) < 3
+            if want: model.append(op[1])
+            got = q.put(op[1])
+        else:
+            want, got = model.pop(0) if model else None, q.get()
+        if want != got: return True
+    return False
+random.seed(1)
+---
+The plain list is the *model*: slow perhaps, but certainly right. The mistake shows itself only after the ring has gone round once, so after about eight operations in the right order. If two of the numbers were equal by chance, a swapped one might go unnoticed: that's why they're all different. Hardly anybody writes such a test by hand.
+[[/try]]
+
+[[ex Core]]Find at least three properties for a function `split_bill(amount, people)` that divides an amount in cents as fairly as possible.[[sol]]1. The sum of the parts is exactly the amount: no cent disappears. 2. There are as many parts as people. 3. The largest and the smallest part differ by at most 1 cent. 4. All parts are whole numbers ≥ 0. 5. Related inputs: twice the amount never gives anyone less. The first three together already determine the result, up to the order. A beautiful case: the properties *are* the complete description.[[/ex]]
+
+[[read: Koen Claessen, John Hughes: *QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs*, 2000 | The documentation of Hypothesis (hypothesis.readthedocs.io)]]
+
+[[sum: A property holds for every input, and the computer looks for a counterexample | Shrinking turns a large counterexample into a small one | There and back, invariants, twice is like once, two ways, related inputs | Small alphabets and small numbers find more]]
+=== test-doubles
+[[deep Five kinds of stand-in]]
+In conversation, everything is called a "mock". It helps to keep them apart (the names are from Gerard Meszaros):
+
+| Name | What it does
+| Dummy | fills a parameter, and is never used
+| Stub | gives fixed answers: "the temperature is 20"
+| Fake | a real, but simple implementation: a dictionary in place of the database
+| Spy | a real object that also takes notes
+| Mock | knows which calls it expects, and complains if they don't come
+
+**Fakes** age best. Tests with many mocks repeat the code line by line ("first call a, then b with this argument"), and break with every improvement, although nothing is wrong. A mock also can't know whether the real service behaves the way you think. So run a few tests against the real thing as well, now and then.
+
+If you do use `Mock`, then with `spec=RealClass`. Otherwise, it happily answers to every misspelled method, and the test stays green.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A fake file system]]
+The function `backup(fs, name)` copies a file to `name.bak`, and if this already exists, to `name.bak2`, `name.bak3` and so on. Write the fake `FakeFS(files)` with `exists(name)`, `read(name)` and `write(name, text)`, and `backup`. `read` raises `FileNotFoundError` if the file is missing.
+[[start]]
+class FakeFS:
+    def __init__(self, files):
+        self.files = dict(files)
+
+def backup(fs, name):
+    return None
+
+fs = FakeFS({"a.txt": "one"})
+names = [backup(fs, "a.txt")]
+error = None
+[[tests]]
+names == ["a.txt.bak"]
+fs.read("a.txt.bak") == "one"
+backup(fs, "a.txt") == "a.txt.bak2"
+backup(fs, "a.txt") == "a.txt.bak3"
+fs.exists("a.txt.bak4") == False
+sorted(fs.files) == ["a.txt", "a.txt.bak", "a.txt.bak2", "a.txt.bak3"]
+[[sol]]
+class FakeFS:
+    def __init__(self, files):
+        self.files = dict(files)
+
+    def exists(self, name):
+        return name in self.files
+
+    def read(self, name):
+        if name not in self.files:
+            raise FileNotFoundError(name)
+        return self.files[name]
+
+    def write(self, name, text):
+        self.files[name] = text
+
+def backup(fs, name):
+    target, n = f"{name}.bak", 2
+    while fs.exists(target):
+        target, n = f"{name}.bak{n}", n + 1
+    fs.write(target, fs.read(name))
+    return target
+
+fs = FakeFS({"a.txt": "one"})
+names = [backup(fs, "a.txt")]
+error = None
+---
+The test runs in microseconds, leaves no files behind, and can check the contents directly. In the real program, a second class with the same three methods passes the calls on to `pathlib`.
+[[/try]]
+[[/deep]]
+=== checkpoint-4
+100 percent coverage means || there are no mistakes | *every line ran at least once during the tests | every case is checked | the tests are good || Whether anybody looked at the result is another question.
+What's a surviving mutant? || A bug in the library | *A change to the code that no test notices | A slow test | A flaky test || It shows a gap in the tests.
+How can pytest show the values in an assert? || Python does that by itself | *It rewrites the assert lines before they're translated | With a debugger | By guessing || That's why it only works in test files.
+Which property finds mistakes in an encoder best? || The output is a text | *decode(encode(x)) == x | It's fast | It isn't empty || There and back.
+Why shrink a counterexample? || To save memory | *In a small example, one sees the mistake at once | So that the test runs faster | To hide it || [0, 0] says more than 20 random numbers.
+Which stand-in ages best? || A mock with many expectations | *A fake: a simple, real implementation | A dummy | None || Mocks repeat the code, and break with every improvement.

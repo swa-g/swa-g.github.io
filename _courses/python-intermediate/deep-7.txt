@@ -1,0 +1,384 @@
+=== measure-first
+[[deep How to measure properly]]
+Measuring a running time sounds easy, but the numbers jump about: other programs, the temperature of the processor, the cache. A few rules from practice:
+
+- **Take the minimum, not the mean.** Disturbances only ever make it slower. So the fastest of several runs is closest to the truth. That's what `timeit` recommends as well.
+- **Long enough.** One round should last at least 0.1 seconds, otherwise you're measuring the clock.
+- **The same data**, and of a realistic size. A list with 10 items says nothing about one with a million.
+- **Grow the input.** Measure for n, 2n and 4n. If the time doubles, it's linear. If it quadruples, it's quadratic. This tells more than any single number:
+
+[[run Measure the order of growth]]
+from math import log2
+from timeit import repeat
+
+def has_double_slow(a): return any(a[i] == a[j] for i in range(len(a)) for j in range(i))
+def has_double_fast(a): return len(set(a)) < len(a)
+
+def exponent(f, n):
+    times = [min(repeat(lambda: f(list(range(m))), number=3, repeat=5)) for m in (n, 2 * n)]
+    return log2(times[1] / times[0])            # time ~ n to the power of this
+
+print(f"slow: n^{exponent(has_double_slow, 200):.1f}")
+print(f"fast: n^{exponent(has_double_fast, 20_000):.1f}")
+[[/run]]
+
+- **Compare honestly.** If A and B differ by 3 percent, and repeated measurements of A differ by 5 percent, you know nothing.
+[[/deep]]
+
+[[deep Two kinds of profiler]]
+`cProfile` is called at *every* function call. So it knows exactly how often each one ran, but it slows the program down, especially many small functions, and so distorts the picture.
+
+A **sampling profiler** (py-spy, scalene, and from Python 3.15 on also one in the standard library) looks in 100 to 1,000 times per second: "Where are you just now?" Whoever takes 30 percent of the time is met in 30 percent of the samples. That costs almost nothing, and works even on a program that's already running on the server.
+
+The result is often shown as a **flame graph**: each bar is a function, its width is the time, and above it are the functions it called. Look for wide bars at the top.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A profiler by sampling]]
+You have samples: each one is the list of functions from the outside to the inside at one moment. Write `profile(samples)`, which returns a dictionary function → (own, total): in what share of the samples it was the innermost one, and in what share it occurred at all (counted once per sample, also with recursion). Round to 2 decimals.
+[[start]]
+def profile(samples):
+    return {}
+
+S = [["main", "load", "parse"], ["main", "load", "parse"], ["main", "load"], ["main", "walk", "walk", "walk"]]
+[[tests]]
+profile(S) == {"main": (0.0, 1.0), "load": (0.25, 0.75), "parse": (0.5, 0.5), "walk": (0.25, 0.25)}
+profile([["a"]]) == {"a": (1.0, 1.0)}
+profile([]) == {}
+[[sol]]
+from collections import Counter
+
+def profile(samples):
+    own, total = Counter(), Counter()
+    for stack in samples:
+        own[stack[-1]] += 1
+        total.update(set(stack))               # a set: recursion counts only once
+    n = len(samples)
+    return {f: (round(own[f] / n, 2), round(total[f] / n, 2)) for f in total}
+
+S = [["main", "load", "parse"], ["main", "load", "parse"], ["main", "load"], ["main", "walk", "walk", "walk"]]
+---
+"Total" shows *where* to look (load: 75 percent), and "own" shows what really does the work (parse). Without the set, `walk` would appear to take 75 percent.
+[[/try]]
+[[/deep]]
+=== right-structure
+[[deep A real case: more than 100 times faster in two steps]]
+The task: in a list of 400 names, find all pairs that differ by at most one letter, as they may be typing errors. Let's watch how the time falls, and which kind of step helps how much:
+
+[[run Step by step]]
+import random
+from functools import lru_cache
+from time import perf_counter
+
+random.seed(1)
+names = ["".join(random.choice("aeiklmnorst") for _ in range(6)) for _ in range(400)]
+
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        new = [i]
+        for j, y in enumerate(b, 1):
+            new.append(min(row[j] + 1, new[-1] + 1, row[j - 1] + (x != y)))
+        row = new
+    return row[-1]
+
+def v1():                                                       # the obvious way: every pair
+    return {(a, b) for a in names for b in names if a < b and distance(a, b) <= 1}
+
+def v2():                                                       # don't calculate what can't be: the letters already tell
+    bags = {n: [n.count(c) for c in "aeiklmnorst"] for n in names}
+    return {(a, b) for a in names for b in names if a < b
+            and sum(abs(x - y) for x, y in zip(bags[a], bags[b])) <= 2 and distance(a, b) <= 1}
+
+def v3():                                                       # a different question: who shares a pattern?
+    groups = {}
+    for n in names:
+        for i in range(len(n) + 1):
+            groups.setdefault(n[:i] + "?" + n[i + 1:], set()).add(n)       # one letter replaced
+            groups.setdefault(n[:i] + "?" + n[i:], set()).add(n)           # one letter more
+    return {(a, b) for g in groups.values() for a in g for b in g if a < b and distance(a, b) <= 1}
+
+reference = None
+for f in (v1, v2, v3):
+    t = perf_counter()
+    result = f()
+    t = perf_counter() - t
+    reference = reference or (result, t)
+    print(f"{f.__name__}: {t:7.4f} s, {reference[1] / t:6.0f} times as fast, the same result: {result == reference[0]}")
+[[/run]]
+
+The second version does the same with less work per pair: a constant factor. The third asks a *different question* ("which names are equal after one letter has been covered?"), and a dictionary answers it. It no longer compares all pairs at all: n instead of n². With 2,000 names, the gap would be five times as large again.
+
+The order of thinking: 1. Do I need it at all? 2. A better algorithm or structure. 3. Less work per step. 4. Ready-made functions in C. 5. Only then: compile, parallelise.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Repair three slow functions]]
+All three are right but quadratic. Make them linear, with the same results.
+[[start]]
+def common(a, b):                    # in the order of a, without repetitions
+    out = []
+    for x in a:
+        if x in b and x not in out:
+            out.append(x)
+    return out
+
+def number_lines(lines):
+    text = ""
+    for i in range(len(lines)):
+        text = str(lines.index(lines[i]) + 1) + ":" + lines[i] + "\n" + text
+    return text                      # note: the last line comes first, and equal lines get the number of the first one
+
+def drain(queue):                    # first in, first out
+    done = []
+    queue = list(queue)
+    while queue:
+        x = queue.pop(0)
+        if x > 0 and x % 2 == 0:
+            queue.append(x // 2)
+        done.append(x)
+    return done
+
+from time import perf_counter
+t = perf_counter()
+n = 12000
+big = (len(common(range(n), list(range(n, 0, -1)))), len(number_lines([str(i) for i in range(n)])), len(drain(range(3 * n))))
+seconds = perf_counter() - t
+[[tests]]
+common([3, 1, 3, 2], [2, 3]) == [3, 2]
+number_lines(["a", "b", "a"]) == "1:a\n2:b\n1:a\n"
+drain([4, 3]) == [4, 3, 2, 1]
+big == (11999, 121784, 71990)
+seconds < 0.25
+[[sol]]
+from collections import deque
+
+def common(a, b):                    # in the order of a, without repetitions
+    b = set(b)
+    return list(dict.fromkeys(x for x in a if x in b))
+
+def number_lines(lines):
+    first = {}
+    for i, line in enumerate(lines, 1):
+        first.setdefault(line, i)
+    return "".join(f"{first[line]}:{line}\n" for line in reversed(lines))
+
+def drain(queue):                    # first in, first out
+    done, queue = [], deque(queue)
+    while queue:
+        x = queue.popleft()
+        if x > 0 and x % 2 == 0:
+            queue.append(x // 2)
+        done.append(x)
+    return done
+
+from time import perf_counter
+t = perf_counter()
+n = 12000
+big = (len(common(range(n), list(range(n, 0, -1)))), len(number_lines([str(i) for i in range(n)])), len(drain(range(3 * n))))
+seconds = perf_counter() - t
+---
+Four classics in one exercise: `in` on a list, `index` in a loop, `pop(0)`, and building a text from the front. Each of them hides a loop that one doesn't see.
+[[/try]]
+[[/deep]]
+=== inside-python | What does an object cost? | Memory and the inner life of CPython | 0 | memory | after:right-structure
+Why does a list of a million numbers take 36 MB, when 8 would do? When does an object disappear? And what happens with two objects that point to each other? Whoever knows the inner life of Python writes programs that manage with a tenth of the memory.
+
+[[goals: Estimate the size of objects | Explain reference counting and the garbage collector | Save memory with __slots__, arrays and generators]]
+
+## Everything is a box
+Every object has at least a **counter** (who refers to me?) and a **type**, together 16 bytes. Only then comes the content:
+
+[[run Sizes]]
+from sys import getsizeof
+from array import array
+
+class Point:
+    def __init__(self, x, y): self.x, self.y = x, y
+
+class Slim:
+    __slots__ = ("x", "y")
+    def __init__(self, x, y): self.x, self.y = x, y
+
+for name, x in [("0", 0), ("2**100", 2**100), ("1.5", 1.5), ("''", ""), ("'hello'", "hello"), ("()", ()), ("[]", []), ("{}", {})]:
+    print(f"{name:<8} {getsizeof(x):>4} bytes")
+p = Point(1, 2)
+print("object with a dict:", getsizeof(p) + getsizeof(p.__dict__), "  with slots:", getsizeof(Slim(1, 2)))
+
+n = 100_000
+numbers = list(range(1000, 1000 + n))
+print("list: ", (getsizeof(numbers) + sum(map(getsizeof, numbers))) // n, "bytes per number")
+print("array:", getsizeof(array("i", numbers)) // n, "bytes per number")
+[[/run]]
+
+(In the browser, Python is a 32-bit program, so its pointers take 4 bytes. On your computer, most of the numbers are larger.)
+
+A list contains only *references*, and the numbers lie somewhere else. `__slots__` saves the dictionary of each object: fixed places instead. That's worth it from about a hundred thousand objects on. `@dataclass(slots=True)` does it with one word. And for many numbers, `array` or NumPy is better still: just the bare values, side by side.
+
+## When does an object die?
+Each new reference raises the counter: an assignment, a place in a list, a parameter. Each one that disappears lowers it. At 0, the object is deleted *immediately*.
+
+[[run Watch it disappear]]
+import gc, sys, weakref
+
+class Thing:
+    def __init__(self, name): self.name = name
+    def __del__(self): print("  goodbye,", self.name)
+
+a = Thing("A")
+b = a
+print("references to A:", sys.getrefcount(a) - 1)      # the call itself counts as well
+del a
+print("one is still there")
+del b
+print("now a circle:")
+x, y = Thing("X"), Thing("Y")
+x.friend, y.friend = y, x
+del x, y
+print("nobody can reach them any more, but each still has a reference")
+gc.collect()
+print("the collector has found them")
+[[/run]]
+
+Circles are the weak point of counting. So there's a second system, the **garbage collector**: from time to time, it looks for groups of objects that are only held by each other. It has to look at many objects for this, so it runs only after many new ones have been created.
+
+[[check: Which line really deletes an object? || `del x` | *None directly: `del` removes the name, and the object disappears when the last reference is gone | `gc.collect()` || Usually that's the same moment, but not if somebody else still knows the object.]]
+
+## Weak references
+Sometimes you want to know an object without keeping it alive: in a cache, in a list of listeners, or for the arrow from child to parent. A **weak reference** doesn't count:
+
+[[run A cache that doesn't hold on]]
+import weakref
+
+class Picture:
+    def __init__(self, name): self.name = name
+
+cache = weakref.WeakValueDictionary()
+
+def load(name):
+    if name not in cache:
+        print("loading", name)
+        picture = Picture(name)
+        cache[name] = picture
+        return picture
+    return cache[name]
+
+a = load("sea.jpg")
+b = load("sea.jpg")                       # from the cache
+print(a is b, list(cache))
+del a, b                                  # nobody needs it any more
+print(list(cache))
+load("sea.jpg")
+[[/run]]
+
+[[deep Interning: when two are one]]
+`a is b` for small numbers from −5 to 256 is always True, because Python keeps them ready. Short texts that look like names are often shared too. That's only an optimisation, and it can change from version to version. So never compare values with `is`. Exceptions: `None`, `True`, `False`, and your own sentinels.
+
+You can share texts on purpose: `sys.intern(text)`. If a table has a million rows with the same 50 city names, one saves a lot of memory, and comparing becomes faster, since equal texts are then usually the very same object.
+[[/deep]]
+
+[[deep How does a list grow?]]
+When a list is full, Python asks for a little more than necessary: about an eighth. So `append` is O(1) amortised, and little is wasted:
+
+[[run Watch it grow]]
+from sys import getsizeof
+
+a, sizes = [], []
+for i in range(60):
+    if not sizes or getsizeof(a) != sizes[-1][1]:
+        sizes.append((i, getsizeof(a)))
+    a.append(i)
+print("jumps (length, bytes):", sizes)
+[[/run]]
+
+A dictionary keeps a third of its places free, and roughly doubles when it's full. That's why dictionaries with few entries are large, and why `{}` per object adds up (see `__slots__`). When items are deleted, a dictionary doesn't shrink: only a copy gets it smaller.
+[[/deep]]
+
+[[deep Faster with every version]]
+Since Python 3.11, the interpreter adapts itself. It watches each instruction: if `a + b` adds two ints several times in a row, `BINARY_OP` is replaced on the spot by a special version for ints, with a quick check in front. If a float comes along one day, it goes back. This gave about 25 percent in 3.11.
+
+From 3.13 on, there's also an experimental translator into machine code (JIT). So the old tricks for fast Python ("avoid attributes", "no functions in loops") lose importance from year to year. Good algorithms don't.
+[[/deep]]
+
+## Exercises
+[[try Core | Who listens?]]
+Write `Signal`: `connect(listener)` registers an object with a method `notify(x)`, and `send(x)` calls it on all those that are *still alive*. The signal must not keep listeners alive. `len(signal)` is the number of living ones.
+[[start]]
+import gc
+
+class Signal:
+    def __init__(self):
+        self.listeners = []
+    def connect(self, listener):
+        self.listeners.append(listener)
+    def send(self, x):
+        for l in self.listeners:
+            l.notify(x)
+    def __len__(self):
+        return len(self.listeners)
+
+log = []
+class Window:
+    def __init__(self, name): self.name = name
+    def notify(self, x): log.append((self.name, x))
+
+s = Signal()
+a, b = Window("a"), Window("b")
+s.connect(a)
+s.connect(b)
+s.send(1)
+before = len(s)
+del a
+gc.collect()
+s.send(2)
+after = len(s)
+[[tests]]
+sorted(log) == [("a", 1), ("b", 1), ("b", 2)]
+(before, after) == (2, 1)
+[[sol]]
+import gc
+import weakref
+
+class Signal:
+    def __init__(self):
+        self.listeners = weakref.WeakSet()
+    def connect(self, listener):
+        self.listeners.add(listener)
+    def send(self, x):
+        for l in list(self.listeners):
+            l.notify(x)
+    def __len__(self):
+        return len(self.listeners)
+
+log = []
+class Window:
+    def __init__(self, name): self.name = name
+    def notify(self, x): log.append((self.name, x))
+
+s = Signal()
+a, b = Window("a"), Window("b")
+s.connect(a)
+s.connect(b)
+s.send(1)
+before = len(s)
+del a
+gc.collect()
+s.send(2)
+after = len(s)
+---
+Forgotten listeners are the most frequent cause of memory leaks in programs with windows: the window is closed, but the signal still knows it. A trap: storing *methods* weakly (`weakref.ref(a.notify)`) doesn't work, as a bound method is created anew with each access and dies at once. For that there's `WeakMethod`.
+[[/try]]
+
+[[ex Core]]A program keeps 5 million measurements as dictionaries `{"time": ..., "sensor": ..., "value": ...}` and needs 1.5 GB. Suggest three steps, and estimate the gain.[[sol]]A small dictionary takes about 180 bytes, plus the values, so around 300 bytes per measurement. 1. `@dataclass(slots=True)`: about 56 bytes plus the values. The sensor names are shared with `sys.intern`. So about 130 bytes, less than half. 2. One `array` or NumPy array per column: 8 bytes for the time, 8 for the value, 2 for the number of the sensor: 18 bytes, and 90 MB in all. That's a factor of 16, and calculating becomes faster as well. 3. Don't keep them at all: with a generator, calculate what's needed in passing. A few kilobytes. First ask whether step 3 is possible.[[/ex]]
+
+[[read: The chapter *Design* of the CPython developer's guide (devguide.python.org/internals)]]
+
+[[sum: Every object carries a counter and a type, and lists contain only references | At 0 references, an object disappears at once; circles are found by the collector | `__slots__`, arrays and generators save memory | Weak references know an object without holding it]]
+=== checkpoint-7
+You measure the same code five times. Which value do you take? || The mean | The largest | *The smallest | The last one || Disturbances only ever make it slower.
+n doubles, and the time quadruples. The code is || linear | *quadratic | logarithmic | broken || 2² = 4.
+What does a list contain? || The objects themselves | *References to objects | Copies | Bytes || The objects lie somewhere else.
+What does `del x` do? || It deletes the object | *It removes the name, and the object goes when nobody refers to it any more | It calls gc.collect | Nothing || The counter falls by 1.
+Why does Python need a garbage collector in addition to counting? || For speed | *For circles of objects that refer to one another | For large objects | For files || Their counters never become 0.
+What do `__slots__` save? || Time when importing | *The dictionary in every object | Methods | Reference counters || Worth it with very many objects.
+Which step usually gains the most? || A faster computer | Micro-optimisation | *A better algorithm or data structure | Less comments || Constant factors against a different order of growth.

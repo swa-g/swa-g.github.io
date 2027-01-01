@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Behind the dot, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="How attributes are found.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/descriptors.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
+</head>
+<body data-course="python-intermediate" data-stop="descriptors">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-decorator" class=""></i><i data-stop="decorators-with-options" class=""></i><i data-stop="built-in-decorators" class=""></i><i data-stop="descriptors" class="now opt"></i><i data-stop="class-creation" class="opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/built-in-decorators.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/class-creation.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 3: Decorators<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Behind the dot</h1>
+<p class="lead"><code>obj.name</code> looks like the simplest thing in the world. But behind the dot there's a mechanism which methods, <code>property</code>, <code>classmethod</code>, <code>cached_property</code>, and the fields of every database library are built with. It's called a <b>descriptor</b>, and it has only three methods.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Describe the order in which an attribute is looked up</li><li>Write your own descriptor for checked fields</li><li>Explain how functions become methods</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#where-does-python-look">Where does Python look?</a></li><li><a href="#functions-are-descriptors">Functions are descriptors</a></li><li><a href="#your-own-fields-with-rules">Your own: fields with rules</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="where-does-python-look">Where does Python look?</h2>
+<p>For <code>obj.name</code>, this happens:</p>
+<ol class="steps"><li>Look for <code>name</code> in the <b>class</b> and its parents (in the order of <code>__mro__</code>). If something's found that has both <code>__get__</code> and <code>__set__</code> (or <code>__delete__</code>), it decides. That's a <i>data descriptor</i>, and <code>property</code> is one.</li><li>Otherwise look in <code>obj.__dict__</code>, in the object itself.</li><li>Otherwise take what was found in step 1. If it has a <code>__get__</code>, call it. Functions are like this.</li><li>Otherwise call <code>__getattr__</code> if it exists. If not: <code>AttributeError</code>.</li></ol>
+<div class="widget"><h3>Who wins?</h3><div class="py" data-key="descriptors-1"><script type="application/json">{"code": "class Demo:\n    @property\n    def a(self):\n        return \"from the property\"\n    def b(self):\n        return \"from the class\"\n    c = \"from the class\"\n    def __getattr__(self, name):\n        return f\"invented: {name}\"\n\nd = Demo()\nd.__dict__.update(a=\"from the object\", b=\"from the object\", c=\"from the object\")\nprint(d.a, \"|\", d.b, \"|\", d.c, \"|\", d.zzz)"}</script><noscript><pre>class Demo:
+    @property
+    def a(self):
+        return &quot;from the property&quot;
+    def b(self):
+        return &quot;from the class&quot;
+    c = &quot;from the class&quot;
+    def __getattr__(self, name):
+        return f&quot;invented: {name}&quot;
+
+d = Demo()
+d.__dict__.update(a=&quot;from the object&quot;, b=&quot;from the object&quot;, c=&quot;from the object&quot;)
+print(d.a, &quot;|&quot;, d.b, &quot;|&quot;, d.c, &quot;|&quot;, d.zzz)</pre></noscript></div></div>
+<p>The property wins against the object, the method doesn't. That's no coincidence: a property has to control writing as well, while a method may be replaced in a single object, for tests for example.</p>
+<h2 id="functions-are-descriptors">Functions are descriptors</h2>
+<p>How does <code>self</code> get into a method? A function has a <code>__get__</code>. When it's found through an object, <code>__get__(obj, cls)</code> is called, and returns a <b>bound method</b>: the function together with the object.</p>
+<div class="widget"><h3>The birth of a method</h3><div class="py" data-key="descriptors-2"><script type="application/json">{"code": "class Dog:\n    def __init__(self, name): self.name = name\n    def bark(self): return f\"{self.name}: woof\"\n\nrex = Dog(\"Rex\")\nf = Dog.__dict__[\"bark\"]                     # the plain function, past the mechanism\nprint(f)\nbound = f.__get__(rex, Dog)                  # this is what the dot does\nprint(bound(), \"|\", bound.__self__ is rex, \"|\", bound.__func__ is f)\nprint(rex.bark == rex.bark, rex.bark is rex.bark)      # a new bound method each time"}</script><noscript><pre>class Dog:
+    def __init__(self, name): self.name = name
+    def bark(self): return f&quot;{self.name}: woof&quot;
+
+rex = Dog(&quot;Rex&quot;)
+f = Dog.__dict__[&quot;bark&quot;]                     # the plain function, past the mechanism
+print(f)
+bound = f.__get__(rex, Dog)                  # this is what the dot does
+print(bound(), &quot;|&quot;, bound.__self__ is rex, &quot;|&quot;, bound.__func__ is f)
+print(rex.bark == rex.bark, rex.bark is rex.bark)      # a new bound method each time</pre></noscript></div></div>
+<p><code>staticmethod</code> is a descriptor whose <code>__get__</code> returns the function unchanged, and <code>classmethod</code> binds the class instead of the object. You could write both yourself in five lines.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does <code>rex.bark is rex.bark</code> give False?</p><div class="opts"><button type="button">The function is copied</button><button type="button">Each access through the dot creates a new small object that binds function and object</button><button type="button">It's a mistake in Python</button></div><p class="why" aria-live="polite" hidden>Comparing with <code>==</code> works, as it compares the function and the object.</p></div>
+<h2 id="your-own-fields-with-rules">Your own: fields with rules</h2>
+<p>A property is made for <i>one</i> attribute. If ten fields are to be checked, a descriptor saves the repetition. <code>__set_name__</code> tells it what it's called:</p>
+<div class="widget"><h3>Checked fields</h3><div class="py" data-key="descriptors-3"><script type="application/json">{"code": "class Field:\n    def __init__(self, kind, check=lambda x: True, message=\"isn't allowed\"):\n        self.kind, self.check, self.message = kind, check, message\n\n    def __set_name__(self, owner, name):           # called once, when the class is created\n        self.name = name\n\n    def __get__(self, obj, owner=None):\n        if obj is None:\n            return self                            # accessed through the class\n        return obj.__dict__[self.name]\n\n    def __set__(self, obj, value):\n        if not isinstance(value, self.kind):\n            raise TypeError(f\"{self.name} must be {self.kind.__name__}\")\n        if not self.check(value):\n            raise ValueError(f\"{self.name} {self.message}\")\n        obj.__dict__[self.name] = value\n\nclass Product:\n    name = Field(str, bool, \"is empty\")\n    price = Field(float, lambda p: p >= 0, \"is negative\")\n\n    def __init__(self, name, price):\n        self.name, self.price = name, price\n\np = Product(\"Tea\", 3.5)\nprint(p.name, p.price)\nfor action in (lambda: Product(\"\", 1.0), lambda: setattr(p, \"price\", -1.0), lambda: setattr(p, \"price\", \"free\")):\n    try:\n        action()\n    except (TypeError, ValueError) as e:\n        print(type(e).__name__, \"-\", e)"}</script><noscript><pre>class Field:
+    def __init__(self, kind, check=lambda x: True, message=&quot;isn&#x27;t allowed&quot;):
+        self.kind, self.check, self.message = kind, check, message
+
+    def __set_name__(self, owner, name):           # called once, when the class is created
+        self.name = name
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self                            # accessed through the class
+        return obj.__dict__[self.name]
+
+    def __set__(self, obj, value):
+        if not isinstance(value, self.kind):
+            raise TypeError(f&quot;{self.name} must be {self.kind.__name__}&quot;)
+        if not self.check(value):
+            raise ValueError(f&quot;{self.name} {self.message}&quot;)
+        obj.__dict__[self.name] = value
+
+class Product:
+    name = Field(str, bool, &quot;is empty&quot;)
+    price = Field(float, lambda p: p &gt;= 0, &quot;is negative&quot;)
+
+    def __init__(self, name, price):
+        self.name, self.price = name, price
+
+p = Product(&quot;Tea&quot;, 3.5)
+print(p.name, p.price)
+for action in (lambda: Product(&quot;&quot;, 1.0), lambda: setattr(p, &quot;price&quot;, -1.0), lambda: setattr(p, &quot;price&quot;, &quot;free&quot;)):
+    try:
+        action()
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__, &quot;-&quot;, e)</pre></noscript></div></div>
+<p>Values are stored in the <code>__dict__</code> of the <i>object</i>. A frequent mistake is <code>self.value = value</code>: then all products would share a single price, since there's only one descriptor for the whole class.</p>
+<p>Django, SQLAlchemy and Pydantic describe tables just like this: <code>price = Column(Float)</code>. Now you know what happens when you write <code>p.price = 5</code>.</p>
+<details class="deep"><summary><span><em>Go deeper</em> cached_property, rebuilt</span></summary><div><p>A descriptor with only <code>__get__</code> is weaker than the object itself. That can be used: at the first access, calculate the value and put it into the <code>__dict__</code> of the object under the <i>same name</i>. From then on, Python finds it there, and the descriptor isn't asked any more:</p>
+<div class="widget"><h3>Calculate once</h3><div class="py" data-key="descriptors-4"><script type="application/json">{"code": "class once:\n    def __init__(self, f): self.f = f\n    def __set_name__(self, owner, name): self.name = name\n    def __get__(self, obj, owner=None):\n        if obj is None:\n            return self\n        value = obj.__dict__[self.name] = self.f(obj)\n        return value\n\nclass Report:\n    @once\n    def total(self):\n        print(\"(calculating)\")\n        return sum(range(1000))\n\nr = Report()\nprint(r.total, r.total, r.__dict__)\ndel r.total                       # forget it: the next access calculates again\nprint(r.total)"}</script><noscript><pre>class once:
+    def __init__(self, f): self.f = f
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        value = obj.__dict__[self.name] = self.f(obj)
+        return value
+
+class Report:
+    @once
+    def total(self):
+        print(&quot;(calculating)&quot;)
+        return sum(range(1000))
+
+r = Report()
+print(r.total, r.total, r.__dict__)
+del r.total                       # forget it: the next access calculates again
+print(r.total)</pre></noscript></div></div></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> __getattr__ and __getattribute__</span></summary><div><p><code>__getattr__</code> is called only if nothing was found. It's good for stand-ins that pass everything on to another object (<i>proxies</i>), and for lazy loading. <code>__getattribute__</code> is called for <i>every</i> access and replaces the whole mechanism. You'll hardly ever need it, and it easily leads to endless recursion.</p>
+<p>Special methods such as <code>__len__</code> or <code>__add__</code> go past all of this: <code>len(x)</code> looks only in the <i>class</i>. That's why it doesn't help to set <code>x.__len__ = ...</code> in an object, and a proxy has to define each of them explicitly.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>A field with a history</h3><p>Write the descriptor <code>Tracked</code>: it behaves like an ordinary attribute, but remembers all the values. <code>history(obj, "name")</code> returns them as a list. Each object has its own history.</p><div class="py" data-key="descriptors-5"><script type="application/json">{"code": "class Tracked:\n    pass\n\ndef history(obj, name):\n    return []\n\nclass Ticket:\n    status = Tracked()\n    owner = Tracked()\n    def __init__(self):\n        self.status = \"new\"\n\na, b = Ticket(), Ticket()\na.status = \"open\"\na.status = \"closed\"\nb.owner = \"Ana\"", "tests": "a.status == \"closed\"\nb.status == \"new\"\nhistory(a, \"status\") == [\"new\", \"open\", \"closed\"]\nhistory(b, \"status\") == [\"new\"]\nhistory(b, \"owner\") == [\"Ana\"]\nhistory(a, \"owner\") == []"}</script><noscript><pre>class Tracked:
+    pass
+
+def history(obj, name):
+    return []
+
+class Ticket:
+    status = Tracked()
+    owner = Tracked()
+    def __init__(self):
+        self.status = &quot;new&quot;
+
+a, b = Ticket(), Ticket()
+a.status = &quot;open&quot;
+a.status = &quot;closed&quot;
+b.owner = &quot;Ana&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class Tracked:
+    def __set_name__(self, owner, name):
+        self.name = name
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        try:
+            return obj.__dict__[self.name][-1]
+        except KeyError:
+            raise AttributeError(self.name) from None
+
+    def __set__(self, obj, value):
+        obj.__dict__.setdefault(self.name, []).append(value)
+
+def history(obj, name):
+    return list(obj.__dict__.get(name, []))
+
+class Ticket:
+    status = Tracked()
+    owner = Tracked()
+    def __init__(self):
+        self.status = "new"
+
+a, b = Ticket(), Ticket()
+a.status = "open"
+a.status = "closed"
+b.owner = "Ana"</pre><p>Since <code>Tracked</code> has <code>__get__</code> <i>and</i> <code>__set__</code>, it wins against the object's <code>__dict__</code>. So it can use the same name there for its list, and nobody gets in its way.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Your own classmethod and staticmethod</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Your own classmethod and staticmethod</h3><p>Write the descriptors <code>my_classmethod</code> and <code>my_staticmethod</code>, without using the originals. Both must work through the class and through an object.</p><div class="py" data-key="descriptors-6"><script type="application/json">{"code": "class my_classmethod:\n    def __init__(self, f):\n        self.f = f\n\nclass my_staticmethod:\n    def __init__(self, f):\n        self.f = f\n\nclass A:\n    kind = \"A\"\n    @my_classmethod\n    def who(cls, x): return cls.kind, x\n    @my_staticmethod\n    def add(a, b): return a + b\n\nclass B(A):\n    kind = \"B\"", "tests": "A.who(1) == (\"A\", 1)\nB().who(2) == (\"B\", 2)\nA.add(2, 3) == 5\nB().add(2, 3) == 5\navoid: @classmethod\navoid: @staticmethod"}</script><noscript><pre>class my_classmethod:
+    def __init__(self, f):
+        self.f = f
+
+class my_staticmethod:
+    def __init__(self, f):
+        self.f = f
+
+class A:
+    kind = &quot;A&quot;
+    @my_classmethod
+    def who(cls, x): return cls.kind, x
+    @my_staticmethod
+    def add(a, b): return a + b
+
+class B(A):
+    kind = &quot;B&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class my_classmethod:
+    def __init__(self, f):
+        self.f = f
+    def __get__(self, obj, owner=None):
+        return self.f.__get__(owner if owner is not None else type(obj))
+
+class my_staticmethod:
+    def __init__(self, f):
+        self.f = f
+    def __get__(self, obj, owner=None):
+        return self.f
+
+class A:
+    kind = "A"
+    @my_classmethod
+    def who(cls, x): return cls.kind, x
+    @my_staticmethod
+    def add(a, b): return a + b
+
+class B(A):
+    kind = "B"</pre><p><code>self.f.__get__(owner)</code> binds the function to the class, by exactly the mechanism with which it would otherwise be bound to an object. <code>partial(self.f, owner)</code> would work as well.</p></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li>Raymond Hettinger: <i>Descriptor Guide</i>, in the official Python documentation</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Attribute lookup: data descriptor in the class, then the object, then the rest of the class, then <code>__getattr__</code></li><li>A descriptor has <code>__get__</code>, and possibly <code>__set__</code> and <code>__set_name__</code></li><li>Functions are descriptors, and that's how <code>self</code> gets into methods</li><li>One descriptor replaces many equal properties</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/built-in-decorators.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Decorators you get for free</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/class-creation.html"><span>Classes that make classes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
+</body>
+</html>

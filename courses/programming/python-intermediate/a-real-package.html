@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Out into the world, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="Make a package out of it.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/a-real-package.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
+</head>
+<body data-course="python-intermediate" data-stop="a-real-package">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-runner" class=""></i><i data-stop="find-the-order" class=""></i><i data-stop="build-the-runner" class=""></i><i data-stop="all-at-once" class=""></i><i data-stop="only-what-changed" class="opt"></i><i data-stop="a-real-package" class="now opt"></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/only-what-changed.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-8.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Project: a job runner<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Out into the world</h1>
+<p class="lead">Your runner works in the browser. What has to happen so that somebody else can write <code>pip install</code> and use it? This last lesson shows the path from a file to a package: structure, settings, a command, checks, and a version number that means something.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Lay out a project the way it's usual today</li><li>Describe it in pyproject.toml, with a command</li><li>Choose version numbers so that nobody is surprised</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-structure">The structure</a></li><li><a href="#pyproject-toml">pyproject.toml</a></li><li><a href="#numbers-with-a-promise">Numbers with a promise</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-structure">The structure</h2>
+<pre class="pycode plain">tinyrunner/
+├── pyproject.toml          everything about the project, in one file
+├── README.md               what it is, how to install it, one example
+├── LICENSE                 without one, nobody may use it
+├── src/
+│   └── tinyrunner/
+│       ├── __init__.py     what users import
+│       ├── order.py        the pure functions
+│       ├── runner.py       the class
+│       └── cli.py          the command
+└── tests/
+    ├── test_order.py
+    └── test_runner.py</pre>
+<p>Why the folder <code>src</code>? Without it, <code>import tinyrunner</code> in the tests would simply take the folder next to them. You wouldn't notice that a file is missing in the finished package. With <code>src</code>, the tests run against what's really <i>installed</i>.</p>
+<p><code>__init__.py</code> decides what the public interface is. Whoever imports <code>from tinyrunner import Runner</code> needn't know in which file it is, and you may move things around inside.</p>
+<pre class="pycode">"""Run jobs in the right order."""
+from .order import waves
+from .runner import Runner
+
+__all__ = ["Runner", "waves"]</pre>
+<h2 id="pyproject-toml">pyproject.toml</h2>
+<div class="widget"><h3>Read the settings</h3><div class="py" data-key="a-real-package-1"><script type="application/json">{"code": "import tomllib\n\nsettings = tomllib.loads(\"\"\"\n[project]\nname = \"tinyrunner\"\nversion = \"0.1.0\"\ndescription = \"Run jobs in the right order\"\nreadme = \"README.md\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[project.optional-dependencies]\ndev = [\"pytest\", \"ruff\", \"mypy\"]\n\n[project.scripts]\ntinyrunner = \"tinyrunner.cli:main\"\n\n[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n\n[tool.ruff]\nline-length = 100\n\"\"\")\nprint(settings[\"project\"][\"name\"], settings[\"project\"][\"version\"])\nprint(\"command:\", settings[\"project\"][\"scripts\"])\nprint(\"for developers:\", settings[\"project\"][\"optional-dependencies\"][\"dev\"])"}</script><noscript><pre>import tomllib
+
+settings = tomllib.loads(&quot;&quot;&quot;
+[project]
+name = &quot;tinyrunner&quot;
+version = &quot;0.1.0&quot;
+description = &quot;Run jobs in the right order&quot;
+readme = &quot;README.md&quot;
+requires-python = &quot;&gt;=3.12&quot;
+dependencies = []
+
+[project.optional-dependencies]
+dev = [&quot;pytest&quot;, &quot;ruff&quot;, &quot;mypy&quot;]
+
+[project.scripts]
+tinyrunner = &quot;tinyrunner.cli:main&quot;
+
+[build-system]
+requires = [&quot;hatchling&quot;]
+build-backend = &quot;hatchling.build&quot;
+
+[tool.ruff]
+line-length = 100
+&quot;&quot;&quot;)
+print(settings[&quot;project&quot;][&quot;name&quot;], settings[&quot;project&quot;][&quot;version&quot;])
+print(&quot;command:&quot;, settings[&quot;project&quot;][&quot;scripts&quot;])
+print(&quot;for developers:&quot;, settings[&quot;project&quot;][&quot;optional-dependencies&quot;][&quot;dev&quot;])</pre></noscript></div></div>
+<p><code>[project.scripts]</code> creates a command: after installing, <code>tinyrunner</code> in the terminal calls the function <code>main</code> in <code>tinyrunner/cli.py</code>. A few commands for the daily work (with <code>uv</code>, or the same with <code>pip</code>, <code>python -m build</code> and <code>twine</code>):</p>
+<pre class="pycode plain">uv venv &amp;&amp; uv pip install -e ".[dev]"     an environment; -e: changes take effect at once
+pytest                                    test
+ruff check . &amp;&amp; ruff format .             find mistakes, tidy up
+mypy src                                  check the types
+uv build                                  creates dist/tinyrunner-0.1.0-py3-none-any.whl
+uv publish                                upload to PyPI (try it with TestPyPI first)</pre>
+<div class="check" data-a="1"><p><b>Quick check.</b> Your library needs <code>requests</code>. What do you write into the dependencies?</p><div class="opts"><button type="button">requests==2.32.3</button><button type="button">requests>=2.28</button><button type="button">nothing</button></div><p class="why" aria-live="polite" hidden>A library should allow as much as possible, otherwise it conflicts with others. Exact versions belong into the lock file of an <i>application</i>.</p></div>
+<h2 id="numbers-with-a-promise">Numbers with a promise</h2>
+<p><b>Semantic versioning</b>: MAJOR.MINOR.PATCH.</p>
+<div class="scroll"><table><thead><tr><th>Change</th><th>Example</th><th>New number</th></tr></thead><tbody><tr><td>a mistake repaired, nothing else</td><td>a wrong error message</td><td>1.4.2 → 1.4.3</td></tr><tr><td>something new, and the old still works</td><td>a new option</td><td>1.4.3 → 1.5.0</td></tr><tr><td>something old doesn't work any more</td><td>a parameter renamed</td><td>1.5.0 → 2.0.0</td></tr></tbody></table></div>
+<p>Before 1.0.0, everything may change. And if something has to go, warn for at least one version beforehand:</p>
+<div class="widget"><h3>A friendly farewell</h3><div class="py" data-key="a-real-package-2"><script type="application/json">{"code": "import warnings\nfrom functools import wraps\n\ndef deprecated(instead):\n    def decorate(f):\n        @wraps(f)\n        def wrapper(*args, **kwargs):\n            warnings.warn(f\"{f.__name__} will be removed, use {instead}\", DeprecationWarning, stacklevel=2)\n            return f(*args, **kwargs)\n        return wrapper\n    return decorate\n\n@deprecated(\"waves()\")\ndef order(needs):\n    return sorted(needs)\n\nwith warnings.catch_warnings(record=True) as seen:\n    warnings.simplefilter(\"always\")\n    print(order({\"b\": [], \"a\": []}))\nprint(seen[0].category.__name__, \"-\", seen[0].message)"}</script><noscript><pre>import warnings
+from functools import wraps
+
+def deprecated(instead):
+    def decorate(f):
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            warnings.warn(f&quot;{f.__name__} will be removed, use {instead}&quot;, DeprecationWarning, stacklevel=2)
+            return f(*args, **kwargs)
+        return wrapper
+    return decorate
+
+@deprecated(&quot;waves()&quot;)
+def order(needs):
+    return sorted(needs)
+
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter(&quot;always&quot;)
+    print(order({&quot;b&quot;: [], &quot;a&quot;: []}))
+print(seen[0].category.__name__, &quot;-&quot;, seen[0].message)</pre></noscript></div></div>
+<p>(Since Python 3.13 this is built in as <code>warnings.deprecated</code>, and type checkers understand it, too.)</p>
+<details class="deep"><summary><span><em>Go deeper</em> Checks that run by themselves</span></summary><div><p>With each push to GitHub, a fresh computer can install the package and test it, on several systems and Python versions. A file <code>.github/workflows/test.yml</code> is enough:</p>
+<pre class="pycode plain">name: test
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12", "3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: mypy src
+      - run: pytest</pre>
+<p>Nine combinations, and a green tick or a red cross next to each commit. "It works on my machine" is thus settled.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> What makes a project good for others?</span></summary><div><ul><li><b>A README that answers in 30 seconds</b>: What is it? For whom? How does it look (an example to copy)? How do I install it?</li><li><b>Examples before reference.</b> Hardly anyone reads the list of all parameters first. The framework Diátaxis distinguishes four kinds of documentation: tutorials (learning), how-to guides (reaching a goal), reference (looking up) and explanation (understanding).</li><li><b>A CHANGELOG</b> written for people: what's new, what do I have to change?</li><li><b>Few dependencies.</b> Each one is somebody else's code, which can break, disappear or be taken over.</li><li><b>No as an answer.</b> A small tool that does one thing well is used. One that can do everything isn't understood.</li></ul></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Which number comes next?</h3><p>Write <code>next_version(version, changes)</code>: <code>changes</code> is a list of texts that begin with "fix:", "feat:" or something else. If one of them has an exclamation mark before the colon ("feat!:"), it breaks something. Return the next version number by the rules above. For versions 0.x, a break only raises the middle number. If nothing relevant has changed, the version stays.</p><div class="py" data-key="a-real-package-3"><script type="application/json">{"code": "def next_version(version, changes):\n    return version", "tests": "next_version(\"1.4.2\", [\"fix: typo\"]) == \"1.4.3\"\nnext_version(\"1.4.2\", [\"fix: a\", \"feat: b\"]) == \"1.5.0\"\nnext_version(\"1.4.2\", [\"feat: b\", \"fix!: c\"]) == \"2.0.0\"\nnext_version(\"0.3.1\", [\"feat!: c\"]) == \"0.4.0\"\nnext_version(\"1.4.2\", [\"docs: readme\"]) == \"1.4.2\"\nnext_version(\"2.9.9\", [\"fix: x\"]) == \"2.9.10\""}</script><noscript><pre>def next_version(version, changes):
+    return version</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def next_version(version, changes):
+    major, minor, patch = map(int, version.split("."))
+    kinds = {c.split(":")[0] for c in changes}
+    if any(k.endswith("!") for k in kinds):
+        return f"{major + 1}.0.0" if major else f"0.{minor + 1}.0"
+    if "feat" in kinds:
+        return f"{major}.{minor + 1}.0"
+    if "fix" in kinds:
+        return f"{major}.{minor}.{patch + 1}"
+    return version</pre><p>This way of writing commit messages is called <i>Conventional Commits</i>. Tools read them, work out the next number, write the changelog and publish, all by themselves. And note 2.9.10: version numbers aren't decimals, so never compare them as texts.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>Which changes to your <code>Runner</code> would break something for others? a) <code>job(needs=(), retries=0)</code> gets a new parameter <code>timeout=None</code> at the end. b) The same, but between <code>needs</code> and <code>retries</code>. c) <code>run()</code> raises a <code>KeyError</code> instead of a <code>ValueError</code> for unknown names. d) <code>run()</code> becomes twice as fast. e) The results are now a class of your own instead of a dictionary.<details><summary>Show solution</summary><div>a) Nothing breaks: feat. b) It breaks calls by position, such as <code>job(["a"], 3)</code>. Therefore options should be keyword only from the start. c) It breaks everyone who catches the ValueError. Exceptions are part of the interface. A way out: a class of your own that inherits from both. d) Nothing breaks (fix or feat). e) It breaks everyone who uses dictionary methods, unless the class has them all, too. There's a half-serious rule by Hyrum Wright: with enough users, every observable behaviour will be relied upon by somebody.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li><i>Python Packaging User Guide</i> (packaging.python.org)</li><li>Diátaxis, a guide to good documentation (diataxis.fr)</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>src layout, tests beside it, everything described in pyproject.toml</li><li><code>__init__.py</code> decides what's public</li><li>Version numbers are a promise: repair, extension, break</li><li>Checks run automatically with every change</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/only-what-changed.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Only what has changed</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-8.html"><span>Final test</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
+</body>
+</html>

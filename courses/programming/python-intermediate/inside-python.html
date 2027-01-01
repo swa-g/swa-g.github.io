@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What does an object cost?, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="Memory and the inner life of CPython.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/inside-python.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
+</head>
+<body data-course="python-intermediate" data-stop="inside-python">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="measure-first" class=""></i><i data-stop="right-structure" class=""></i><i data-stop="inside-python" class="now opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/right-structure.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-7.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Making it fast<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>What does an object cost?</h1>
+<p class="lead">Why does a list of a million numbers take 36 MB, when 8 would do? When does an object disappear? And what happens with two objects that point to each other? Whoever knows the inner life of Python writes programs that manage with a tenth of the memory.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Estimate the size of objects</li><li>Explain reference counting and the garbage collector</li><li>Save memory with __slots__, arrays and generators</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#everything-is-a-box">Everything is a box</a></li><li><a href="#when-does-an-object-die">When does an object die?</a></li><li><a href="#weak-references">Weak references</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="everything-is-a-box">Everything is a box</h2>
+<p>Every object has at least a <b>counter</b> (who refers to me?) and a <b>type</b>, together 16 bytes. Only then comes the content:</p>
+<div class="widget"><h3>Sizes</h3><div class="py" data-key="inside-python-1"><script type="application/json">{"code": "from sys import getsizeof\nfrom array import array\n\nclass Point:\n    def __init__(self, x, y): self.x, self.y = x, y\n\nclass Slim:\n    __slots__ = (\"x\", \"y\")\n    def __init__(self, x, y): self.x, self.y = x, y\n\nfor name, x in [(\"0\", 0), (\"2**100\", 2**100), (\"1.5\", 1.5), (\"''\", \"\"), (\"'hello'\", \"hello\"), (\"()\", ()), (\"[]\", []), (\"{}\", {})]:\n    print(f\"{name:<8} {getsizeof(x):>4} bytes\")\np = Point(1, 2)\nprint(\"object with a dict:\", getsizeof(p) + getsizeof(p.__dict__), \"  with slots:\", getsizeof(Slim(1, 2)))\n\nn = 100_000\nnumbers = list(range(1000, 1000 + n))\nprint(\"list: \", (getsizeof(numbers) + sum(map(getsizeof, numbers))) // n, \"bytes per number\")\nprint(\"array:\", getsizeof(array(\"i\", numbers)) // n, \"bytes per number\")"}</script><noscript><pre>from sys import getsizeof
+from array import array
+
+class Point:
+    def __init__(self, x, y): self.x, self.y = x, y
+
+class Slim:
+    __slots__ = (&quot;x&quot;, &quot;y&quot;)
+    def __init__(self, x, y): self.x, self.y = x, y
+
+for name, x in [(&quot;0&quot;, 0), (&quot;2**100&quot;, 2**100), (&quot;1.5&quot;, 1.5), (&quot;&#x27;&#x27;&quot;, &quot;&quot;), (&quot;&#x27;hello&#x27;&quot;, &quot;hello&quot;), (&quot;()&quot;, ()), (&quot;[]&quot;, []), (&quot;{}&quot;, {})]:
+    print(f&quot;{name:&lt;8} {getsizeof(x):&gt;4} bytes&quot;)
+p = Point(1, 2)
+print(&quot;object with a dict:&quot;, getsizeof(p) + getsizeof(p.__dict__), &quot;  with slots:&quot;, getsizeof(Slim(1, 2)))
+
+n = 100_000
+numbers = list(range(1000, 1000 + n))
+print(&quot;list: &quot;, (getsizeof(numbers) + sum(map(getsizeof, numbers))) // n, &quot;bytes per number&quot;)
+print(&quot;array:&quot;, getsizeof(array(&quot;i&quot;, numbers)) // n, &quot;bytes per number&quot;)</pre></noscript></div></div>
+<p>(In the browser, Python is a 32-bit program, so its pointers take 4 bytes. On your computer, most of the numbers are larger.)</p>
+<p>A list contains only <i>references</i>, and the numbers lie somewhere else. <code>__slots__</code> saves the dictionary of each object: fixed places instead. That's worth it from about a hundred thousand objects on. <code>@dataclass(slots=True)</code> does it with one word. And for many numbers, <code>array</code> or NumPy is better still: just the bare values, side by side.</p>
+<h2 id="when-does-an-object-die">When does an object die?</h2>
+<p>Each new reference raises the counter: an assignment, a place in a list, a parameter. Each one that disappears lowers it. At 0, the object is deleted <i>immediately</i>.</p>
+<div class="widget"><h3>Watch it disappear</h3><div class="py" data-key="inside-python-2"><script type="application/json">{"code": "import gc, sys, weakref\n\nclass Thing:\n    def __init__(self, name): self.name = name\n    def __del__(self): print(\"  goodbye,\", self.name)\n\na = Thing(\"A\")\nb = a\nprint(\"references to A:\", sys.getrefcount(a) - 1)      # the call itself counts as well\ndel a\nprint(\"one is still there\")\ndel b\nprint(\"now a circle:\")\nx, y = Thing(\"X\"), Thing(\"Y\")\nx.friend, y.friend = y, x\ndel x, y\nprint(\"nobody can reach them any more, but each still has a reference\")\ngc.collect()\nprint(\"the collector has found them\")"}</script><noscript><pre>import gc, sys, weakref
+
+class Thing:
+    def __init__(self, name): self.name = name
+    def __del__(self): print(&quot;  goodbye,&quot;, self.name)
+
+a = Thing(&quot;A&quot;)
+b = a
+print(&quot;references to A:&quot;, sys.getrefcount(a) - 1)      # the call itself counts as well
+del a
+print(&quot;one is still there&quot;)
+del b
+print(&quot;now a circle:&quot;)
+x, y = Thing(&quot;X&quot;), Thing(&quot;Y&quot;)
+x.friend, y.friend = y, x
+del x, y
+print(&quot;nobody can reach them any more, but each still has a reference&quot;)
+gc.collect()
+print(&quot;the collector has found them&quot;)</pre></noscript></div></div>
+<p>Circles are the weak point of counting. So there's a second system, the <b>garbage collector</b>: from time to time, it looks for groups of objects that are only held by each other. It has to look at many objects for this, so it runs only after many new ones have been created.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Which line really deletes an object?</p><div class="opts"><button type="button"><code>del x</code></button><button type="button">None directly: <code>del</code> removes the name, and the object disappears when the last reference is gone</button><button type="button"><code>gc.collect()</code></button></div><p class="why" aria-live="polite" hidden>Usually that's the same moment, but not if somebody else still knows the object.</p></div>
+<h2 id="weak-references">Weak references</h2>
+<p>Sometimes you want to know an object without keeping it alive: in a cache, in a list of listeners, or for the arrow from child to parent. A <b>weak reference</b> doesn't count:</p>
+<div class="widget"><h3>A cache that doesn't hold on</h3><div class="py" data-key="inside-python-3"><script type="application/json">{"code": "import weakref\n\nclass Picture:\n    def __init__(self, name): self.name = name\n\ncache = weakref.WeakValueDictionary()\n\ndef load(name):\n    if name not in cache:\n        print(\"loading\", name)\n        picture = Picture(name)\n        cache[name] = picture\n        return picture\n    return cache[name]\n\na = load(\"sea.jpg\")\nb = load(\"sea.jpg\")                       # from the cache\nprint(a is b, list(cache))\ndel a, b                                  # nobody needs it any more\nprint(list(cache))\nload(\"sea.jpg\")"}</script><noscript><pre>import weakref
+
+class Picture:
+    def __init__(self, name): self.name = name
+
+cache = weakref.WeakValueDictionary()
+
+def load(name):
+    if name not in cache:
+        print(&quot;loading&quot;, name)
+        picture = Picture(name)
+        cache[name] = picture
+        return picture
+    return cache[name]
+
+a = load(&quot;sea.jpg&quot;)
+b = load(&quot;sea.jpg&quot;)                       # from the cache
+print(a is b, list(cache))
+del a, b                                  # nobody needs it any more
+print(list(cache))
+load(&quot;sea.jpg&quot;)</pre></noscript></div></div>
+<details class="deep"><summary><span><em>Go deeper</em> Interning: when two are one</span></summary><div><p><code>a is b</code> for small numbers from −5 to 256 is always True, because Python keeps them ready. Short texts that look like names are often shared too. That's only an optimisation, and it can change from version to version. So never compare values with <code>is</code>. Exceptions: <code>None</code>, <code>True</code>, <code>False</code>, and your own sentinels.</p>
+<p>You can share texts on purpose: <code>sys.intern(text)</code>. If a table has a million rows with the same 50 city names, one saves a lot of memory, and comparing becomes faster, since equal texts are then usually the very same object.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> How does a list grow?</span></summary><div><p>When a list is full, Python asks for a little more than necessary: about an eighth. So <code>append</code> is O(1) amortised, and little is wasted:</p>
+<div class="widget"><h3>Watch it grow</h3><div class="py" data-key="inside-python-4"><script type="application/json">{"code": "from sys import getsizeof\n\na, sizes = [], []\nfor i in range(60):\n    if not sizes or getsizeof(a) != sizes[-1][1]:\n        sizes.append((i, getsizeof(a)))\n    a.append(i)\nprint(\"jumps (length, bytes):\", sizes)"}</script><noscript><pre>from sys import getsizeof
+
+a, sizes = [], []
+for i in range(60):
+    if not sizes or getsizeof(a) != sizes[-1][1]:
+        sizes.append((i, getsizeof(a)))
+    a.append(i)
+print(&quot;jumps (length, bytes):&quot;, sizes)</pre></noscript></div></div>
+<p>A dictionary keeps a third of its places free, and roughly doubles when it's full. That's why dictionaries with few entries are large, and why <code>{}</code> per object adds up (see <code>__slots__</code>). When items are deleted, a dictionary doesn't shrink: only a copy gets it smaller.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Faster with every version</span></summary><div><p>Since Python 3.11, the interpreter adapts itself. It watches each instruction: if <code>a + b</code> adds two ints several times in a row, <code>BINARY_OP</code> is replaced on the spot by a special version for ints, with a quick check in front. If a float comes along one day, it goes back. This gave about 25 percent in 3.11.</p>
+<p>From 3.13 on, there's also an experimental translator into machine code (JIT). So the old tricks for fast Python ("avoid attributes", "no functions in loops") lose importance from year to year. Good algorithms don't.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Who listens?</h3><p>Write <code>Signal</code>: <code>connect(listener)</code> registers an object with a method <code>notify(x)</code>, and <code>send(x)</code> calls it on all those that are <i>still alive</i>. The signal must not keep listeners alive. <code>len(signal)</code> is the number of living ones.</p><div class="py" data-key="inside-python-5"><script type="application/json">{"code": "import gc\n\nclass Signal:\n    def __init__(self):\n        self.listeners = []\n    def connect(self, listener):\n        self.listeners.append(listener)\n    def send(self, x):\n        for l in self.listeners:\n            l.notify(x)\n    def __len__(self):\n        return len(self.listeners)\n\nlog = []\nclass Window:\n    def __init__(self, name): self.name = name\n    def notify(self, x): log.append((self.name, x))\n\ns = Signal()\na, b = Window(\"a\"), Window(\"b\")\ns.connect(a)\ns.connect(b)\ns.send(1)\nbefore = len(s)\ndel a\ngc.collect()\ns.send(2)\nafter = len(s)", "tests": "sorted(log) == [(\"a\", 1), (\"b\", 1), (\"b\", 2)]\n(before, after) == (2, 1)"}</script><noscript><pre>import gc
+
+class Signal:
+    def __init__(self):
+        self.listeners = []
+    def connect(self, listener):
+        self.listeners.append(listener)
+    def send(self, x):
+        for l in self.listeners:
+            l.notify(x)
+    def __len__(self):
+        return len(self.listeners)
+
+log = []
+class Window:
+    def __init__(self, name): self.name = name
+    def notify(self, x): log.append((self.name, x))
+
+s = Signal()
+a, b = Window(&quot;a&quot;), Window(&quot;b&quot;)
+s.connect(a)
+s.connect(b)
+s.send(1)
+before = len(s)
+del a
+gc.collect()
+s.send(2)
+after = len(s)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import gc
+import weakref
+
+class Signal:
+    def __init__(self):
+        self.listeners = weakref.WeakSet()
+    def connect(self, listener):
+        self.listeners.add(listener)
+    def send(self, x):
+        for l in list(self.listeners):
+            l.notify(x)
+    def __len__(self):
+        return len(self.listeners)
+
+log = []
+class Window:
+    def __init__(self, name): self.name = name
+    def notify(self, x): log.append((self.name, x))
+
+s = Signal()
+a, b = Window("a"), Window("b")
+s.connect(a)
+s.connect(b)
+s.send(1)
+before = len(s)
+del a
+gc.collect()
+s.send(2)
+after = len(s)</pre><p>Forgotten listeners are the most frequent cause of memory leaks in programs with windows: the window is closed, but the signal still knows it. A trap: storing <i>methods</i> weakly (<code>weakref.ref(a.notify)</code>) doesn't work, as a bound method is created anew with each access and dies at once. For that there's <code>WeakMethod</code>.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>A program keeps 5 million measurements as dictionaries <code>{"time": ..., "sensor": ..., "value": ...}</code> and needs 1.5 GB. Suggest three steps, and estimate the gain.<details><summary>Show solution</summary><div>A small dictionary takes about 180 bytes, plus the values, so around 300 bytes per measurement. 1. <code>@dataclass(slots=True)</code>: about 56 bytes plus the values. The sensor names are shared with <code>sys.intern</code>. So about 130 bytes, less than half. 2. One <code>array</code> or NumPy array per column: 8 bytes for the time, 8 for the value, 2 for the number of the sensor: 18 bytes, and 90 MB in all. That's a factor of 16, and calculating becomes faster as well. 3. Don't keep them at all: with a generator, calculate what's needed in passing. A few kilobytes. First ask whether step 3 is possible.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>The chapter <i>Design</i> of the CPython developer's guide (devguide.python.org/internals)</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Every object carries a counter and a type, and lists contain only references</li><li>At 0 references, an object disappears at once; circles are found by the collector</li><li><code>__slots__</code>, arrays and generators save memory</li><li>Weak references know an object without holding it</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/right-structure.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The right structure</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-7.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
+</body>
+</html>

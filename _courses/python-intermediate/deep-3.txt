@@ -1,0 +1,770 @@
+=== first-decorator
+[[deep What wraps does, and what it doesn't]]
+Without `functools.wraps`, the decorated function is called `wrapper`, has no documentation, and every error message points to the wrong name. `wraps` copies `__name__`, `__qualname__`, `__doc__`, `__module__` and the annotations, and sets `__wrapped__`, a reference to the original. So tools can find their way back:
+
+[[run Through the layers]]
+from functools import wraps
+import inspect
+
+def noisy(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        print("->", f.__name__)
+        return f(*args, **kwargs)
+    return wrapper
+
+@noisy
+def area(w, h=1):
+    "The area."
+    return w * h
+
+print(area.__name__, area.__doc__, inspect.signature(area))      # the signature of the original
+print(area.__wrapped__(3, 4))                                    # past the decorator, no message
+print(inspect.unwrap(area).__code__.co_varnames)
+[[/run]]
+
+What `wraps` can't do: make the wrapper behave differently for generators, coroutines and methods. A stopwatch around a *generator function* measures only how long it takes to create the generator, so practically nothing. And around an `async` function you need an `async` wrapper.
+[[/deep]]
+
+[[deep When does which part run?]]
+The most frequent source of confusion is the time. Three moments have to be kept apart:
+
+[[run Three moments]]
+def deco(f):
+    print("1. decorating", f.__name__)               # once, when the module is loaded
+    def wrapper(*args):
+        print("2. before the call")                  # with each call
+        result = f(*args)
+        print("4. after the call")
+        return result
+    return wrapper
+
+@deco
+def work():
+    print("3. the work itself")
+
+print("--- now the program begins ---")
+work()
+[[/run]]
+
+So everything that's directly in the decorator already happens at the import. If it opens a file or asks a server there, each `import` of the module does it, including in the tests. Keep the outer part free of side effects, except for registering.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | For functions and generators]]
+Write a decorator `traced`, which appends `"start name"` and `"end name"` to the list `log`. With an ordinary function, the end comes after the result. With a *generator function*, it comes when the generator is finished or closed. Hint: `inspect.isgeneratorfunction`.
+[[start]]
+from functools import wraps
+import inspect
+
+log = []
+def traced(f):
+    return f
+
+@traced
+def double(x):
+    log.append("working")
+    return 2 * x
+
+@traced
+def count(n):
+    for i in range(n):
+        log.append(i)
+        yield i
+
+double(4)
+first = log[:]
+log.clear()
+total = sum(count(2))
+second = log[:]
+log.clear()
+g = count(9)
+next(g)
+g.close()
+third = log[:]
+[[tests]]
+first == ["start double", "working", "end double"]
+total == 1
+second == ["start count", 0, 1, "end count"]
+third == ["start count", 0, "end count"]
+count.__name__ == "count"
+[[sol]]
+from functools import wraps
+import inspect
+
+log = []
+def traced(f):
+    if inspect.isgeneratorfunction(f):
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            log.append(f"start {f.__name__}")
+            try:
+                return (yield from f(*args, **kwargs))
+            finally:
+                log.append(f"end {f.__name__}")
+    else:
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            log.append(f"start {f.__name__}")
+            try:
+                return f(*args, **kwargs)
+            finally:
+                log.append(f"end {f.__name__}")
+    return wrapper
+
+@traced
+def double(x):
+    log.append("working")
+    return 2 * x
+
+@traced
+def count(n):
+    for i in range(n):
+        log.append(i)
+        yield i
+
+double(4)
+first = log[:]
+log.clear()
+total = sum(count(2))
+second = log[:]
+log.clear()
+g = count(9)
+next(g)
+g.close()
+third = log[:]
+---
+The wrapper of a generator function has to be a generator function itself. `yield from` passes everything through, and `finally` runs at the end as well as at `close()`.
+[[/try]]
+[[/deep]]
+=== decorators-with-options
+[[deep With and without brackets]]
+Many library decorators allow both `@log` and `@log(level="debug")`. In the first case, Python calls `log(function)`, in the second `log(level=...)`, and then the result with the function. The trick is to ask whether the function is already there:
+
+[[run Both forms]]
+from functools import partial, wraps
+
+def log(f=None, *, level="info"):
+    if f is None:                              # called with options: wait for the function
+        return partial(log, level=level)
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        print(f"[{level}] {f.__name__}{args}")
+        return f(*args, **kwargs)
+    return wrapper
+
+@log
+def add(a, b): return a + b
+
+@log(level="debug")
+def sub(a, b): return a - b
+
+print(add(1, 2), sub(5, 3))
+[[/run]]
+
+It only works if all options are keyword only. Otherwise one couldn't tell whether the first argument is the function or an option.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Not more than so many per second]]
+Write `limited(calls, per, clock)`: a decorator with options that allows at most `calls` calls within any time span of `per` seconds. If there are more, it raises `RuntimeError("too many calls")`. `clock` is a function that returns the time, so that one can test without waiting.
+[[start]]
+from collections import deque
+from functools import wraps
+
+def limited(calls, per, clock):
+    def decorate(f):
+        return f
+    return decorate
+
+now = 0
+@limited(calls=2, per=10, clock=lambda: now)
+def ask():
+    return "ok"
+
+results = []
+for now in (0, 1, 5, 9, 10, 11, 12):
+    try:
+        results.append(ask())
+    except RuntimeError as e:
+        results.append(str(e))
+[[tests]]
+results == ["ok", "ok", "too many calls", "too many calls", "ok", "ok", "too many calls"]
+ask.__name__ == "ask"
+[[sol]]
+from collections import deque
+from functools import wraps
+
+def limited(calls, per, clock):
+    def decorate(f):
+        times = deque()
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            t = clock()
+            while times and times[0] <= t - per:
+                times.popleft()                    # old enough to forget
+            if len(times) >= calls:
+                raise RuntimeError("too many calls")
+            times.append(t)
+            return f(*args, **kwargs)
+        return wrapper
+    return decorate
+
+now = 0
+@limited(calls=2, per=10, clock=lambda: now)
+def ask():
+    return "ok"
+
+results = []
+for now in (0, 1, 5, 9, 10, 11, 12):
+    try:
+        results.append(ask())
+    except RuntimeError as e:
+        results.append(str(e))
+---
+`times` belongs to `decorate`, so each decorated function has its own. And the clock that's handed in makes the whole thing testable in microseconds. Servers use this method under the name *sliding window*.
+[[/try]]
+[[/deep]]
+=== built-in-decorators
+[[deep What lru_cache keeps, and when it's harmful]]
+`cache` keeps the arguments as keys in a dictionary. So three things follow:
+
+- **The arguments must be hashable.** No lists, no dictionaries.
+- **The function must be pure.** If it reads the time, a file or a global variable, the cache returns old values.
+- **The cache lives as long as the function**, so usually until the end of the program. On a *method*, it also keeps `self` alive: objects are never released. That's one of the most frequent memory leaks in Python.
+
+Besides, `f(1, 2)` and `f(1, b=2)` are different keys, and with `typed=False`, `f(1)` and `f(1.0)` are the same one. `f.cache_info()` shows whether it's worth it at all, and `f.cache_clear()` empties it, for example between two tests.
+[[/deep]]
+
+[[deep singledispatch: one name, many types]]
+Instead of a long chain of `isinstance`, you can register a version of its own for each type. Others can add more later, without touching your code:
+
+[[run Show anything]]
+from functools import singledispatch
+
+@singledispatch
+def show(x):
+    return repr(x)
+
+@show.register
+def _(x: int):
+    return f"{x:,}"
+
+@show.register
+def _(x: list | tuple):
+    return "[" + " | ".join(show(y) for y in x) + "]"
+
+@show.register
+def _(x: dict):
+    return "; ".join(f"{k}: {show(v)}" for k, v in x.items())
+
+print(show({"cities": ["Koper", 25_000], "total": 1234567, "ok": True}))
+[[/run]]
+
+The type of the *first* argument decides. `True` is shown as `1`: `bool` is a subclass of `int`, and the nearest registered class of the family wins.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A cache with an expiry date]]
+Write the decorator `expiring(seconds, clock)`: like `cache`, but entries are only valid for so many seconds. `f.clear()` empties the cache. Arguments are only given by position.
+[[start]]
+from functools import wraps
+
+def expiring(seconds, clock):
+    def decorate(f):
+        return f
+    return decorate
+
+now, calls = 0, []
+@expiring(10, lambda: now)
+def rate(currency):
+    calls.append(currency)
+    return len(calls)
+
+log = [rate("USD"), rate("USD"), rate("GBP")]
+now = 9
+log.append(rate("USD"))
+now = 10
+log += [rate("USD"), rate("USD")]
+if hasattr(rate, "clear"):
+    rate.clear()
+log.append(rate("USD"))
+[[tests]]
+log == [1, 1, 2, 1, 3, 3, 4]
+calls == ["USD", "GBP", "USD", "USD"]
+rate.__name__ == "rate"
+[[sol]]
+from functools import wraps
+
+def expiring(seconds, clock):
+    def decorate(f):
+        store = {}
+        @wraps(f)
+        def wrapper(*args):
+            if args in store and clock() - store[args][0] < seconds:
+                return store[args][1]
+            value = f(*args)
+            store[args] = (clock(), value)
+            return value
+        wrapper.clear = store.clear
+        return wrapper
+    return decorate
+
+now, calls = 0, []
+@expiring(10, lambda: now)
+def rate(currency):
+    calls.append(currency)
+    return len(calls)
+
+log = [rate("USD"), rate("USD"), rate("GBP")]
+now = 9
+log.append(rate("USD"))
+now = 10
+log += [rate("USD"), rate("USD")]
+if hasattr(rate, "clear"):
+    rate.clear()
+log.append(rate("USD"))
+---
+Functions can have attributes, so `wrapper.clear` is all that's needed for an additional operation. The time is stored after the calculation, as it can take long.
+[[/try]]
+[[/deep]]
+=== descriptors | Behind the dot | How attributes are found | 0 | search | after:built-in-decorators
+`obj.name` looks like the simplest thing in the world. But behind the dot there's a mechanism which methods, `property`, `classmethod`, `cached_property`, and the fields of every database library are built with. It's called a **descriptor**, and it has only three methods.
+
+[[goals: Describe the order in which an attribute is looked up | Write your own descriptor for checked fields | Explain how functions become methods]]
+
+## Where does Python look?
+For `obj.name`, this happens:
+
+1. Look for `name` in the **class** and its parents (in the order of `__mro__`). If something's found that has both `__get__` and `__set__` (or `__delete__`), it decides. That's a *data descriptor*, and `property` is one.
+2. Otherwise look in `obj.__dict__`, in the object itself.
+3. Otherwise take what was found in step 1. If it has a `__get__`, call it. Functions are like this.
+4. Otherwise call `__getattr__` if it exists. If not: `AttributeError`.
+
+[[run Who wins?]]
+class Demo:
+    @property
+    def a(self):
+        return "from the property"
+    def b(self):
+        return "from the class"
+    c = "from the class"
+    def __getattr__(self, name):
+        return f"invented: {name}"
+
+d = Demo()
+d.__dict__.update(a="from the object", b="from the object", c="from the object")
+print(d.a, "|", d.b, "|", d.c, "|", d.zzz)
+[[/run]]
+
+The property wins against the object, the method doesn't. That's no coincidence: a property has to control writing as well, while a method may be replaced in a single object, for tests for example.
+
+## Functions are descriptors
+How does `self` get into a method? A function has a `__get__`. When it's found through an object, `__get__(obj, cls)` is called, and returns a **bound method**: the function together with the object.
+
+[[run The birth of a method]]
+class Dog:
+    def __init__(self, name): self.name = name
+    def bark(self): return f"{self.name}: woof"
+
+rex = Dog("Rex")
+f = Dog.__dict__["bark"]                     # the plain function, past the mechanism
+print(f)
+bound = f.__get__(rex, Dog)                  # this is what the dot does
+print(bound(), "|", bound.__self__ is rex, "|", bound.__func__ is f)
+print(rex.bark == rex.bark, rex.bark is rex.bark)      # a new bound method each time
+[[/run]]
+
+`staticmethod` is a descriptor whose `__get__` returns the function unchanged, and `classmethod` binds the class instead of the object. You could write both yourself in five lines.
+
+[[check: Why does `rex.bark is rex.bark` give False? || The function is copied | *Each access through the dot creates a new small object that binds function and object | It's a mistake in Python || Comparing with `==` works, as it compares the function and the object.]]
+
+## Your own: fields with rules
+A property is made for *one* attribute. If ten fields are to be checked, a descriptor saves the repetition. `__set_name__` tells it what it's called:
+
+[[run Checked fields]]
+class Field:
+    def __init__(self, kind, check=lambda x: True, message="isn't allowed"):
+        self.kind, self.check, self.message = kind, check, message
+
+    def __set_name__(self, owner, name):           # called once, when the class is created
+        self.name = name
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self                            # accessed through the class
+        return obj.__dict__[self.name]
+
+    def __set__(self, obj, value):
+        if not isinstance(value, self.kind):
+            raise TypeError(f"{self.name} must be {self.kind.__name__}")
+        if not self.check(value):
+            raise ValueError(f"{self.name} {self.message}")
+        obj.__dict__[self.name] = value
+
+class Product:
+    name = Field(str, bool, "is empty")
+    price = Field(float, lambda p: p >= 0, "is negative")
+
+    def __init__(self, name, price):
+        self.name, self.price = name, price
+
+p = Product("Tea", 3.5)
+print(p.name, p.price)
+for action in (lambda: Product("", 1.0), lambda: setattr(p, "price", -1.0), lambda: setattr(p, "price", "free")):
+    try:
+        action()
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__, "-", e)
+[[/run]]
+
+Values are stored in the `__dict__` of the *object*. A frequent mistake is `self.value = value`: then all products would share a single price, since there's only one descriptor for the whole class.
+
+Django, SQLAlchemy and Pydantic describe tables just like this: `price = Column(Float)`. Now you know what happens when you write `p.price = 5`.
+
+[[deep cached_property, rebuilt]]
+A descriptor with only `__get__` is weaker than the object itself. That can be used: at the first access, calculate the value and put it into the `__dict__` of the object under the *same name*. From then on, Python finds it there, and the descriptor isn't asked any more:
+
+[[run Calculate once]]
+class once:
+    def __init__(self, f): self.f = f
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        value = obj.__dict__[self.name] = self.f(obj)
+        return value
+
+class Report:
+    @once
+    def total(self):
+        print("(calculating)")
+        return sum(range(1000))
+
+r = Report()
+print(r.total, r.total, r.__dict__)
+del r.total                       # forget it: the next access calculates again
+print(r.total)
+[[/run]]
+[[/deep]]
+
+[[deep __getattr__ and __getattribute__]]
+`__getattr__` is called only if nothing was found. It's good for stand-ins that pass everything on to another object (*proxies*), and for lazy loading. `__getattribute__` is called for *every* access and replaces the whole mechanism. You'll hardly ever need it, and it easily leads to endless recursion.
+
+Special methods such as `__len__` or `__add__` go past all of this: `len(x)` looks only in the *class*. That's why it doesn't help to set `x.__len__ = ...` in an object, and a proxy has to define each of them explicitly.
+[[/deep]]
+
+## Exercises
+[[try Core | A field with a history]]
+Write the descriptor `Tracked`: it behaves like an ordinary attribute, but remembers all the values. `history(obj, "name")` returns them as a list. Each object has its own history.
+[[start]]
+class Tracked:
+    pass
+
+def history(obj, name):
+    return []
+
+class Ticket:
+    status = Tracked()
+    owner = Tracked()
+    def __init__(self):
+        self.status = "new"
+
+a, b = Ticket(), Ticket()
+a.status = "open"
+a.status = "closed"
+b.owner = "Ana"
+[[tests]]
+a.status == "closed"
+b.status == "new"
+history(a, "status") == ["new", "open", "closed"]
+history(b, "status") == ["new"]
+history(b, "owner") == ["Ana"]
+history(a, "owner") == []
+[[sol]]
+class Tracked:
+    def __set_name__(self, owner, name):
+        self.name = name
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        try:
+            return obj.__dict__[self.name][-1]
+        except KeyError:
+            raise AttributeError(self.name) from None
+
+    def __set__(self, obj, value):
+        obj.__dict__.setdefault(self.name, []).append(value)
+
+def history(obj, name):
+    return list(obj.__dict__.get(name, []))
+
+class Ticket:
+    status = Tracked()
+    owner = Tracked()
+    def __init__(self):
+        self.status = "new"
+
+a, b = Ticket(), Ticket()
+a.status = "open"
+a.status = "closed"
+b.owner = "Ana"
+---
+Since `Tracked` has `__get__` *and* `__set__`, it wins against the object's `__dict__`. So it can use the same name there for its list, and nobody gets in its way.
+[[/try]]
+
+[[try Challenge | Your own classmethod and staticmethod]]
+Write the descriptors `my_classmethod` and `my_staticmethod`, without using the originals. Both must work through the class and through an object.
+[[start]]
+class my_classmethod:
+    def __init__(self, f):
+        self.f = f
+
+class my_staticmethod:
+    def __init__(self, f):
+        self.f = f
+
+class A:
+    kind = "A"
+    @my_classmethod
+    def who(cls, x): return cls.kind, x
+    @my_staticmethod
+    def add(a, b): return a + b
+
+class B(A):
+    kind = "B"
+[[tests]]
+A.who(1) == ("A", 1)
+B().who(2) == ("B", 2)
+A.add(2, 3) == 5
+B().add(2, 3) == 5
+avoid: @classmethod
+avoid: @staticmethod
+[[sol]]
+class my_classmethod:
+    def __init__(self, f):
+        self.f = f
+    def __get__(self, obj, owner=None):
+        return self.f.__get__(owner if owner is not None else type(obj))
+
+class my_staticmethod:
+    def __init__(self, f):
+        self.f = f
+    def __get__(self, obj, owner=None):
+        return self.f
+
+class A:
+    kind = "A"
+    @my_classmethod
+    def who(cls, x): return cls.kind, x
+    @my_staticmethod
+    def add(a, b): return a + b
+
+class B(A):
+    kind = "B"
+---
+`self.f.__get__(owner)` binds the function to the class, by exactly the mechanism with which it would otherwise be bound to an object. `partial(self.f, owner)` would work as well.
+[[/try]]
+
+[[read: Raymond Hettinger: *Descriptor Guide*, in the official Python documentation]]
+
+[[sum: Attribute lookup: data descriptor in the class, then the object, then the rest of the class, then `__getattr__` | A descriptor has `__get__`, and possibly `__set__` and `__set_name__` | Functions are descriptors, and that's how `self` gets into methods | One descriptor replaces many equal properties]]
+=== class-creation | Classes that make classes | __init_subclass__, type and metaclasses | 0 | layers | after:descriptors
+`class` is an instruction like any other. It's carried out, and its result is an object. So one can intervene when it's created: register subclasses, check rules, add methods. Libraries do it all the time. You need it rarely, but then it's wonderful.
+
+[[goals: Create a class without the word class | React to new subclasses | Decide between class decorator, __init_subclass__ and metaclass]]
+
+## class is an assignment
+The block of a class is carried out like the body of a function. What remains are the local names. They go into `type(name, parents, names)`, and the result is bound to the name of the class.
+
+[[run Twice the same]]
+class Dog:
+    legs = 4
+    def bark(self): return "woof"
+
+Cat = type("Cat", (), {"legs": 4, "meow": lambda self: "meow"})
+
+print(type(Dog), type(Cat), Dog().bark(), Cat().meow())
+
+class Strange:                         # the body is ordinary code
+    for i in range(3):
+        locals()[f"level{i}"] = i * 10
+print([n for n in vars(Strange) if n.startswith("level")], Strange.level2)
+[[/run]]
+
+`type` is thus two things: with one argument, it says what type something has, and with three, it creates a new type. And the type of a class is `type`: classes are objects, and `type` is their class.
+
+## Being informed: `__init_subclass__`
+Since Python 3.6, a parent class is called whenever somebody inherits from it. That covers nine out of ten cases in which people used to write a metaclass:
+
+[[run Plug-ins that register themselves]]
+import json
+
+class Exporter:
+    formats = {}
+
+    def __init_subclass__(cls, /, format, **rest):
+        super().__init_subclass__(**rest)
+        if not hasattr(cls, "export"):
+            raise TypeError(f"{cls.__name__} needs a method export")
+        Exporter.formats[format] = cls
+
+class AsJson(Exporter, format="json"):
+    def export(self, rows): return json.dumps(rows)
+
+class AsCsv(Exporter, format="csv"):
+    def export(self, rows): return "\n".join(",".join(map(str, r)) for r in rows)
+
+print(sorted(Exporter.formats))
+print(Exporter.formats["csv"]().export([[1, 2], [3, 4]]))
+try:
+    class Broken(Exporter, format="xml"): pass
+except TypeError as e:
+    print("already when it's defined:", e)
+[[/run]]
+
+A new format means a new file with a new class, and nothing else has to be changed. And mistakes are noticed when the program starts, and not only when somebody exports for the first time.
+
+[[check: When does `__init_subclass__` run? || When an object is created | *When a class that inherits from it is defined | When the program ends || So once per subclass, usually at the import.]]
+
+## Class decorators
+`@dataclass` takes the finished class, and adds methods. You can do that yourself as well. Advantage over inheritance: several can be combined, and nothing is passed on to subclasses.
+
+[[run A small dataclass]]
+def record(cls):
+    fields = list(cls.__annotations__)
+    def __init__(self, *args, **named):
+        values = dict(zip(fields, args)) | named
+        if set(values) != set(fields) or len(args) > len(fields):
+            raise TypeError(f"{cls.__name__} needs {', '.join(fields)}")
+        self.__dict__.update(values)
+    def __repr__(self):
+        return f"{cls.__name__}({', '.join(f'{f}={getattr(self, f)!r}' for f in fields)})"
+    def __eq__(self, other):
+        return type(self) is type(other) and self.__dict__ == other.__dict__
+    cls.__init__, cls.__repr__, cls.__eq__ = __init__, __repr__, __eq__
+    return cls
+
+@record
+class Point:
+    x: float
+    y: float
+
+print(Point(1, 2), Point(1, y=2) == Point(1, 2), Point(0, 0) == Point(1, 2))
+[[/run]]
+
+[[deep Metaclasses: the last step]]
+A class is created by its **metaclass**, normally `type`. If you inherit from `type`, you can control everything: which names are allowed in the body, how objects are created, even what happens with operations on the class itself.
+
+[[run Count and iterate over a class]]
+class Countable(type):
+    def __new__(meta, name, bases, body):
+        cls = super().__new__(meta, name, bases, body)
+        cls._members = {k: v for k, v in body.items() if not k.startswith("_")}
+        return cls
+    def __iter__(cls):                       # for x in Colour
+        return iter(cls._members)
+    def __len__(cls):
+        return len(cls._members)
+    def __getitem__(cls, name):              # Colour["red"]
+        return cls._members[name]
+
+class Colour(metaclass=Countable):
+    red = "#f00"
+    green = "#0f0"
+
+print(list(Colour), len(Colour), Colour["green"])
+[[/run]]
+
+`enum.Enum` and `abc.ABC` are made this way. Metaclasses don't combine well: a class can't easily have two. So the rule of thumb: first an ordinary function, then a class decorator, then `__init_subclass__`, and a metaclass only if you need operations on the class itself. Tim Peters put it like this: if you wonder whether you need them, you don't.
+[[/deep]]
+
+[[deep The order of the parents: the MRO]]
+With several parents, `super()` doesn't mean "my parent class", but "the next one in the line". Python calculates this line for each class once, with an algorithm called **C3**: children before parents, the order in brackets is kept, and each class occurs once.
+
+[[run The diamond]]
+class Base:
+    def setup(self): return ["Base"]
+class Log(Base):
+    def setup(self): return ["Log"] + super().setup()
+class Cache(Base):
+    def setup(self): return ["Cache"] + super().setup()
+class Service(Log, Cache):
+    def setup(self): return ["Service"] + super().setup()
+
+print([c.__name__ for c in Service.__mro__])
+print(Service().setup())                     # Base only once, and Log passes on to Cache!
+try:
+    type("Impossible", (Base, Log), {})
+except TypeError as e:
+    print("impossible:", str(e).split("\n")[0])
+[[/run]]
+
+`super()` in `Log` leads to `Cache` here, a class that the author of `Log` doesn't even know. That's why all the classes of such a family must call `super()`, and accept additional arguments with `**kwargs`.
+[[/deep]]
+
+## Exercises
+[[try Core | Commands that collect themselves]]
+Write the base class `Command`. Each subclass is registered in `Command.all` under its class name in small letters, and the method `help()` returns its docstring, or "(no help)". An *abstract* subclass with `abstract=True` isn't registered.
+[[start]]
+class Command:
+    all = {}
+
+    def help(self):
+        return ""
+
+class Quit(Command):
+    "Ends the program."
+
+class FileCommand(Command, abstract=True):
+    "For everything with files."
+
+class Save(FileCommand):
+    "Saves."
+
+class Load(FileCommand):
+    pass
+[[tests]]
+sorted(Command.all) == ["load", "quit", "save"]
+Command.all["quit"]().help() == "Ends the program."
+Command.all["load"]().help() == "(no help)"
+Command.all["save"] is Save
+[[sol]]
+class Command:
+    all = {}
+
+    def __init_subclass__(cls, abstract=False, **rest):
+        super().__init_subclass__(**rest)
+        if not abstract:
+            Command.all[cls.__name__.lower()] = cls
+
+    def help(self):
+        return type(self).__dict__.get("__doc__") or "(no help)"
+
+class Quit(Command):
+    "Ends the program."
+
+class FileCommand(Command, abstract=True):
+    "For everything with files."
+
+class Save(FileCommand):
+    "Saves."
+
+class Load(FileCommand):
+    pass
+---
+The start version doesn't even run: without `__init_subclass__`, `abstract=True` is an error. By the way, `__doc__` isn't inherited: every class has its own, and without a docstring it's None.
+[[/try]]
+
+[[ex Core]]You want every class in a package to have a docstring, and every public method as well. Which tools come into question, and which one do you choose?[[sol]]1. `__init_subclass__` in a common base class: reacts at the import, but all classes would have to inherit from it. 2. A metaclass: the same, only heavier. 3. A class decorator `@documented`: has to be written at each class, and is easily forgotten. 4. A test that goes through all modules of the package with `inspect.getmembers` and looks for missing ones. 5. A finished checker (Ruff has the rules under "D"). Choose 5, or 4. The rule concerns the *source text* and not the behaviour. So nothing should happen in the running program.[[/ex]]
+
+[[sum: `class` runs a block and hands the names to `type` | `__init_subclass__` informs a parent class about each new child | Class decorators change a finished class, as `dataclass` does | `super()` means the next one in the MRO, not necessarily the parent]]
+=== checkpoint-3
+When does the code directly inside a decorator (outside the wrapper) run? || With each call | *Once, when the function is defined | Never | At the end || So usually at the import of the module.
+What does `@cache` on a method cause? || Nothing special | *The objects are never released, as the cache keeps self | A syntax error | It's faster || A frequent memory leak.
+For `obj.x`, who wins: a property x in the class, or x in `obj.__dict__`? || The object | *The property | Whoever came first | Error || A descriptor with `__set__` comes before the object.
+How does `self` get into a method? || Python recognises the name self | *The function is a descriptor, and its `__get__` binds the object | Through a global variable | Through `__init__` || The dot does it.
+Where should a descriptor store the values? || In self | *In the object's `__dict__` | In a global list | In the class || There's only one descriptor for all objects.
+What's `type("A", (), {})`? || The text "A" | *A new class called A | An object of A | An error || `class` does the same thing.
+In a diamond with `super()` everywhere, the common base class is called || twice | *once | not at all | three times || The MRO contains each class once.

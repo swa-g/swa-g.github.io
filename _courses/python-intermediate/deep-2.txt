@@ -1,0 +1,537 @@
+=== how-for-works
+[[deep The older protocol, and why iterators are iterable]]
+Before `__iter__` existed, Python used `__getitem__` with 0, 1, 2 … until an `IndexError` came. It still works, as the second choice. So a class with only `__getitem__` can be used in a for loop:
+
+[[run Two ways to be iterable]]
+class Squares:
+    def __getitem__(self, i):
+        if i >= 5:
+            raise IndexError
+        return i * i
+
+print(list(Squares()), 9 in Squares())
+it = iter(Squares())
+print(type(it).__name__, next(it), next(it))
+print("an iterator returns itself:", iter(it) is it)
+[[/run]]
+
+Why does every iterator have an `__iter__` that returns `self`? So that it can be used wherever something iterable is expected: you may begin with `next(it)` to skip a header line, and then hand the rest to a `for`.
+
+The difference has consequences. An **iterable** (a list) gives a *fresh* iterator each time. An **iterator** (a file, a generator, `zip`) is used up after one pass. If a function goes through its argument twice, it works with a list, and silently gives wrong results with a generator.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Look ahead]]
+Write a class `Peek(iterable)`: an iterator that can also look at the next value without using it up. `peek(default=None)` returns the next value, or the default at the end.
+[[start]]
+class Peek:
+    def __init__(self, iterable):
+        self.it = iter(iterable)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self.it)
+
+    def peek(self, default=None):
+        return default
+
+p = Peek([1, None, 3])
+log = [p.peek(), p.peek(), next(p), p.peek("end"), next(p), next(p), p.peek("end")]
+
+def numbers_and_words(text):            # a use: collect digits until something else comes
+    chars, out = Peek(text), []
+    for c in chars:
+        while c.isdigit() and chars.peek("").isdigit():
+            c += next(chars)
+        out.append(c)
+    return out
+[[tests]]
+log == [1, 1, 1, None, None, 3, "end"]
+list(Peek("ab")) == ["a", "b"]
+numbers_and_words("a12+345") == ["a", "12", "+", "345"]
+list(Peek([])) == []
+[[sol]]
+class Peek:
+    _nothing = object()
+
+    def __init__(self, iterable):
+        self.it = iter(iterable)
+        self.waiting = self._nothing
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.waiting is not self._nothing:
+            value, self.waiting = self.waiting, self._nothing
+            return value
+        return next(self.it)
+
+    def peek(self, default=None):
+        if self.waiting is self._nothing:
+            self.waiting = next(self.it, self._nothing)
+        return default if self.waiting is self._nothing else self.waiting
+
+p = Peek([1, None, 3])
+log = [p.peek(), p.peek(), next(p), p.peek("end"), next(p), next(p), p.peek("end")]
+
+def numbers_and_words(text):            # a use: collect digits until something else comes
+    chars, out = Peek(text), []
+    for c in chars:
+        while c.isdigit() and chars.peek("").isdigit():
+            c += next(chars)
+        out.append(c)
+    return out
+---
+`None` can be a real value, so it can't serve as the mark for "nothing there". A fresh `object()` is equal to nothing else in the world. This trick is called a *sentinel*. And looking ahead by one is exactly what every parser needs.
+[[/try]]
+[[/deep]]
+=== generators
+[[deep What happens at yield]]
+An ordinary function has a **frame**: its local variables and the position in the code. It's created with the call, and thrown away at the return. A generator *keeps* its frame. `yield` hands out a value and freezes the frame, and `next` continues at the same place.
+
+[[run Look into the frozen frame]]
+def steps():
+    x = 1
+    yield "first"
+    x = 20
+    yield "second"
+
+g = steps()
+print("not started:", g.gi_frame.f_locals)
+print(next(g), "-", g.gi_frame.f_locals, "line", g.gi_frame.f_lineno)
+print(next(g), "-", g.gi_frame.f_locals, "line", g.gi_frame.f_lineno)
+print("at the end:", next(g, "nothing more"), g.gi_frame)
+[[/run]]
+
+A frozen frame takes about 200 bytes, plus what its variables hold. So a hundred thousand generators at the same time are no problem, in contrast to a hundred thousand threads. All of `asyncio` rests on this.
+[[/deep]]
+
+[[deep Recursion and generators]]
+Walking through a tree with `yield from` is beautifully short. But each value has to pass through all the levels: with depth d, each costs d steps. For balanced trees that's nothing. For a chain with 1,000 levels it's a lot, and the limit for recursion is near. Then a generator with its own stack is better:
+
+[[run The same tree, twice]]
+def nested(x):                                   # recursive: clear
+    if isinstance(x, list):
+        for y in x:
+            yield from nested(y)
+    else:
+        yield x
+
+def flat(x):                                     # with a stack of iterators: any depth
+    stack = [iter([x])]
+    while stack:
+        for y in stack[-1]:
+            if isinstance(y, list):
+                stack.append(iter(y))
+                break
+            yield y
+        else:
+            stack.pop()                          # this one is used up
+
+data = [1, [2, [3, 4], []], 5]
+print(list(nested(data)), list(flat(data)))
+
+deep = [0]
+for i in range(1, 5000):
+    deep = [i, deep]
+print("with a stack:", sum(flat(deep)))
+try:
+    sum(nested(deep))
+except RecursionError:
+    print("recursive:    RecursionError")
+[[/run]]
+
+The stack contains *iterators*, and each one remembers by itself how far it has got. That's why the loop can go on in the middle of a list after a detour.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Reading blocks out of a stream]]
+A device sends bytes in pieces of any length. Messages end with a line break. Write the generator `messages(pieces)`, which takes the pieces and yields complete messages (without the line break). What's left at the end is thrown away, as it's incomplete.
+[[start]]
+def messages(pieces):
+    yield from pieces
+[[tests]]
+list(messages([b"he", b"llo\nwor", b"ld\n"])) == [b"hello", b"world"]
+list(messages([b"a\nb\n\nc"])) == [b"a", b"b", b""]
+list(messages([])) == []
+list(messages([b"x"])) == []
+next(messages(iter([b"ok\n", None]))) == b"ok"
+[[sol]]
+def messages(pieces):
+    rest = b""
+    for piece in pieces:
+        *complete, rest = (rest + piece).split(b"\n")
+        yield from complete
+---
+`*complete, rest` is made for this: everything except the last part is complete. In the last test, the second piece would cause an error, but nobody asks for it: generators only work as much as is needed. Every program that reads from the network contains this function in some form.
+[[/try]]
+[[/deep]]
+=== two-way-generators | Talk to a generator | send, throw, close | 0 | translate | after:generators
+Up to now, values only came *out* of a generator. But `yield` is an expression, and it can also receive something. So a generator becomes a small independent worker with a memory, to whom you hand one thing after another. From here it's only a step to async.
+
+[[goals: Send values into a generator | Clean up properly with close and finally | Run several tasks in turns with your own scheduler]]
+
+## yield as an expression
+`x = yield y` does two things: it hands out y and waits. When somebody calls `g.send(value)`, the value arrives at x, and the generator runs on to the next `yield`.
+
+[[run A running average]]
+def averager():
+    total = count = 0
+    average = None
+    while True:
+        x = yield average                 # hand out the average, wait for the next number
+        total += x
+        count += 1
+        average = total / count
+
+a = averager()
+next(a)                                   # run up to the first yield ("prime" it)
+print(a.send(10), a.send(20), a.send(60))
+[[/run]]
+
+The first call must be `next(a)` (or `a.send(None)`), since there's no `yield` waiting yet to which a value could go.
+
+[[check: What does `g.send(5)` return? || 5 | *The value of the next yield that the generator gets to | None || `send` is `next` with a gift: the generator goes on and hands out something again.]]
+
+## Errors and the end
+With `g.throw(error)`, an exception is raised *inside* the generator, at the `yield` where it's waiting. And `g.close()` raises `GeneratorExit` there, so that it can clean up. It's also called automatically when the generator is deleted.
+
+[[run Clean up]]
+def writer(name):
+    print("open", name)
+    lines = 0
+    try:
+        while True:
+            try:
+                text = yield lines
+                print(f"  {name} < {text}")
+                lines += 1
+            except ValueError as e:
+                print("  skipped:", e)
+    finally:
+        print("close", name, "with", lines, "lines")
+
+w = writer("log.txt")
+next(w)
+w.send("one")
+w.throw(ValueError("bad line"))
+w.send("two")
+w.close()
+[[/run]]
+
+You know this from `@contextmanager`: the code before `yield` is the opening, and the code after it the closing. If there's an error in the `with` block, it's thrown into the generator with `throw`. So now you know how it works inside.
+
+## Everyone gets a turn: your own scheduler
+Let each generator be a task that says `yield` voluntarily whenever somebody else may go on. A queue and a loop are enough to run many of them "at the same time":
+
+[[run Many tasks, one thread]]
+from collections import deque
+
+def count(name, n):
+    for i in range(1, n + 1):
+        print(f"{name}{i}", end=" ")
+        yield                              # somebody else's turn
+
+def run(*tasks):
+    ready = deque(tasks)
+    while ready:
+        task = ready.popleft()
+        try:
+            next(task)
+            ready.append(task)             # not finished yet: back to the end of the queue
+        except StopIteration:
+            print("| done", end=" | ")
+
+run(count("a", 3), count("b", 1), count("c", 2))
+[[/run]]
+
+That's **cooperative multitasking** in twelve lines: no threads, no locks, and no surprises, because a change can only happen at a `yield`. In chapter 6 you'll extend it until it's a small asyncio.
+
+[[deep The return value of a generator]]
+A generator may end with `return value`. The value travels in the `StopIteration` exception, and `yield from` picks it up:
+
+[[run A result at the end]]
+def numbers():
+    total = 0
+    while (x := (yield)) is not None:
+        total += x
+    return total
+
+def report():
+    while True:
+        total = yield from numbers()       # passes every send on, and receives the result
+        print("total:", total)
+
+r = report()
+next(r)
+for x in (1, 2, 3, None, 10, 20, None):
+    r.send(x)
+[[/run]]
+
+`yield from` is a complete telephone line: `next`, `send`, `throw` and the result are all passed through. When async was added to Python in 2015, `await` was at first nothing but another spelling of it.
+[[/deep]]
+
+## Exercises
+[[try Core | A machine for traffic lights]]
+Write a generator `light()`, which yields the colour and receives events: "tick" goes to the next colour (red → green → yellow → red), "fault" leads to "blinking", and only "reset" gets it back to red. Everything else is ignored.
+[[start]]
+def light():
+    while True:
+        yield "red"
+
+g = light()
+log = [next(g)] + [g.send(e) for e in ("tick", "tick", "tick", "fault", "tick", "reset", "hello", "tick")]
+[[tests]]
+log == ["red", "green", "yellow", "red", "blinking", "blinking", "red", "red", "green"]
+[[sol]]
+def light():
+    after = {"red": "green", "green": "yellow", "yellow": "red"}
+    state = "red"
+    while True:
+        event = yield state
+        if event == "fault":
+            state = "blinking"
+        elif event == "reset":
+            state = "red"
+        elif event == "tick":
+            state = after.get(state, state)
+
+g = light()
+log = [next(g)] + [g.send(e) for e in ("tick", "tick", "tick", "fault", "tick", "reset", "hello", "tick")]
+---
+`after.get(state, state)` covers the blinking: there, a tick changes nothing. Such state machines control lifts, network connections and games.
+[[/try]]
+
+[[try Challenge | Tasks that can sleep]]
+Extend the scheduler: a task may `yield` a number, and then wants to sleep for so many time units. Write `run(tasks)` without real waiting: a heap holds (time, number, task), and the clock jumps to the next event. Return the log, which the tasks write themselves. With equal times, the one that was put in first comes first.
+[[start]]
+import heapq
+
+log = []
+def worker(name, *pauses):
+    for p in pauses:
+        log.append((clock, name))
+        yield p
+    log.append((clock, name + " done"))
+
+clock = 0
+def run(tasks):
+    global clock
+
+run([worker("a", 3, 3), worker("b", 2, 2, 2), worker("c", 7)])
+[[tests]]
+log == [(0, "a"), (0, "b"), (0, "c"), (2, "b"), (3, "a"), (4, "b"), (6, "a done"), (6, "b done"), (7, "c done")]
+clock == 7
+[[sol]]
+import heapq
+
+log = []
+def worker(name, *pauses):
+    for p in pauses:
+        log.append((clock, name))
+        yield p
+    log.append((clock, name + " done"))
+
+clock = 0
+def run(tasks):
+    global clock
+    number, heap = 0, []
+    for t in tasks:
+        heapq.heappush(heap, (0, number, t))
+        number += 1
+    while heap:
+        clock, _, task = heapq.heappop(heap)
+        try:
+            pause = next(task)
+            heapq.heappush(heap, (clock + pause, number, task))
+            number += 1
+        except StopIteration:
+            pass
+
+run([worker("a", 3, 3), worker("b", 2, 2, 2), worker("c", 7)])
+---
+The running number has two jobs: it keeps the order fair, and it prevents the heap from comparing two generators with each other, which would be an error. If you replace "jump" by "really wait until then", you have the core of every event loop.
+[[/try]]
+
+[[sum: `x = yield y` hands out y and receives x with `send` | `throw` raises an error inside, and `close` lets `finally` run | With a queue, generators become tasks that take turns | `yield from` passes everything through, and returns the result]]
+=== pipelines
+[[deep Who pulls, who pushes?]]
+In a pipeline of generators, the *last* stage pulls: `sum(...)` asks for a value, and the request travels back to the source. That's called **pull**. It has a great advantage: nobody produces more than is needed, and the memory never fills up.
+
+With `send` it's the other way round: the source pushes values into the stages (**push**). This is practical if one source has to feed *several* goals, since with pull, a value can only be fetched once.
+
+[[run One source, three goals]]
+from functools import wraps
+
+def stage(f):                                 # starts the generator automatically
+    @wraps(f)
+    def start(*args):
+        g = f(*args)
+        next(g)
+        return g
+    return start
+
+@stage
+def split(*goals):
+    while True:
+        x = yield
+        for g in goals:
+            g.send(x)
+
+@stage
+def only(test, goal):
+    while True:
+        x = yield
+        if test(x):
+            goal.send(x)
+
+@stage
+def collect(out):
+    while True:
+        out.append((yield))
+
+everything, large = [], []
+entry = split(collect(everything), only(lambda x: x > 10, collect(large)))
+for x in (3, 15, 8, 42):
+    entry.send(x)
+print(everything, large)
+[[/run]]
+[[/deep]]
+
+[[deep How large may a window be?]]
+Most questions about a stream can be answered with little memory: sum, count, maximum, average, the last k, the k largest. Others can't, and it's worth knowing which: the exact median, the number of different values, and "has this value occurred before?" need memory that grows with the stream. For them there are approximate methods: reservoir samples, Bloom filters, HyperLogLog (see Data Structures and Algorithms).
+
+The variance is a nice borderline case. With sum and sum of squares it seems easy, but large numbers cancel each other out badly. Welford's method (1962) updates mean and variance with each value, and stays exact:
+
+[[run Mean and variance in a single pass]]
+import statistics
+
+def running(values):
+    n, mean, square = 0, 0.0, 0.0
+    for x in values:
+        n += 1
+        d = x - mean
+        mean += d / n
+        square += d * (x - mean)
+        yield n, mean, square / n
+
+data = [1e9 + x for x in (4, 7, 13, 16)]
+*_, (n, mean, variance) = running(data)
+print(mean, variance, statistics.pvariance(data))
+print("naive:", sum(x * x for x in data) / 4 - (sum(data) / 4) ** 2)
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Sessions]]
+Given is a stream of (time, user), sorted by time. A *session* ends when the user does nothing for more than `gap` seconds. Write the generator `sessions(events, gap)`, which yields (user, start, end, number of events) as soon as it's clear that a session is over, and the remaining ones at the end, in the order of their start.
+[[start]]
+def sessions(events, gap):
+    yield from ()
+[[tests]]
+list(sessions([(0, "a"), (5, "b"), (8, "a"), (50, "a")], 10)) == [("a", 0, 8, 2), ("b", 5, 5, 1), ("a", 50, 50, 1)]
+list(sessions([], 5)) == []
+next(sessions(iter([(0, "a"), (100, "b"), None]), 10)) == ("a", 0, 0, 1)
+list(sessions([(0, "a"), (10, "a"), (21, "a")], 10)) == [("a", 0, 10, 2), ("a", 21, 21, 1)]
+[[sol]]
+def sessions(events, gap):
+    open_ = {}                                       # user -> [start, last, count]
+    for time, user in events:
+        for u in [u for u, s in open_.items() if time - s[1] > gap]:
+            yield (u, *open_.pop(u))
+        s = open_.setdefault(user, [time, time, 0])
+        s[1] = time
+        s[2] += 1
+    for u, s in open_.items():
+        yield (u, *s)
+---
+A dictionary keeps the order of insertion, so the sessions are automatically sorted by their start. Only *open* sessions take memory, however long the stream is. Looking through all the open ones for each event is fine for hundreds. For many thousands, you'd keep them in the order of their last event, as in an LRU cache.
+[[/try]]
+[[/deep]]
+=== context-managers
+[[deep What with really does]]
+`with A() as x: body` is only a short form. Written out, it's this:
+
+[[code plain]]
+manager = A()
+x = manager.__enter__()
+try:
+    body
+except BaseException as e:
+    if not manager.__exit__(type(e), e, e.__traceback__):
+        raise                      # only if __exit__ returns True is the error swallowed
+else:
+    manager.__exit__(None, None, None)
+[[/code]]
+
+So `__exit__` runs in *every* case: at the normal end, with an error, and also with `return` or `break` out of the block. If you have several things to open, one after the other, `contextlib.ExitStack` collects them, and closes them in reverse order. That's good when you don't know beforehand how many there will be.
+
+Typical uses besides files: locks, database transactions (commit or roll back), temporary folders, changed settings that have to be restored, timers.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | All or nothing]]
+Write a context manager `transaction(d)` for a dictionary: inside the block, d may be changed. If an error occurs, d gets *all* its old contents back (the same object), and the error goes on. Nested values don't matter.
+[[start]]
+from contextlib import contextmanager
+
+@contextmanager
+def transaction(d):
+    yield d
+
+stock = {"apples": 5, "pears": 2}
+with transaction(stock):
+    stock["apples"] -= 1
+ok = dict(stock)
+alias, error = stock, None
+try:
+    with transaction(stock):
+        del stock["pears"]
+        stock["plums"] = 9
+        stock["apples"] = 1 / 0
+except ZeroDivisionError as e:
+    error = e
+[[tests]]
+ok == {"apples": 4, "pears": 2}
+stock == {"apples": 4, "pears": 2}
+alias is stock
+error is not None
+[[sol]]
+from contextlib import contextmanager
+
+@contextmanager
+def transaction(d):
+    before = dict(d)
+    try:
+        yield d
+    except BaseException:
+        d.clear()
+        d.update(before)
+        raise
+
+stock = {"apples": 5, "pears": 2}
+with transaction(stock):
+    stock["apples"] -= 1
+ok = dict(stock)
+alias, error = stock, None
+try:
+    with transaction(stock):
+        del stock["pears"]
+        stock["plums"] = 9
+        stock["apples"] = 1 / 0
+except ZeroDivisionError as e:
+    error = e
+---
+`d = before` would only bind the local name anew. Everybody else who knows the dictionary would still see the half-finished one. So empty it and fill it again.
+[[/try]]
+[[/deep]]
+=== checkpoint-2
+Why does `iter(it)` return `it` itself for an iterator? || By mistake | *So that iterators can be used wherever something iterable is expected | For speed | So that it starts again || A for loop always calls iter first.
+What does a generator keep between two calls of next? || Only the last value | *Its whole frame: local variables and position | A thread | Nothing || That's why it can go on exactly where it was.
+The first call to a generator that receives values must be || send(0) | *next(g) or send(None) | close() | throw() || There's no yield waiting yet.
+In which order does a pipeline of generators work? || Each stage processes everything, then the next | *The last stage asks, and one value at a time travels through | Backwards | In parallel || That's why the memory stays small.
+`__exit__` returns True. What happens to an error in the block? || It's raised twice | *It's swallowed | It's printed | The block is repeated || Normally it returns None, and the error goes on.
+What does `yield from` do besides passing on values? || Nothing | *It passes on send and throw, and returns the generator's return value | It starts a thread | It sorts || `await` began as another spelling for it.

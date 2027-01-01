@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=20">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
 </head>
 <body data-course="python-intermediate" data-stop="first-decorator">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-decorator" class="now "></i><i data-stop="decorators-with-options" class=""></i><i data-stop="built-in-decorators" class=""></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-2.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/decorators-with-options.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-decorator" class="now "></i><i data-stop="decorators-with-options" class=""></i><i data-stop="built-in-decorators" class=""></i><i data-stop="descriptors" class="opt"></i><i data-stop="class-creation" class="opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-2.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/decorators-with-options.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 3: Decorators</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Your first decorator</h1>
 <p class="lead">You'd like to know how long certain functions take. Writing the same four lines into each of them is tedious, and later you have to take them all out again. A <b>decorator</b> puts such behaviour around a function without touching it.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain what @name does</li><li>Write a decorator that fits every function</li><li>Keep the name of the function with wraps</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#wrap-it">Wrap it</a></li><li><a href="#for-every-function">For every function</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain what @name does</li><li>Write a decorator that fits every function</li><li>Keep the name of the function with wraps</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#wrap-it">Wrap it</a></li><li><a href="#for-every-function">For every function</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">What wraps does, and what it doesn't</a></li><li><a href="#deep-2">When does which part run?</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="wrap-it">Wrap it</h2>
 <p>Here's everything you already know: a function that takes a function and returns a new one.</p>
 <div class="widget"><h3>By hand, then with @</h3><div class="py" data-key="first-decorator-1"><script type="application/json">{"code": "def loud(f):\n    def wrapper(name):\n        print(\"before\")\n        result = f(name)\n        print(\"after\")\n        return result\n    return wrapper\n\ndef greet(name):\n    print(\"Hello\", name)\n\ngreet = loud(greet)        # replace greet by its wrapped version\ngreet(\"Ana\")\n\n@loud                      # exactly the same, in a nicer form\ndef bye(name):\n    print(\"Bye\", name)\n\nbye(\"Luka\")"}</script><noscript><pre>def loud(f):
@@ -186,15 +186,124 @@ def fib(n):
     return n if n &lt; 2 else fib(n - 1) + fib(n - 2)
 
 result = fib(30)</pre><p>31 calls instead of 2.7 million. The recursive calls inside <code>fib</code> also go through the decorator, because the name <code>fib</code> points to the wrapper.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> What wraps does, and what it doesn't</span></summary><div><p>Without <code>functools.wraps</code>, the decorated function is called <code>wrapper</code>, has no documentation, and every error message points to the wrong name. <code>wraps</code> copies <code>__name__</code>, <code>__qualname__</code>, <code>__doc__</code>, <code>__module__</code> and the annotations, and sets <code>__wrapped__</code>, a reference to the original. So tools can find their way back:</p>
+<div class="widget"><h3>Through the layers</h3><div class="py" data-key="first-decorator-7"><script type="application/json">{"code": "from functools import wraps\nimport inspect\n\ndef noisy(f):\n    @wraps(f)\n    def wrapper(*args, **kwargs):\n        print(\"->\", f.__name__)\n        return f(*args, **kwargs)\n    return wrapper\n\n@noisy\ndef area(w, h=1):\n    \"The area.\"\n    return w * h\n\nprint(area.__name__, area.__doc__, inspect.signature(area))      # the signature of the original\nprint(area.__wrapped__(3, 4))                                    # past the decorator, no message\nprint(inspect.unwrap(area).__code__.co_varnames)"}</script><noscript><pre>from functools import wraps
+import inspect
+
+def noisy(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        print(&quot;-&gt;&quot;, f.__name__)
+        return f(*args, **kwargs)
+    return wrapper
+
+@noisy
+def area(w, h=1):
+    &quot;The area.&quot;
+    return w * h
+
+print(area.__name__, area.__doc__, inspect.signature(area))      # the signature of the original
+print(area.__wrapped__(3, 4))                                    # past the decorator, no message
+print(inspect.unwrap(area).__code__.co_varnames)</pre></noscript></div></div>
+<p>What <code>wraps</code> can't do: make the wrapper behave differently for generators, coroutines and methods. A stopwatch around a <i>generator function</i> measures only how long it takes to create the generator, so practically nothing. And around an <code>async</code> function you need an <code>async</code> wrapper.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> When does which part run?</span></summary><div><p>The most frequent source of confusion is the time. Three moments have to be kept apart:</p>
+<div class="widget"><h3>Three moments</h3><div class="py" data-key="first-decorator-8"><script type="application/json">{"code": "def deco(f):\n    print(\"1. decorating\", f.__name__)               # once, when the module is loaded\n    def wrapper(*args):\n        print(\"2. before the call\")                  # with each call\n        result = f(*args)\n        print(\"4. after the call\")\n        return result\n    return wrapper\n\n@deco\ndef work():\n    print(\"3. the work itself\")\n\nprint(\"--- now the program begins ---\")\nwork()"}</script><noscript><pre>def deco(f):
+    print(&quot;1. decorating&quot;, f.__name__)               # once, when the module is loaded
+    def wrapper(*args):
+        print(&quot;2. before the call&quot;)                  # with each call
+        result = f(*args)
+        print(&quot;4. after the call&quot;)
+        return result
+    return wrapper
+
+@deco
+def work():
+    print(&quot;3. the work itself&quot;)
+
+print(&quot;--- now the program begins ---&quot;)
+work()</pre></noscript></div></div>
+<p>So everything that's directly in the decorator already happens at the import. If it opens a file or asks a server there, each <code>import</code> of the module does it, including in the tests. Keep the outer part free of side effects, except for registering.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>For functions and generators</h3><p>Write a decorator <code>traced</code>, which appends <code>"start name"</code> and <code>"end name"</code> to the list <code>log</code>. With an ordinary function, the end comes after the result. With a <i>generator function</i>, it comes when the generator is finished or closed. Hint: <code>inspect.isgeneratorfunction</code>.</p><div class="py" data-key="first-decorator-9"><script type="application/json">{"code": "from functools import wraps\nimport inspect\n\nlog = []\ndef traced(f):\n    return f\n\n@traced\ndef double(x):\n    log.append(\"working\")\n    return 2 * x\n\n@traced\ndef count(n):\n    for i in range(n):\n        log.append(i)\n        yield i\n\ndouble(4)\nfirst = log[:]\nlog.clear()\ntotal = sum(count(2))\nsecond = log[:]\nlog.clear()\ng = count(9)\nnext(g)\ng.close()\nthird = log[:]", "tests": "first == [\"start double\", \"working\", \"end double\"]\ntotal == 1\nsecond == [\"start count\", 0, 1, \"end count\"]\nthird == [\"start count\", 0, \"end count\"]\ncount.__name__ == \"count\""}</script><noscript><pre>from functools import wraps
+import inspect
+
+log = []
+def traced(f):
+    return f
+
+@traced
+def double(x):
+    log.append(&quot;working&quot;)
+    return 2 * x
+
+@traced
+def count(n):
+    for i in range(n):
+        log.append(i)
+        yield i
+
+double(4)
+first = log[:]
+log.clear()
+total = sum(count(2))
+second = log[:]
+log.clear()
+g = count(9)
+next(g)
+g.close()
+third = log[:]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from functools import wraps
+import inspect
+
+log = []
+def traced(f):
+    if inspect.isgeneratorfunction(f):
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            log.append(f"start {f.__name__}")
+            try:
+                return (yield from f(*args, **kwargs))
+            finally:
+                log.append(f"end {f.__name__}")
+    else:
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            log.append(f"start {f.__name__}")
+            try:
+                return f(*args, **kwargs)
+            finally:
+                log.append(f"end {f.__name__}")
+    return wrapper
+
+@traced
+def double(x):
+    log.append("working")
+    return 2 * x
+
+@traced
+def count(n):
+    for i in range(n):
+        log.append(i)
+        yield i
+
+double(4)
+first = log[:]
+log.clear()
+total = sum(count(2))
+second = log[:]
+log.clear()
+g = count(9)
+next(g)
+g.close()
+third = log[:]</pre><p>The wrapper of a generator function has to be a generator function itself. <code>yield from</code> passes everything through, and <code>finally</code> runs at the end as well as at <code>close()</code>.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>@deco above a def means f = deco(f)</li><li>The wrapper takes <code>&#42;args</code> and <code>&#42;&#42;kwargs</code>, calls f and returns its result</li><li>functools.wraps keeps the name and the docstring</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-2.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/decorators-with-options.html"><span>Decorators with options</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-intermediate/outline.js?v=20"></script>
-  <script src="/assets/course-widgets.js?v=20"></script>
-  <script src="/assets/courses.js?v=20"></script>
-  <script src="/assets/course-python.js?v=20"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
 </body>
 </html>

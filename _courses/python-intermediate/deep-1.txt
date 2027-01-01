@@ -1,0 +1,372 @@
+=== arguments
+[[deep How Python matches arguments to parameters]]
+A call looks simple, but Python works through a fixed list of steps. Whoever knows it can predict every error message:
+
+1. Positional arguments fill the parameters from left to right.
+2. If there are more than that, they go into `*args`. Without `*args`: *takes 2 positional arguments but 3 were given*.
+3. Keyword arguments go to the parameter with the same name. If it's filled already: *got multiple values for argument*.
+4. Unknown names go into `**kwargs`. Without it: *got an unexpected keyword argument*.
+5. What's still empty gets its default value. If there's none: *missing 1 required positional argument*.
+
+You can carry out these steps yourself, without calling the function:
+
+[[run Ask the signature]]
+import inspect
+
+def order(dish, /, size="M", *extras, to, note=None, **options):
+    pass
+
+s = inspect.signature(order)
+for p in s.parameters.values():
+    print(f"{p.name:<8} {p.kind.description:<22} {'-' if p.default is p.empty else repr(p.default)}")
+
+print(s.bind("pizza", "L", "cheese", "olives", to="table 4", hot=True).arguments)
+for args, options in ((("pizza",), {}), (("pizza", "L"), {"size": "S", "to": "me"})):
+    try:
+        s.bind(*args, **options)
+    except TypeError as e:
+        print("error:", e)
+[[/run]]
+
+Look at the first parameter: because of the `/`, `dish` can only be given by position. So `order("pizza", to="me", dish="x")` is even allowed: the second `dish` goes into `**options`.
+[[/deep]]
+
+[[deep Which form for which purpose?]]
+The way a function can be called is a promise to everybody who uses it. Once it's published, you can't change it without breaking something. So choose with care:
+
+- **Positional only** (`/`): if the name means nothing (`abs(x, /)`), or if you want to be free to rename it.
+- **Both**: for one to three obvious parameters.
+- **Keyword only** (`*`): for all options and switches. `sort(a, True, False)` is unreadable, `sort(a, reverse=True)` isn't. And you can add new options later in any place.
+- **`**kwargs`** only to pass things on. As a substitute for documented parameters it's a trap: typing errors go unnoticed.
+
+A good rule: a boolean parameter should nearly always be keyword only.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Check before you call]]
+Write `fits(f, *args, **kwargs)`: True if `f(*args, **kwargs)` would be a valid call, *without* calling f.
+[[start]]
+def fits(f, *args, **kwargs):
+    return True
+
+log = []
+def send(to, text, *, urgent=False):
+    log.append(to)
+[[tests]]
+fits(send, "Ana", "hi") == True
+fits(send, "Ana", text="hi", urgent=True) == True
+fits(send, "Ana") == False
+fits(send, "Ana", "hi", True) == False
+fits(send, "Ana", "hi", colour="red") == False
+log == []
+[[sol]]
+import inspect
+
+def fits(f, *args, **kwargs):
+    try:
+        inspect.signature(f).bind(*args, **kwargs)
+        return True
+    except TypeError:
+        return False
+
+log = []
+def send(to, text, *, urgent=False):
+    log.append(to)
+---
+Simply calling f and catching the TypeError would be wrong twice over: the function would really run, and a TypeError *inside* f would look like a wrong call.
+[[/try]]
+
+[[try Challenge | Settings in layers]]
+Settings come from three places: defaults, a file and the command line. The later ones win, but `None` means "not given", and nested dictionaries are merged instead of replaced. Write `layered(*layers)`. Don't change any of the originals.
+[[start]]
+def layered(*layers):
+    return {k: v for d in layers for k, v in d.items()}
+
+base = {"port": 80, "log": {"level": "info", "file": None}, "hosts": ["a"]}
+file = {"log": {"level": "debug"}, "hosts": ["b"]}
+args = {"port": None, "log": {"file": "x.log"}}
+result = layered(base, file, args)
+[[tests]]
+result == {"port": 80, "log": {"level": "debug", "file": "x.log"}, "hosts": ["b"]}
+base == {"port": 80, "log": {"level": "info", "file": None}, "hosts": ["a"]}
+file == {"log": {"level": "debug"}, "hosts": ["b"]}
+layered() == {}
+layered({"a": None}, {"a": 0}) == {"a": 0}
+layered({"a": {"b": 1}}, {"a": 5}) == {"a": 5}
+[[sol]]
+def layered(*layers):
+    out = {}
+    for layer in layers:
+        for key, value in layer.items():
+            if isinstance(value, dict) and isinstance(out.get(key), dict):
+                out[key] = layered(out[key], value)
+            elif isinstance(value, dict):
+                out[key] = layered(value)              # a copy, never the original itself
+            elif value is not None or key not in out:
+                out[key] = value
+    return out
+
+base = {"port": 80, "log": {"level": "info", "file": None}, "hosts": ["a"]}
+file = {"log": {"level": "debug"}, "hosts": ["b"]}
+args = {"port": None, "log": {"file": "x.log"}}
+result = layered(base, file, args)
+---
+`if value` instead of `is not None` would be a classic mistake: port 0, an empty list and False are real values.
+[[/try]]
+[[/deep]]
+=== scope-and-closures
+[[deep What a closure really stores]]
+A function that remembers a variable from outside doesn't store its *value*, but a small box that contains the variable, a **cell**. Several functions can share the same cell. That explains everything that seems strange about closures:
+
+[[run Look into the cells]]
+def account(balance):
+    def deposit(x):
+        nonlocal balance
+        balance += x
+    def show():
+        return balance
+    return deposit, show
+
+deposit, show = account(100)
+print(deposit.__code__.co_freevars, show.__closure__)
+print("the same cell:", deposit.__closure__[0] is show.__closure__[0])
+deposit(50)
+print(show(), show.__closure__[0].cell_contents)
+
+other_deposit, other_show = account(5)
+print("a new call, a new cell:", other_show())
+[[/run]]
+
+Already when the function is *translated*, not when it runs, Python decides for each name: local, from a cell, or global. That's why an assignment anywhere in the function makes the name local *everywhere* in it, and why reading it before gives an `UnboundLocalError`.
+[[/deep]]
+
+[[deep Closure or class?]]
+Both bind data to functions. A well-known saying goes: objects are a poor man's closures, and closures a poor man's objects.
+
+Take a **closure** if there's one action and little state: a counter, a configured function, a decorator. Take a **class** if there are several actions, if you want to look at the state from outside (for debugging or storing), or if the state has to be compared, copied or printed. With `__call__`, an object can be called like a function, so the change from one to the other is hardly noticed by the callers.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Undo with closures]]
+Write `make_editor(text)`, which returns three functions: `append(s)`, `undo()` and `get()`. Undo takes back the last append, and without one it does nothing.
+[[start]]
+def make_editor(text):
+    def append(s): pass
+    def undo(): pass
+    def get(): return text
+    return append, undo, get
+
+append, undo, get = make_editor("Hi")
+steps = []
+append(" there"); append("!"); steps.append(get())
+undo(); steps.append(get())
+append("?"); steps.append(get())
+undo(); undo(); undo(); steps.append(get())
+[[tests]]
+steps == ["Hi there!", "Hi there", "Hi there?", "Hi"]
+make_editor("x")[2]() == "x"
+avoid: class
+[[sol]]
+def make_editor(text):
+    history = []
+    def append(s):
+        nonlocal text
+        history.append(text)
+        text += s
+    def undo():
+        nonlocal text
+        if history:
+            text = history.pop()
+    def get():
+        return text
+    return append, undo, get
+
+append, undo, get = make_editor("Hi")
+steps = []
+append(" there"); append("!"); steps.append(get())
+undo(); steps.append(get())
+append("?"); steps.append(get())
+undo(); undo(); undo(); steps.append(get())
+---
+`text` needs `nonlocal`, because it's assigned. `history` doesn't: it's only changed, and the name stays bound to the same list.
+[[/try]]
+[[/deep]]
+=== functions-as-values
+[[deep Currying, and functions that build functions]]
+`partial` fixes some of the arguments. One step further: a function with three parameters becomes one that takes *one*, and returns a function for the second, and so on. That's called **currying**, after Haskell Curry, and in languages such as Haskell, all functions work like this.
+
+[[run A general curry]]
+import inspect
+
+def curry(f, *given):
+    needed = len(inspect.signature(f).parameters)
+    def step(*more):
+        now = given + more
+        return f(*now) if len(now) >= needed else curry(f, *now)
+    return step
+
+@curry
+def volume(a, b, c):
+    return a * b * c
+
+print(volume(2)(3)(4), volume(2, 3)(4), volume(2, 3, 4))
+slab = volume(10)(20)                   # a function that's still waiting for the height
+print([slab(h) for h in (1, 2, 5)])
+[[/run]]
+
+In Python it's rarely used directly, but the idea is everywhere: decorators with options are curried functions, and so are the `key=` factories such as `itemgetter("name")`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Rules as data]]
+A form is checked with a dictionary: field → list of rules, and each rule is a pair (function, message). Write `check(data, rules)`, which returns a dictionary field → list of messages, and only for fields with errors. A missing field is `None`. A rule whose function raises an exception counts as broken.
+[[start]]
+def check(data, rules):
+    return {}
+
+RULES = {
+    "name": [(bool, "is missing"), (lambda s: len(s) <= 10, "is too long")],
+    "age": [(lambda a: 0 <= a < 130, "is impossible")],
+}
+[[tests]]
+check({"name": "Ana", "age": 30}, RULES) == {}
+check({"name": "", "age": 200}, RULES) == {"name": ["is missing"], "age": ["is impossible"]}
+check({"name": "x" * 11, "age": "old"}, RULES) == {"name": ["is too long"], "age": ["is impossible"]}
+check({}, RULES) == {"name": ["is missing", "is too long"], "age": ["is impossible"]}
+[[sol]]
+def check(data, rules):
+    def holds(rule, value):
+        try:
+            return rule(value)
+        except Exception:
+            return False
+    errors = {}
+    for field, tests in rules.items():
+        found = [message for rule, message in tests if not holds(rule, data.get(field))]
+        if found:
+            errors[field] = found
+    return errors
+
+RULES = {
+    "name": [(bool, "is missing"), (lambda s: len(s) <= 10, "is too long")],
+    "age": [(lambda a: 0 <= a < 130, "is impossible")],
+}
+---
+The rules are data: they can be stored, combined, counted and shown to the user. And the function `check` never has to be changed again when a new rule comes along. Libraries such as Pydantic work on the same principle.
+[[/try]]
+[[/deep]]
+=== functions-from-inside | Functions from the inside | Look at the machine | 0 | memory | after:functions-as-values
+A function is an object like any other. It has attributes, it can be taken apart, and even its instructions can be read. Once you've seen this, nothing about decorators, defaults or closures is magic any more.
+
+[[goals: Name the parts of a function object | Read simple bytecode | Build a function out of its parts]]
+
+## The parts
+[[run Everything a function carries with it]]
+def area(w, h=2, *, unit="cm"):
+    """The area of a rectangle."""
+    size = w * h
+    return f"{size} {unit}2"
+
+area.calls = 0                                   # you may even add something
+print(area.__name__, "|", area.__doc__, "|", area.__defaults__, "|", area.__kwdefaults__)
+code = area.__code__
+print("parameters:", code.co_varnames[:code.co_argcount + code.co_kwonlyargcount])
+print("local:     ", code.co_varnames)
+print("constants: ", [c for c in code.co_consts if c is not None and c != area.__doc__])
+print("own notes: ", area.__dict__)
+[[/run]]
+
+So there are two objects: the **code object** contains the translated instructions and never changes. The **function object** is a thin wrapper around it: code + name + defaults + closure + globals. `def` is an instruction that is *carried out*: it takes the finished code object and builds a new function object from it. This explains the famous trap with `def f(x, items=[])`: the list is created once, when `def` is carried out, and is kept in `__defaults__`.
+
+[[check: A `def` stands inside a loop that runs 1,000 times. What is created? || 1,000 code objects and 1,000 functions | *One code object and 1,000 function objects | One of each || Translating happens once, in advance. Building the function object costs about 50 nanoseconds.]]
+
+## Instructions
+Python translates your text into **bytecode** for a simple machine with a stack. The module `dis` shows it. The exact instructions change a little from version to version, but the principle remains: put values on the stack, calculate with the top ones, and store the result.
+
+[[run The instructions of a small function]]
+import dis
+
+def f(a, b):
+    c = a + b
+    return c * 2
+
+for i in dis.get_instructions(f):
+    print(f"{i.opname:<28} {i.argrepr}")
+[[/run]]
+
+Find the addition: both values are loaded, `BINARY_OP` takes them from the stack and puts the sum back, and a `STORE` moves it to c. If you've done the C course or Programming Basics, you'll recognise the machine that you built there.
+
+[[deep Build a function yourself]]
+If a function consists of parts, one can put it together by hand, and even exchange parts:
+
+[[run Take apart and put together]]
+from types import FunctionType
+
+def greet(name, greeting="Hello"):
+    return f"{greeting}, {name}!"
+
+polite = FunctionType(greet.__code__, globals(), "polite", ("Good evening",))      # the same code, another default
+print(greet("Ana"), polite("Ana"))
+
+greet.__defaults__ = ("Hey",)                     # change the default from outside (please don't do this at work)
+print(greet("Ana"))
+
+source = "def double(x): return 2 * x"            # from text to function
+space = {}
+exec(compile(source, "<made up>", "exec"), space)
+print(space["double"](21))
+[[/run]]
+
+`dataclass` and `namedtuple` work with the last way: they write the source text of `__init__` and translate it. That's why an `__init__` by `dataclass` is as fast as one that you've written yourself. (Never do this with text that comes from a user: `exec` carries out *everything*.)
+[[/deep]]
+
+[[deep Why local names are faster]]
+In the bytecode, local variables have *numbers*: `LOAD_FAST` takes place 0, 1 or 2 out of an array. A global name has to be looked up in a dictionary, and if it isn't there, in a second one with the built-in names. Modern versions remember where they found it, so the difference has become small.
+
+The old trick of writing `append = out.append` before a loop comes from this time. Today it gains 5 to 10 percent, if at all. Measure before you make your code ugly.
+[[/deep]]
+
+## Exercises
+[[try Core | What does it need?]]
+Write `outside(f)`: a sorted list of the names that f takes *from outside*: global names and free variables of the closure, but no built-in ones such as `len`. Attributes such as `.append` also appear in `co_names`, so leave out names that occur nowhere in `f.__globals__`.
+[[start]]
+def outside(f):
+    return []
+
+TAX = 0.22
+def rounded(x): return round(x, 2)
+def price(net): return rounded(net * (1 + TAX))
+def shop(name):
+    def sell(item): return len(item), name, TAX
+    return sell
+[[tests]]
+outside(price) == ["TAX", "rounded"]
+outside(rounded) == []
+outside(shop("A")) == ["TAX", "name"]
+outside(lambda s: s.TAX2) == []
+[[sol]]
+def outside(f):
+    code = f.__code__
+    found = {n for n in code.co_names if n in f.__globals__}
+    return sorted(found | set(code.co_freevars))
+
+TAX = 0.22
+def rounded(x): return round(x, 2)
+def price(net): return rounded(net * (1 + TAX))
+def shop(name):
+    def sell(item): return len(item), name, TAX
+    return sell
+---
+Functions with an empty list depend only on their parameters, so they're easy to test and to move elsewhere. Tools that look for hidden dependencies begin in just this way.
+[[/try]]
+
+[[ex Core]]Two lambdas in a list: `[lambda: 1, lambda: 1]`. How many code objects and how many function objects are there? Are the functions equal (`==`)?[[sol]]Two function objects and two code objects, because the text contains two lambdas. Code objects with the same content are considered equal if everything matches, including the position. Functions are never compared by their content: `==` checks whether it's the same object, so False. Whether two functions do the same thing can't even be decided in general. That follows from the halting problem.[[/ex]]
+
+[[sum: A function object is a code object plus name, defaults, closure and globals | `def` is carried out, and creates a new function object each time | Bytecode works with a stack, and `dis` shows it | Libraries such as dataclass build functions from text]]
+=== checkpoint-1
+Calling `f(1, a=2)` for `def f(a, b)` fails with || missing argument a | *multiple values for argument a | unexpected keyword | nothing, it works || The 1 has already filled a.
+What does a closure store? || A copy of the value | *A cell that contains the variable, shared by all functions around it | The source text | Nothing || That's why changes are seen by everybody.
+When is the default list in `def f(x, items=[])` created? || With each call | *Once, when def is carried out | When the module is translated | At the first call || It's kept in `__defaults__`.
+Which parameters should nearly always be keyword only? || The first one | Lists | *Switches such as reverse=True | Numbers || `sort(a, True)` tells the reader nothing.
+How do you find out whether a call would be valid, without calling? || try/except around the call | *`inspect.signature(f).bind(...)` | len(args) | dir(f) || A call would really run the function.
+What does `BINARY_OP` do? || It loads two variables | *It takes two values from the stack and puts the result back | It converts to binary | It compares || The machine of Python is a stack machine.

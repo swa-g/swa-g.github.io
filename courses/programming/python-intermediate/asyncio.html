@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=20">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
 </head>
 <body data-course="python-intermediate" data-stop="asyncio">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="waiting-or-working" class=""></i><i data-stop="asyncio" class="now "></i><i data-stop="threads-and-processes" class=""></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/waiting-or-working.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/threads-and-processes.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="waiting-or-working" class=""></i><i data-stop="asyncio" class="now "></i><i data-stop="your-own-event-loop" class="opt"></i><i data-stop="threads-and-processes" class=""></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/waiting-or-working.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/your-own-event-loop.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 6: Doing things at the same time</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>asyncio</h1>
 <p class="lead">With <code>asyncio</code>, a single thread looks after thousands of waiting jobs. The code tells Python where it's waiting, and Python uses the time for something else.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write coroutines with async and await</li><li>Run several at once with gather</li><li>Recognise code that blocks everyone</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#async-and-await">async and await</a></li><li><a href="#the-one-big-mistake">The one big mistake</a></li><li><a href="#errors-and-limits">Errors and limits</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write coroutines with async and await</li><li>Run several at once with gather</li><li>Recognise code that blocks everyone</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#async-and-await">async and await</a></li><li><a href="#the-one-big-mistake">The one big mistake</a></li><li><a href="#errors-and-limits">Errors and limits</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">What happens at await</a></li><li><a href="#deep-2">Cancelling, and cleaning up</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="async-and-await">async and await</h2>
 <div class="widget"><h3>One after the other, then together</h3><div class="py" data-key="asyncio-1"><script type="application/json">{"code": "import asyncio, time\n\nasync def fetch(name, seconds):\n    print(\"start \", name)\n    await asyncio.sleep(seconds)        # stands for waiting for the network\n    print(\"finish\", name)\n    return name.upper()\n\nasync def one_by_one():\n    return [await fetch(\"a\", 0.3), await fetch(\"b\", 0.2), await fetch(\"c\", 0.1)]\n\nasync def together():\n    return await asyncio.gather(fetch(\"a\", 0.3), fetch(\"b\", 0.2), fetch(\"c\", 0.1))\n\nfor job in (one_by_one, together):\n    t = time.perf_counter()\n    print(asyncio.run(job()), f\"{time.perf_counter() - t:.1f} s\\n\")"}</script><noscript><pre>import asyncio, time
 
@@ -199,15 +199,126 @@ async def main():
     return await asyncio.gather(safe(work(0.01, "fast"), 0.2, None), safe(work(3, "slow"), 0.05, "too late"))
 
 result = asyncio.run(main())</pre></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> What happens at await</span></summary><div><p><code>await x</code> means: "I can't go on before x is finished. Somebody else may take over until then." The <b>event loop</b> keeps a list of tasks that can go on, and a heap of alarm clocks. It takes a task, lets it run until the next <code>await</code> that really has to wait, and takes the next one. So a change can happen <i>only at an await</i>. Between two awaits, your code runs undisturbed.</p>
+<p>That's the great advantage over threads: you can see in the source text where somebody else might interfere. But it does happen there:</p>
+<div class="widget"><h3>Lost between read and write</h3><div class="py" data-key="asyncio-8"><script type="application/json">{"code": "import asyncio\n\nseats = 1\n\nasync def book(name):\n    global seats\n    if seats > 0:                       # look ...\n        await asyncio.sleep(0.01)       # ... ask the bank; meanwhile the others get their turn ...\n        seats -= 1                      # ... and write\n        return f\"{name} has a seat\"\n    return f\"{name} goes home\"\n\nasync def safe_book(name, lock):\n    async with lock:                    # look, ask and write as one unit\n        return await book(name)\n\nasync def main():\n    global seats\n    print(await asyncio.gather(book(\"Ana\"), book(\"Ben\")), \"seats left:\", seats)\n    seats, lock = 1, asyncio.Lock()\n    print(await asyncio.gather(safe_book(\"Ana\", lock), safe_book(\"Ben\", lock)), \"seats left:\", seats)\n\nasyncio.run(main())"}</script><noscript><pre>import asyncio
+
+seats = 1
+
+async def book(name):
+    global seats
+    if seats &gt; 0:                       # look ...
+        await asyncio.sleep(0.01)       # ... ask the bank; meanwhile the others get their turn ...
+        seats -= 1                      # ... and write
+        return f&quot;{name} has a seat&quot;
+    return f&quot;{name} goes home&quot;
+
+async def safe_book(name, lock):
+    async with lock:                    # look, ask and write as one unit
+        return await book(name)
+
+async def main():
+    global seats
+    print(await asyncio.gather(book(&quot;Ana&quot;), book(&quot;Ben&quot;)), &quot;seats left:&quot;, seats)
+    seats, lock = 1, asyncio.Lock()
+    print(await asyncio.gather(safe_book(&quot;Ana&quot;, lock), safe_book(&quot;Ben&quot;, lock)), &quot;seats left:&quot;, seats)
+
+asyncio.run(main())</pre></noscript></div></div></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Cancelling, and cleaning up</span></summary><div><p>A task can be cancelled: with a time limit, by a <code>TaskGroup</code> in which another one failed, or with <code>task.cancel()</code>. Then a <code>CancelledError</code> is raised inside the task, at the <code>await</code> where it's waiting. So <code>finally</code> and <code>async with</code> work as usual.</p>
+<div class="widget"><h3>Stopped halfway</h3><div class="py" data-key="asyncio-9"><script type="application/json">{"code": "import asyncio\n\nasync def download(name, log):\n    log.append(f\"open {name}\")\n    try:\n        await asyncio.sleep(1)\n        log.append(f\"finished {name}\")\n    except asyncio.CancelledError:\n        log.append(f\"cancelled {name}\")\n        raise                                    # always pass it on!\n    finally:\n        log.append(f\"close {name}\")\n\nasync def main():\n    log = []\n    try:\n        async with asyncio.timeout(0.05):\n            await asyncio.gather(download(\"a\", log), download(\"b\", log))\n    except TimeoutError:\n        log.append(\"too slow\")\n    print(log)\n\nasyncio.run(main())"}</script><noscript><pre>import asyncio
+
+async def download(name, log):
+    log.append(f&quot;open {name}&quot;)
+    try:
+        await asyncio.sleep(1)
+        log.append(f&quot;finished {name}&quot;)
+    except asyncio.CancelledError:
+        log.append(f&quot;cancelled {name}&quot;)
+        raise                                    # always pass it on!
+    finally:
+        log.append(f&quot;close {name}&quot;)
+
+async def main():
+    log = []
+    try:
+        async with asyncio.timeout(0.05):
+            await asyncio.gather(download(&quot;a&quot;, log), download(&quot;b&quot;, log))
+    except TimeoutError:
+        log.append(&quot;too slow&quot;)
+    print(log)
+
+asyncio.run(main())</pre></noscript></div></div>
+<p><code>CancelledError</code> isn't a subclass of <code>Exception</code>, on purpose: <code>except Exception</code> lets it through. A bare <code>except:</code> swallows it, and then the task can't be stopped any more.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>As soon as one has an answer</h3><p>Three servers have the same data. Write <code>fastest(&#42;jobs)</code>: starts all coroutines, returns the result of the first one that <i>succeeds</i>, and cancels the others. If all of them fail, raise the last error.</p><div class="py" data-key="asyncio-10"><script type="application/json">{"code": "import asyncio\n\nasync def fastest(*jobs):\n    return (await asyncio.gather(*jobs))[0]\n\nlog = []\nasync def server(name, seconds, fail=False):\n    try:\n        await asyncio.sleep(seconds)\n        if fail:\n            raise ConnectionError(name)\n        return name\n    except asyncio.CancelledError:\n        log.append(name)\n        raise\n\nasync def main():\n    a = await fastest(server(\"slow\", 0.2), server(\"broken\", 0.01, True), server(\"quick\", 0.03))\n    try:\n        b = await fastest(server(\"x\", 0.01, True), server(\"y\", 0.02, True))\n    except ConnectionError as e:\n        b = str(e)\n    return a, b\n\nanswer = asyncio.run(main())", "tests": "answer == (\"quick\", \"y\")\nlog == [\"slow\"]"}</script><noscript><pre>import asyncio
+
+async def fastest(*jobs):
+    return (await asyncio.gather(*jobs))[0]
+
+log = []
+async def server(name, seconds, fail=False):
+    try:
+        await asyncio.sleep(seconds)
+        if fail:
+            raise ConnectionError(name)
+        return name
+    except asyncio.CancelledError:
+        log.append(name)
+        raise
+
+async def main():
+    a = await fastest(server(&quot;slow&quot;, 0.2), server(&quot;broken&quot;, 0.01, True), server(&quot;quick&quot;, 0.03))
+    try:
+        b = await fastest(server(&quot;x&quot;, 0.01, True), server(&quot;y&quot;, 0.02, True))
+    except ConnectionError as e:
+        b = str(e)
+    return a, b
+
+answer = asyncio.run(main())</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import asyncio
+
+async def fastest(*jobs):
+    tasks = [asyncio.create_task(j) for j in jobs]
+    try:
+        for next_one in asyncio.as_completed(tasks):
+            try:
+                return await next_one
+            except Exception as e:
+                error = e
+        raise error
+    finally:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)        # wait until they've really cleaned up
+
+log = []
+async def server(name, seconds, fail=False):
+    try:
+        await asyncio.sleep(seconds)
+        if fail:
+            raise ConnectionError(name)
+        return name
+    except asyncio.CancelledError:
+        log.append(name)
+        raise
+
+async def main():
+    a = await fastest(server("slow", 0.2), server("broken", 0.01, True), server("quick", 0.03))
+    try:
+        b = await fastest(server("x", 0.01, True), server("y", 0.02, True))
+    except ConnectionError as e:
+        b = str(e)
+    return a, b
+
+answer = asyncio.run(main())</pre><p>Large web services do this systematically (<i>hedged requests</i>): if the answer hasn't come after the usual time, ask a second server. The average hardly changes, but the slowest one percent becomes much faster. Careful: in Python, the name <code>e</code> is deleted after the except block, so the error needs a second name.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>async def defines a coroutine, and await marks where it waits</li><li>gather runs several at once, and its result keeps the order</li><li>Anything slow without await stops everyone</li><li>Use limits and time-outs for the outside world</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/waiting-or-working.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Waiting or working?</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/threads-and-processes.html"><span>Threads and processes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/waiting-or-working.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Waiting or working?</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/your-own-event-loop.html"><span>Your own event loop</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-intermediate/outline.js?v=20"></script>
-  <script src="/assets/course-widgets.js?v=20"></script>
-  <script src="/assets/courses.js?v=20"></script>
-  <script src="/assets/course-python.js?v=20"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
 </body>
 </html>

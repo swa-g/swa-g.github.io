@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=20">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
 </head>
 <body data-course="python-intermediate" data-stop="all-at-once">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-runner" class=""></i><i data-stop="find-the-order" class=""></i><i data-stop="build-the-runner" class=""></i><i data-stop="all-at-once" class="now "></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/build-the-runner.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-8.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-runner" class=""></i><i data-stop="find-the-order" class=""></i><i data-stop="build-the-runner" class=""></i><i data-stop="all-at-once" class="now "></i><i data-stop="only-what-changed" class="opt"></i><i data-stop="a-real-package" class="opt"></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/build-the-runner.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/only-what-changed.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 8: Project: a job runner</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>All at once</h1>
 <p class="lead">Jobs in the same wave don't depend on each other. So they can run at the same time.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Run each wave with gather</li><li>Measure the gain</li><li>Look back and ahead</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#wave-by-wave">Wave by wave</a></li><li><a href="#make-it-your-own">Make it your own</a></li><li><a href="#you-ve-finished-python-intermediate">You've finished Python Intermediate</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Run each wave with gather</li><li>Measure the gain</li><li>Look back and ahead</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#wave-by-wave">Wave by wave</a></li><li><a href="#make-it-your-own">Make it your own</a></li><li><a href="#you-ve-finished-python-intermediate">You've finished Python Intermediate</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Not wave by wave: as early as possible</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="wave-by-wave">Wave by wave</h2>
 <div class="widget"><h3>The fast runner</h3><div class="py" data-key="all-at-once-1"><script type="application/json">{"code": "import asyncio, time\n\ndef waves(needs):\n    done, left = set(), dict(needs)\n    while left:\n        ready = sorted(j for j, before in left.items() if done.issuperset(before))\n        if not ready:\n            raise ValueError(\"circle: \" + \", \".join(sorted(left)))\n        yield ready\n        done.update(ready)\n        for j in ready:\n            del left[j]\n\nclass AsyncRunner:\n    def __init__(self):\n        self.jobs = {}\n\n    def job(self, needs=()):\n        def decorator(f):\n            self.jobs[f.__name__] = (f, tuple(needs))\n            return f\n        return decorator\n\n    async def run(self):\n        results = {}\n        for wave in waves({name: before for name, (_, before) in self.jobs.items()}):\n            print(\"running together:\", wave)\n            values = await asyncio.gather(*(self.start(name, results) for name in wave))\n            results.update(zip(wave, values))\n        return results\n\n    def start(self, name, results):\n        f, before = self.jobs[name]\n        return f(**{b: results[b] for b in before})\n\nr = AsyncRunner()\n\n@r.job()\nasync def weather():\n    await asyncio.sleep(0.2)\n    return \"sun\"\n\n@r.job()\nasync def traffic():\n    await asyncio.sleep(0.2)\n    return \"quiet\"\n\n@r.job(needs=[\"weather\", \"traffic\"])\nasync def advice(weather, traffic):\n    await asyncio.sleep(0.1)\n    return f\"{weather}, {traffic}: take the bike\"\n\nt = time.perf_counter()\nprint(asyncio.run(r.run())[\"advice\"])\nprint(f\"{time.perf_counter() - t:.1f} s instead of 0.5 s\")"}</script><noscript><pre>import asyncio, time
 
@@ -119,15 +119,46 @@ print(f&quot;{time.perf_counter() - t:.1f} s instead of 0.5 s&quot;)</pre></nosc
 <h2 id="you-ve-finished-python-intermediate">You've finished Python Intermediate</h2>
 <p>You've built a tool with decorators, generators, tests and asyncio, and you understand every line of it. Real tools of this kind are called Airflow, Luigi or Prefect.</p>
 <p>Where next? <b>Python Advanced</b> brings you the big libraries for data and science. <b>Data Structures</b> and <b>Algorithms</b> show why some programs are fast and others aren't.</p>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Not wave by wave: as early as possible</span></summary><div><p>Waves have a weakness: if one job of a wave takes long, all the jobs of the next one wait, even those that don't need it at all. Better: each job waits for <i>its own</i> needs only. With asyncio, that's surprisingly short, because one can await the same task several times:</p>
+<div class="widget"><h3>Every job waits for its own</h3><div class="py" data-key="all-at-once-3"><script type="application/json">{"code": "import asyncio\nfrom time import perf_counter\n\nNEEDS = {\"fast\": [], \"slow\": [], \"after fast\": [\"fast\"], \"after that\": [\"after fast\"], \"all\": [\"after that\", \"slow\"]}\nTIME = {\"fast\": 0.1, \"slow\": 0.4, \"after fast\": 0.1, \"after that\": 0.1, \"all\": 0.1}\n\nasync def waves():\n    done = set()\n    while len(done) < len(NEEDS):\n        ready = [j for j in NEEDS if j not in done and done.issuperset(NEEDS[j])]\n        await asyncio.gather(*(asyncio.sleep(TIME[j]) for j in ready))\n        done.update(ready)\n\nasync def flowing():\n    tasks = {}\n    async def work(job):\n        for n in NEEDS[job]:\n            await tasks[n]                       # finished already? Then it goes on at once\n        await asyncio.sleep(TIME[job])\n    async with asyncio.TaskGroup() as group:\n        for job in NEEDS:\n            tasks[job] = group.create_task(work(job))\n\nfor way in (waves, flowing):\n    t = perf_counter()\n    asyncio.run(way())\n    print(f\"{way.__name__:<8} {perf_counter() - t:.2f} s\")"}</script><noscript><pre>import asyncio
+from time import perf_counter
+
+NEEDS = {&quot;fast&quot;: [], &quot;slow&quot;: [], &quot;after fast&quot;: [&quot;fast&quot;], &quot;after that&quot;: [&quot;after fast&quot;], &quot;all&quot;: [&quot;after that&quot;, &quot;slow&quot;]}
+TIME = {&quot;fast&quot;: 0.1, &quot;slow&quot;: 0.4, &quot;after fast&quot;: 0.1, &quot;after that&quot;: 0.1, &quot;all&quot;: 0.1}
+
+async def waves():
+    done = set()
+    while len(done) &lt; len(NEEDS):
+        ready = [j for j in NEEDS if j not in done and done.issuperset(NEEDS[j])]
+        await asyncio.gather(*(asyncio.sleep(TIME[j]) for j in ready))
+        done.update(ready)
+
+async def flowing():
+    tasks = {}
+    async def work(job):
+        for n in NEEDS[job]:
+            await tasks[n]                       # finished already? Then it goes on at once
+        await asyncio.sleep(TIME[job])
+    async with asyncio.TaskGroup() as group:
+        for job in NEEDS:
+            tasks[job] = group.create_task(work(job))
+
+for way in (waves, flowing):
+    t = perf_counter()
+    asyncio.run(way())
+    print(f&quot;{way.__name__:&lt;8} {perf_counter() - t:.2f} s&quot;)</pre></noscript></div></div>
+<p>0.5 seconds is the best possible: that's how long the longest chain takes (the <i>critical path</i>). No number of workers can beat it.</p>
+<p>All the tasks are started before any of them runs, so <code>tasks[n]</code> always exists. But beware of circles: then every task would wait for another one, forever. So check the order first.</p></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Jobs in the same wave run together</li><li>Pure functions can be used again without changes</li><li>Small tested parts grow into real tools</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/build-the-runner.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Build the runner</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-8.html"><span>Final test</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/build-the-runner.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Build the runner</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/only-what-changed.html"><span>Only what has changed</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-intermediate/outline.js?v=20"></script>
-  <script src="/assets/course-widgets.js?v=20"></script>
-  <script src="/assets/courses.js?v=20"></script>
-  <script src="/assets/course-python.js?v=20"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
 </body>
 </html>

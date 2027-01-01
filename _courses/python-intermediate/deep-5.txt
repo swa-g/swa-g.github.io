@@ -1,0 +1,537 @@
+=== first-hints
+[[deep Where the hints are stored, and who reads them]]
+Python doesn't check hints, but it doesn't throw them away either. They can be read at run time, and that's what a whole generation of libraries lives on: dataclasses, Pydantic, FastAPI, Typer.
+
+[[run Read the hints]]
+from typing import get_type_hints, get_args, get_origin
+
+def book(name: str, seats: int = 1, tags: list[str] | None = None) -> dict[str, int]:
+    return {name: seats}
+
+for name, hint in get_type_hints(book).items():
+    print(f"{name:<7} {str(hint):<20} made of {get_args(hint) or '-'}")
+
+print(get_origin(dict[str, int]), get_args(dict[str, int]))
+[[/run]]
+
+So `list[str]` is an object that can be taken apart. A small function that turns web addresses or command lines into calls needs nothing else: "`seats` is an `int`, so convert the text with `int`".
+
+Since Python 3.14, hints are only evaluated when somebody asks for them. So they cost nothing at the start, and a class may mention itself without quotation marks. Use `get_type_hints`, and don't read `__annotations__` directly.
+[[/deep]]
+
+[[deep None, Any, object, Never]]
+Four types for special cases:
+
+- `None`: the function returns nothing useful.
+- `object`: **anything** may come, but one may do nothing with it except what every object can do. Safe.
+- `Any`: anything may come, and one may do *anything* with it. That switches the checker off, and it's contagious: whatever is calculated from it is `Any` as well.
+- `Never`: there's no such value. A function that always raises an exception returns `Never`.
+
+If you write `Any` because you don't know the type, `object` is usually more honest. The checker will then ask you to find out what it is (`isinstance`), before you use it.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Convert by the hints]]
+Write `call(f, texts)`: `texts` is a dictionary name → text, as it comes from a web form. Convert each value according to the hint of the parameter, and call f. Supported: `str`, `int`, `float`, `bool` ("yes" → True, everything else False), and `X | None` (an empty text becomes None). Parameters without a hint stay texts.
+[[start]]
+from typing import get_args, get_type_hints
+
+def call(f, texts):
+    return f(**texts)
+
+def book(name: str, seats: int, price: float | None = None, window: bool = False, note="-"):
+    return name, seats, price, window, note
+[[tests]]
+call(book, {"name": "Ana", "seats": "2"}) == ("Ana", 2, None, False, "-")
+call(book, {"name": "7", "seats": "1", "price": "9.5", "window": "yes", "note": "12"}) == ("7", 1, 9.5, True, "12")
+call(book, {"name": "x", "seats": "1", "price": ""}) == ("x", 1, None, False, "-")
+[[sol]]
+from typing import get_args, get_type_hints
+
+def call(f, texts):
+    hints = get_type_hints(f)
+    def convert(text, hint):
+        kinds = get_args(hint)
+        if type(None) in kinds:
+            if text == "":
+                return None
+            hint = next(k for k in kinds if k is not type(None))
+        if hint is bool:
+            return text == "yes"
+        return hint(text)
+    return f(**{name: convert(text, hints.get(name, str)) for name, text in texts.items()})
+
+def book(name: str, seats: int, price: float | None = None, window: bool = False, note="-"):
+    return name, seats, price, window, note
+---
+That's the core of FastAPI and Typer in 15 lines. `bool` needs a special case: `bool("no")` is True, as every text that isn't empty is.
+[[/try]]
+[[/deep]]
+=== better-types
+[[deep Make wrong states impossible]]
+The strongest use of types isn't checking, but *design*. Look at this class:
+
+[[code]]
+@dataclass
+class Order:
+    status: str                    # "open", "paid", "sent"
+    paid_on: date | None
+    tracking: str | None
+[[/code]]
+
+It allows nonsense: an open order with a tracking number, or one that's sent without having been paid. Every function has to ask for it. Better: one type per state, with exactly the data that belongs to it.
+
+[[run One class per state]]
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Open:
+    items: tuple[str, ...]
+
+@dataclass(frozen=True)
+class Paid:
+    items: tuple[str, ...]
+    paid_on: date
+
+@dataclass(frozen=True)
+class Sent:
+    items: tuple[str, ...]
+    paid_on: date
+    tracking: str
+
+type Order = Open | Paid | Sent
+
+def send(order: Paid, tracking: str) -> Sent:          # only a paid order can be sent
+    return Sent(order.items, order.paid_on, tracking)
+
+def describe(order: Order) -> str:
+    match order:
+        case Open(items):
+            return f"{len(items)} items, waiting for payment"
+        case Paid(paid_on=d):
+            return f"paid on {d}"
+        case Sent(tracking=t):
+            return f"on its way: {t}"
+
+print(describe(Open(("tea",))))
+print(describe(send(Paid(("tea",), date(2027, 1, 5)), "SI123")))
+[[/run]]
+
+`send(Open(...))` is now an error that the checker finds, without any test. And if you add a fourth state, it shows all the places where a case is missing (with `assert_never` in the last branch). The idea has a catchy name: *make illegal states unrepresentable*.
+[[/deep]]
+
+[[deep NewType: numbers that can't be mixed up]]
+`def transfer(from_id: int, to_id: int, cents: int)`: three numbers, and every mix-up passes unnoticed. `NewType` gives them different names. At run time they stay ordinary numbers, and cost nothing:
+
+[[run Different kinds of int]]
+from typing import NewType
+
+AccountId = NewType("AccountId", int)
+Cents = NewType("Cents", int)
+
+def transfer(source: AccountId, goal: AccountId, amount: Cents) -> str:
+    return f"{amount / 100:.2f} from {source} to {goal}"
+
+print(transfer(AccountId(17), AccountId(4), Cents(1250)))
+print(type(Cents(1250)))
+# transfer(Cents(1250), AccountId(17), AccountId(4))   <- the checker reports: "Cents" is no "AccountId"
+[[/run]]
+
+In 1999, a space probe was lost on Mars because one program calculated in pound-seconds and another one in newton-seconds. Types for units aren't a game.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Results instead of exceptions]]
+Write the two dataclasses `Ok(value)` and `Err(message)` and the function `then(result, f)`: with `Ok`, f is called with the value and its result (again Ok or Err) is returned, and with `Err` nothing happens any more. Then write `parse_age(text)`: text → number (Err "not a number") → between 0 and 130 (Err "impossible").
+[[start]]
+from dataclasses import dataclass
+
+@dataclass
+class Ok:
+    value: object
+
+@dataclass
+class Err:
+    message: str
+
+def then(result, f):
+    return result
+
+def parse_age(text):
+    return Ok(text)
+[[tests]]
+parse_age("42") == Ok(42)
+parse_age("old") == Err("not a number")
+parse_age("200") == Err("impossible")
+then(Err("x"), lambda v: Ok(1)) == Err("x")
+then(Ok(3), lambda v: Ok(v + 1)) == Ok(4)
+[[sol]]
+from dataclasses import dataclass
+
+@dataclass
+class Ok:
+    value: object
+
+@dataclass
+class Err:
+    message: str
+
+def then(result, f):
+    match result:
+        case Ok(value):
+            return f(value)
+        case Err():
+            return result
+
+def parse_age(text):
+    def number(t):
+        return Ok(int(t)) if t.isdecimal() else Err("not a number")
+    def possible(n):
+        return Ok(n) if 0 <= n <= 130 else Err("impossible")
+    return then(number(text), possible)
+---
+Rust and Haskell have no exceptions for expected errors, but just such a type. The error is part of the *signature*, and the checker makes sure that nobody forgets it. In Python, exceptions are more common. But for errors that are quite normal (a form filled in wrongly), this style is often clearer.
+[[/try]]
+[[/deep]]
+=== generics | Types with a gap | Generics and variance | 0 | box | after:better-types
+`first([1, 2])` returns an int, and `first(["a"])` a str. What's the type of `first`? "Takes a list of anything, returns anything" would be true, but useless. What's needed is a gap that's filled in anew with each call: a **type variable**.
+
+[[goals: Write generic functions and classes | Say why list[int] isn't a list[float] | Set bounds for type variables]]
+
+## A variable for a type
+[[run Generic functions and classes]]
+from collections.abc import Callable, Iterable
+
+def first[T](items: list[T]) -> T:                          # T in, T out
+    return items[0]
+
+def group[T, K](items: Iterable[T], key: Callable[[T], K]) -> dict[K, list[T]]:
+    out: dict[K, list[T]] = {}
+    for x in items:
+        out.setdefault(key(x), []).append(x)
+    return out
+
+class Stack[T]:
+    def __init__(self) -> None:
+        self.items: list[T] = []
+    def push(self, x: T) -> None:
+        self.items.append(x)
+    def pop(self) -> T:
+        return self.items.pop()
+
+print(first(["a", "b"]).upper())                            # the checker knows: it's a str
+print(group(["ant", "bee", "ape"], lambda w: w[0]))
+s = Stack[int]()
+s.push(3)                                                   # s.push("x") would be reported
+print(s.pop() + 1)
+[[/run]]
+
+Read the signature of `group` once more: it says almost everything the function does. Whoever sees `dict[K, list[T]]` hardly needs the documentation. (Before Python 3.12, one wrote `T = TypeVar("T")` in a line of its own. You'll still see that in many places.)
+
+Sometimes not every type fits. `def largest[T: (int, float, str)](...)` allows only these, and `[T: Comparable]` everything that has the methods of the protocol `Comparable`. That's called a **bound**.
+
+[[check: `def pick(a: object, b: object) -> object` or `def pick[T](a: T, b: T) -> T`? || Both say the same | *The second one keeps the type: with two texts, the result is known to be a text | The first one is stricter || With `object`, the information is lost, and the caller has to check it again.]]
+
+## The surprise: a list of cats isn't a list of animals
+Every cat is an animal. So one may pass a `Cat` where an `Animal` is expected. And a `list[Cat]` where a `list[Animal]` is expected? The checker says no! Why? Look at this function:
+
+[[run What could go wrong]]
+class Animal: pass
+class Cat(Animal):
+    def meow(self): return "meow"
+class Dog(Animal): pass
+
+def add_a_dog(animals: list[Animal]) -> None:
+    animals.append(Dog())                    # quite all right for a list of animals
+
+cats: list[Cat] = [Cat()]
+add_a_dog(cats)                              # a checker reports this line
+try:
+    print([c.meow() for c in cats])
+except AttributeError as e:
+    print("now there's a dog among the cats:", e)
+[[/run]]
+
+If one may *write* into the container, the types must match exactly (**invariant**). If one may only *read*, a container of cats is fine as a container of animals (**covariant**). That's why one should accept `Sequence`, `Iterable` or `Mapping` as parameters: they're read only, so they allow more.
+
+For functions it's the other way round! Where somebody needs a handler for cats, a handler for *all* animals will do nicely. A handler for only Siamese cats won't. So parameters are **contravariant**: "accept more, promise less" is always allowed.
+
+| | If Cat is an Animal, then … | Because
+| Result of a function, reading | C[Cat] counts as C[Animal] | whoever reads gets an animal
+| Parameter of a function | F[Animal] counts as F[Cat] | whoever can handle all can handle cats
+| Reading and writing | neither | both conditions at once
+
+[[deep ParamSpec: decorators that keep the signature]]
+For a long time, every decorated function lost its type: `def deco(f: Callable) -> Callable`. With `**P`, a variable for a *whole list of parameters*, it's kept:
+
+[[run A typed decorator]]
+from collections.abc import Callable
+from functools import wraps
+
+def twice[**P, R](f: Callable[P, R]) -> Callable[P, tuple[R, R]]:
+    @wraps(f)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> tuple[R, R]:
+        return f(*args, **kwargs), f(*args, **kwargs)
+    return wrapper
+
+@twice
+def half(x: float, *, digits: int = 1) -> float:
+    return round(x / 2, digits)
+
+print(half(7.5, digits=2))          # the checker knows: tuple[float, float], and digits must be an int
+[[/run]]
+[[/deep]]
+
+[[deep overload: different answers for different questions]]
+Some functions return something different depending on the parameter. `open(name)` gives text, `open(name, "rb")` bytes. A union (`str | bytes`) would be annoying for everybody. `@overload` describes the cases one by one:
+
+[[code]]
+@overload
+def get(key: str) -> str | None: ...
+@overload
+def get(key: str, default: str) -> str: ...
+def get(key, default=None):
+    return data.get(key, default)
+[[/code]]
+
+Only the last version is carried out, and the others are for the checker. If you need many overloads, it's usually a sign that it should have been two functions.
+[[/deep]]
+
+## Exercises
+[[try Core | A typed cache]]
+Write the generic class `Memo[K, V]`: it's created with a function K → V. `get(key)` calculates each value only once, `seen` is the number of values that are stored, and `map(f)` returns a new `Memo[K, W]` which applies f to each result (and uses the old one while doing so). Write the hints as well.
+[[start]]
+from collections.abc import Callable
+
+class Memo[K, V]:
+    def __init__(self, compute: Callable[[K], V]) -> None:
+        self.compute = compute
+
+    def get(self, key: K) -> V:
+        return self.compute(key)
+
+calls = []
+def length(s: str) -> int:
+    calls.append(s)
+    return len(s)
+
+m = Memo(length)
+results = [m.get("tea"), m.get("tea"), m.get("milk")]
+[[tests]]
+results == [3, 3, 4]
+calls == ["tea", "milk"]
+m.seen == 2
+m.map(lambda n: n * 10).get("tea") == 30
+calls == ["tea", "milk"]
+[[sol]]
+from collections.abc import Callable
+
+class Memo[K, V]:
+    def __init__(self, compute: Callable[[K], V]) -> None:
+        self.compute = compute
+        self.values: dict[K, V] = {}
+
+    def get(self, key: K) -> V:
+        if key not in self.values:
+            self.values[key] = self.compute(key)
+        return self.values[key]
+
+    @property
+    def seen(self) -> int:
+        return len(self.values)
+
+    def map[W](self, f: Callable[[V], W]) -> "Memo[K, W]":
+        return Memo(lambda key: f(self.get(key)))
+
+calls = []
+def length(s: str) -> int:
+    calls.append(s)
+    return len(s)
+
+m = Memo(length)
+results = [m.get("tea"), m.get("tea"), m.get("milk")]
+---
+`map` has a type variable of its own, W, in addition to those of the class. The signature alone almost writes the code: from K to V with `get`, from V to W with f, and there's hardly another way to get a W.
+[[/try]]
+
+[[ex Core]]Which of these may a checker accept? a) a `list[bool]` for a parameter `Sequence[int]`, b) a `list[bool]` for `list[int]`, c) a function `(object) -> bool` for `Callable[[str], int]`, d) a function `(str) -> int` for `Callable[[object], int]`.[[sol]]`bool` is a subclass of `int`. a) Yes: a Sequence is only read. b) No: somebody could append 7. c) Yes: it can handle every object, so also texts, and its bool is an int. d) No: the caller might pass a number, and the function can only handle texts.[[/ex]]
+
+[[sum: A type variable connects what goes in with what comes out | Read only: covariant; write: invariant; parameters of functions: contravariant | So accept Sequence and Mapping, and not list and dict | ParamSpec keeps the signature of decorated functions]]
+=== write-a-checker | A tiny type checker | Look over the tool's shoulder | 0 | search | after:generics
+mypy, Pyright and the newer ty read your program without running it. How can they know that `len(x) + "a"` goes wrong? You'll build a checker for a small part of Python. It reads the syntax tree and calculates with *types* instead of values.
+
+[[goals: Walk through a syntax tree | Calculate types for expressions | Narrow types after a condition]]
+
+## Calculating with types
+The module `ast` turns source text into a tree. A usual interpreter would calculate the *value* of each node. We calculate its *type*:
+
+[[run Expressions]]
+import ast
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value):
+            return type(value).__name__
+        case ast.Name(id=name):
+            return names.get(name) or error(node, f"unknown name {name}")
+        case ast.BinOp(left, op, right):
+            a, b = kind(left, names), kind(right, names)
+            if {a, b} <= {"int", "float"}:
+                return "float" if "float" in (a, b) or isinstance(op, ast.Div) else "int"
+            if a == b == "str" and isinstance(op, ast.Add):
+                return "str"
+            return error(node, f"{a} {type(op).__name__} {b} doesn't work")
+        case ast.Call(func=ast.Name(id=f), args=args):
+            takes, gives = FUNCTIONS[f]
+            for arg, want in zip(args, takes):
+                got = kind(arg, names)
+                if got not in want.split("|"):
+                    error(arg, f"{f} wants {want}, but gets {got}")
+            return gives
+
+FUNCTIONS = {"len": (["str"], "int"), "str": (["int|float|str"], "str"), "abs": (["int|float"], "float")}
+
+def error(node, text):
+    print(f"   column {node.col_offset}: {text}")
+    return "?"
+
+names = {"name": "str", "n": "int"}
+for line in ["n * 2 + 0.5", "name + str(n)", "name + n", "len(n)", "len(name) / m"]:
+    print(line)
+    result = kind(ast.parse(line, mode="eval").body, names)
+    print("   ->", result)
+[[/run]]
+
+Nothing was calculated, and no variable has a value. And yet the mistakes are found, *in every branch*, even in one that no test ever runs through. That's the strength of static checking. Its weakness: it has to be careful. `x / y` can go wrong if y is 0, but the checker knows nothing about this.
+
+## Statements, and narrowing
+In functions, types have to be *remembered*. And conditions change knowledge: after `if x is None: return`, x is certainly not None any more. This is called **narrowing**:
+
+[[run Functions with Optional]]
+import ast
+
+def check(source):
+    for f in ast.parse(source).body:
+        names = {a.arg: ast.unparse(a.annotation) for a in f.args.args}
+        print(f"{f.name}:", "; ".join(walk(f.body, names, ast.unparse(f.returns))) or "ok")
+
+def walk(body, names, returns):
+    for s in body:
+        match s:
+            case ast.Assign(targets=[ast.Name(id=name)], value=v):
+                names[name] = kind(v, names)
+            case ast.Return(value=v):
+                got = kind(v, names)
+                if got not in returns.split(" | "):
+                    yield f"line {s.lineno} returns {got}, promised was {returns}"
+            case ast.If(test=ast.Compare(left=ast.Name(id=name), ops=[op], comparators=[ast.Constant(value=None)])):
+                rest = " | ".join(t for t in names[name].split(" | ") if t != "None")
+                inside, outside = ("None", rest) if isinstance(op, ast.Is) else (rest, "None")
+                yield from walk(s.body, names | {name: inside}, returns)
+                yield from walk(s.orelse, names | {name: outside}, returns)
+                if isinstance(s.body[-1], ast.Return):          # whoever gets past here came from the other side
+                    names[name] = outside
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value): return "None" if value is None else type(value).__name__
+        case ast.Name(id=name): return names[name]
+        case ast.BinOp(left, _, right):
+            a, b = kind(left, names), kind(right, names)
+            return a if a == b else f"({a} with {b}?)"
+
+check("""
+def good(x: int | None) -> int:
+    if x is None:
+        return 0
+    return x + 1
+
+def bad(x: int | None) -> int:
+    return x + 1
+
+def wrong(x: int | None) -> str:
+    if x is not None:
+        return x
+    return "nothing"
+""")
+[[/run]]
+
+`good` and `bad` contain the same line `return x + 1`, and only in one of them is it right. The checker keeps book of what's known at each place, exactly as you do it in your head while reading.
+
+[[check: In what way is a type checker like the "step by step" view, and in what way not? || It's the same | *Both follow the program line by line, but the checker calculates with types instead of values, and goes into every branch | It runs the program backwards || So it checks all inputs at once, only less exactly.]]
+
+[[deep What no checker can do]]
+Whether a program ever reaches a certain line can't be decided in general (the halting problem). So every checker has to choose: does it report a few things that aren't errors, or does it overlook some errors? For types, Python's checkers choose a middle way, with `Any` as the emergency exit.
+
+There are languages whose checkers can prove much more. In **Rust**, it knows who owns a value and when it's released. In **Lean** or **Coq**, a type can say: "a *sorted* list with the same items as the input". If such a program is translated, it's proved to be correct. The price: one has to write the proof.
+[[/deep]]
+
+## Exercises
+[[try Core | Extend the checker]]
+Extend `kind` by two things: comparisons (`<`, `==` and so on give "bool", but `<`, `>`, `<=`, `>=` only between two numbers or two texts) and the conditional expression `a if c else b` (the condition must be "bool"; result: the common type, or "a | b" in this order if they're different). Raise a `TypeError` for errors.
+[[start]]
+import ast
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value):
+            return type(value).__name__
+        case ast.Name(id=name):
+            return names[name]
+    raise TypeError("unknown")
+
+def check(text, **names):
+    try:
+        return kind(ast.parse(text, mode="eval").body, names)
+    except TypeError:
+        return "error"
+[[tests]]
+check("n < 3", n="int") == "bool"
+check("n < 'a'", n="int") == "error"
+check("n == 'a'", n="int") == "bool"
+check("s < 'a'", s="str") == "bool"
+check("1.5 >= n", n="int") == "bool"
+check("1 if b else 2", b="bool") == "int"
+check("1 if n > 2 else 'x'", n="int") == "int | str"
+check("1 if n else 2", n="int") == "error"
+[[sol]]
+import ast
+
+def kind(node, names):
+    match node:
+        case ast.Constant(value):
+            return type(value).__name__
+        case ast.Name(id=name):
+            return names[name]
+        case ast.Compare(left=left, ops=[op], comparators=[right]):
+            a, b = kind(left, names), kind(right, names)
+            if not isinstance(op, (ast.Eq, ast.NotEq)) and not (a == b == "str" or {a, b} <= {"int", "float"}):
+                raise TypeError(f"{a} and {b} can't be ordered")
+            return "bool"
+        case ast.IfExp(test=test, body=yes, orelse=no):
+            if kind(test, names) != "bool":
+                raise TypeError("the condition isn't a bool")
+            a, b = kind(yes, names), kind(no, names)
+            return a if a == b else f"{a} | {b}"
+    raise TypeError("unknown")
+
+def check(text, **names):
+    try:
+        return kind(ast.parse(text, mode="eval").body, names)
+    except TypeError:
+        return "error"
+---
+Each rule is one case: "if the parts have these types, the whole has that one". In textbooks, they're written as fractions, with the conditions above the line and the conclusion below. Real checkers have hundreds of them, but none is more complicated in principle.
+[[/try]]
+
+[[ex Challenge]]`n == "a"` with n: int is allowed in Python, and always False. Should a checker complain?[[sol]]It's not an error, as the program runs. But it's nearly certainly a mistake: nobody compares things that can never be equal on purpose. mypy has the option `--strict-equality` for it, and Pyright reports it by default. It's a good example of the difference between "type error" (can't work) and "suspicious" (works, but surely isn't meant that way). Linters such as Ruff live from the second kind.[[/ex]]
+
+[[sum: A checker calculates with types instead of values, and looks into every branch | The syntax tree comes from `ast`, and each kind of node has a rule | After a condition, more is known: narrowing | No checker can find everything, or be right every time]]
+=== checkpoint-5
+What's the difference between `object` and `Any`? || None | *With object, you may do nothing until you've checked; with Any, the checker looks away | object is faster | Any is only for lists || And Any is contagious.
+Why is a `list[Cat]` no `list[Animal]`? || Python can't check it | *Somebody could put a dog into it | Cats aren't animals | For speed || Whoever may write needs the exact type.
+Which parameter type accepts the most for a function that only reads? || list[int] | *Iterable[int] or Sequence[int] | tuple[int] | Any || They're covariant, and accept lists, tuples and more.
+What does `def first[T](a: list[T]) -> T` say? || It returns any object | *The result has the type of the items | T is a class called T | The list must not be empty || The variable connects input and output.
+"Make illegal states unrepresentable" means || Check everything with if | *Choose types in which nonsense can't even be written down | No exceptions | Private attributes || For example one class per state.
+After `if x is None: return`, what does a checker know about x: int | None? || Nothing new | *It's an int | It's None | It's Any || That's narrowing.

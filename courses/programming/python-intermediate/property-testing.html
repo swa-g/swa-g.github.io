@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Let the computer invent the cases, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="Property-based testing.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/property-testing.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
+</head>
+<body data-course="python-intermediate" data-stop="property-testing">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="why-test" class=""></i><i data-stop="pytest-basics" class=""></i><i data-stop="fixtures-and-parameters" class=""></i><i data-stop="property-testing" class="now opt"></i><i data-stop="test-doubles" class="opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/fixtures-and-parameters.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/test-doubles.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 4: Testing<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Let the computer invent the cases</h1>
+<p class="lead">You write five examples, and the mistake is in the sixth. Why not let the computer try a thousand? The difficulty: it doesn't know the right answer. But there are statements that must hold for <i>every</i> input. This idea comes from Haskell (QuickCheck, 1999), and in Python the library is called Hypothesis.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Find properties that hold for all inputs</li><li>Generate random inputs and shrink a counterexample</li><li>Recognise the five most useful kinds of property</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#from-example-to-property">From example to property</a></li><li><a href="#shrinking">Shrinking</a></li><li><a href="#five-kinds-of-property">Five kinds of property</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="from-example-to-property">From example to property</h2>
+<p>Example: <code>sort([3, 1, 2]) == [1, 2, 3]</code>. Property: for <i>every</i> list, the result is sorted, and contains the same items as before. Let's build the tool ourselves:</p>
+<div class="widget"><h3>A thousand lists</h3><div class="py" data-key="property-testing-1"><script type="application/json">{"code": "import random\nfrom collections import Counter\n\ndef my_sort(a):                              # there's a mistake in here\n    if len(a) <= 1:\n        return a\n    p = a[0]\n    return my_sort([x for x in a if x < p]) + [p] + my_sort([x for x in a if x > p])\n\ndef is_right(a):\n    out = my_sort(a)\n    return all(x <= y for x, y in zip(out, out[1:])) and Counter(out) == Counter(a)\n\nrandom.seed(1)\nfor i in range(1000):\n    a = [random.randint(-20, 20) for _ in range(random.randint(0, 20))]\n    if not is_right(a):\n        print(f\"attempt {i}: wrong for {a}\")\n        break"}</script><noscript><pre>import random
+from collections import Counter
+
+def my_sort(a):                              # there&#x27;s a mistake in here
+    if len(a) &lt;= 1:
+        return a
+    p = a[0]
+    return my_sort([x for x in a if x &lt; p]) + [p] + my_sort([x for x in a if x &gt; p])
+
+def is_right(a):
+    out = my_sort(a)
+    return all(x &lt;= y for x, y in zip(out, out[1:])) and Counter(out) == Counter(a)
+
+random.seed(1)
+for i in range(1000):
+    a = [random.randint(-20, 20) for _ in range(random.randint(0, 20))]
+    if not is_right(a):
+        print(f&quot;attempt {i}: wrong for {a}&quot;)
+        break</pre></noscript></div></div>
+<p>Found at once. But what exactly is the problem with this list? It's long and confusing.</p>
+<h2 id="shrinking">Shrinking</h2>
+<p>So make the counterexample smaller, as long as it stays one: leave out items, bring numbers closer to 0. What remains is usually so small that you see the mistake immediately.</p>
+<div class="widget"><h3>Down to the core</h3><div class="py" data-key="property-testing-2"><script type="application/json">{"code": "from collections import Counter\n\ndef my_sort(a):\n    if len(a) <= 1:\n        return a\n    p = a[0]\n    return my_sort([x for x in a if x < p]) + [p] + my_sort([x for x in a if x > p])\n\ndef fails(a):\n    out = my_sort(a)\n    return not (all(x <= y for x, y in zip(out, out[1:])) and Counter(out) == Counter(a))\n\ndef smaller(a):\n    for i in range(len(a)):\n        yield a[:i] + a[i + 1:]                              # leave one out\n    for i, x in enumerate(a):\n        for y in {0, x // 2 if x > 0 else -(-x // 2)} - {x}:\n            yield [y if z == x else z for z in a]            # closer to 0, all equal ones together\n\ndef shrink(a):\n    while True:\n        for b in smaller(a):\n            if fails(b):\n                a = b\n                break\n        else:\n            return a\n\nprint(shrink([17, -3, 8, 12, -3, 5, 20, 8, 1]))"}</script><noscript><pre>from collections import Counter
+
+def my_sort(a):
+    if len(a) &lt;= 1:
+        return a
+    p = a[0]
+    return my_sort([x for x in a if x &lt; p]) + [p] + my_sort([x for x in a if x &gt; p])
+
+def fails(a):
+    out = my_sort(a)
+    return not (all(x &lt;= y for x, y in zip(out, out[1:])) and Counter(out) == Counter(a))
+
+def smaller(a):
+    for i in range(len(a)):
+        yield a[:i] + a[i + 1:]                              # leave one out
+    for i, x in enumerate(a):
+        for y in {0, x // 2 if x &gt; 0 else -(-x // 2)} - {x}:
+            yield [y if z == x else z for z in a]            # closer to 0, all equal ones together
+
+def shrink(a):
+    while True:
+        for b in smaller(a):
+            if fails(b):
+                a = b
+                break
+        else:
+            return a
+
+print(shrink([17, -3, 8, 12, -3, 5, 20, 8, 1]))</pre></noscript></div></div>
+<p><code>[0, 0]</code>: two equal numbers, and one disappears. The <code>x &gt; p</code> should be <code>x &gt;= p</code>, except for the pivot itself. In this way, Hypothesis turns monsters into examples that you can put into a bug report.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why isn't the property "the result is sorted" enough for a sorting function?</p><div class="opts"><button type="button">It is enough</button><button type="button">A function that always returns [] would pass</button><button type="button">It's too slow</button></div><p class="why" aria-live="polite" hidden>Always ask: which silly function would pass my test?</p></div>
+<h2 id="five-kinds-of-property">Five kinds of property</h2>
+<p>Inventing properties needs practice. Most of them belong to one of these families:</p>
+<div class="scroll"><table><thead><tr><th>Family</th><th>Example</th></tr></thead><tbody><tr><td><b>There and back</b></td><td><code>decode(encode(x)) == x</code>, <code>json.loads(json.dumps(x)) == x</code></td></tr><tr><td><b>Invariants</b></td><td>the sum of all balances stays the same, the length stays the same</td></tr><tr><td><b>Twice is like once</b></td><td><code>sorted(sorted(a)) == sorted(a)</code>, cleaning up twice changes nothing more</td></tr><tr><td><b>Two ways, one result</b></td><td>the fast version against the simple one</td></tr><tr><td><b>Related inputs</b></td><td>a larger shopping basket never costs less, sin(x + 2π) = sin(x)</td></tr></tbody></table></div>
+<p>The fourth one is the strongest, if there's a simple version. The fifth (<i>metamorphic testing</i>) helps where nobody knows the right result: in simulations, search engines and machine learning.</p>
+<div class="widget"><h3>There and back: a mistake in run-length encoding</h3><div class="py" data-key="property-testing-3"><script type="application/json">{"code": "import random\n\ndef pack(s):\n    out, i = \"\", 0\n    while i < len(s):\n        j = i\n        while j < len(s) and s[j] == s[i]:\n            j += 1\n        out += f\"{j - i}{s[i]}\"\n        i = j\n    return out\n\ndef unpack(t):\n    out = \"\"\n    for n, c in zip(t[::2], t[1::2]):\n        out += int(n) * c\n    return out\n\ndef works(s):\n    try:\n        return unpack(pack(s)) == s\n    except ValueError:                       # a crash is a mistake as well\n        return False\n\nrandom.seed(3)\nfor i in range(10_000):\n    s = \"\".join(random.choice(\"ab\") for _ in range(random.randint(0, 25)))\n    if not works(s):\n        print(\"attempt\", i, repr(s), \"->\", pack(s))\n        break\nelse:\n    print(\"nothing found in 10,000 attempts\")"}</script><noscript><pre>import random
+
+def pack(s):
+    out, i = &quot;&quot;, 0
+    while i &lt; len(s):
+        j = i
+        while j &lt; len(s) and s[j] == s[i]:
+            j += 1
+        out += f&quot;{j - i}{s[i]}&quot;
+        i = j
+    return out
+
+def unpack(t):
+    out = &quot;&quot;
+    for n, c in zip(t[::2], t[1::2]):
+        out += int(n) * c
+    return out
+
+def works(s):
+    try:
+        return unpack(pack(s)) == s
+    except ValueError:                       # a crash is a mistake as well
+        return False
+
+random.seed(3)
+for i in range(10_000):
+    s = &quot;&quot;.join(random.choice(&quot;ab&quot;) for _ in range(random.randint(0, 25)))
+    if not works(s):
+        print(&quot;attempt&quot;, i, repr(s), &quot;-&gt;&quot;, pack(s))
+        break
+else:
+    print(&quot;nothing found in 10,000 attempts&quot;)</pre></noscript></div></div>
+<p>Only from ten equal letters in a row on does it go wrong, since the number then has two digits. With five hand-written examples, you'd hardly have thought of it. And with an alphabet of 26 letters instead of 2, chance wouldn't have found it either! The <i>generator</i> decides what can be found. So choose small alphabets and small numbers, because then special cases such as repetitions are frequent.</p>
+<details class="deep"><summary><span><em>Go deeper</em> With Hypothesis it looks like this</span></summary><div><pre class="pycode">from hypothesis import given, strategies as st
+
+@given(st.text())
+def test_there_and_back(s):
+    assert unpack(pack(s)) == s
+
+@given(st.lists(st.integers()))
+def test_sort(a):
+    out = my_sort(a)
+    assert Counter(out) == Counter(a)
+    assert all(x &lt;= y for x, y in zip(out, out[1:]))</pre>
+<p>Hypothesis tries 100 inputs per test, prefers nasty ones (empty, 0, very large, strange Unicode characters), shrinks counterexamples, and remembers them in a small database, so that they're tried first next time. It can also test objects with a state: it invents sequences of operations (<i>stateful testing</i>), and shrinks these too. That's how serious errors have been found in databases and even in Python's own library.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Operations in a random order</h3><p>Here's a queue with a fixed size. It contains a mistake. Write <code>find(make, steps, rounds)</code>, which carries out random operations on <code>make(3)</code> and on a simple list in parallel, and returns the <i>first</i> sequence after which both differ, or None. Operations: ("put", number) and ("get",), chosen with <code>random.random()</code>. As the number, take the position in the sequence, so that all of them are different (why is that better than chance?). <code>put</code> returns False when it's full, and <code>get</code> returns None when it's empty.</p><div class="py" data-key="property-testing-4"><script type="application/json">{"code": "import random\n\nclass Ring:\n    def __init__(self, n): self.a, self.head, self.n = [None] * n, 0, 0\n    def put(self, x):\n        if self.n == len(self.a): return False\n        self.a[(self.head + self.n) % len(self.a)] = x\n        self.n += 1\n        return True\n    def get(self):\n        if self.n == 0: return None\n        x = self.a[self.head]\n        self.head = (self.head + 1) % len(self.a)\n        self.n -= 1\n        return x\n\nclass Broken(Ring):\n    def get(self):\n        x = super().get()\n        if self.head == 0 and self.n: self.head = 1\n        return x\n\ndef find(make, steps=12, rounds=500):\n    return None\n\ndef differs(make, ops):                # a helper for the tests: does this sequence show a difference?\n    q, model = make(3), []\n    for op in ops:\n        if op[0] == \"put\":\n            want = len(model) < 3\n            if want: model.append(op[1])\n            got = q.put(op[1])\n        else:\n            want, got = model.pop(0) if model else None, q.get()\n        if want != got: return True\n    return False\nrandom.seed(1)", "tests": "find(Ring) is None\ndiffers(Broken, find(Broken) or []) == True\ndiffers(Broken, (find(Broken) or [1])[:-1]) == False"}</script><noscript><pre>import random
+
+class Ring:
+    def __init__(self, n): self.a, self.head, self.n = [None] * n, 0, 0
+    def put(self, x):
+        if self.n == len(self.a): return False
+        self.a[(self.head + self.n) % len(self.a)] = x
+        self.n += 1
+        return True
+    def get(self):
+        if self.n == 0: return None
+        x = self.a[self.head]
+        self.head = (self.head + 1) % len(self.a)
+        self.n -= 1
+        return x
+
+class Broken(Ring):
+    def get(self):
+        x = super().get()
+        if self.head == 0 and self.n: self.head = 1
+        return x
+
+def find(make, steps=12, rounds=500):
+    return None
+
+def differs(make, ops):                # a helper for the tests: does this sequence show a difference?
+    q, model = make(3), []
+    for op in ops:
+        if op[0] == &quot;put&quot;:
+            want = len(model) &lt; 3
+            if want: model.append(op[1])
+            got = q.put(op[1])
+        else:
+            want, got = model.pop(0) if model else None, q.get()
+        if want != got: return True
+    return False
+random.seed(1)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import random
+
+class Ring:
+    def __init__(self, n): self.a, self.head, self.n = [None] * n, 0, 0
+    def put(self, x):
+        if self.n == len(self.a): return False
+        self.a[(self.head + self.n) % len(self.a)] = x
+        self.n += 1
+        return True
+    def get(self):
+        if self.n == 0: return None
+        x = self.a[self.head]
+        self.head = (self.head + 1) % len(self.a)
+        self.n -= 1
+        return x
+
+class Broken(Ring):
+    def get(self):
+        x = super().get()
+        if self.head == 0 and self.n: self.head = 1
+        return x
+
+def find(make, steps=12, rounds=500):
+    for _ in range(rounds):
+        q, model, done = make(3), [], []
+        for _ in range(steps):
+            if random.random() &lt; 0.6:
+                x = len(done)
+                done.append(("put", x))
+                want = len(model) &lt; 3
+                if want:
+                    model.append(x)
+                got = q.put(x)
+            else:
+                done.append(("get",))
+                want, got = model.pop(0) if model else None, q.get()
+            if want != got:
+                return done
+    return None
+
+def differs(make, ops):                # a helper for the tests: does this sequence show a difference?
+    q, model = make(3), []
+    for op in ops:
+        if op[0] == "put":
+            want = len(model) &lt; 3
+            if want: model.append(op[1])
+            got = q.put(op[1])
+        else:
+            want, got = model.pop(0) if model else None, q.get()
+        if want != got: return True
+    return False
+random.seed(1)</pre><p>The plain list is the <i>model</i>: slow perhaps, but certainly right. The mistake shows itself only after the ring has gone round once, so after about eight operations in the right order. If two of the numbers were equal by chance, a swapped one might go unnoticed: that's why they're all different. Hardly anybody writes such a test by hand.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>Find at least three properties for a function <code>split_bill(amount, people)</code> that divides an amount in cents as fairly as possible.<details><summary>Show solution</summary><div>1. The sum of the parts is exactly the amount: no cent disappears. 2. There are as many parts as people. 3. The largest and the smallest part differ by at most 1 cent. 4. All parts are whole numbers ≥ 0. 5. Related inputs: twice the amount never gives anyone less. The first three together already determine the result, up to the order. A beautiful case: the properties <i>are</i> the complete description.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Koen Claessen, John Hughes: <i>QuickCheck: A Lightweight Tool for Random Testing of Haskell Programs</i>, 2000</li><li>The documentation of Hypothesis (hypothesis.readthedocs.io)</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A property holds for every input, and the computer looks for a counterexample</li><li>Shrinking turns a large counterexample into a small one</li><li>There and back, invariants, twice is like once, two ways, related inputs</li><li>Small alphabets and small numbers find more</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/fixtures-and-parameters.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Fixtures and parameters</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/test-doubles.html"><span>Replacing the outside world</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
+</body>
+</html>

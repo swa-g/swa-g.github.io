@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=20">
+  <link rel="stylesheet" href="/assets/courses.css?v=21">
 </head>
 <body data-course="python-intermediate" data-stop="fixtures-and-parameters">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="why-test" class=""></i><i data-stop="pytest-basics" class=""></i><i data-stop="fixtures-and-parameters" class="now "></i><i data-stop="test-doubles" class="opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/pytest-basics.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/test-doubles.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="why-test" class=""></i><i data-stop="pytest-basics" class=""></i><i data-stop="fixtures-and-parameters" class="now "></i><i data-stop="property-testing" class="opt"></i><i data-stop="test-doubles" class="opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/pytest-basics.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/property-testing.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 4: Testing</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Fixtures and parameters</h1>
 <p class="lead">After twenty tests you notice that they all start the same way, and that ten of them differ only in two numbers. pytest has an answer to both.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Run one test with many values</li><li>Prepare test data with fixtures</li><li>Use temporary files</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#one-test-many-cases">One test, many cases</a></li><li><a href="#fixtures-what-a-test-needs">Fixtures: what a test needs</a></li><li><a href="#built-in-fixtures">Built-in fixtures</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Run one test with many values</li><li>Prepare test data with fixtures</li><li>Use temporary files</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#one-test-many-cases">One test, many cases</a></li><li><a href="#fixtures-what-a-test-needs">Fixtures: what a test needs</a></li><li><a href="#built-in-fixtures">Built-in fixtures</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">How fixtures find their way</a></li><li><a href="#deep-2">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="one-test-many-cases">One test, many cases</h2>
 <div class="widget"><h3>parametrize</h3><div class="py" data-key="fixtures-and-parameters-1"><script type="application/json">{"code": "import pytest\n\ndef is_palindrome(text):\n    letters = [c.lower() for c in text if c.isalpha()]\n    return letters == letters[::-1]\n\n@pytest.mark.parametrize(\"text, expected\", [\n    (\"level\", True),\n    (\"Never odd or even\", True),\n    (\"python\", False),\n    (\"\", True),\n    (\"Ab\", False),\n])\ndef test_palindrome(text, expected):\n    assert is_palindrome(text) == expected", "pytest": true}</script><noscript><pre>import pytest
 
@@ -123,15 +123,86 @@ def test_square(n, expected):
 @cases((1, 1), (2, 4), (3, 6), (4, 16))
 def test_square(n, expected):
     assert n * n == expected</pre></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> How fixtures find their way</span></summary><div><p>A test function has a parameter called <code>account</code>, and pytest calls the function <code>account</code>. There's no magic in it: pytest reads the <i>signature</i> of the test, looks for a fixture of the same name, reads the signature of this one as well, and so on. So it's a graph of dependencies, and it's worked through in topological order.</p>
+<div class="widget"><h3>Fixtures in 15 lines</h3><div class="py" data-key="fixtures-and-parameters-5"><script type="application/json">{"code": "import inspect\n\nfixtures, log = {}, []\ndef fixture(f):\n    fixtures[f.__name__] = f\n    return f\n\ndef call(f, ready, closing):\n    values = {}\n    for name in inspect.signature(f).parameters:\n        if name not in ready:\n            result = call(fixtures[name], ready, closing)\n            if inspect.isgenerator(result):          # with yield: clean up later\n                closing.append(result)\n                result = next(result)\n            ready[name] = result\n        values[name] = ready[name]\n    return f(**values)\n\ndef run(test):\n    closing = []\n    call(test, {}, closing)\n    for g in reversed(closing):\n        next(g, None)                                # the part after yield\n\n@fixture\ndef db():\n    log.append(\"open db\"); yield [\"Ana\"]; log.append(\"close db\")\n@fixture\ndef user(db): return db[0]\n\ndef test_user(db, user):\n    log.append(f\"test with {user}\")\nrun(test_user)\nprint(log)"}</script><noscript><pre>import inspect
+
+fixtures, log = {}, []
+def fixture(f):
+    fixtures[f.__name__] = f
+    return f
+
+def call(f, ready, closing):
+    values = {}
+    for name in inspect.signature(f).parameters:
+        if name not in ready:
+            result = call(fixtures[name], ready, closing)
+            if inspect.isgenerator(result):          # with yield: clean up later
+                closing.append(result)
+                result = next(result)
+            ready[name] = result
+        values[name] = ready[name]
+    return f(**values)
+
+def run(test):
+    closing = []
+    call(test, {}, closing)
+    for g in reversed(closing):
+        next(g, None)                                # the part after yield
+
+@fixture
+def db():
+    log.append(&quot;open db&quot;); yield [&quot;Ana&quot;]; log.append(&quot;close db&quot;)
+@fixture
+def user(db): return db[0]
+
+def test_user(db, user):
+    log.append(f&quot;test with {user}&quot;)
+run(test_user)
+print(log)</pre></noscript></div></div>
+<p><code>db</code> is needed twice, but opened only once per test: that's what <code>ready</code> is for. With <code>scope="module"</code> this memory simply lives longer.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Cases from a table</h3><p>Domain experts like to write test cases in a table. Write <code>cases(text)</code>, which reads a table like the one below and returns a list of (inputs, expected): numbers become <code>int</code> or <code>float</code>, "yes"/"no" become True and False, and everything else stays a text. The last column is the expected result. Ignore the header and empty lines.</p><div class="py" data-key="fixtures-and-parameters-6"><script type="application/json">{"code": "def cases(text):\n    return []\n\nTABLE = \"\"\"\nage | member | price\n5   | no     | 0\n30  | yes    | 7.5\n30  | no     | full\n\n70  | yes    | 5\n\"\"\"", "tests": "cases(TABLE) == [((5, False), 0), ((30, True), 7.5), ((30, False), \"full\"), ((70, True), 5)]\ncases(\"a | b\") == []\ntype(cases(TABLE)[0][1]) is int"}</script><noscript><pre>def cases(text):
+    return []
+
+TABLE = &quot;&quot;&quot;
+age | member | price
+5   | no     | 0
+30  | yes    | 7.5
+30  | no     | full
+
+70  | yes    | 5
+&quot;&quot;&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def cases(text):
+    def value(s):
+        s = s.strip()
+        if s in ("yes", "no"):
+            return s == "yes"
+        for kind in (int, float):
+            try:
+                return kind(s)
+            except ValueError:
+                pass
+        return s
+    lines = [line for line in text.splitlines() if line.strip()][1:]
+    rows = [[value(c) for c in line.split("|")] for line in lines]
+    return [(tuple(r[:-1]), r[-1]) for r in rows]
+
+TABLE = """
+age | member | price
+5   | no     | 0
+30  | yes    | 7.5
+30  | no     | full
+
+70  | yes    | 5
+"""</pre><p>Then it's <code>@pytest.mark.parametrize("inputs, expected", cases(TABLE))</code>. Such tables can be read and extended by people who can't program, and that's worth a lot.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>parametrize runs one test with many sets of values</li><li>A fixture prepares what a test needs, fresh for each test</li><li>tmp_path, capsys and monkeypatch come with pytest</li><li>Tests must not depend on each other</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/pytest-basics.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>pytest</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/test-doubles.html"><span>Replacing the outside world</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/pytest-basics.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>pytest</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/property-testing.html"><span>Let the computer invent the cases</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-intermediate/outline.js?v=20"></script>
-  <script src="/assets/course-widgets.js?v=20"></script>
-  <script src="/assets/courses.js?v=20"></script>
-  <script src="/assets/course-python.js?v=20"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=21"></script>
+  <script src="/assets/course-widgets.js?v=21"></script>
+  <script src="/assets/courses.js?v=21"></script>
+  <script src="/assets/course-python.js?v=21"></script>
 </body>
 </html>

@@ -1,0 +1,504 @@
+=== waiting-or-working
+[[deep Latency and throughput]]
+Two numbers that are often mixed up. **Latency**: how long does *one* request take? **Throughput**: how many are finished per second? A bus has a worse latency than a taxi, and a much better throughput.
+
+**Little's law** connects them, and it holds for every stable system, whatever it looks like inside:
+
+number in the system = throughput · latency
+
+If your server handles 200 requests per second, and each takes 0.5 seconds, then 100 are on their way at the same time on average. So you need room for 100 open connections. And if you may only have 10 at once, it can be at most 20 per second. No cleverness in the code can change that, only a shorter latency or more at the same time.
+[[/deep]]
+
+[[deep The GIL, more precisely]]
+In the standard build of CPython, only one thread carries out Python bytecode at a time. The lock changes hands every 5 milliseconds, or as soon as a thread waits. Why does it exist? Every object has a counter that says how many references there are to it. If two threads changed it at once without protection, objects would be released too early. One large lock is the simplest protection, and makes programs with a single thread fast.
+
+What it does *not* mean: that your program is safe. `x += 1` consists of several instructions, and the change can come in between.
+
+NumPy and other libraries release the GIL while they calculate. So threads are worthwhile for them. And since Python 3.13 there's a separate build *without* the GIL ("free-threaded"), which has been officially supported since 3.14. With it, threads really do calculate in parallel. Single threads are a little slower in it, and each library has to be adapted.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Simulate the queue]]
+Jobs arrive at the times `arrive` (sorted) and take `take` seconds each. There are k workers. Each job goes to the worker who's free first. Write `finish_times(arrive, take, k)`, the list of finishing times, with a heap.
+[[start]]
+import heapq
+
+def finish_times(arrive, take, k):
+    return [a + t for a, t in zip(arrive, take)]
+[[tests]]
+finish_times([0, 0, 0], [5, 5, 5], 1) == [5, 10, 15]
+finish_times([0, 0, 0], [5, 5, 5], 2) == [5, 5, 10]
+finish_times([0, 1, 10], [3, 3, 3], 1) == [3, 6, 13]
+finish_times([0, 0, 1, 1], [4, 1, 1, 9], 2) == [4, 1, 2, 11]
+finish_times([], [], 3) == []
+[[sol]]
+import heapq
+
+def finish_times(arrive, take, k):
+    free = [0] * k                         # when each worker is free again
+    out = []
+    for a, t in zip(arrive, take):
+        end = max(a, heapq.heappop(free)) + t
+        heapq.heappush(free, end)
+        out.append(end)
+    return out
+---
+With this function, you can ask questions before you build anything: what does a third worker gain? What happens with twice as many requests? Such simulations often show that the bottleneck is somewhere else than you thought.
+[[/try]]
+[[/deep]]
+=== asyncio
+[[deep What happens at await]]
+`await x` means: "I can't go on before x is finished. Somebody else may take over until then." The **event loop** keeps a list of tasks that can go on, and a heap of alarm clocks. It takes a task, lets it run until the next `await` that really has to wait, and takes the next one. So a change can happen *only at an await*. Between two awaits, your code runs undisturbed.
+
+That's the great advantage over threads: you can see in the source text where somebody else might interfere. But it does happen there:
+
+[[run Lost between read and write]]
+import asyncio
+
+seats = 1
+
+async def book(name):
+    global seats
+    if seats > 0:                       # look ...
+        await asyncio.sleep(0.01)       # ... ask the bank; meanwhile the others get their turn ...
+        seats -= 1                      # ... and write
+        return f"{name} has a seat"
+    return f"{name} goes home"
+
+async def safe_book(name, lock):
+    async with lock:                    # look, ask and write as one unit
+        return await book(name)
+
+async def main():
+    global seats
+    print(await asyncio.gather(book("Ana"), book("Ben")), "seats left:", seats)
+    seats, lock = 1, asyncio.Lock()
+    print(await asyncio.gather(safe_book("Ana", lock), safe_book("Ben", lock)), "seats left:", seats)
+
+asyncio.run(main())
+[[/run]]
+[[/deep]]
+
+[[deep Cancelling, and cleaning up]]
+A task can be cancelled: with a time limit, by a `TaskGroup` in which another one failed, or with `task.cancel()`. Then a `CancelledError` is raised inside the task, at the `await` where it's waiting. So `finally` and `async with` work as usual.
+
+[[run Stopped halfway]]
+import asyncio
+
+async def download(name, log):
+    log.append(f"open {name}")
+    try:
+        await asyncio.sleep(1)
+        log.append(f"finished {name}")
+    except asyncio.CancelledError:
+        log.append(f"cancelled {name}")
+        raise                                    # always pass it on!
+    finally:
+        log.append(f"close {name}")
+
+async def main():
+    log = []
+    try:
+        async with asyncio.timeout(0.05):
+            await asyncio.gather(download("a", log), download("b", log))
+    except TimeoutError:
+        log.append("too slow")
+    print(log)
+
+asyncio.run(main())
+[[/run]]
+
+`CancelledError` isn't a subclass of `Exception`, on purpose: `except Exception` lets it through. A bare `except:` swallows it, and then the task can't be stopped any more.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | As soon as one has an answer]]
+Three servers have the same data. Write `fastest(*jobs)`: starts all coroutines, returns the result of the first one that *succeeds*, and cancels the others. If all of them fail, raise the last error.
+[[start]]
+import asyncio
+
+async def fastest(*jobs):
+    return (await asyncio.gather(*jobs))[0]
+
+log = []
+async def server(name, seconds, fail=False):
+    try:
+        await asyncio.sleep(seconds)
+        if fail:
+            raise ConnectionError(name)
+        return name
+    except asyncio.CancelledError:
+        log.append(name)
+        raise
+
+async def main():
+    a = await fastest(server("slow", 0.2), server("broken", 0.01, True), server("quick", 0.03))
+    try:
+        b = await fastest(server("x", 0.01, True), server("y", 0.02, True))
+    except ConnectionError as e:
+        b = str(e)
+    return a, b
+
+answer = asyncio.run(main())
+[[tests]]
+answer == ("quick", "y")
+log == ["slow"]
+[[sol]]
+import asyncio
+
+async def fastest(*jobs):
+    tasks = [asyncio.create_task(j) for j in jobs]
+    try:
+        for next_one in asyncio.as_completed(tasks):
+            try:
+                return await next_one
+            except Exception as e:
+                error = e
+        raise error
+    finally:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)        # wait until they've really cleaned up
+
+log = []
+async def server(name, seconds, fail=False):
+    try:
+        await asyncio.sleep(seconds)
+        if fail:
+            raise ConnectionError(name)
+        return name
+    except asyncio.CancelledError:
+        log.append(name)
+        raise
+
+async def main():
+    a = await fastest(server("slow", 0.2), server("broken", 0.01, True), server("quick", 0.03))
+    try:
+        b = await fastest(server("x", 0.01, True), server("y", 0.02, True))
+    except ConnectionError as e:
+        b = str(e)
+    return a, b
+
+answer = asyncio.run(main())
+---
+Large web services do this systematically (*hedged requests*): if the answer hasn't come after the usual time, ask a second server. The average hardly changes, but the slowest one percent becomes much faster. Careful: in Python, the name `e` is deleted after the except block, so the error needs a second name.
+[[/try]]
+[[/deep]]
+=== your-own-event-loop | Your own event loop | asyncio in forty lines | 0 | cycle | after:asyncio
+How does `await asyncio.sleep(1)` manage to wait without blocking? You already have all the parts: generators that pause, a queue and a heap with alarm clocks. Put together, they're an event loop, and it runs real `async` functions.
+
+[[goals: Explain what await does, down to the yield | Build a loop with tasks and timers | Add a queue on which tasks wait for each other]]
+
+## A coroutine is a generator in disguise
+An `async def` function returns a coroutine when it's called. It has `send`, `throw` and `close`, just like a generator. `await x` passes everything through to x, like `yield from`. At the very bottom, somebody has to really `yield`: an object with an `__await__` method.
+
+[[run Drive it by hand]]
+class Pause:
+    def __init__(self, message): self.message = message
+    def __await__(self):
+        answer = yield self.message          # this goes up to whoever called send
+        return answer
+
+async def inner():
+    x = await Pause("give me a number")
+    return 2 * x
+
+async def outer():
+    return await inner() + await Pause("and another one")
+
+c = outer()                                  # nothing has run yet
+print("->", c.send(None))
+print("->", c.send(10))
+try:
+    c.send(5)
+except StopIteration as e:
+    print("result:", e.value)
+[[/run]]
+
+The message passes through two levels of `await` without any of them noticing it. That's the whole secret: **`await` is a tunnel between the loop on the outside and the place at the bottom that's waiting for something.**
+
+## The loop
+Now the message becomes an order to the loop: "wake me up in t seconds".
+
+[[run asyncio, built by yourself]]
+import heapq
+from collections import deque
+
+class Sleep:
+    def __init__(self, seconds): self.seconds = seconds
+    def __await__(self):
+        yield self
+
+class Task:
+    def __init__(self, coro): self.coro, self.result, self.done, self.waiting = coro, None, False, []
+    def __await__(self):                     # await task: wait until it's finished
+        if not self.done:
+            yield self
+        return self.result
+
+class Loop:
+    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0
+
+    def start(self, coro):
+        task = Task(coro)
+        self.ready.append(task)
+        return task
+
+    def run(self, coro):
+        main = self.start(coro)
+        while self.ready or self.alarms:
+            if not self.ready:                                       # nobody can go on: jump to the next alarm
+                self.time, _, task = heapq.heappop(self.alarms)
+                self.ready.append(task)
+            task = self.ready.popleft()
+            try:
+                wish = task.coro.send(None)
+            except StopIteration as e:
+                task.done, task.result = True, e.value
+                self.ready.extend(task.waiting)                      # wake up all who were waiting for it
+                continue
+            if isinstance(wish, Sleep):
+                self.number += 1
+                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, task))
+            else:
+                wish.waiting.append(task)
+        return main.result
+
+loop = Loop()
+
+async def cook(dish, minutes):
+    print(f"{loop.time:>3} {dish} on the stove")
+    await Sleep(minutes)
+    print(f"{loop.time:>3} {dish} ready")
+    return dish
+
+async def dinner():
+    tasks = [loop.start(cook("rice", 15)), loop.start(cook("curry", 25)), loop.start(cook("tea", 4))]
+    return [await t for t in tasks]
+
+print(loop.run(dinner()), "after", loop.time, "minutes")
+[[/run]]
+
+25 minutes instead of 44, with a single thread. Replace the jump in time by real waiting, and the loop is usable. The real asyncio additionally asks the operating system: "Which of these 5,000 network connections has received something?" (`epoll`, `kqueue`). That's just another source of wake-up calls.
+
+[[check: What happens in this loop if a task calls `time.sleep(5)`? || Only this task waits | *The whole loop stands still for 5 seconds | The loop cancels the task || `send` only returns when the task says yield. Until then, nobody else gets a turn.]]
+
+## Producer and consumer
+Tasks often work hand in hand: some fetch, others process. Between them is a **queue** with limited room. Whoever takes from an empty one waits, and whoever puts into a full one as well. So a fast producer is slowed down automatically (*backpressure*), instead of filling up the memory.
+
+[[run With the real asyncio]]
+import asyncio
+
+async def producer(queue, n):
+    for i in range(n):
+        await queue.put(i)                       # waits if it's full
+        print(f"+{i}", end=" ")
+
+async def consumer(queue, name, results):
+    while True:
+        x = await queue.get()                    # waits if it's empty
+        await asyncio.sleep(0.01)                # the work
+        results.append((name, x * x))
+        print(f"{name}:{x}", end=" ")
+        queue.task_done()
+
+async def main():
+    queue, results = asyncio.Queue(maxsize=2), []
+    workers = [asyncio.create_task(consumer(queue, name, results)) for name in "AB"]
+    await producer(queue, 6)
+    await queue.join()                           # until everything has been processed
+    for w in workers:
+        w.cancel()                               # they'd wait forever otherwise
+    print("\n", sorted(x for _, x in results))
+
+asyncio.run(main())
+[[/run]]
+
+[[deep Structured concurrency]]
+Started tasks are like `goto`: they run somewhere, and nobody knows for how long, or what happens with their errors. Nathaniel J. Smith put forward a counter-proposal in 2018: a task may only be started within a *block*, and the block ends only when all its tasks have finished. So the life of the tasks follows the structure of the program, like that of local variables.
+
+`asyncio.TaskGroup` is this block. Its rules: if a task fails, all the others are cancelled, and the errors come together in an `ExceptionGroup` (to be caught with `except*`). If you have the choice, always take it instead of a bare `create_task`. An additional trap: the loop keeps only a *weak* reference to tasks. If you don't store the result of `create_task` anywhere, the task can disappear in the middle of its work.
+[[/deep]]
+
+## Exercises
+[[try Core | An event for everybody]]
+Add an `Event` to the small loop: `await event.wait()` waits until somebody calls `event.set()`. Then all those who were waiting go on, in the order of their arrival. Whoever comes later doesn't wait at all. Tip: `wait` can yield any object with a list `waiting`, just like `Task`.
+[[start]]
+import heapq
+from collections import deque
+
+class Sleep:
+    def __init__(self, seconds): self.seconds = seconds
+    def __await__(self): yield self
+
+class Loop:
+    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0
+    def start(self, coro): self.ready.append(coro)
+    def run(self):
+        while self.ready or self.alarms:
+            if not self.ready:
+                self.time, _, coro = heapq.heappop(self.alarms)
+                self.ready.append(coro)
+            coro = self.ready.popleft()
+            try:
+                wish = coro.send(None)
+            except StopIteration:
+                continue
+            if isinstance(wish, Sleep):
+                self.number += 1
+                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, coro))
+            else:
+                wish.waiting.append(coro)
+
+class Event:
+    def __init__(self, loop):
+        self.loop, self.waiting, self.is_set = loop, [], False
+    async def wait(self):
+        pass
+    def set(self):
+        pass
+
+loop, log = Loop(), []
+start = Event(loop)
+async def runner(name, late=0):
+    await Sleep(late)
+    await start.wait()
+    log.append((loop.time, name))
+async def referee():
+    await Sleep(3)
+    log.append((loop.time, "bang"))
+    start.set()
+for c in (runner("Ana"), runner("Ben", 1), runner("Cleo", 7), referee()):
+    loop.start(c)
+loop.run()
+[[tests]]
+log == [(3, "bang"), (3, "Ana"), (3, "Ben"), (7, "Cleo")]
+[[sol]]
+import heapq
+from collections import deque
+
+class Sleep:
+    def __init__(self, seconds): self.seconds = seconds
+    def __await__(self): yield self
+
+class Loop:
+    def __init__(self): self.ready, self.alarms, self.time, self.number = deque(), [], 0, 0
+    def start(self, coro): self.ready.append(coro)
+    def run(self):
+        while self.ready or self.alarms:
+            if not self.ready:
+                self.time, _, coro = heapq.heappop(self.alarms)
+                self.ready.append(coro)
+            coro = self.ready.popleft()
+            try:
+                wish = coro.send(None)
+            except StopIteration:
+                continue
+            if isinstance(wish, Sleep):
+                self.number += 1
+                heapq.heappush(self.alarms, (self.time + wish.seconds, self.number, coro))
+            else:
+                wish.waiting.append(coro)
+
+class Event:
+    def __init__(self, loop):
+        self.loop, self.waiting, self.is_set = loop, [], False
+    def __await__(self):
+        yield self
+    async def wait(self):
+        if not self.is_set:
+            await self
+    def set(self):
+        self.is_set = True
+        self.loop.ready.extend(self.waiting)
+        self.waiting.clear()
+
+loop, log = Loop(), []
+start = Event(loop)
+async def runner(name, late=0):
+    await Sleep(late)
+    await start.wait()
+    log.append((loop.time, name))
+async def referee():
+    await Sleep(3)
+    log.append((loop.time, "bang"))
+    start.set()
+for c in (runner("Ana"), runner("Ben", 1), runner("Cleo", 7), referee()):
+    loop.start(c)
+loop.run()
+---
+The whole mechanism is a list of those who are waiting. Locks, semaphores and queues are built in the same way: whoever can't go on puts himself on a list, and whoever changes something wakes somebody up.
+[[/try]]
+
+[[ex Challenge]]Why does one have to write `async` and `await` everywhere ("coloured functions")? Couldn't Python pause any function by itself?[[sol]]It could: Go does it, and for Python there's `gevent`. Every function may then pause at any call. In return, one can't see any more where somebody else might interfere, and one is back to locks as with threads. Besides, an ordinary function lives on the C stack of its caller, and would need a stack of its own. `await` makes the places visible at which the world can change. The price is that the whole chain of callers must take part, up to `asyncio.run`. Whether that's a good trade has been argued about since 2015.[[/ex]]
+
+[[read: Nathaniel J. Smith: *Notes on structured concurrency, or: Go statement considered harmful*, 2018 | David Beazley: *Python Concurrency From the Ground Up*, a talk in which a loop is built live]]
+
+[[sum: `await` passes everything through, down to a real yield | The loop has a queue of ready tasks and a heap of alarms | Queues between tasks slow down the faster side | A TaskGroup gives tasks a clear beginning and end]]
+=== threads-and-processes
+[[deep Which tool protects what?]]
+| Tool | What for
+| `Lock` | only one at a time in a section
+| `RLock` | the same, but the owner may enter again
+| `Semaphore(n)` | at most n at a time
+| `Event` | many wait for one signal
+| `Condition` | wait until a certain state is reached
+| `queue.Queue` | hand over work, with everything built in
+
+The best advice fits into one sentence: **don't share data, hand it over**. If each thread works on its own data, and results travel through a `Queue`, there are no race conditions, and no locks are needed. The locks are in the queue, and there they've been tested for 25 years.
+
+If you do need locks: hold them for as short a time as possible, never call foreign code while holding one, and always acquire several in the same order. That's how deadlocks are avoided.
+[[/deep]]
+
+[[deep What sharing costs between processes]]
+Each process has its own memory. Arguments and results have to be packed into bytes (`pickle`), sent and unpacked. Three consequences:
+
+- Lambdas, open files and generators can't be sent.
+- If the work is small and the data is large, it gets *slower*. A rule of thumb: each package should keep a process busy for at least 10 milliseconds. `map(..., chunksize=100)` puts small tasks together.
+- Large arrays shouldn't be sent at all, but shared: `multiprocessing.shared_memory`, or a file that all of them open with `numpy.memmap`.
+
+Since Python 3.14, there's another possibility: **subinterpreters** (`InterpreterPoolExecutor`), several Pythons in a single process, each with its own GIL. They start faster than processes, and share as little.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | All interleavings]]
+Two threads each carry out a list of steps. Write `outcomes(a, b, start)`: the *set* of all possible results if the steps are mixed in every possible way (within a thread, the order is kept). A step is a function that takes a dictionary and returns a new one. The result is the value of `"x"` at the end.
+[[start]]
+def outcomes(a, b, start):
+    return set()
+
+def read(who):  return lambda s: {**s, who: s["x"]}
+def write(who): return lambda s: {**s, "x": s[who] + 1}
+unsafe = lambda who: [read(who), write(who)]
+def both(who):  return lambda s: {**s, "x": s["x"] + 1}
+[[tests]]
+outcomes(unsafe("a"), unsafe("b"), {"x": 0}) == {1, 2}
+outcomes([both("a")], [both("b")], {"x": 0}) == {2}
+outcomes(unsafe("a") * 3, unsafe("b") * 3, {"x": 0}) == {2, 3, 4, 5, 6}
+outcomes([], unsafe("b"), {"x": 5}) == {6}
+[[sol]]
+def outcomes(a, b, start):
+    if not a and not b:
+        return {start["x"]}
+    found = set()
+    if a:
+        found |= outcomes(a[1:], b, a[0](start))
+    if b:
+        found |= outcomes(a, b[1:], b[0](start))
+    return found
+
+def read(who):  return lambda s: {**s, who: s["x"]}
+def write(who): return lambda s: {**s, "x": s[who] + 1}
+unsafe = lambda who: [read(who), write(who)]
+def both(who):  return lambda s: {**s, "x": s["x"] + 1}
+---
+Each of them adds 1 three times, and the result can be 2! (A reads 0. B finishes two of its rounds. A writes 1. B reads 1. A finishes. B writes 2.) Tests hardly ever find this. Programs that really try *all* interleavings, such as TLA+ or Loom, do. Amazon checks its storage services that way.
+[[/try]]
+[[/deep]]
+=== checkpoint-6
+A server handles 50 requests per second, and each takes 0.2 s. How many are on their way at once? || 250 | *10 | 50 | 0.2 || Little's law: throughput · latency.
+Where can another task interfere in async code? || Anywhere | *Only at an await | Never | At each function call || That's why one can see it in the source text.
+What does `await` do technically? || It starts a thread | *It passes a yield from the bottom up to the event loop, and the answer back | It waits actively | It starts a process || Like `yield from`.
+What does a queue with `maxsize` bring? || Speed | *A producer that's too fast is slowed down | Less code | Sorted data || Backpressure.
+Why must a `CancelledError` be passed on? || Otherwise it's printed | *Otherwise the task can't be stopped | It's faster | It must not || Clean up, then `raise`.
+What's the simplest way to avoid race conditions? || Many locks | *Share no data, and hand it over through queues | Wait a little | Global variables || The locks are then in the queue.
