@@ -1,0 +1,307 @@
+# Project: from website to insight
+=== plan-the-study | Plan it | A question, a source, a path | 20 | map
+Now everything comes together. An online bookshop (ours, invented for this purpose) lists its books on several pages. Your question: **what makes a book expensive, and where are the bargains?**
+
+[[goals: Start from a question | Plan the stages from raw data to the answer | Decide beforehand what would count as an answer]]
+
+## The question first
+"Let's look at the data" leads nowhere. Write down what you want to know:
+
+1. How do prices differ by genre?
+2. Does a better rating mean a higher price?
+3. Which books are much cheaper than you'd expect, given their number of pages and genre?
+
+## The path
+[[code plain]]
+raw pages   ->   table   ->   clean table   ->   figures and charts   ->   answer
+ save first      Beautiful    pandas             groupby, Matplotlib,      a few
+ (Chapter 5)     Soup         (Chapter 2)        scikit-learn              sentences
+[[/code]]
+
+Each stage writes a file that the next one reads. If something's wrong, you start again at that stage and not from the beginning.
+
+[[check: Why write down beforehand what would answer question 2? || For the teacher | *Otherwise you look for patterns until you find one, and in chance there's always one | To save time || For example: "a clear correlation, and it holds within each genre, too".]]
+
+[[ex Core]]Choose a question of your own for which data is available on the web. Write down: the question, the source, whether you may use it, which columns you need, and what would be an answer.[[sol]]For example: "Do trains from Ljubljana arrive late more often when it snows?" Source: timetable data and weather API, both with an official interface. Columns: date, train, planned and real arrival, snowfall. Answer: the average delay on days with and without snow, with an interval, compared for the same train.[[/ex]]
+
+[[sum: Question, source, stages, answer | Each stage writes a file for the next one | Decide what counts as an answer before you look]]
+=== collect-and-clean | Collect and clean | From HTML to a clean table | 45 | bug
+Two pages have been saved. They contain everything that real pages contain: advertisements, missing prices, two currencies and a duplicate.
+
+[[goals: Read several pages robustly | Write a cleaning function with checks]]
+
+[[try Core | Collect]]
+Write `collect(files)`. It returns a DataFrame with the columns `title`, `genre`, `pages`, `stars` and `price`, all as **texts** exactly as on the page (without blank space at the ends), and None where something is missing. Advertisements have no `data-kind="book"`.
+[[file p1.html]]
+<article data-kind="book"><h3>The Long Road</h3><em>novel</em><span class="p">320 pages</span><span class="s">4.5</span><b>€ 18.90</b></article>
+<article class="ad"><h3>Reading lamps, 20% off</h3></article>
+<article data-kind="book"><h3>Stars and Dust</h3><em>science</em><span class="p">210 pages</span><span class="s">4.0</span><b>€ 24.00</b></article>
+<article data-kind="book"><h3> Night Train </h3><em>Crime</em><span class="p">280 pages</span><span class="s">3.5</span></article>
+[[file p2.html]]
+<article data-kind="book"><h3>Stars and Dust</h3><em>science</em><span class="p">210 pages</span><span class="s">4.0</span><b>€ 24.00</b></article>
+<article data-kind="book"><h3>Cold Case</h3><em>crime</em><span class="p">350 pages</span><b>$ 11.00</b></article>
+[[start]]
+from pathlib import Path
+from bs4 import BeautifulSoup
+import pandas as pd
+
+def collect(files):
+    return pd.DataFrame(columns=["title", "genre", "pages", "stars", "price"])
+
+df = collect(["p1.html", "p2.html"])
+print(df)
+[[tests]]
+df.shape == (5, 5)
+df["title"].tolist() == ["The Long Road", "Stars and Dust", "Night Train", "Stars and Dust", "Cold Case"]
+int(df["price"].isna().sum()) == 1
+df["price"].iloc[0] == "€ 18.90"
+[[sol]]
+from pathlib import Path
+from bs4 import BeautifulSoup
+import pandas as pd
+
+def collect(files):
+    places = {"title": "h3", "genre": "em", "pages": ".p", "stars": ".s", "price": "b"}
+    rows = []
+    for name in files:
+        soup = BeautifulSoup(Path(name).read_text(encoding="utf-8"), "html.parser")
+        for book in soup.select('article[data-kind="book"]'):
+            found = {column: book.select_one(selector) for column, selector in places.items()}
+            rows.append({column: e.text.strip() if e else None for column, e in found.items()})
+    return pd.DataFrame(rows, columns=list(places))
+
+df = collect(["p1.html", "p2.html"])
+print(df)
+---
+The dictionary `places` holds everything that depends on the page. If the shop gets a new design, you only change these five entries.
+[[/try]]
+
+[[try Core | Clean]]
+Write `clean(df)`. Return a new table: no duplicates, genre in small letters, `pages` as a whole number, `stars` as a float, and a column `euros` as a float (dollars times 0.9) in place of `price`. Rows without a price are dropped.
+[[start]]
+import pandas as pd
+
+raw = pd.DataFrame({
+    "title": ["The Long Road", "Stars and Dust", "Night Train", "Stars and Dust", "Cold Case"],
+    "genre": ["novel", "science", "Crime", "science", "crime"],
+    "pages": ["320 pages", "210 pages", "280 pages", "210 pages", "350 pages"],
+    "stars": ["4.5", "4.0", "3.5", "4.0", None],
+    "price": ["€ 18.90", "€ 24.00", None, "€ 24.00", "$ 11.00"]})
+
+def clean(df):
+    return df
+
+df = clean(raw)
+print(df)
+[[tests]]
+df["title"].tolist() == ["The Long Road", "Stars and Dust", "Cold Case"]
+df["euros"].round(2).tolist() == [18.9, 24.0, 9.9]
+df["genre"].tolist() == ["novel", "science", "crime"]
+df["pages"].sum() == 880
+"price" not in df.columns
+raw.shape == (5, 5)
+[[sol]]
+import pandas as pd
+
+raw = pd.DataFrame({
+    "title": ["The Long Road", "Stars and Dust", "Night Train", "Stars and Dust", "Cold Case"],
+    "genre": ["novel", "science", "Crime", "science", "crime"],
+    "pages": ["320 pages", "210 pages", "280 pages", "210 pages", "350 pages"],
+    "stars": ["4.5", "4.0", "3.5", "4.0", None],
+    "price": ["€ 18.90", "€ 24.00", None, "€ 24.00", "$ 11.00"]})
+
+def clean(df):
+    df = df.drop_duplicates().dropna(subset=["price"]).copy()
+    df["genre"] = df["genre"].str.lower()
+    df["pages"] = df["pages"].str.extract(r"(\d+)")[0].astype(int)
+    df["stars"] = pd.to_numeric(df["stars"], errors="coerce")
+    amount = df["price"].str.extract(r"([\d.]+)")[0].astype(float)
+    df["euros"] = amount.where(~df["price"].str.startswith("$"), amount * 0.9)
+    return df.drop(columns="price")
+
+df = clean(raw)
+print(df)
+---
+`str.extract` with a pattern takes the number out of the text. Write down in your report that one book had no price and was dropped.
+[[/try]]
+
+[[check: You drop books without a price. When would that distort the result? || Never | *If mainly expensive books have "price on request" | If there are duplicates || Gaps are rarely pure chance. Look at which rows you lose.]]
+
+[[sum: Put everything that depends on the page into one place | Collect as text, and convert when cleaning | Note what was dropped, and why]]
+=== analyse | Analyse | Three questions, three answers | 45 | search
+Here's the larger data set, already cleaned: 240 books. Now to the questions.
+
+[[goals: Answer questions with figures and charts | Look for a third factor | Find bargains with a model]]
+
+## Question 1 and 2
+[[run By genre and by stars]]
+import numpy as np, pandas as pd
+import matplotlib.pyplot as plt
+
+def books(n=240, seed=62):                     # makes the same data every time
+    rng = np.random.default_rng(seed)
+    genre = rng.choice(["novel", "crime", "science", "art"], n, p=[.4, .3, .2, .1])
+    pages = rng.normal(pd.Series(genre).map({"novel": 340, "crime": 320, "science": 260, "art": 180}), 60).clip(80).round()
+    euros = pd.Series(genre).map({"novel": 9, "crime": 7, "science": 17, "art": 32}) + 0.022 * pages + rng.normal(0, 2, n)
+    stars = (3.6 + pd.Series(genre).map({"novel": 0, "crime": -.2, "science": .4, "art": .6}) + rng.normal(0, .4, n)).clip(1, 5).round(1)
+    return pd.DataFrame({"genre": genre, "pages": pages, "stars": stars, "euros": euros.round(2)})
+
+df = books()
+print(df.groupby("genre").agg(books=("euros", "size"), euros=("euros", "median"), stars=("stars", "mean")).round(2).sort_values("euros"))
+print("\nstars and price, all books:", round(df["stars"].corr(df["euros"]), 2))
+for g, part in df.groupby("genre"):
+    print(f"   only {g:<8}", round(part["stars"].corr(part["euros"]), 2))
+
+fig, ax = plt.subplots(figsize=(7, 4))
+for g, part in df.groupby("genre"):
+    ax.scatter(part["stars"], part["euros"], s=18, label=g)
+ax.set_xlabel("stars"); ax.set_ylabel("euros"); ax.legend()
+ax.set_title("Good ratings look expensive, but it's the genre", loc="left")
+plt.show()
+[[/run]]
+
+Over all the books, better ratings go with higher prices. But **within** each genre, the connection disappears. Art books are both expensive and well rated. The genre was the third factor. If you'd stopped after the first number, your answer would have been wrong.
+
+[[check: A colleague says: "Our data shows that better books cost more." What do you answer? || That's right | *Only because of the genre: within a genre, there's no connection | Ratings are always wrong || That's the value of the plan: "it must hold within each genre, too".]]
+
+## Question 3: bargains
+What *should* a book cost, given its genre and pages? Let a simple model learn it, and look at where the real price is far below:
+
+[[try Core | Find the bargains]]
+Write `bargains(df, n)`. Train a linear regression for `euros` on `pages` and the genre (one-hot, with `pd.get_dummies`). Return the row labels of the n books whose price lies furthest **below** the prediction, the largest gap first.
+[[start]]
+import numpy as np, pandas as pd
+from sklearn.linear_model import LinearRegression
+
+def bargains(df, n):
+    return df["euros"].nsmallest(n).index.tolist()
+
+rng = np.random.default_rng(0)
+df = pd.DataFrame({"genre": ["novel", "art"] * 40, "pages": rng.integers(100, 500, 80)})
+df["euros"] = df["genre"].map({"novel": 8, "art": 30}) + 0.02 * df["pages"] + rng.normal(0, 0.5, 80)
+df.loc[17, "euros"] -= 12
+df.loc[42, "euros"] -= 7
+print(df.loc[bargains(df, 2)])
+[[tests]]
+bargains(df, 2) == [17, 42]
+len(bargains(df, 5)) == 5
+[[sol]]
+import numpy as np, pandas as pd
+from sklearn.linear_model import LinearRegression
+
+def bargains(df, n):
+    X = pd.get_dummies(df[["pages", "genre"]], columns=["genre"]).astype(float)
+    expected = LinearRegression().fit(X, df["euros"]).predict(X)
+    return (df["euros"] - expected).nsmallest(n).index.tolist()
+
+rng = np.random.default_rng(0)
+df = pd.DataFrame({"genre": ["novel", "art"] * 40, "pages": rng.integers(100, 500, 80)})
+df["euros"] = df["genre"].map({"novel": 8, "art": 30}) + 0.02 * df["pages"] + rng.normal(0, 0.5, 80)
+df.loc[17, "euros"] -= 12
+df.loc[42, "euros"] -= 7
+print(df.loc[bargains(df, 2)])
+---
+The cheapest books aren't the bargains. An art book for 25 euros can be one, if 35 would be normal. Here the model isn't supposed to predict the future, so no test data is needed: it's the yardstick.
+[[/try]]
+
+[[sum: A connection over everything can disappear within the groups | Look for the third factor | A model can serve as a yardstick for what's normal]]
+=== present-the-result | Present it | One page that convinces | 30 | flag
+The best analysis is worthless if nobody understands it. The last step is often the most neglected.
+
+[[goals: Put the answer first | State limits honestly | Show one figure for each message]]
+
+## The answer comes first
+People read from the top and stop when they've had enough. So turn your way of working round: first the result, then the reason, and the method at the end.
+
+[[code plain]]
+Prices depend on the genre, not on the rating.
+
+Art books cost 36 euros on average, and crime novels 14. Within a genre,
+better rated books aren't more expensive. So for a good book, you needn't pay more.
+
+Basis: 240 books from one shop, January 2027. 9 books without a price are missing.
+We can't say whether this also holds for other shops.
+[[/code]]
+
+Three parts: the message, the numbers behind it, and the limits. The last part doesn't make you look weak. It makes you credible.
+
+## One figure for the message
+[[run The final chart]]
+import numpy as np, pandas as pd
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(62)
+genre = rng.choice(["novel", "crime", "science", "art"], 240, p=[.4, .3, .2, .1])
+pages = rng.normal(pd.Series(genre).map({"novel": 340, "crime": 320, "science": 260, "art": 180}), 60).clip(80)
+df = pd.DataFrame({"genre": genre, "euros": pd.Series(genre).map({"novel": 9, "crime": 7, "science": 17, "art": 32}) + 0.022 * pages + rng.normal(0, 2, 240)})
+
+order = df.groupby("genre")["euros"].median().sort_values().index
+fig, ax = plt.subplots(figsize=(7, 3.4), layout="constrained")
+for k, g in enumerate(order):
+    prices = df.loc[df["genre"] == g, "euros"]
+    ax.scatter(prices, k + rng.uniform(-.18, .18, len(prices)), s=12, color="#b9c2cc")
+    m = prices.median()
+    ax.plot([m, m], [k - .32, k + .32], color="#d35400", linewidth=4)
+    ax.text(m, k + .38, f"{m:.0f} €", ha="center", color="#d35400", weight="bold")
+ax.set_yticks(range(len(order)), order)
+ax.spines[["top", "right", "left"]].set_visible(False); ax.tick_params(left=False)
+ax.set_xlabel("price in euros (each point is a book)")
+ax.set_title("The genre makes the price", loc="left", weight="bold")
+plt.show()
+[[/run]]
+
+Here you see every single book *and* the median. Bars would have hidden how much the prices vary.
+
+[[check: What belongs in the first sentence of your report? || The method | *The answer to the question | The source of the data || Whoever reads only one sentence should have the most important thing.]]
+
+## Make it repeatable
+In half a year, someone will ask: "Is that still true?" If your program goes from the raw pages to the chart in one run, you answer with one command. So: everything in scripts, nothing by hand, and the raw data kept.
+
+[[try Core | The sentence from the data]]
+Write `summary(df)`. It returns the sentence `art is the most expensive genre (median 35 €), crime the cheapest (14 €).` with the values calculated from the table, rounded to whole euros.
+[[start]]
+import pandas as pd
+
+def summary(df):
+    return ""
+
+df = pd.DataFrame({"genre": ["art", "crime", "art", "crime", "novel"], "euros": [30.0, 14.4, 40.0, 13.0, 20.0]})
+print(summary(df))
+[[tests]]
+summary(df) == "art is the most expensive genre (median 35 €), crime the cheapest (14 €)."
+[[sol]]
+import pandas as pd
+
+def summary(df):
+    m = df.groupby("genre")["euros"].median()
+    top, low = m.idxmax(), m.idxmin()
+    return f"{top} is the most expensive genre (median {m[top]:.0f} €), {low} the cheapest ({m[low]:.0f} €)."
+
+df = pd.DataFrame({"genre": ["art", "crime", "art", "crime", "novel"], "euros": [30.0, 14.4, 40.0, 13.0, 20.0]})
+print(summary(df))
+---
+If numbers in a text are calculated and not typed, they can never be out of date.
+[[/try]]
+
+## You've finished Python Advanced
+You can fetch data, clean it, calculate, draw, test and learn from it. That's the whole chain of a data scientist. What's next: take the question that you wrote down in the first lesson of this chapter, and answer it with real data. And if the last chapters made you curious about how machines learn, the **Machine Learning** course will go on from exactly here.
+
+[[sum: The answer first, then the numbers, then the limits | Show the data, not only the average | One run from the raw data to the chart]]
+=== checkpoint-7 | Final test | Questions on the whole course | 15+5 | star
+From arrays to insight.
+
+[[quiz]]
+`a[a > 0].mean()` calculates || the share of positive values | *the average of the positive values | the sum | True || The mask filters first.
+Shape (50, 4), and you want one value per column. || axis=1 | *axis=0 | axis=4 | no axis || The 50 rows should disappear.
+"Average rent per city" in pandas: || df.mean("city") | *df.groupby("city")["rent"].mean() | df["city"].mean() | df.sort_values("rent") || "Per" means groupby.
+After a merge, there are more rows than before. Why? || pandas is broken | *A key occurs several times in the other table | Gaps were filled | It's sorted || Every matching pair gives a row.
+Which chart shows a distribution? || A line | *A histogram | A pie | A heat map || It counts values per interval.
+What's wrong with bars that start at 50? || Nothing | *They exaggerate differences | They're too short | The colour || The eye compares lengths.
+What does the p-value assume? || That there's an effect | *That there's no real difference | That the data is normal | Nothing || And then it says how surprising the data would be.
+Where do you look first when you need data from a website? || In the HTML | *For an API or a download | In the cache | For a proxy || Scraping is the second choice.
+A model has 1.00 on the training data. What do you know? || It's perfect | *Almost nothing, until it's been tested on new data | It's too simple | The data is good || It may have learned everything by heart.
+Price and rating are related, but not within the genres. What's behind it? || Chance | *The genre as a third factor | A mistake in the program | Too little data || Always look within the groups.
++ `curve_fit` gives 2.1 ± 3.0 for a value. What does it mean? || A good result | *The data hardly determines this value | The value is 5.1 | An error || The uncertainty is larger than the value itself.
++ Why a pipeline in place of scaling beforehand? || Shorter code | *The test data doesn't influence the preparation | It's faster | It needs less memory || No leakage.
++ What should a report begin with? || The data source | The method | *The answer | The limits || Then the numbers, and then the limits.
+[[/quiz]]

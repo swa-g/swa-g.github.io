@@ -1,0 +1,319 @@
+# SciPy: tools for science
+=== curve-fitting | Fit a curve | From points to a law | 35+10 | fn
+You've measured how a cup of tea cools down. The points scatter a little. Which law is behind them, and how warm will it be in an hour? SciPy finds the best values for your formula.
+
+[[goals: Fit a formula to data | Judge how well it fits | Find the minimum of a function]]
+
+## curve_fit
+Write your formula as a function: first the variable, then the unknown values. `curve_fit` looks for the values with which the sum of the squared distances is smallest.
+
+[[run Cooling tea]]
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.optimize import curve_fit
+
+minutes = np.array([0, 5, 10, 15, 20, 30, 40, 50])
+temp = np.array([88.5, 76.0, 66.9, 59.2, 52.6, 43.1, 36.8, 32.1])
+
+def cooling(t, room, start, rate):
+    return room + (start - room) * np.exp(-rate * t)
+
+values, spread = curve_fit(cooling, minutes, temp, p0=[20, 90, 0.03])
+errors = np.sqrt(np.diag(spread))
+for name, v, e in zip(["room", "start", "rate"], values, errors):
+    print(f"{name:>5}: {v:.3f} ± {e:.3f}")
+print(f"after 60 minutes: {cooling(60, *values):.1f} °C")
+
+t = np.linspace(0, 70, 200)
+fig, ax = plt.subplots(figsize=(6, 3.5))
+ax.plot(t, cooling(t, *values), color="#d35400", label="fitted law")
+ax.scatter(minutes, temp, label="measured", zorder=3)
+ax.set_xlabel("minutes"); ax.set_ylabel("°C"); ax.legend(); plt.show()
+[[/run]]
+
+`p0` are first guesses. With good ones, the search succeeds; with bad ones, it may get stuck. The errors tell you how reliable the values are.
+
+[[check: The fitted room temperature is 21.3 ± 0.9. What does the 0.9 mean? || The thermometer is broken | *The uncertainty of this value, judging by the scatter of the points | The distance to the next point || Two measurements more at the end would reduce it, because there the curve approaches the room temperature.]]
+
+## Find a minimum
+Fitting is a special case of *optimising*: change values until a function is as small as possible.
+
+[[run The best can]]
+import numpy as np
+from scipy.optimize import minimize_scalar, minimize
+
+def metal(r):                          # surface of a can with a volume of 500 cm³
+    height = 500 / (np.pi * r ** 2)
+    return 2 * np.pi * r ** 2 + 2 * np.pi * r * height
+
+best = minimize_scalar(metal, bounds=(1, 20), method="bounded")
+print(f"radius {best.x:.2f} cm, height {500 / (np.pi * best.x ** 2):.2f} cm, metal {best.fun:.0f} cm²")
+
+# two variables: the point with the smallest total distance to four towns
+towns = np.array([[0, 0], [10, 0], [3, 8], [9, 7]])
+result = minimize(lambda p: np.hypot(*(towns - p).T).sum(), x0=[5, 5])
+print("meeting point:", result.x.round(2))
+[[/run]]
+
+The optimal can is as high as it is wide. Real cans are often taller, because there are other goals than saving metal.
+
+[[myth: The minimum that minimize finds is the best there is. || It finds a valley near the starting point. There may be a deeper one elsewhere. Start from several points, or use differential_evolution, which searches globally.]]
+
+[[deep Overfitting]]
+A polynomial with enough degrees hits every point exactly and is useless all the same:
+
+[[run]]
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(1)
+x = np.linspace(0, 10, 9); y = 2 * x + 3 + rng.normal(0, 3, 9)
+t = np.linspace(-0.3, 11, 300)
+fig, ax = plt.subplots(figsize=(6, 3.5))
+for degree in (1, 8):
+    ax.plot(t, np.polyval(np.polyfit(x, y, degree), t), label=f"degree {degree}")
+ax.scatter(x, y, zorder=3, color="black"); ax.set_ylim(-10, 40); ax.legend(); plt.show()
+[[/run]]
+
+The curve of degree 8 has learned the *chance* in the data. Between the points and beyond them, it's nonsense. You'll meet this again in machine learning.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A straight line]]
+Write `line(x, y)`, which fits y = a·x + b and returns (a, b), rounded to two digits. `np.polyfit(x, y, 1)` does it.
+[[start]]
+import numpy as np
+
+def line(x, y):
+    return 0, 0
+[[tests]]
+line([0, 1, 2, 3], [1, 3, 5, 7]) == (2.0, 1.0)
+line([1, 2, 3], [2, 2, 2]) == (0.0, 2.0)
+[[sol]]
+import numpy as np
+
+def line(x, y):
+    a, b = np.polyfit(x, y, 1)
+    return round(float(a), 2) + 0.0, round(float(b), 2)
+[[/try]]
+
+[[try Core | Growth]]
+Bacteria grow like N = N₀ · e^(k·t). Write `doubling_time(t, n)`. Fit N₀ and k with `curve_fit` (guess: n[0] and 0.1) and return the time for doubling, ln 2 / k, rounded to one digit.
+[[start]]
+import numpy as np
+from scipy.optimize import curve_fit
+
+def doubling_time(t, n):
+    return 0.0
+
+t = np.array([0, 1, 2, 3, 4, 5.0])
+n = 100 * np.exp(0.3 * t)
+[[tests]]
+doubling_time(t, n) == 2.3
+doubling_time(t, 7 * 2 ** (t / 4)) == 4.0
+[[sol]]
+import numpy as np
+from scipy.optimize import curve_fit
+
+def doubling_time(t, n):
+    (n0, k), _ = curve_fit(lambda t, n0, k: n0 * np.exp(k * t), t, n, p0=[n[0], 0.1])
+    return round(float(np.log(2) / k), 1)
+
+t = np.array([0, 1, 2, 3, 4, 5.0])
+n = 100 * np.exp(0.3 * t)
+[[/try]]
+
+[[sum: curve_fit finds the values for your formula, with their uncertainty | Good first guesses matter | minimize finds a nearby minimum, not always the lowest | A curve through every point has learned the noise]]
+=== statistics | Is it chance? | Distributions and tests | 40+10 | scale
+The new website sells 12 percent more than the old one. Is it better, or was it luck? Statistics gives an answer, and it also says how certain it is.
+
+[[goals: Describe data with mean, spread and distribution | Run a t-test and read the p-value correctly | Estimate uncertainty by resampling]]
+
+## Simulate chance first
+Before any formula: what does pure chance look like? Mix up the groups, and see how often a difference this large comes about by itself:
+
+[[run A permutation test]]
+import numpy as np
+rng = np.random.default_rng(0)
+old = np.array([12, 15, 11, 14, 13, 12, 16, 11, 13, 14])
+new = np.array([14, 17, 13, 16, 12, 18, 15, 14, 16, 15])
+real = new.mean() - old.mean()
+
+both = np.concatenate([old, new])
+by_chance = []
+for _ in range(5000):
+    rng.shuffle(both)
+    by_chance.append(both[10:].mean() - both[:10].mean())
+p = np.mean(np.abs(by_chance) >= abs(real))
+print(f"difference {real:.2f}, by chance at least this large in {p:.1%} of cases")
+[[/run]]
+
+If the new website were no better, mixing wouldn't matter. Only rarely does a difference this large appear. So chance alone is an unlikely explanation.
+
+## The t-test
+SciPy calculates the same with a formula:
+
+[[run ttest_ind]]
+from scipy import stats
+old = [12, 15, 11, 14, 13, 12, 16, 11, 13, 14]
+new = [14, 17, 13, 16, 12, 18, 15, 14, 16, 15]
+result = stats.ttest_ind(new, old, equal_var=False)
+print(f"p = {result.pvalue:.4f}")
+interval = result.confidence_interval(0.95)
+print(f"the difference lies between {interval.low:.2f} and {interval.high:.2f} (95% interval)")
+[[/run]]
+
+**The p-value** is the probability of a difference at least this large *if there were really none*. It is **not** the probability that the new website is better.
+
+[[check: p = 0.03. What's correct? || The new version is better with a probability of 97% | *If there were no difference, we'd see one this large in 3% of cases | 3% of customers are happier || The p-value starts from "no difference" and says how surprising the data then is.]]
+
+Small differences become "significant" with enough data, without being important. So always state **how large** the difference is, with its interval, and not just p.
+
+[[predict]]
+from scipy import stats
+same = [5, 6, 7, 8]
+print(stats.ttest_ind(same, same).pvalue)
+[[opts]]
+0.0 | 0.5 | *1.0 || There's no difference at all. Any result would be at least as large, so the probability is 1.
+[[/predict]]
+
+[[myth: If I test 20 things and one has p < 0.05, I've found something. || With 20 tests and no real effect, you expect one such hit by pure chance. Decide beforehand what you test, or correct for the number of tests.]]
+
+[[deep Bootstrap: uncertainty for everything]]
+For the median or other figures, there's often no simple formula. Draw from your own data *with replacement* again and again, and see how much the figure varies:
+
+[[run]]
+import numpy as np
+from scipy.stats import bootstrap
+income = np.array([1400, 1600, 1550, 2100, 1800, 1700, 9000, 1900, 1650, 2200])
+r = bootstrap((income,), np.median, rng=np.random.default_rng(1))
+print("median", np.median(income), "95% interval", r.confidence_interval)
+print("mean  ", income.mean(), "pulled up by a single value")
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Related?]]
+Write `related(x, y)`. It returns the correlation rounded to two digits, and True if p < 0.05. `stats.pearsonr(x, y)` returns both numbers.
+[[start]]
+from scipy import stats
+
+def related(x, y):
+    return 0.0, False
+[[tests]]
+related([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]) == (1.0, True)
+related([1, 2, 3, 4], [3, 1, 4, 2]) == (0.0, False)
+[[sol]]
+from scipy import stats
+
+def related(x, y):
+    r, p = stats.pearsonr(x, y)
+    return round(float(r), 2) + 0.0, bool(p < 0.05)
+---
+Related doesn't mean *caused by*. Ice cream sales and sunburn rise together, and the sun is behind both.
+[[/try]]
+
+[[try Core | Your own permutation test]]
+Write `chance(a, b, n, seed)`: the share of n random mixes in which the absolute difference of the means is at least as large as the real one.
+[[start]]
+import numpy as np
+
+def chance(a, b, n=2000, seed=0):
+    return 1.0
+[[tests]]
+chance([1, 2, 3, 2, 1, 2], [8, 9, 7, 9, 8, 8]) < 0.01
+chance([1, 2, 3, 4], [2, 3, 1, 4]) == 1.0
+0.2 < chance([5, 6, 7, 8], [6, 7, 8, 9]) < 0.6
+[[sol]]
+import numpy as np
+
+def chance(a, b, n=2000, seed=0):
+    rng = np.random.default_rng(seed)
+    both, k = np.concatenate([a, b]).astype(float), len(a)
+    real = abs(np.mean(a) - np.mean(b))
+    hits = 0
+    for _ in range(n):
+        rng.shuffle(both)
+        hits += abs(both[:k].mean() - both[k:].mean()) >= real - 1e-12
+    return hits / n
+---
+The tiny `1e-12` protects against rounding errors when two equal values are compared.
+[[/try]]
+
+[[sum: Ask what chance alone would produce | The p-value assumes that there's no difference | State the size of the effect with its interval | Many tests produce chance hits]]
+=== simulate-and-integrate | Let it run | Differential equations | 35+5 | cycle | opt
+How does a pandemic spread? How far does a ball fly with air resistance? Such questions have no formula to look up. But you know how things *change*, and SciPy calculates the rest.
+
+[[goals: Describe a change with a function | Solve it with solve_ivp | Integrate numerically]]
+
+## You know the change, and look for the course
+In the SIR model, people are healthy (S), infected (I) or recovered (R). Every day, infections grow with the number of meetings between S and I, and some of the infected recover:
+
+[[run An epidemic]]
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp
+
+def change(t, state, contact, recover):
+    s, i, r = state
+    infected, healed = contact * s * i, recover * i
+    return [-infected, infected - healed, healed]
+
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True, layout="constrained")
+for ax, contact in zip(axes, (0.45, 0.22)):
+    run = solve_ivp(change, (0, 160), [0.99, 0.01, 0], args=(contact, 0.1), t_eval=np.linspace(0, 160, 300))
+    for y, name in zip(run.y, ["healthy", "infected", "recovered"]):
+        ax.plot(run.t, y, label=name)
+    ax.set_title(f"contact {contact}: at most {run.y[1].max():.0%} ill at once", loc="left"); ax.set_xlabel("day")
+axes[0].legend(); axes[0].set_ylabel("share of the population"); plt.show()
+[[/run]]
+
+`solve_ivp` takes the change, the period and the starting state. It chooses the step size itself: small where a lot happens, large where it's calm. Halving the contacts doesn't halve the peak, it flattens it far more. Such surprises are the reason for simulating.
+
+[[check: What do you have to write yourself? || The formula for the course over time | *Only how the state changes at a given moment | The step size || The course follows from the changes, and that's the solver's work.]]
+
+## Areas: quad
+[[run Integrals]]
+import numpy as np
+from scipy.integrate import quad
+area, error = quad(lambda x: np.exp(-x ** 2), -np.inf, np.inf)
+print(area, np.sqrt(np.pi), error)
+[[/run]]
+
+There's no elementary formula for this area from 0 to 1, say. Numerically it's one line.
+
+[[myth: A model that fits the past predicts the future. || The equations assume that everyone meets everyone and that nobody changes their behaviour. Models are good for comparing "what if", and less good as prophecies.]]
+
+## Exercises
+[[try Core | With air resistance]]
+A ball falls with the acceleration 9.81 − 0.05 · v². Write `speed_after(seconds)`, the speed after starting from rest, rounded to one digit. Use `solve_ivp` with one state.
+[[start]]
+from scipy.integrate import solve_ivp
+
+def speed_after(seconds):
+    return 9.81 * seconds
+[[tests]]
+speed_after(0.1) == 1.0
+speed_after(30) == 14.0
+[[sol]]
+from scipy.integrate import solve_ivp
+
+def speed_after(seconds):
+    run = solve_ivp(lambda t, y: [9.81 - 0.05 * y[0] ** 2], (0, seconds), [0], rtol=1e-8)
+    return round(float(run.y[0, -1]), 1)
+---
+In the end the speed stays at 14.0 m/s. There, gravity and air resistance cancel out: 0.05 · 14² ≈ 9.81.
+[[/try]]
+
+[[sum: Describe the change, and solve_ivp calculates the course | quad calculates areas | Models help to compare scenarios]]
+=== checkpoint-4 | Checkpoint | Questions on the whole chapter | 10 | flag
+Tools are only as good as the questions you ask with them.
+
+[[quiz]]
+What does curve_fit make as small as possible? || The number of points | *The sum of the squared distances to the points | The errors of the thermometer | The formula || That's called "least squares".
+What's p0 in curve_fit? || The result | *The first guess for the unknown values | The p-value | The first point || The search starts there.
+minimize finds || the best of all minima | *a minimum near the start | the average | an error || Try several starting points.
+p = 0.20 means || no difference, proved | *a difference this large isn't unusual by chance | 20% better | the test failed || "Not shown" isn't "shown not to be".
+What should you state along with p? || The name of the test only | *How large the difference is, with an interval | Nothing | The date || Significant doesn't mean important.
+What does a curve through all noisy points show? || The true law | *Overfitting: it has learned the chance | A good fit | Too little data || It fails between and beyond the points.
+Two quantities are strongly correlated. What follows? || One causes the other | *They vary together, and the reason is open | Nothing at all | The data is wrong || A third factor may be behind both.
+[[/quiz]]

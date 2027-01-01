@@ -29,7 +29,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "10"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "11"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -117,6 +117,7 @@ def items(s):
 
 def check(m):
     q, opts, why = [x.strip() for x in m.group(1).split("||")]
+    q, why = inline(q), inline(why)
     opts = [o.strip() for o in opts.split(" | ")]
     right = [i for i, o in enumerate(opts) if o.startswith("*")]
     assert len(right) == 1, "a quick check needs exactly one right answer: " + q
@@ -283,9 +284,9 @@ def md(s, lead=False):
 
 
 def expand(s):
-    s = re.sub(r"\[\[check: (.*?)\]\]", check, s)
+    s = re.sub(r"\[\[check: (.*?)\]\](?=[ \t]*(?:\n|$))", check, s)
     s = re.sub(r"\[\[myth: (.*?) \|\| (.*?)\]\]", r'<div class="myth"><p><b>Common mistake:</b> “\1”</p><p>\2</p></div>', s)
-    s = re.sub(r"\[\[sum: (.*?)\]\]", lambda m: '<div class="summary"><h2>Key points</h2><ul>%s</ul></div>' % items(m.group(1)), s)
+    s = re.sub(r"\[\[sum: (.*?)\]\](?=[ \t]*(?:\n|$))", lambda m: '<div class="summary"><h2>Key points</h2><ul>%s</ul></div>' % items(m.group(1)), s)
     s = re.sub(r"\[\[read: (.*?)\]\]\s*$", lambda m: '<div class="reading"><h3>Read further</h3><ul>%s</ul></div>' % items(m.group(1)), s)
     def ex(m):
         h = '<div class="ex"><small class="lvl">%s</small>%s<details><summary>Show solution</summary><div>%s</div></details></div>' % m.groups()

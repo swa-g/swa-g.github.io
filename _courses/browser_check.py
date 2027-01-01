@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Opens every page of a course in a real browser, in both modes, wide and narrow, and runs all its code there.
-Needs: pip install playwright.    python3 _courses/browser_check.py python-fundamentals [--pages] [--code]"""
+Needs: pip install playwright.    python3 _courses/browser_check.py python-fundamentals [--pages] [--code] [--fresh]
+--fresh starts Python anew for every lesson, as for a student."""
 import functools, http.server, importlib.util, json, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
 sys.dont_write_bytecode = True
@@ -13,8 +14,8 @@ LOOK = r"""()=>{const W=innerWidth,bad=[...document.querySelectorAll('main *')].
   const empty=[...document.querySelectorAll('[data-widget]')].filter(e=>e.textContent.trim().length<10).map(e=>e.dataset.widget);
   return {over:document.documentElement.scrollWidth-W,bad,empty,deepOpen:[...document.querySelectorAll('details.deep')].every(d=>d.open),deepShut:[...document.querySelectorAll('details.deep')].every(d=>!d.open),raw:(/\*\*|(^|\s)\*[a-z]+|\[\[|\x00|`/.exec([...document.querySelectorAll('main p,main li,main td,main h2,main h3,main summary,main button')].map(x=>x.cloneNode(true)).map(x=>{x.querySelectorAll('code,script,pre').forEach(y=>y.remove());return x.textContent}).join(' '))||[null])[0],
   next:(document.querySelector('.finish [data-go=next]')||{}).hidden?null:(document.querySelector('.finish [data-go=next]')||{}).href}}"""
-RUN = """async ([worker,jobs])=>{let w=new Worker(worker,{type:'module'});const wait=(send,ms)=>new Promise(r=>{let t=setTimeout(()=>r({fail:'TIMEOUT'}),ms);w.onmessage=e=>{if(e.data.ready||e.data.res||e.data.fail){clearTimeout(t);r(e.data)}};send&&send()});await wait(null,120000);const out=[];let slow=[0,''];
-  for(const [n,m,want] of jobs){const t=performance.now();const d=await wait(()=>w.postMessage({id:1,msg:JSON.stringify(m)}),30000);const dt=performance.now()-t;if(dt>slow[0])slow=[dt,n];if(d.fail){if(d.fail!=='TIMEOUT'||!n.endsWith('(start)'))out.push([n,d.fail]);if(d.fail==='TIMEOUT'){w.terminate();w=new Worker(worker,{type:'module'});await wait(null,120000)}continue}const q=d.res;
+RUN = """async ([worker,jobs,fresh])=>{let w=new Worker(worker,{type:'module'});const wait=(send,ms)=>new Promise(r=>{let t=setTimeout(()=>r({fail:'TIMEOUT'}),ms);w.onmessage=e=>{if(e.data.ready||e.data.res||e.data.fail){clearTimeout(t);r(e.data)}};send&&send()});await wait(null,120000);const out=[];let slow=[0,''],last='';
+  for(const [n,m,want] of jobs){const id=n.split(':')[0];if(fresh&&last&&id!==last){w.terminate();w=new Worker(worker,{type:'module'});await wait(null,120000)}last=id;const t=performance.now();const d=await wait(()=>w.postMessage({id:1,msg:JSON.stringify(m)}),60000);const dt=performance.now()-t;if(dt>slow[0])slow=[dt,n];if(d.fail){if(d.fail!=='TIMEOUT'||!n.endsWith('(start)'))out.push([n,d.fail]);if(d.fail==='TIMEOUT'){w.terminate();w=new Worker(worker,{type:'module'});await wait(null,120000)}continue}const q=d.res;
   if(m.do==='check'){const ok=q.rows.every(x=>x.ok);if(ok!==want)out.push([n,JSON.stringify(q.rows.filter(x=>!x.ok)).slice(0,400)])}else{const f=!!(q.err||(q.halt&&m.do==='run'));if(f!==(want==='error')&&want!=='input')out.push([n,JSON.stringify(q.err||q.halt)])}}return [out,slow]}"""
 def jobs_of(folder, conf):
     jobs, lim = [], conf.get("py", {}).get("limit", 400)
@@ -50,7 +51,7 @@ if __name__ == "__main__":
                         c.close()
             print(folder, len(al) + 1, "pages; problems so far:", bad)
             if "--pages" not in sys.argv:
-                jobs = jobs_of(folder, conf); g = b.new_page(); g.goto(P); r = g.evaluate(RUN, [conf.get("worker", "/assets/py-worker.js") + "?q", jobs]); bad += len(r[0])
+                jobs = jobs_of(folder, conf); g = b.new_page(); g.goto(P); r = g.evaluate(RUN, [conf.get("worker", "/assets/py-worker.js") + "?q", jobs, "--fresh" in sys.argv]); bad += len(r[0])
                 print(len(jobs), "runs in the browser; problems:", len(r[0]), "slowest %.1f s: %s" % (r[1][0] / 1000, r[1][1]))
                 for x in r[0][:25]: print("  ", x)
         sys.exit(bool(bad))

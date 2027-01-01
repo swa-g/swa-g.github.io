@@ -1,0 +1,595 @@
+# NumPy: calculating with arrays
+=== arrays | Arrays | A million numbers in one line | 35+10 | grid
+A photo has 12 million pixels. Brightening each one with a `for` loop takes Python several seconds. NumPy does it in a few milliseconds and a single line. Almost every scientific library in Python is built on it.
+
+You should know Python up to classes, as in Python Fundamentals. Everything here runs in the page. The first time you use a library, it takes a few seconds to load.
+
+[[goals: Create arrays and know their shape and type | Calculate without loops | Explain why it's so much faster]]
+
+## The array
+[[run First steps]]
+import numpy as np
+
+a = np.array([3, 1, 4, 1, 5])
+print(a)
+print(a * 10)
+print(a + a)
+print(a ** 2)
+print(a.sum(), a.mean(), a.max())
+[[/run]]
+
+`a * 10` multiplies **every** item. With a list, `[3, 1] * 2` would repeat the list instead. Such calculations on whole arrays are called *vectorised*.
+
+[[predict]]
+import numpy as np
+print([1, 2] + [3, 4], np.array([1, 2]) + np.array([3, 4]))
+[[opts]]
+[4 6] [4 6] | *[1, 2, 3, 4] [4 6] | [1, 2, 3, 4] [1 2 3 4] || Lists are joined, and arrays are added item by item.
+[[/predict]]
+
+## Shape and type
+[[run Two dimensions]]
+import numpy as np
+
+m = np.array([[1, 2, 3],
+              [4, 5, 6]])
+print(m.shape)        # 2 rows, 3 columns
+print(m.ndim, m.size, m.dtype)
+print(m.T)            # rows become columns
+print(m.reshape(3, 2))
+[[/run]]
+
+An array has a fixed **shape**, and all items have the same **type**, the `dtype`. That's the price of its speed, and the reason for it: the numbers lie side by side in memory, and the loop over them runs in C.
+
+[[run How much faster?]]
+import numpy as np, time
+n = 300_000
+numbers = list(range(n))
+t = time.perf_counter(); [x * 2 + 1 for x in numbers]; a = time.perf_counter() - t
+array = np.arange(n)
+t = time.perf_counter(); array * 2 + 1; b = time.perf_counter() - t
+print(f"list {a * 1000:.1f} ms, NumPy {b * 1000:.2f} ms: {a / b:.0f} times as fast")
+[[/run]]
+
+## Making arrays
+| Call | Result
+| `np.zeros(5)`, `np.ones((2, 3))` | filled with 0 or 1
+| `np.arange(0, 10, 2)` | 0 2 4 6 8, like range
+| `np.linspace(0, 1, 5)` | 5 values from 0 to 1, both included
+| `np.random.default_rng(1).normal(size=3)` | random numbers, here with seed 1
+
+[[check: You need 100 evenly spaced x values from 0 to 2π for a plot. What do you take? || np.arange(100) | *np.linspace(0, 2 * np.pi, 100) | np.zeros(100) || linspace takes the number of points, and arange the step size.]]
+
+[[myth: NumPy arrays are simply faster lists. || They can't grow, and all items have the same type. np.append copies the whole array every time. Collect in a list first, and then make an array of it once.]]
+
+[[deep Types have limits]]
+Python's whole numbers are as large as you like. NumPy's have a fixed size, and wrap around without a word:
+
+[[run]]
+import numpy as np
+x = np.array([250, 255], dtype=np.uint8)     # 0 to 255, as in photos
+print(x + np.uint8(10))
+print(x.astype(int) + 10)
+print(np.array([1, 2, 3.5]).dtype, np.array([1, 2]).dtype)
+[[/run]]
+
+260 doesn't fit into 8 bits, so 4 comes out. Before you calculate with pictures, convert them with `astype(float)`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Degrees]]
+Write `to_fahrenheit(c)` for an array of Celsius values: times 9/5, plus 32. No loop.
+[[start]]
+import numpy as np
+
+def to_fahrenheit(c):
+    return c
+[[tests]]
+to_fahrenheit(np.array([0, 100, -40])).tolist() == [32.0, 212.0, -40.0]
+avoid: for
+[[sol]]
+import numpy as np
+
+def to_fahrenheit(c):
+    return c * 9 / 5 + 32
+[[/try]]
+
+[[try Core | Standardise]]
+Write `standard(a)`, which shifts and scales the values so that the mean is 0 and the standard deviation is 1: subtract the mean, divide by `a.std()`.
+[[start]]
+import numpy as np
+
+def standard(a):
+    return a
+[[tests]]
+abs(standard(np.array([1.0, 2, 3, 4])).mean()) < 1e-12
+abs(standard(np.array([1.0, 2, 3, 4])).std() - 1) < 1e-12
+standard(np.array([2.0, 4.0])).tolist() == [-1.0, 1.0]
+avoid: for
+[[sol]]
+import numpy as np
+
+def standard(a):
+    return (a - a.mean()) / a.std()
+---
+You'll need this often. Many methods of machine learning expect data in this form.
+[[/try]]
+
+[[try Core | How far from each other?]]
+Write `distance(a, b)`, the straight-line distance between two points with any number of coordinates: the square root of the sum of the squared differences.
+[[start]]
+import numpy as np
+
+def distance(a, b):
+    return 0.0
+[[tests]]
+distance(np.array([0, 0]), np.array([3, 4])) == 5.0
+distance(np.array([1, 2, 3, 4]), np.array([1, 2, 3, 4])) == 0.0
+avoid: for
+[[sol]]
+import numpy as np
+
+def distance(a, b):
+    return np.sqrt(((a - b) ** 2).sum())
+---
+`np.linalg.norm(a - b)` does the same.
+[[/try]]
+
+[[sum: An array has a shape and one type for all items | Calculations apply to every item, without a loop | The loop runs in C, so it's 10 to 100 times as fast | Collect in lists, and calculate in arrays]]
+=== selecting | Select and filter | Slices and masks | 35+5 | search
+Which days were warmer than 30 degrees? Set all negative values to zero. Take the second column. In NumPy, each of these is a short expression.
+
+[[goals: Cut rows, columns and blocks out of an array | Filter with masks | Know that slices are views]]
+
+## Rows and columns
+For two dimensions, write both positions in one pair of brackets: row, column.
+
+[[run Cut out]]
+import numpy as np
+m = np.arange(12).reshape(3, 4)
+print(m)
+print("one value: ", m[1, 2])
+print("row 0:     ", m[0])
+print("column 1:  ", m[:, 1])
+print("block:\n", m[:2, 1:3])
+print("every second column:\n", m[:, ::2])
+[[/run]]
+
+The colon alone means "all of them".
+
+## Masks: filter with a condition
+A comparison gives an array of True and False. Used as an index, it keeps the places with True:
+
+[[run Hot days]]
+import numpy as np
+t = np.array([24, 31, 29, 35, 18])
+print(t > 30)
+print(t[t > 30])
+print((t > 30).sum(), "hot days")           # True counts as 1
+print(t[(t > 20) & (t < 30)])               # and: &, or: |, not: ~
+t[t > 30] = 30                              # change what's selected
+print(t)
+print(np.where(t < 25, "cold", "warm"))
+[[/run]]
+
+With arrays, `and` and `or` don't work. Use `&` and `|`, and put each condition in round brackets.
+
+[[predict]]
+import numpy as np
+a = np.array([5, 8, 2])
+print((a > 4).sum(), a[a > 4].sum())
+[[opts]]
+13 13 | *2 13 | 2 2 || The first counts the places with True, and the second adds up the values there.
+[[/predict]]
+
+## Slices are views
+A slice doesn't copy. It's a window onto the same data:
+
+[[run Two windows]]
+import numpy as np
+a = np.arange(6)
+part = a[1:4]
+part[0] = 99
+print(a)                 # a has changed, too!
+safe = a[1:4].copy()
+safe[0] = 0
+print(a)
+[[/run]]
+
+This saves time and memory with large data, but it surprises everyone once. Masks, on the other hand, always make a copy.
+
+[[check: You cut a piece out of an array, change it, and the original must stay as it is. What do you need? || Nothing | *.copy() | .view() || A slice is a window onto the same memory.]]
+
+[[myth: I need a loop with an if to change certain values. || a[mask] = value does it in one line, and about a hundred times as fast.]]
+
+[[deep Select by a list of positions]]
+You can also give an array of positions. It may contain repeats and be in any order:
+
+[[run]]
+import numpy as np
+names = np.array(["Ana", "Luka", "Maja", "Tom"])
+points = np.array([70, 95, 60, 88])
+order = points.argsort()[::-1]          # positions, from best to worst
+print(order)
+print(names[order])
+print(names[order[:2]], "are the best two")
+[[/run]]
+
+`argsort` returns the positions in sorted order and not the values. With it, you can sort one array by another.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | No negative values]]
+A sensor sometimes reports negative values by mistake. Write `cleaned(a)`. It returns a new array in which they've been replaced by 0. The original must not change.
+[[start]]
+import numpy as np
+
+def cleaned(a):
+    return a
+
+raw = np.array([3, -1, 5, -7])
+[[tests]]
+cleaned(raw).tolist() == [3, 0, 5, 0]
+raw.tolist() == [3, -1, 5, -7]
+avoid: for
+[[sol]]
+import numpy as np
+
+def cleaned(a):
+    result = a.copy()
+    result[result < 0] = 0
+    return result
+
+raw = np.array([3, -1, 5, -7])
+---
+Also possible: `np.where(a < 0, 0, a)`, `np.maximum(a, 0)` or `a.clip(0)`.
+[[/try]]
+
+[[try Core | The border of a picture]]
+Write `framed(m)`. It returns a copy of a two-dimensional array in which the outermost rows and columns are 0.
+[[start]]
+import numpy as np
+
+def framed(m):
+    return m
+[[tests]]
+framed(np.ones((3, 4), int)).tolist() == [[0, 0, 0, 0], [0, 1, 1, 0], [0, 0, 0, 0]]
+avoid: for
+[[sol]]
+import numpy as np
+
+def framed(m):
+    result = np.zeros_like(m)
+    result[1:-1, 1:-1] = m[1:-1, 1:-1]
+    return result
+[[/try]]
+
+[[try Core | Who passed?]]
+`points` has one row per student and one column per exam. Write `passed(names, points)`, the names of those who got at least 50 in **every** exam. `(…).all(axis=1)` checks each row.
+[[start]]
+import numpy as np
+
+def passed(names, points):
+    return names
+
+names = np.array(["Ana", "Luka", "Maja"])
+points = np.array([[60, 50], [90, 40], [55, 80]])
+[[tests]]
+passed(names, points).tolist() == ["Ana", "Maja"]
+avoid: for
+[[sol]]
+import numpy as np
+
+def passed(names, points):
+    return names[(points >= 50).all(axis=1)]
+
+names = np.array(["Ana", "Luka", "Maja"])
+points = np.array([[60, 50], [90, 40], [55, 80]])
+[[/try]]
+
+[[sum: m[row, column], with slices in each place | A condition gives a mask, and a[mask] filters or changes | & and | with round brackets, not and and or | Slices are windows, so use copy() if you need your own data]]
+=== axes-and-broadcasting | Along the axes | Totals by row, and broadcasting | 40+10 | layers
+A table of sales: rows are shops, columns are months. What did each shop sell, what did each month bring, and what share does each have? For that, you need two ideas: axes and broadcasting.
+
+[[goals: Summarise along rows or columns | Predict the shape of a result | Calculate with arrays of different shapes]]
+
+## The axis that disappears
+[[run Totals]]
+import numpy as np
+sales = np.array([[10, 20, 30],
+                  [40, 50, 60]])
+print("all:       ", sales.sum())
+print("per column:", sales.sum(axis=0))
+print("per row:   ", sales.sum(axis=1))
+[[/run]]
+
+Remember: the axis you name is the one that **disappears**. The shape (2, 3) with `axis=0` becomes (3,): the rows are added together, and one value per column is left.
+
+| Shape | axis=0 | axis=1
+| (2, 3) | (3,) | (2,)
+| (100, 7) | (7,) | (100,)
+
+It works the same way with `mean`, `max`, `std`, `argmax` and many more.
+
+[[check: 365 days with 24 temperatures each, shape (365, 24). You want the daily maximum. || a.max(axis=0) | *a.max(axis=1) | a.max() || The 24 hours should disappear, and that's axis 1. What's left is (365,).]]
+
+## Broadcasting: different shapes
+`a * 10` works although 10 isn't an array. NumPy stretches the smaller one in thought. That works with arrays as well:
+
+[[run A table plus a row]]
+import numpy as np
+sales = np.array([[10, 20, 30],
+                  [40, 50, 60]])
+bonus = np.array([1, 2, 3])            # one for each column
+print(sales + bonus)
+
+per_shop = sales.sum(axis=1, keepdims=True)
+print(per_shop.shape)
+print((sales / per_shop).round(2))     # share of each month
+[[/run]]
+
+The rule: compare the shapes **from the right**. Two sizes fit if they're equal, or if one of them is 1. The 1 gets stretched.
+
+[[code plain]]
+sales     (2, 3)        sales     (2, 3)        sales    (2, 3)
+bonus        (3)        per_shop  (2, 1)        x           (2)
+fits                    fits                    error: 3 and 2
+[[/code]]
+
+`keepdims=True` keeps the summarised axis with the size 1, so that broadcasting fits afterwards.
+
+[[predict]]
+import numpy as np
+a = np.ones((4, 1)) + np.ones((1, 5))
+print(a.shape)
+[[opts]]
+(4, 1) | *(4, 5) | (5, 4) || Both ones are stretched: 4 rows and 5 columns.
+[[/predict]]
+
+## Everything with everything
+With an additional axis, you calculate all pairs without a loop:
+
+[[run All distances]]
+import numpy as np
+x = np.array([0, 3, 10])
+print(np.abs(x[:, None] - x[None, :]))      # shapes (3, 1) and (1, 3)
+[[/run]]
+
+`None` in the brackets adds an axis of size 1.
+
+[[deep Matrix multiplication]]
+`*` multiplies item by item. Matrix multiplication from linear algebra is `@`:
+
+[[run]]
+import numpy as np
+A = np.array([[2, 1], [1, 3]])
+b = np.array([5, 10])
+print(A @ b)
+x = np.linalg.solve(A, b)          # solve the equations 2x + y = 5, x + 3y = 10
+print(x, A @ x)
+[[/run]]
+
+Neural networks consist largely of `@`, one layer after the other.
+[[/deep]]
+
+[[myth: If the shapes don't fit, I use reshape until the error is gone. || Then the numbers are perhaps in the wrong order, and the result is silently wrong. Print the shapes, and think about what each axis means.]]
+
+## Exercises
+[[try Warm-up | The best student]]
+Each row is a student, each column an exam. Write `best(points)`, the position of the student with the highest average.
+[[start]]
+import numpy as np
+
+def best(points):
+    return 0
+[[tests]]
+best(np.array([[50, 60], [90, 70], [80, 75]])) == 1
+best(np.array([[1, 1], [0, 9]])) == 1
+avoid: for
+[[sol]]
+import numpy as np
+
+def best(points):
+    return int(points.mean(axis=1).argmax())
+[[/try]]
+
+[[try Core | Scale the columns]]
+Write `scaled(m)`, which scales each column to the range 0 to 1: minus the smallest value of the column, divided by its range.
+[[start]]
+import numpy as np
+
+def scaled(m):
+    return m
+[[tests]]
+scaled(np.array([[1, 10], [3, 20], [2, 50]])).tolist() == [[0.0, 0.0], [1.0, 0.25], [0.5, 1.0]]
+avoid: for
+[[sol]]
+import numpy as np
+
+def scaled(m):
+    low, high = m.min(axis=0), m.max(axis=0)
+    return (m - low) / (high - low)
+---
+`low` has the shape (columns,). It's stretched over all rows.
+[[/try]]
+
+[[try Core | The nearest shop]]
+`people` has the shape (n, 2) and `shops` (m, 2). Write `nearest(people, shops)`, the position of the nearest shop for each person, without a loop.
+[[start]]
+import numpy as np
+
+def nearest(people, shops):
+    return np.zeros(len(people), int)
+
+people = np.array([[0, 0], [9, 9], [5, 1]])
+shops = np.array([[1, 1], [8, 8]])
+[[tests]]
+nearest(people, shops).tolist() == [0, 1, 0]
+avoid: for
+[[sol]]
+import numpy as np
+
+def nearest(people, shops):
+    difference = people[:, None, :] - shops[None, :, :]      # (n, m, 2)
+    return (difference ** 2).sum(axis=2).argmin(axis=1)
+
+people = np.array([[0, 0], [9, 9], [5, 1]])
+shops = np.array([[1, 1], [8, 8]])
+---
+For comparing, the square root isn't necessary. The first axis is people, the second shops, and the third the coordinates. Write such comments; they're worth their weight in gold.
+[[/try]]
+
+[[sum: The axis you name disappears | Broadcasting compares shapes from the right, and a 1 is stretched | keepdims=True keeps the axis for further calculation | When in doubt, print the shapes]]
+=== images-as-arrays | Pictures are arrays | Change them with arithmetic | 30+10 | screen
+A grey picture is a table of numbers: 0 is black, 255 is white. A colour picture has three such tables, for red, green and blue. So everything you've learned works on pictures.
+
+[[goals: Read the shape of a picture | Change brightness, contrast and crop with arithmetic | Find edges]]
+
+## Draw with numbers
+[[run A picture out of nothing]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+size = 120
+y, x = np.mgrid[0:size, 0:size]                      # the coordinates of every pixel
+picture = np.zeros((size, size, 3))                  # rows, columns, colours from 0 to 1
+picture[..., 2] = np.linspace(0.9, 0.3, size)[:, None]          # a blue sky
+sun = (x - 85) ** 2 + (y - 35) ** 2 < 15 ** 2        # a mask in the form of a circle
+picture[sun] = [1, 0.8, 0.2]
+hill = y > 85 + 12 * np.sin(x / 18)
+picture[hill] = [0.2, 0.5, 0.25]
+
+plt.imshow(picture)
+plt.axis("off")
+plt.show()
+[[/run]]
+
+`np.mgrid` gives two arrays with the row and the column of each pixel. A condition on them is a mask, and the mask cuts out a shape. Change the numbers and make your own landscape.
+
+## Edit
+| Effect | With NumPy
+| crop | `p[20:80, 10:90]`
+| mirror left and right | `p[:, ::-1]`
+| brighter | `(p * 1.3).clip(0, 1)`
+| negative | `1 - p`
+| grey | `p @ [0.299, 0.587, 0.114]`
+| half the size | `p[::2, ::2]`
+
+The three numbers for grey take into account that our eyes are most sensitive to green.
+
+[[check: A photo has the shape (1080, 1920, 3). What do the numbers mean? || width, height, colours | *height, width, colours | colours, height, width || Rows first, so the height comes first. Mixing this up is the most common mistake with pictures.]]
+
+## Find edges
+An edge is where neighbours differ strongly. So subtract a picture from itself, shifted by one pixel:
+
+[[run Edges]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+y, x = np.mgrid[0:100, 0:100]
+p = np.where((x - 50) ** 2 + (y - 50) ** 2 < 900, 0.9, 0.2)
+p[60:80, 10:45] = 0.6
+
+across = np.abs(np.diff(p, axis=1))[:-1]      # differences from left to right
+down = np.abs(np.diff(p, axis=0))[:, :-1]     # from top to bottom
+edges = across + down
+
+figure, (left, right) = plt.subplots(1, 2, figsize=(7, 3.5))
+left.imshow(p, cmap="gray", vmin=0, vmax=1); left.set_title("picture"); left.axis("off")
+right.imshow(edges, cmap="gray"); right.set_title("edges"); right.axis("off")
+plt.show()
+[[/run]]
+
+The first layers of a neural network for images learn filters very much like this one, all by themselves.
+
+[[deep Blur]]
+Replace every pixel by the average of its neighbourhood. That's a *convolution*, and SciPy does it in one call:
+
+[[run]]
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.ndimage import uniform_filter
+
+noisy = np.random.default_rng(0).normal(0.5, 0.2, (80, 80))
+noisy[20:60, 30:50] += 0.5
+figure, axes = plt.subplots(1, 3, figsize=(8, 3))
+for ax, size in zip(axes, (1, 3, 9)):
+    ax.imshow(uniform_filter(noisy, size), cmap="gray"); ax.set_title(f"{size} × {size}"); ax.axis("off")
+plt.show()
+[[/run]]
+
+A larger neighbourhood removes more noise, but also more detail.
+[[/deep]]
+
+[[myth: Real photos are something else entirely. || plt.imread("photo.png") or the library Pillow gives you exactly such an array. Try it on your own computer with a photo of yours.]]
+
+## Exercises
+[[try Warm-up | Turn it]]
+Write `quarter_turn(p)`, which turns a picture 90 degrees clockwise. Transpose it and then mirror it: first `swapaxes(0, 1)`, then turn round the columns.
+[[start]]
+import numpy as np
+
+def quarter_turn(p):
+    return p
+[[tests]]
+quarter_turn(np.array([[1, 2], [3, 4]])).tolist() == [[3, 1], [4, 2]]
+quarter_turn(np.zeros((10, 20, 3))).shape == (20, 10, 3)
+[[sol]]
+import numpy as np
+
+def quarter_turn(p):
+    return p.swapaxes(0, 1)[:, ::-1]
+[[/try]]
+
+[[try Core | A chessboard]]
+Write `chess(n, size)`, a grey picture with n × n fields of size × size pixels each. The field at the top left is 1, and its neighbours are 0. Use `np.mgrid` and `//`.
+[[start]]
+import numpy as np
+
+def chess(n, size):
+    return np.zeros((n * size, n * size), int)
+[[tests]]
+chess(2, 1).tolist() == [[1, 0], [0, 1]]
+chess(2, 2).tolist() == [[1, 1, 0, 0], [1, 1, 0, 0], [0, 0, 1, 1], [0, 0, 1, 1]]
+avoid: for
+[[sol]]
+import numpy as np
+
+def chess(n, size):
+    y, x = np.mgrid[0:n * size, 0:n * size] // size
+    return 1 - (x + y) % 2
+[[/try]]
+
+[[try Core | How similar?]]
+Write `similarity(a, b)` for two pictures of the same size with values from 0 to 1: 1 minus the average absolute difference.
+[[start]]
+import numpy as np
+
+def similarity(a, b):
+    return 1.0
+[[tests]]
+similarity(np.zeros((4, 4)), np.ones((4, 4))) == 0.0
+similarity(np.full((2, 2), 0.5), np.full((2, 2), 0.75)) == 0.75
+[[sol]]
+import numpy as np
+
+def similarity(a, b):
+    return float(1 - np.abs(a - b).mean())
+[[/try]]
+
+[[sum: A picture has the shape (height, width, colours) | Masks cut out shapes, and arithmetic changes brightness and colour | Differences between neighbours show edges]]
+=== checkpoint-1 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+NumPy is the foundation for everything that follows. It pays to be sure.
+
+[[quiz]]
+What does `np.array([1, 2]) * 3` give? || [1 2 1 2 1 2] | *[3 6] | An error | 9 || Every item is multiplied.
+What must all items of an array have in common? || The value | *The type | The sign | Nothing || That's why they can lie side by side.
+`m.shape` is (3, 5). What's `m[:, 0]`? || The first row | *The first column, 3 values | The first 5 values | One value || All rows, column 0.
+How do you combine two conditions? || a > 1 and a < 5 | *(a > 1) & (a < 5) | a > 1 & a < 5 | 1 < a < 5 || Round brackets are necessary, because & binds more tightly than >.
+What does `(a > 0).sum()` give? || The sum of the positive values | *How many values are positive | True | An error || True counts as 1.
+Shape (100, 7), `mean(axis=0)`. What's the shape of the result? || (100,) | *(7,) | (1,) | (100, 7) || The named axis disappears.
+Which shapes fit together? || (4, 3) and (4,) | *(4, 3) and (3,) | (4, 3) and (2, 3) | (3,) and (4,) || Compare from the right: 3 and 3.
+You change a slice. What happens to the original? || Nothing | *It changes, too | An error | It gets shorter || A slice is a view.
++ `np.uint8(250) + np.uint8(10)` gives || 260 | 255 | *4 | an error || 260 − 256. The type holds only 0 to 255.
++ What's the difference between `*` and `@`? || None | *`*` works item by item, `@` is matrix multiplication | `@` is faster | `*` is for lists || For 2 × 2 matrices, the results are usually different.
+[[/quiz]]

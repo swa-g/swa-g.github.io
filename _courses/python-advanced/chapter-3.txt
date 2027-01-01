@@ -1,0 +1,346 @@
+# Matplotlib: drawing data
+=== first-plot | Your first plots | Lines, points, bars | 35+5 | screen
+Ten thousand numbers say nothing. One good picture shows in two seconds what no table can. Matplotlib is the oldest and most widely used drawing library for Python, and most of the others build on it.
+
+[[goals: Draw lines, points, bars and histograms | Label a plot completely | Know the two objects figure and axes]]
+
+## Figure and axes
+[[run The first line]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(0, 2 * np.pi, 200)
+fig, ax = plt.subplots(figsize=(6, 3.5))
+ax.plot(x, np.sin(x), label="sine")
+ax.plot(x, np.cos(x), "--", label="cosine")
+ax.set_title("Two waves")
+ax.set_xlabel("angle in radians")
+ax.set_ylabel("value")
+ax.legend()
+plt.show()
+[[/run]]
+
+- The **figure** is the sheet of paper.
+- The **axes** (`ax`) are one coordinate system on it, with everything that's drawn inside.
+
+You'll also see the short form `plt.plot(...)`. It draws on the current axes. For anything more than a quick look, use `fig, ax = plt.subplots()`, and it stays clear what you're drawing on.
+
+## The four basic forms
+[[run One question, one form]]
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(1)
+
+fig, ((a, b), (c, d)) = plt.subplots(2, 2, figsize=(8, 6), layout="constrained")
+a.plot([2020, 2021, 2022, 2023, 2024], [5, 7, 6, 9, 12], marker="o"); a.set_title("line: over time")
+height = rng.normal(172, 9, 80)
+b.scatter(height, height * 0.9 - 85 + rng.normal(0, 7, 80), s=14); b.set_title("points: two quantities")
+c.bar(["tea", "coffee", "juice"], [12, 31, 7]); c.set_title("bars: compare amounts")
+d.hist(rng.normal(50, 12, 500), bins=25); d.set_title("histogram: distribution")
+plt.show()
+[[/run]]
+
+| Question | Form
+| How does it change over time? | line
+| How are two quantities related? | points (scatter)
+| Which is larger? | bars
+| How are the values spread? | histogram, or box plot
+
+[[check: You have the ages of 2,000 customers and want to see how they're distributed. || Line | Bars, one for each customer | *Histogram || It counts how many values fall into each interval.]]
+
+## Every plot needs
+A title or a clear caption, labels on both axes **with units**, and a legend if there's more than one thing to see. Without them, nobody understands the picture in six months, including you.
+
+[[myth: The histogram shows the truth about the distribution. || Its look depends on the number of bins. Try 5, 25 and 200 in the example. Too few hide everything, and too many show only noise.]]
+
+[[deep Save]]
+`fig.savefig("plot.png", dpi=200, bbox_inches="tight")` saves a picture. For papers and print, use `.pdf` or `.svg`: these are drawings and not pixels, and stay sharp at any size.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Label it]]
+Draw the temperatures as a line with points on the axes `ax`. Title: `A cold week`. Labels: `day` and `°C`.
+[[start]]
+import matplotlib.pyplot as plt
+
+days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+t = [2, -1, -4, 0, 3]
+fig, ax = plt.subplots(figsize=(6, 3))
+
+plt.show()
+[[tests]]
+ax.get_title() == "A cold week"
+ax.get_xlabel() == "day"
+ax.get_ylabel() == "°C"
+[round(float(v)) for v in ax.lines[0].get_ydata()] == [2, -1, -4, 0, 3]
+[[sol]]
+import matplotlib.pyplot as plt
+
+days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+t = [2, -1, -4, 0, 3]
+fig, ax = plt.subplots(figsize=(6, 3))
+ax.plot(days, t, marker="o")
+ax.set_title("A cold week")
+ax.set_xlabel("day")
+ax.set_ylabel("°C")
+plt.show()
+[[/try]]
+
+[[try Core | Sorted bars]]
+Write `bars(ax, data)`. It draws the dictionary as horizontal bars (`ax.barh`), with the largest value at the **top**.
+[[start]]
+import matplotlib.pyplot as plt
+
+def bars(ax, data):
+    ax.barh(list(data), list(data.values()))
+
+fig, ax = plt.subplots(figsize=(6, 3))
+bars(ax, {"tea": 12, "coffee": 31, "juice": 7, "water": 20})
+plt.show()
+[[tests]]
+[round(b.get_width()) for b in ax.patches] == [7, 12, 20, 31]
+[t.get_text() for t in ax.get_yticklabels()] == ["juice", "tea", "water", "coffee"]
+[[sol]]
+import matplotlib.pyplot as plt
+
+def bars(ax, data):
+    pairs = sorted(data.items(), key=lambda p: p[1])
+    ax.barh([name for name, _ in pairs], [value for _, value in pairs])
+
+fig, ax = plt.subplots(figsize=(6, 3))
+bars(ax, {"tea": 12, "coffee": 31, "juice": 7, "water": 20})
+plt.show()
+---
+`barh` draws from the bottom up. So the largest value has to come last in the list. Sorted bars are almost always easier to read than unsorted ones.
+[[/try]]
+
+[[sum: fig, ax = plt.subplots() gives the sheet and the coordinate system | Line for time, points for relations, bars for comparing, histogram for distributions | Title, axis labels with units, legend]]
+=== good-charts | Good charts and bad ones | Honest and easy to read | 35+5 | scale
+A chart can lie without a single wrong number. And it can be right and still say nothing. The difference lies in a few decisions.
+
+[[goals: Recognise misleading charts | Draw attention to what matters | Choose colours that everyone can tell apart]]
+
+## The cut-off axis
+[[run The same numbers twice]]
+import matplotlib.pyplot as plt
+years, value = ["2025", "2026"], [50.0, 51.5]
+fig, (a, b) = plt.subplots(1, 2, figsize=(8, 3.3), layout="constrained")
+a.bar(years, value, color="#c0392b"); a.set_ylim(49.5, 51.7); a.set_title("“Explosion!”")
+b.bar(years, value, color="#2a7f9e"); b.set_title("plus 3 percent")
+plt.show()
+[[/run]]
+
+With bars, the eye compares the **lengths**. So a bar must always start at 0. Lines are different: there you look at the course, and a section of the axis is fine, as long as it's labelled.
+
+## Less is more
+Show one message per chart, and make it visible. Everything else steps back into grey:
+
+[[run Attention to what matters]]
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(4)
+years = np.arange(2015, 2027)
+
+fig, ax = plt.subplots(figsize=(7, 3.8))
+for _ in range(7):
+    ax.plot(years, 20 + rng.normal(0, 1.5, 12).cumsum(), color="#c9ccd1", linewidth=1.5)
+ours = 18 + np.linspace(0, 14, 12) + rng.normal(0, 0.8, 12)
+ax.plot(years, ours, color="#d35400", linewidth=3)
+ax.annotate("Koper", (2026, ours[-1]), xytext=(6, 0), textcoords="offset points", color="#d35400", weight="bold", va="center")
+ax.spines[["top", "right"]].set_visible(False)
+ax.set_title("Koper has overtaken all the others", loc="left", weight="bold")
+ax.set_ylabel("visitors in thousands")
+plt.show()
+[[/run]]
+
+The **title says the message** and not just the topic. "Visitors 2015 to 2026" makes the reader search. "Koper has overtaken all the others" tells them what to see.
+
+[[check: Which title is better for a chart in a report? || "Sales" | *"Sales have doubled since the new shop opened" | "Figure 3" || The reader knows at once what to look for and can check whether it's true.]]
+
+## Colours
+- About 1 in 12 men has trouble telling red from green. Don't use only these two to carry meaning. Blue and orange work for almost everyone.
+- For ordered values, use a scale from light to dark such as `viridis`. The rainbow scale `jet` invents borders that aren't in the data.
+- For categories: at most about seven colours.
+
+[[myth: Pie charts are the best way to show shares. || We compare lengths well and angles badly. With more than three pieces, sorted bars are easier to read.]]
+
+[[deep Uncertainty belongs in the picture]]
+Measurements vary. An error bar or a band shows how much, and prevents people from taking chance for a trend:
+
+[[run]]
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(2)
+x = np.arange(10)
+runs = 5 + 0.6 * x + rng.normal(0, 1.5, (20, 10))
+m, s = runs.mean(axis=0), runs.std(axis=0)
+fig, ax = plt.subplots(figsize=(6, 3.3))
+ax.plot(x, m)
+ax.fill_between(x, m - s, m + s, alpha=0.25, label="± 1 standard deviation")
+ax.legend(); ax.set_xlabel("week"); ax.set_ylabel("score")
+plt.show()
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | Make it honest]]
+This bar chart exaggerates. Repair it: the axis starts at 0, the title says the change in percent (`Plus 4 %`), and the lines at the top and on the right disappear.
+[[start]]
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.bar(["before", "after"], [200, 208])
+ax.set_ylim(198, 209)
+ax.set_title("Huge success!")
+plt.show()
+[[tests]]
+ax.get_ylim()[0] == 0
+ax.get_title() == "Plus 4 %" or ax.get_title(loc="left") == "Plus 4 %"
+ax.spines["top"].get_visible() == False
+ax.spines["right"].get_visible() == False
+[[sol]]
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.bar(["before", "after"], [200, 208])
+ax.set_ylim(0, 230)
+ax.set_title("Plus 4 %")
+ax.spines[["top", "right"]].set_visible(False)
+plt.show()
+[[/try]]
+
+[[try Core | Highlight one]]
+Write `highlight(ax, data, name)`. It draws vertical bars for the dictionary, all in `"lightgray"`, and only the bar with this name in `"darkorange"`.
+[[start]]
+import matplotlib.pyplot as plt
+from matplotlib.colors import to_hex
+
+def highlight(ax, data, name):
+    ax.bar(list(data), list(data.values()))
+
+fig, ax = plt.subplots(figsize=(5, 3))
+highlight(ax, {"a": 3, "b": 8, "c": 5}, "b")
+plt.show()
+[[tests]]
+[to_hex(p.get_facecolor()) for p in ax.patches] == ["#d3d3d3", "#ff8c00", "#d3d3d3"]
+[[sol]]
+import matplotlib.pyplot as plt
+from matplotlib.colors import to_hex
+
+def highlight(ax, data, name):
+    colours = ["darkorange" if k == name else "lightgray" for k in data]
+    ax.bar(list(data), list(data.values()), color=colours)
+
+fig, ax = plt.subplots(figsize=(5, 3))
+highlight(ax, {"a": 3, "b": 8, "c": 5}, "b")
+plt.show()
+[[/try]]
+
+[[ex Core]]Look for a chart in a newspaper or on a website, and check: does the axis start at 0? Are units and source given? What message does it want to convey, and do the numbers support it?[[sol]]Typical findings: cut-off axes for bars, two different y axes that suggest a connection, a period chosen so that the trend fits, or 3D effects that make the front pieces look larger.[[/ex]]
+
+[[sum: Bars always start at 0 | One message per chart, and the title says it | Grey for the background, colour for what matters | Blue and orange in place of red and green]]
+=== combine-plots | Several plots together | Subplots, pandas, heat maps | 30+5 | grid
+For comparing, several small charts with the same axes are often better than one crowded one. And with pandas, many plots are a single line.
+
+[[goals: Arrange several axes in one figure | Draw straight from a DataFrame | Show a table as a heat map]]
+
+## Small multiples
+[[run The same scale for all]]
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(0)
+fig, axes = plt.subplots(2, 3, figsize=(9, 5), sharex=True, sharey=True, layout="constrained")
+for ax, name, mean in zip(axes.flat, ["Ana", "Luka", "Maja", "Tom", "Eva", "Jan"], [50, 60, 55, 70, 45, 62]):
+    ax.hist(rng.normal(mean, 9, 200), bins=np.arange(15, 105, 5), color="#2a7f9e")
+    ax.axvline(mean, color="#d35400")
+    ax.set_title(name)
+fig.supxlabel("points"); fig.supylabel("number of tests")
+plt.show()
+[[/run]]
+
+`sharex` and `sharey` are what makes it honest: the same height means the same number everywhere. `axes` is a NumPy array, and `axes.flat` runs through all of them.
+
+## Straight from pandas
+[[run One line]]
+import pandas as pd
+import matplotlib.pyplot as plt
+df = pd.DataFrame({"month": ["Jan", "Feb", "Mar"], "Koper": [10, 26, 18], "Celje": [5, 8, 15]}).set_index("month")
+ax = df.plot.bar(rot=0, figsize=(6, 3.2), color=["#2a7f9e", "#e59866"])
+ax.set_ylabel("sales"); ax.set_xlabel("")
+plt.show()
+[[/run]]
+
+`df.plot` returns an `ax`. You can go on working on it with everything you know.
+
+## Heat map
+A table with many numbers becomes readable with colours:
+
+[[run When is it busy?]]
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(3)
+hours = np.exp(-((np.arange(24) - 17) ** 2) / 20) * 60 + np.exp(-((np.arange(24) - 8) ** 2) / 4) * 45
+week = rng.poisson(hours * np.array([1, 1, 1, 1, 1.1, .5, .3])[:, None] + 2)
+fig, ax = plt.subplots(figsize=(8, 3), layout="constrained")
+picture = ax.imshow(week, aspect="auto", cmap="viridis")
+ax.set_yticks(range(7), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+ax.set_xlabel("hour"); fig.colorbar(picture, label="cars per hour")
+ax.set_title("Rush hour at 8 and 17, quiet at the weekend", loc="left")
+plt.show()
+[[/run]]
+
+[[check: Why do the small charts share their axes? || To save space | *So that the same height means the same value everywhere | It looks nicer || With separate scales, everyone would look equally good.]]
+
+[[deep Other libraries]]
+**seaborn** builds on Matplotlib and makes statistical charts beautiful in one line. **Plotly** and **Bokeh** make interactive charts for the browser. **Altair** describes *what* you want to show in place of *how* to draw it. The thinking from the last lesson stays the same with all of them.
+[[/deep]]
+
+[[myth: The more information in a figure, the better. || The more the reader has to decode, the less gets through. If you need two minutes to explain it, make two figures.]]
+
+## Exercises
+[[try Core | A grid of lines]]
+Write `small_lines(df)`. For every column of the table, it draws one line in its own axes, side by side with a shared y axis, with the name of the column as the title. It returns the axes array.
+[[start]]
+import pandas as pd
+import matplotlib.pyplot as plt
+
+def small_lines(df):
+    fig, axes = plt.subplots(1, 2)
+    return axes
+
+df = pd.DataFrame({"a": [1, 2, 3], "b": [9, 5, 7], "c": [4, 4, 4]})
+axes = small_lines(df)
+plt.show()
+[[tests]]
+[ax.get_title() for ax in axes] == ["a", "b", "c"]
+[list(ax.lines[0].get_ydata()) for ax in axes] == [[1, 2, 3], [9, 5, 7], [4, 4, 4]]
+axes[0].get_ylim() == axes[1].get_ylim()
+[[sol]]
+import pandas as pd
+import matplotlib.pyplot as plt
+
+def small_lines(df):
+    fig, axes = plt.subplots(1, len(df.columns), figsize=(3 * len(df.columns), 3), sharey=True, layout="constrained")
+    for ax, name in zip(axes, df.columns):
+        ax.plot(df.index, df[name])
+        ax.set_title(name)
+    return axes
+
+df = pd.DataFrame({"a": [1, 2, 3], "b": [9, 5, 7], "c": [4, 4, 4]})
+axes = small_lines(df)
+plt.show()
+[[/try]]
+
+[[sum: Small multiples with shared axes compare fairly | df.plot draws straight from a table and returns an ax | Heat maps make large tables readable]]
+=== checkpoint-3 | Checkpoint | Questions on the whole chapter | 10 | flag
+Could someone understand your chart without you standing beside it?
+
+[[quiz]]
+What's an `ax`? || A line | *One coordinate system in the figure | The sheet of paper | The x axis || A figure can hold several of them.
+How are height and weight related? Which form? || Bars | *Points | A pie | A histogram || One point for each person.
+Why must bars start at 0? || Tradition | *The eye compares their lengths | Matplotlib demands it | For the legend || Cut-off bars exaggerate the difference.
+Which title helps most? || Temperature | *Nights are getting warmer: plus 2 degrees since 1990 | Chart 1 | Data || It says what there is to see.
+Which pair of colours works for almost everyone? || Red and green | *Blue and orange | Brown and green | Pink and grey || Red and green are easily confused.
+What does sharey=True do? || Draws everything in one chart | *Gives all charts the same y scale | Saves the file | Adds a legend || Only then can they be compared.
+What decides how a histogram looks? || The order of the data | *The number of bins | The title | The colour || Always try several.
+[[/quiz]]

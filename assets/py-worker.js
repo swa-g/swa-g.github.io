@@ -5,17 +5,19 @@ let py;
 const ready = (async () => {
   py = await loadPyodide({ indexURL: new URL("./vendor/pyodide/", import.meta.url).href });
   const src = await (await fetch(new URL("./course-runtime.py", import.meta.url).href + new URL(import.meta.url).search)).text();
-  py.runPython(src);
+  py.runPython(src + "\nfrom pyodide.code import find_imports\n");
   return py.globals.get("run");
 })();
 const have = {};
+const LIBS = [["numpy", "numpy", "numpy"], ["pandas", "pandas", "pandas"], ["matplotlib", "matplotlib", "matplotlib.pyplot"], ["scipy", "scipy", "scipy"], ["sklearn", "scikit-learn", "sklearn"], ["bs4", "beautifulsoup4", "bs4"], ["pytest", "pytest", "pytest"]];
 async function libraries(m, id) {
-  const text = m.src + "\n" + (m.tests || "") + "\n" + (m.pytest ? "import pytest" : "") + "\n" + Object.values(m.files || {}).join("\n");
-  for (const [find, name, first] of [["numpy", "numpy", "numpy"], ["pandas", "pandas", "pandas"], ["matplotlib", "matplotlib", "matplotlib.pyplot"], ["scipy", "scipy", "scipy"], ["sklearn", "scikit-learn", "sklearn"], ["bs4", "beautifulsoup4", "bs4"], ["pytest", "pytest", "pytest"]]) {
-    if (have[find] || !new RegExp("(import|from)\\s+" + find + "\\b").test(text)) continue;
-    postMessage({ id, note: "Loading " + find + ". This happens only the first time." });
-    await py.loadPackage(name, { messageCallback() {}, errorCallback() {} });
-    py.runPython((find === "matplotlib" ? "import matplotlib\nmatplotlib.use('agg')\n" : "") + "import " + first); have[find] = 1;
+  const find = py.globals.get("find_imports"), names = new Set(m.pytest ? ["pytest"] : []);
+  for (const code of [m.src, ...Object.entries(m.files || {}).filter(([n]) => n.endsWith(".py")).map(([, t]) => t)]) { const got = find(code); for (const n of got.toJs()) names.add(n); got.destroy(); }
+  for (const [name, pack, first] of LIBS) {
+    if (have[name] || !names.has(name)) continue;
+    postMessage({ id, note: "Loading " + name + ". This happens only the first time." });
+    await py.loadPackage(pack, { messageCallback() {}, errorCallback() {} });
+    py.runPython((name === "matplotlib" ? "import matplotlib\nmatplotlib.use('agg')\n" : "") + "import " + first); have[name] = 1;
   }
 }
 ready.then(() => postMessage({ ready: true }), (e) => postMessage({ fail: String(e) }));
