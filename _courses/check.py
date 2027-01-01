@@ -30,7 +30,7 @@ for folder in [d.name for d in HERE.iterdir() if (d / "course.json").exists() an
                     r = run(do="check", src=b["code"], tests=b["tests"], car=b["maps"], files=b.get("files"), limit=lim)["rows"]
                     if all(x["ok"] for x in r): bad += 1; print("START ALREADY PASSES", w)
                 else:
-                    r = run(do="run", src=b["code"], car=b["maps"], map=0, files=b.get("files"), limit=lim)
+                    r = run(do="run", src=b["code"], car=b["maps"], map=0, pytest=b["flag"] == "pytest", files=b.get("files"), limit=lim)
                     failed = r.get("err") or r.get("halt")
                     if (b["flag"] == "error") != bool(failed) and b["flag"] != "input": bad += 1; print("UNEXPECTED", w, r.get("err"), r.get("halt"))
                     if b["kind"] == "predict":

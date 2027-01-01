@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your own with, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="Set up and clean up.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/context-managers.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=8">
+</head>
+<body data-course="python-intermediate" data-stop="context-managers">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="how-for-works" class=""></i><i data-stop="generators" class=""></i><i data-stop="pipelines" class=""></i><i data-stop="context-managers" class="now opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/pipelines.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-2.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: Iterators and generators<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Your own with</h1>
+<p class="lead"><code>with open(...)</code> closes the file in every case. You can write such a helper for anything that has to be undone: a changed setting, a running clock, a lock.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write a context manager with yield</li><li>Understand what __enter__ and __exit__ do</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#with-a-generator">With a generator</a></li><li><a href="#with-a-class">With a class</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="with-a-generator">With a generator</h2>
+<div class="widget"><h3>A stopwatch</h3><div class="py" data-key="context-managers-1"><script type="application/json">{"code": "from contextlib import contextmanager\nimport time\n\n@contextmanager\ndef timed(label):\n    start = time.perf_counter()\n    try:\n        yield\n    finally:\n        print(f\"{label}: {time.perf_counter() - start:.3f} s\")\n\nwith timed(\"adding up\"):\n    total = sum(range(300_000))\nprint(total)"}</script><noscript><pre>from contextlib import contextmanager
+import time
+
+@contextmanager
+def timed(label):
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        print(f&quot;{label}: {time.perf_counter() - start:.3f} s&quot;)
+
+with timed(&quot;adding up&quot;):
+    total = sum(range(300_000))
+print(total)</pre></noscript></div></div>
+<p>Everything before <code>yield</code> runs at the start of the block, and everything after it at the end. <code>finally</code> guarantees the clean-up, even if an error happens inside the block. If you <code>yield</code> a value, it arrives behind <code>as</code>.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">from contextlib import contextmanager
+
+@contextmanager
+def box():
+    print("open")
+    try:
+        yield "inside"
+    finally:
+        print("close")
+
+try:
+    with box() as b:
+        print(b)
+        1 / 0
+except ZeroDivisionError:
+    print("caught")</pre><div class="opts"><button type="button">open then inside then caught then close</button><button type="button">open then inside then close then caught</button><button type="button">open then inside then caught</button></div><p class="why" aria-live="polite" hidden>The block is cleaned up first. Only then does the exception travel on to the except.</p></div>
+<h2 id="with-a-class">With a class</h2>
+<p>Behind the scenes, <code>with</code> calls two methods:</p>
+<div class="widget"><h3>Two methods</h3><div class="py" data-key="context-managers-2"><script type="application/json">{"code": "class Indent:\n    level = 0\n    def __enter__(self):\n        Indent.level += 1\n        return self\n    def __exit__(self, kind, error, trace):\n        Indent.level -= 1\n\ndef say(text):\n    print(\"    \" * Indent.level + text)\n\nsay(\"one\")\nwith Indent():\n    say(\"two\")\n    with Indent():\n        say(\"three\")\nsay(\"four\")"}</script><noscript><pre>class Indent:
+    level = 0
+    def __enter__(self):
+        Indent.level += 1
+        return self
+    def __exit__(self, kind, error, trace):
+        Indent.level -= 1
+
+def say(text):
+    print(&quot;    &quot; * Indent.level + text)
+
+say(&quot;one&quot;)
+with Indent():
+    say(&quot;two&quot;)
+    with Indent():
+        say(&quot;three&quot;)
+say(&quot;four&quot;)</pre></noscript></div></div>
+<p>If <code>__exit__</code> returns True, the exception is swallowed. Do that only on purpose.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What belongs into a context manager?</p><div class="opts"><button type="button">Any function</button><button type="button">Something that must be undone at the end, whatever happens</button><button type="button">Only files</button></div><p class="why" aria-live="polite" hidden>Open and close, start and stop, change and restore: pairs of actions.</p></div>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Change and restore</h3><p>Write the context manager <code>setting(d, key, value)</code>. Inside the block, <code>d[key]</code> has the new value. Afterwards the old one is back, even after an error.</p><div class="py" data-key="context-managers-3"><script type="application/json">{"code": "from contextlib import contextmanager\n\n@contextmanager\ndef setting(d, key, value):\n    yield\n\nconfig = {\"lang\": \"en\"}\nwith setting(config, \"lang\", \"sl\"):\n    inside = config[\"lang\"]\nafter = config[\"lang\"]\ntry:\n    with setting(config, \"lang\", \"de\"):\n        raise RuntimeError\nexcept RuntimeError:\n    pass", "tests": "inside == \"sl\"\nafter == \"en\"\nconfig == {\"lang\": \"en\"}"}</script><noscript><pre>from contextlib import contextmanager
+
+@contextmanager
+def setting(d, key, value):
+    yield
+
+config = {&quot;lang&quot;: &quot;en&quot;}
+with setting(config, &quot;lang&quot;, &quot;sl&quot;):
+    inside = config[&quot;lang&quot;]
+after = config[&quot;lang&quot;]
+try:
+    with setting(config, &quot;lang&quot;, &quot;de&quot;):
+        raise RuntimeError
+except RuntimeError:
+    pass</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from contextlib import contextmanager
+
+@contextmanager
+def setting(d, key, value):
+    old = d[key]
+    d[key] = value
+    try:
+        yield
+    finally:
+        d[key] = old
+
+config = {"lang": "en"}
+with setting(config, "lang", "sl"):
+    inside = config["lang"]
+after = config["lang"]
+try:
+    with setting(config, "lang", "de"):
+        raise RuntimeError
+except RuntimeError:
+    pass</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Expect an error</h3><p>Write a class <code>Expects(kind)</code>. <code>with Expects(ValueError):</code> swallows exactly this kind of exception and sets <code>caught</code> to True. Every other exception goes on its way.</p><div class="py" data-key="context-managers-4"><script type="application/json">{"code": "class Expects:\n    def __init__(self, kind):\n        self.kind, self.caught = kind, False\n\ndef try_it(kind, action):        # a helper for the tests\n    e = Expects(kind)\n    try:\n        with e:\n            action()\n    except Exception as x:\n        return \"through: \" + type(x).__name__\n    return e.caught", "tests": "try_it(ValueError, lambda: int(\"x\")) == True\ntry_it(ValueError, lambda: 5) == False\ntry_it(ValueError, lambda: 1 / 0) == \"through: ZeroDivisionError\""}</script><noscript><pre>class Expects:
+    def __init__(self, kind):
+        self.kind, self.caught = kind, False
+
+def try_it(kind, action):        # a helper for the tests
+    e = Expects(kind)
+    try:
+        with e:
+            action()
+    except Exception as x:
+        return &quot;through: &quot; + type(x).__name__
+    return e.caught</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class Expects:
+    def __init__(self, kind):
+        self.kind, self.caught = kind, False
+    def __enter__(self):
+        return self
+    def __exit__(self, kind, error, trace):
+        self.caught = kind is not None and issubclass(kind, self.kind)
+        return self.caught
+
+def try_it(kind, action):        # a helper for the tests
+    e = Expects(kind)
+    try:
+        with e:
+            action()
+    except Exception as x:
+        return "through: " + type(x).__name__
+    return e.caught</pre><p>pytest has the same thing under the name <code>pytest.raises</code>. You'll use it in Chapter 4.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>with runs something before and after a block, in every case</li><li>@contextmanager turns a generator with one yield into a context manager</li><li>Put the clean-up into finally</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/pipelines.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Pipelines and itertools</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-2.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=8"></script>
+  <script src="/assets/course-widgets.js?v=8"></script>
+  <script src="/assets/courses.js?v=8"></script>
+  <script src="/assets/course-python.js?v=8"></script>
+</body>
+</html>

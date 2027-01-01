@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Measure first, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="timeit and the profiler.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/measure-first.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=8">
+</head>
+<body data-course="python-intermediate" data-stop="measure-first">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="measure-first" class="now "></i><i data-stop="right-structure" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-6.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/right-structure.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Making it fast</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Measure first</h1>
+<p class="lead">"This loop must be the slow part." It's almost never the part you think it is. Before you change a single line, measure.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Time a piece of code properly</li><li>Find the slow spot with a profiler</li><li>Decide whether it's worth it</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-fair-stopwatch">A fair stopwatch</a></li><li><a href="#where-does-the-time-go">Where does the time go?</a></li><li><a href="#is-it-worth-it">Is it worth it?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-fair-stopwatch">A fair stopwatch</h2>
+<div class="widget"><h3>timeit</h3><div class="py" data-key="measure-first-1"><script type="application/json">{"code": "import timeit\n\ndata = list(range(1000))\nsetup = {\"data\": data}\nloop = timeit.timeit(\"\"\"\nresult = []\nfor x in data:\n    result.append(x * 2)\n\"\"\", globals=setup, number=500)\ncomp = timeit.timeit(\"[x * 2 for x in data]\", globals=setup, number=500)\nprint(f\"loop: {loop * 1000:.1f} ms, comprehension: {comp * 1000:.1f} ms\")\nprint(f\"{loop / comp:.1f} times as fast\")"}</script><noscript><pre>import timeit
+
+data = list(range(1000))
+setup = {&quot;data&quot;: data}
+loop = timeit.timeit(&quot;&quot;&quot;
+result = []
+for x in data:
+    result.append(x * 2)
+&quot;&quot;&quot;, globals=setup, number=500)
+comp = timeit.timeit(&quot;[x * 2 for x in data]&quot;, globals=setup, number=500)
+print(f&quot;loop: {loop * 1000:.1f} ms, comprehension: {comp * 1000:.1f} ms&quot;)
+print(f&quot;{loop / comp:.1f} times as fast&quot;)</pre></noscript></div></div>
+<p><code>timeit</code> runs the code many times, because a single run is too short to measure and depends on chance. Run it several times and look at how much the numbers vary. Differences of ten percent usually mean nothing.</p>
+<p>For single stretches in a program, use <code>time.perf_counter()</code> before and after.</p>
+<h2 id="where-does-the-time-go">Where does the time go?</h2>
+<p>A <b>profiler</b> writes down how often each function is called and how long it takes:</p>
+<div class="widget"><h3>Find the culprit</h3><div class="py" data-key="measure-first-2"><script type="application/json">{"code": "import cProfile, pstats\n\ndef load():\n    return [str(n) for n in range(8000)]\n\ndef clean(rows):\n    seen = []\n    for r in rows:\n        if r not in seen:           # innocent, or not?\n            seen.append(r)\n    return seen\n\ndef report(rows):\n    return \", \".join(sorted(rows))\n\ndef main():\n    return len(report(clean(load())))\n\nwith cProfile.Profile() as p:\n    main()\npstats.Stats(p).sort_stats(\"cumulative\").print_stats(\"load|clean|report|main\")"}</script><noscript><pre>import cProfile, pstats
+
+def load():
+    return [str(n) for n in range(8000)]
+
+def clean(rows):
+    seen = []
+    for r in rows:
+        if r not in seen:           # innocent, or not?
+            seen.append(r)
+    return seen
+
+def report(rows):
+    return &quot;, &quot;.join(sorted(rows))
+
+def main():
+    return len(report(clean(load())))
+
+with cProfile.Profile() as p:
+    main()
+pstats.Stats(p).sort_stats(&quot;cumulative&quot;).print_stats(&quot;load|clean|report|main&quot;)</pre></noscript></div></div>
+<p>The column <code>tottime</code> is the time in the function itself, and <code>cumtime</code> includes everything that it called. <code>clean</code> takes almost everything. Replace the list <code>seen</code> by a set, with <code>add</code>, and run it again. That one change does more than all other improvements together.</p>
+<p>On your own computer: <code>python3 -m cProfile -s cumulative program.py</code>.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> load takes 5% of the time, clean 90%, report 5%. You make load twice as fast. What do you gain?</p><div class="opts"><button type="button">50%</button><button type="button">2.5%</button><button type="button">5%</button></div><p class="why" aria-live="polite" hidden>Half of 5 percent. Only the large part is worth your time.</p></div>
+<h2 id="is-it-worth-it">Is it worth it?</h2>
+<p>Ask three questions before you start: does it run often? Does anyone wait for it? Will it still be readable afterwards? A report that runs once a month may take ten seconds.</p>
+<div class="myth"><p><b>Common mistake:</b> “Fast code is good code.”</p><p>First correct, then clear, then, if necessary, fast. Clear code can be made fast. Fast code with mistakes is no use to anyone.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Memory</span></summary><div><p>The module <code>tracemalloc</code> shows how much memory your program needs:</p>
+<div class="widget"><div class="py" data-key="measure-first-3"><script type="application/json">{"code": "import tracemalloc\ntracemalloc.start()\nnumbers = [n * n for n in range(50_000)]\nnow, peak = tracemalloc.get_traced_memory()\nprint(f\"{peak / 1e6:.1f} MB for the list\")\ntracemalloc.reset_peak()\ndel numbers\nbefore = tracemalloc.get_traced_memory()[0]\ntotal = sum(n * n for n in range(50_000))\nprint(f\"{(tracemalloc.get_traced_memory()[1] - before) / 1e6:.3f} MB for the generator\")\ntracemalloc.stop()"}</script><noscript><pre>import tracemalloc
+tracemalloc.start()
+numbers = [n * n for n in range(50_000)]
+now, peak = tracemalloc.get_traced_memory()
+print(f&quot;{peak / 1e6:.1f} MB for the list&quot;)
+tracemalloc.reset_peak()
+del numbers
+before = tracemalloc.get_traced_memory()[0]
+total = sum(n * n for n in range(50_000))
+print(f&quot;{(tracemalloc.get_traced_memory()[1] - before) / 1e6:.3f} MB for the generator&quot;)
+tracemalloc.stop()</pre></noscript></div></div></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>A timing decorator</h3><p>Write the decorator <code>timed</code>. It adds up the seconds that the function needs over all calls in <code>f.total</code>, and the number of calls in <code>f.calls</code>.</p><div class="py" data-key="measure-first-4"><script type="application/json">{"code": "import time\n\ndef timed(f):\n    return f\n\n@timed\ndef work(n):\n    time.sleep(n)\n    return n\n\nresults = [work(0.02), work(0.03)]", "tests": "results == [0.02, 0.03]\nwork.calls == 2\n0.045 < work.total < 0.5"}</script><noscript><pre>import time
+
+def timed(f):
+    return f
+
+@timed
+def work(n):
+    time.sleep(n)
+    return n
+
+results = [work(0.02), work(0.03)]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import functools, time
+
+def timed(f):
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return f(*args, **kwargs)
+        finally:
+            wrapper.total += time.perf_counter() - start
+            wrapper.calls += 1
+    wrapper.total, wrapper.calls = 0, 0
+    return wrapper
+
+@timed
+def work(n):
+    time.sleep(n)
+    return n
+
+results = [work(0.02), work(0.03)]</pre></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>The profiler shows <code>1200000 calls, tottime 3.1</code> for a function with a single line, and <code>1 call, tottime 0.2</code> for a complicated one. Where do you look first?<details><summary>Show solution</summary><div>At the short one. And the better question is often not "how do I make it faster?", but "why is it called 1.2 million times?". Perhaps a result can be calculated once before the loop.</div></details></div></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Measure before you change anything</li><li>timeit for small pieces, cProfile for whole programs</li><li>Improve the largest part, because the others don't matter</li><li>Correct first, then clear, then fast</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/checkpoint-6.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/right-structure.html"><span>The right structure</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=8"></script>
+  <script src="/assets/course-widgets.js?v=8"></script>
+  <script src="/assets/courses.js?v=8"></script>
+  <script src="/assets/course-python.js?v=8"></script>
+</body>
+</html>

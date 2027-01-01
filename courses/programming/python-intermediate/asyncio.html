@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>asyncio, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="One worker who never stands idle.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/asyncio.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=8">
+</head>
+<body data-course="python-intermediate" data-stop="asyncio">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="waiting-or-working" class=""></i><i data-stop="asyncio" class="now "></i><i data-stop="threads-and-processes" class=""></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/waiting-or-working.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/threads-and-processes.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Doing things at the same time</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>asyncio</h1>
+<p class="lead">With <code>asyncio</code>, a single thread looks after thousands of waiting jobs. The code tells Python where it's waiting, and Python uses the time for something else.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write coroutines with async and await</li><li>Run several at once with gather</li><li>Recognise code that blocks everyone</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#async-and-await">async and await</a></li><li><a href="#the-one-big-mistake">The one big mistake</a></li><li><a href="#errors-and-limits">Errors and limits</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="async-and-await">async and await</h2>
+<div class="widget"><h3>One after the other, then together</h3><div class="py" data-key="asyncio-1"><script type="application/json">{"code": "import asyncio, time\n\nasync def fetch(name, seconds):\n    print(\"start \", name)\n    await asyncio.sleep(seconds)        # stands for waiting for the network\n    print(\"finish\", name)\n    return name.upper()\n\nasync def one_by_one():\n    return [await fetch(\"a\", 0.3), await fetch(\"b\", 0.2), await fetch(\"c\", 0.1)]\n\nasync def together():\n    return await asyncio.gather(fetch(\"a\", 0.3), fetch(\"b\", 0.2), fetch(\"c\", 0.1))\n\nfor job in (one_by_one, together):\n    t = time.perf_counter()\n    print(asyncio.run(job()), f\"{time.perf_counter() - t:.1f} s\\n\")"}</script><noscript><pre>import asyncio, time
+
+async def fetch(name, seconds):
+    print(&quot;start &quot;, name)
+    await asyncio.sleep(seconds)        # stands for waiting for the network
+    print(&quot;finish&quot;, name)
+    return name.upper()
+
+async def one_by_one():
+    return [await fetch(&quot;a&quot;, 0.3), await fetch(&quot;b&quot;, 0.2), await fetch(&quot;c&quot;, 0.1)]
+
+async def together():
+    return await asyncio.gather(fetch(&quot;a&quot;, 0.3), fetch(&quot;b&quot;, 0.2), fetch(&quot;c&quot;, 0.1))
+
+for job in (one_by_one, together):
+    t = time.perf_counter()
+    print(asyncio.run(job()), f&quot;{time.perf_counter() - t:.1f} s\n&quot;)</pre></noscript></div></div>
+<p>Compare the order of the lines. In the second run all three start at once, and the whole takes as long as the slowest one.</p>
+<ul><li><code>async def</code> defines a <b>coroutine</b>: a function that can pause.</li><li><code>await</code> says: "I'm waiting for this now. Others may run."</li><li><code>asyncio.gather</code> starts several and collects the results in the order of the call.</li><li><code>asyncio.run</code> starts the whole thing. Call it once, from ordinary code.</li></ul>
+<p>A coroutine is a relative of the generator: it pauses at <code>await</code> as a generator does at <code>yield</code>.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">import asyncio
+
+async def hello():
+    print("hello")
+
+async def main():
+    c = hello()
+    print("made")
+    await c
+
+asyncio.run(main())</pre><div class="opts"><button type="button">hello then made</button><button type="button">made then hello</button><button type="button">made</button></div><p class="why" aria-live="polite" hidden>Calling a coroutine function runs nothing. It starts with the await.</p></div>
+<p>If you forget the <code>await</code>, nothing happens, and Python warns: "coroutine was never awaited".</p>
+<h2 id="the-one-big-mistake">The one big mistake</h2>
+<p>There's only one worker. If he stops at something that isn't <code>await</code>, <b>everyone</b> stands still:</p>
+<div class="widget"><h3>time.sleep blocks everyone</h3><div class="py" data-key="asyncio-2"><script type="application/json">{"code": "import asyncio, time\n\nasync def good():\n    await asyncio.sleep(0.2)\n\nasync def bad():\n    time.sleep(0.2)             # no await: nobody else can run\n\nasync def main(job):\n    t = time.perf_counter()\n    await asyncio.gather(job(), job(), job())\n    print(job.__name__, f\"{time.perf_counter() - t:.1f} s\")\n\nasyncio.run(main(good))\nasyncio.run(main(bad))"}</script><noscript><pre>import asyncio, time
+
+async def good():
+    await asyncio.sleep(0.2)
+
+async def bad():
+    time.sleep(0.2)             # no await: nobody else can run
+
+async def main(job):
+    t = time.perf_counter()
+    await asyncio.gather(job(), job(), job())
+    print(job.__name__, f&quot;{time.perf_counter() - t:.1f} s&quot;)
+
+asyncio.run(main(good))
+asyncio.run(main(bad))</pre></noscript></div></div>
+<p>The same goes for long calculations and for libraries that know nothing about asyncio. <code>requests</code> blocks; for asyncio you take <code>httpx</code> or <code>aiohttp</code>.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Inside a coroutine, you call a function that calculates for 5 seconds. What happens to the other 1,000 connections?</p><div class="opts"><button type="button">They go on</button><button type="button">They all wait 5 seconds</button><button type="button">They're closed</button></div><p class="why" aria-live="polite" hidden>Hand heavy work to a process, or to a thread with await asyncio.to_thread(f).</p></div>
+<h2 id="errors-and-limits">Errors and limits</h2>
+<div class="widget"><h3>A limit of two at a time</h3><div class="py" data-key="asyncio-3"><script type="application/json">{"code": "import asyncio\n\nasync def download(n, gate):\n    async with gate:\n        print(\"start\", n)\n        await asyncio.sleep(0.05)\n        print(\"done \", n)\n        return n\n\nasync def main():\n    gate = asyncio.Semaphore(2)         # at most two inside\n    print(await asyncio.gather(*(download(n, gate) for n in range(4))))\n    try:\n        async with asyncio.timeout(0.05):\n            await asyncio.sleep(5)\n    except TimeoutError:\n        print(\"gave up after the time limit\")\n\nasyncio.run(main())"}</script><noscript><pre>import asyncio
+
+async def download(n, gate):
+    async with gate:
+        print(&quot;start&quot;, n)
+        await asyncio.sleep(0.05)
+        print(&quot;done &quot;, n)
+        return n
+
+async def main():
+    gate = asyncio.Semaphore(2)         # at most two inside
+    print(await asyncio.gather(*(download(n, gate) for n in range(4))))
+    try:
+        async with asyncio.timeout(0.05):
+            await asyncio.sleep(5)
+    except TimeoutError:
+        print(&quot;gave up after the time limit&quot;)
+
+asyncio.run(main())</pre></noscript></div></div>
+<p>Be polite to other people's servers: limit how much you do at once, and set a time limit for everything that comes from outside.</p>
+<details class="deep"><summary><span><em>Go deeper</em> TaskGroup: the modern gather</span></summary><div><p>Since Python 3.11 there's <code>TaskGroup</code>. If one task fails, it stops the others and reports all errors. With <code>gather</code>, the others keep running.</p>
+<div class="widget"><div class="py" data-key="asyncio-4"><script type="application/json">{"code": "import asyncio\n\nasync def square(n):\n    await asyncio.sleep(0.01)\n    return n * n\n\nasync def main():\n    async with asyncio.TaskGroup() as group:\n        tasks = [group.create_task(square(n)) for n in range(4)]\n    print([t.result() for t in tasks])      # here, all are finished\n\nasyncio.run(main())"}</script><noscript><pre>import asyncio
+
+async def square(n):
+    await asyncio.sleep(0.01)
+    return n * n
+
+async def main():
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(square(n)) for n in range(4)]
+    print([t.result() for t in tasks])      # here, all are finished
+
+asyncio.run(main())</pre></noscript></div></div></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Add them up</h3><p><code>slow_double</code> is given. Write the coroutine <code>total(numbers)</code>, which doubles all numbers at the same time and returns the sum. Ten numbers must not take longer than one.</p><div class="py" data-key="asyncio-5"><script type="application/json">{"code": "import asyncio, time\n\nasync def slow_double(n):\n    await asyncio.sleep(0.1)\n    return 2 * n\n\nasync def total(numbers):\n    return 0\n\nt = time.perf_counter()\nresult = asyncio.run(total(range(10)))\nseconds = time.perf_counter() - t", "tests": "result == 90\nseconds < 0.5"}</script><noscript><pre>import asyncio, time
+
+async def slow_double(n):
+    await asyncio.sleep(0.1)
+    return 2 * n
+
+async def total(numbers):
+    return 0
+
+t = time.perf_counter()
+result = asyncio.run(total(range(10)))
+seconds = time.perf_counter() - t</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import asyncio, time
+
+async def slow_double(n):
+    await asyncio.sleep(0.1)
+    return 2 * n
+
+async def total(numbers):
+    return sum(await asyncio.gather(*(slow_double(n) for n in numbers)))
+
+t = time.perf_counter()
+result = asyncio.run(total(range(10)))
+seconds = time.perf_counter() - t</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Who was first?</h3><p>Write <code>race(jobs)</code>. Each job is a pair (name, seconds). Let all of them sleep for their time at once, and return the names in the order in which they finish.</p><div class="py" data-key="asyncio-6"><script type="application/json">{"code": "import asyncio\n\nasync def race(jobs):\n    return [name for name, _ in jobs]\n\nresult = asyncio.run(race([(\"a\", 0.15), (\"b\", 0.05), (\"c\", 0.1)]))", "tests": "result == [\"b\", \"c\", \"a\"]\navoid: sorted"}</script><noscript><pre>import asyncio
+
+async def race(jobs):
+    return [name for name, _ in jobs]
+
+result = asyncio.run(race([(&quot;a&quot;, 0.15), (&quot;b&quot;, 0.05), (&quot;c&quot;, 0.1)]))</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import asyncio
+
+async def race(jobs):
+    finished = []
+    async def run(name, seconds):
+        await asyncio.sleep(seconds)
+        finished.append(name)
+    await asyncio.gather(*(run(name, seconds) for name, seconds in jobs))
+    return finished
+
+result = asyncio.run(race([("a", 0.15), ("b", 0.05), ("c", 0.1)]))</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>With a safety net</h3><p>Write the coroutine <code>safe(job, seconds, default)</code>. It waits for the coroutine <code>job</code>, but at most <code>seconds</code>. If it takes longer, it returns the default.</p><div class="py" data-key="asyncio-7"><script type="application/json">{"code": "import asyncio\n\nasync def work(seconds, result):\n    await asyncio.sleep(seconds)\n    return result\n\nasync def safe(job, seconds, default):\n    return await job\n\nasync def main():\n    return await asyncio.gather(safe(work(0.01, \"fast\"), 0.2, None), safe(work(3, \"slow\"), 0.05, \"too late\"))\n\nresult = asyncio.run(main())", "tests": "result == [\"fast\", \"too late\"]"}</script><noscript><pre>import asyncio
+
+async def work(seconds, result):
+    await asyncio.sleep(seconds)
+    return result
+
+async def safe(job, seconds, default):
+    return await job
+
+async def main():
+    return await asyncio.gather(safe(work(0.01, &quot;fast&quot;), 0.2, None), safe(work(3, &quot;slow&quot;), 0.05, &quot;too late&quot;))
+
+result = asyncio.run(main())</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import asyncio
+
+async def work(seconds, result):
+    await asyncio.sleep(seconds)
+    return result
+
+async def safe(job, seconds, default):
+    try:
+        return await asyncio.wait_for(job, seconds)
+    except TimeoutError:
+        return default
+
+async def main():
+    return await asyncio.gather(safe(work(0.01, "fast"), 0.2, None), safe(work(3, "slow"), 0.05, "too late"))
+
+result = asyncio.run(main())</pre></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>async def defines a coroutine, and await marks where it waits</li><li>gather runs several at once, and its result keeps the order</li><li>Anything slow without await stops everyone</li><li>Use limits and time-outs for the outside world</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/waiting-or-working.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Waiting or working?</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/threads-and-processes.html"><span>Threads and processes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=8"></script>
+  <script src="/assets/course-widgets.js?v=8"></script>
+  <script src="/assets/courses.js?v=8"></script>
+  <script src="/assets/course-python.js?v=8"></script>
+</body>
+</html>

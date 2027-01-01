@@ -28,8 +28,8 @@ def jobs_of(folder, conf):
                     for src, tag, ok in ((x["sol"], "", True), (x["code"], " (start)", False)):
                         jobs.append([s["id"] + ": " + x["name"] + tag, {"do": "check", "src": src, "tests": x["tests"], "seed": 7, **base}, ok])
                 else:
-                    for do in ("run", "trace") if step and not conf.get("lang") else ("run",):
-                        jobs.append(["%s: %s %s" % (s["id"], do, x["code"][:30]), {"do": do, "src": x["code"], **base}, x["flag"]])
+                    for do in ("run", "trace") if step and x["flag"] != "pytest" and not conf.get("lang") else ("run",):
+                        jobs.append(["%s: %s %s" % (s["id"], do, x["code"][:30]), {"do": do, "src": x["code"], "pytest": x["flag"] == "pytest", **base}, x["flag"]])
     return jobs
 if __name__ == "__main__":
     with sync_playwright() as p:

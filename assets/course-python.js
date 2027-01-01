@@ -21,7 +21,7 @@
   };
 
   /* ---------- Colours for code ---------- */
-  var KEY = /^(False|None|True|and|as|assert|async|await|match|case|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
+  var KEY = /^(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
   function paint(s) {
     return s.replace(/(#[^\n]*)|(f?"(?:\\.|[^"\\\n])*"?|f?'(?:\\.|[^'\\\n])*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([&<>])/g, function (m, c, q, n, w, x) { return c ? "<i class='c'>" + esc(c) + "</i>" : q ? "<i class='s'>" + esc(q) + "</i>" : n ? "<i class='n'>" + n + "</i>" : w ? (KEY.test(w) ? "<i class='k'>" + w + "</i>" : w) : esc(x); });
   }
@@ -96,16 +96,16 @@
   function trouble(e) { return "<div class='oops'><b>" + esc(e.type) + (e.line ? " on line " + e.line : "") + "</b><code>" + esc(e.msg) + "</code>" + (e.help ? "<p>" + esc(e.help) + "</p>" : "") + "</div>"; }
   $$(".py", document).forEach(function (box) {
     var d = JSON.parse($("script", box).textContent), key = "code:" + course + ":" + box.getAttribute("data-key"), ed = editor(d.code, key), res = el("div", "pyres"), map = d.maps ? city(d.maps) : null, seed = 1, inputs = [], busy = false;
-    var run = btn("Run", function () { begin("run"); }, "go"), step = btn("Step through", function () { begin("trace"); }), chk = d.tests ? btn("Check", check, "go") : null, rs = btn("Reset", function () { ed.reset(); res.textContent = ""; }, "quiet"), stop = btn("Stop", function () { Py.stop("You stopped the program."); });
+    var run = btn(d.pytest ? "Run the tests" : "Run", function () { begin("run"); }, "go"), step = btn("Step through", function () { begin("trace"); }), chk = d.tests ? btn("Check", check, "go") : null, rs = btn("Reset", function () { ed.reset(); res.textContent = ""; }, "quiet"), stop = btn("Stop", function () { Py.stop("You stopped the program."); });
     if (chk) run.className = ""; stop.hidden = true; var bar = U.chips(run, step); if (chk) bar.appendChild(chk); add(bar, stop, rs); res.setAttribute("aria-live", "polite");
     ed.onedit = function () { rs.hidden = !ed.changed(); }; ed.onedit(); ed.onrun = function () { chk ? check() : begin("run"); };
     var docs = null; if (d.files) { docs = el("div", "files"); Object.keys(d.files).forEach(function (n) { var x = el("details", "file"), t = el("summary", "", n); add(x, t, el("pre", "", d.files[n])); docs.appendChild(x); }); }
-    if (SET.step === false) step.hidden = true; function note(t) { res.innerHTML = "<p class='say'>" + esc(t) + "</p>"; }
+    if (SET.step === false || d.pytest) step.hidden = true; function note(t) { res.innerHTML = "<p class='say'>" + esc(t) + "</p>"; }
     add(box, docs, map, ed, bar, res);
     function work(on, text) { busy = on; [run, step, chk].forEach(function (b) { if (b) b.disabled = on; }); stop.hidden = !on; if (on && !Py.ready) { res.innerHTML = "<p class='say'>Starting Python. The first time takes a few seconds.</p>"; } else if (on && text) res.innerHTML = "<p class='say'>" + text + "</p>"; }
     function begin(kind) { if (busy) return; inputs = []; seed = 1 + Math.floor(Math.random() * 1e6); go(kind); }
     function go(kind) {
-      var src = ed.get(); work(true); Py.call({ do: kind, src: src, inputs: inputs, seed: seed, files: d.files, car: d.maps, map: map ? map.at() : 0 }, function (r) {
+      var src = ed.get(); work(true); Py.call({ do: kind, src: src, inputs: inputs, seed: seed, pytest: d.pytest, files: d.files, car: d.maps, map: map ? map.at() : 0 }, function (r) {
         work(false); res.textContent = ""; if (r.broken) { res.innerHTML = "<p class='say'>Python could not start. Check your internet connection and reload the page.</p>"; return; }
         if (r.need !== null && r.need !== undefined) {
           var pre = el("pre", "out"), f = el("form", "ask"), i = el("input"), b = el("button", "", "Enter"); pre.textContent = r.out || ""; i.type = "text"; i.setAttribute("aria-label", r.need || "Your input"); i.placeholder = "Type here, then press Enter"; i.autocomplete = "off"; i.autocapitalize = "off"; b.type = "submit"; add(f, i, b); add(res, pre, f); i.focus({ preventScroll: true });

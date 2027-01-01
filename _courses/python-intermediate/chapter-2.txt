@@ -1,0 +1,664 @@
+# Iterators and generators
+=== how-for-works | How for really works | iter, next, StopIteration | 35+10 | loop
+A `for` loop runs over lists, texts, files, dictionaries and ranges. How does it know how to walk through all of them? It doesn't. It only asks two questions, and everything that can answer them fits.
+
+[[goals: Take a for loop apart into iter and next | Tell an iterable from an iterator | Make your own class work in a for loop]]
+
+## The loop without the loop
+[[run By hand]]
+colors = ["red", "green"]
+it = iter(colors)          # "give me something that walks through you"
+print(next(it))            # "the next one, please"
+print(next(it))
+try:
+    print(next(it))
+except StopIteration:
+    print("nothing left")
+[[/run]]
+
+That's all `for` does: call `iter` once, then `next` again and again until `StopIteration` comes.
+
+- An **iterable** can be walked through: a list, a text, a file. `iter(x)` gives you an iterator.
+- An **iterator** is the bookmark. It knows where it is, and `next` moves it on by one.
+
+[[predict]]
+it = iter([1, 2, 3, 4])
+print(next(it), next(it))
+print(list(it))
+print(list(it))
+[[opts]]
+1 2 then [1, 2, 3, 4] then [1, 2, 3, 4] | *1 2 then [3, 4] then [] | 1 1 then [3, 4] then [3, 4] || The iterator goes only forward. list() takes what's left, and after that nothing is left.
+[[/predict]]
+
+An iterator is used up after one pass. `zip`, `map`, `enumerate` and files are iterators. Lists are not: each `iter(list)` starts a new bookmark.
+
+[[check: You loop over a file twice with two for loops. The second loop prints nothing. Why? || The file was deleted | *The file is an iterator and already at its end | Files can't be looped over || Open it again, or store the lines in a list.]]
+
+## Your own iterable
+Write `__iter__`, which returns an iterator. An iterator has `__next__`:
+
+[[run A countdown]]
+class Countdown:
+    def __init__(self, start):
+        self.start = start
+    def __iter__(self):
+        return CountdownIterator(self.start)
+
+class CountdownIterator:
+    def __init__(self, n):
+        self.n = n
+    def __iter__(self):
+        return self
+    def __next__(self):
+        if self.n == 0:
+            raise StopIteration
+        self.n -= 1
+        return self.n + 1
+
+for n in Countdown(3):
+    print(n)
+print(sum(Countdown(4)), list(Countdown(2)))
+[[/run]]
+
+As soon as the two methods exist, `for`, `sum`, `list`, `max`, `in` and unpacking all work. That's the power of a **protocol**: agree on two methods, and everything fits together. The next lesson shows a much shorter way to write this.
+
+[[myth: An iterator holds all its values somewhere. || It only knows how to get the next one. `range(10**12)` takes no more memory than `range(10)`, and a file of 50 GB fits into a loop.]]
+
+[[deep iter with two values]]
+`iter(function, stop)` calls the function again and again until it returns the stop value:
+
+[[run]]
+import random
+random.seed(3)
+rolls = list(iter(lambda: random.randint(1, 6), 6))   # roll until a 6 comes
+print(rolls)
+[[/run]]
+
+This is handy for reading a file in blocks: `for block in iter(lambda: file.read(4096), b""):`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | The first and the rest]]
+Write `first(items, default)`, which returns the first item of any iterable, or the default if it's empty. `next` takes a second value for this. Don't make a list.
+[[start]]
+def first(items, default):
+    return items[0]
+[[tests]]
+first([5, 6], None) == 5
+first("", "-") == "-"
+first({"a": 1}, None) == "a"
+first(iter([9]), 0) == 9
+[[sol]]
+def first(items, default):
+    return next(iter(items), default)
+[[/try]]
+
+[[try Core | Write your own for]]
+Write `my_for(items, action)`, which calls `action` for each item. Use `iter`, `next` and `while`, but no `for`.
+[[start]]
+def my_for(items, action):
+    pass
+
+seen = []
+my_for("abc", seen.append)
+my_for({1: "x"}, seen.append)
+[[tests]]
+seen == ["a", "b", "c", 1]
+avoid: for
+uses: next
+[[sol]]
+def my_for(items, action):
+    it = iter(items)
+    while True:
+        try:
+            item = next(it)
+        except StopIteration:
+            break
+        action(item)
+
+seen = []
+my_for("abc", seen.append)
+my_for({1: "x"}, seen.append)
+[[/try]]
+
+[[try Core | Every second one]]
+Write a class `Evens(limit)`. A loop over it gives 0, 2, 4, ... below the limit, and it must work several times in a row.
+[[start]]
+class Evens:
+    def __init__(self, limit):
+        self.limit = limit
+
+e = Evens(7)
+[[tests]]
+list(e) == [0, 2, 4, 6]
+list(e) == [0, 2, 4, 6]
+sum(Evens(5)) == 6
+[[sol]]
+class Evens:
+    def __init__(self, limit):
+        self.limit = limit
+    def __iter__(self):
+        return iter(range(0, self.limit, 2))
+
+e = Evens(7)
+---
+You don't have to write the iterator yourself. Any iterator will do, and range has a good one.
+[[/try]]
+
+[[sum: for calls iter once and next until StopIteration | An iterable can be walked through, and an iterator is the bookmark | Iterators are used up after one pass | `__iter__` and `__next__` make your class work everywhere]]
+=== generators | Generators | yield: pause and go on | 40+10 | cycle
+The countdown took two classes. With `yield` it takes four lines.
+
+[[goals: Write generator functions with yield | Follow the jumps between caller and generator | Work with endless sequences]]
+
+## yield
+[[run The short countdown]]
+def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+
+for x in countdown(3):
+    print(x)
+print(list(countdown(5)))
+[[/run]]
+
+**Step through this.** `return` ends a function. `yield` hands out a value and **pauses**. The next `next` wakes the function up at exactly this line, with all its variables as they were.
+
+A function with `yield` in it is a **generator function**. Calling it runs nothing yet. It returns a generator, and that's an iterator:
+
+[[predict]]
+def g():
+    print("start")
+    yield 1
+    print("end")
+
+x = g()
+print("made")
+print(next(x))
+[[opts]]
+start then made then 1 | *made then start then 1 | made then start then 1 then end || The body starts only with the first next, and it stops at the yield. "end" would come with a second next.
+[[/predict]]
+
+## Why it's worth it
+**Lazy**: a generator calculates a value only when someone asks for it. So it can be endless:
+
+[[run All Fibonacci numbers]]
+from itertools import islice
+
+def fibonacci():
+    a, b = 0, 1
+    while True:
+        yield a
+        a, b = b, a + b
+
+print(list(islice(fibonacci(), 10)))
+print(next(f for f in fibonacci() if f > 1000))
+[[/run]]
+
+`islice` takes a slice of an iterator. `list(fibonacci())` would never end.
+
+**Saves memory**: this is the difference for a million squares:
+
+[[run Size]]
+import sys
+squares_list = [n * n for n in range(1_000_000)]
+squares_gen = (n * n for n in range(1_000_000))
+print(sys.getsizeof(squares_list), "bytes")
+print(sys.getsizeof(squares_gen), "bytes")
+print(sum(squares_gen))
+[[/run]]
+
+The round brackets make a **generator expression**. You've used them for a long time, in `sum(x for x in ...)`.
+
+[[check: When is a list better than a generator? || Never | For large data | *If you need the values several times, or by position | If you only add them up || A generator runs through once, and it has no length and no index.]]
+
+[[myth: A generator is always faster. || It saves memory and the time until the first value. If you need all the values anyway, a list is often a little quicker.]]
+
+[[deep yield from]]
+`yield from` passes on everything that another iterable gives. It makes recursion over nested data very short:
+
+[[run]]
+def flatten(items):
+    for item in items:
+        if isinstance(item, list):
+            yield from flatten(item)
+        else:
+            yield item
+
+print(list(flatten([1, [2, [3, 4]], 5])))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Powers]]
+Write the generator `powers(base, count)`, which yields base⁰, base¹ and so on, `count` values in all.
+[[start]]
+def powers(base, count):
+    return []
+[[tests]]
+list(powers(2, 5)) == [1, 2, 4, 8, 16]
+list(powers(3, 0)) == []
+uses: yield
+[[sol]]
+def powers(base, count):
+    value = 1
+    for _ in range(count):
+        yield value
+        value *= base
+[[/try]]
+
+[[try Core | In groups]]
+Write the generator `chunks(items, size)`, which yields lists of up to `size` items. It should work for any iterable, so don't use `len(items)` or slices of it.
+[[start]]
+def chunks(items, size):
+    yield list(items)
+[[tests]]
+list(chunks([1, 2, 3, 4, 5], 2)) == [[1, 2], [3, 4], [5]]
+list(chunks(range(4), 2)) == [[0, 1], [2, 3]]
+list(chunks([], 3)) == []
+list(chunks(iter("abc"), 2)) == [["a", "b"], ["c"]]
+[[sol]]
+def chunks(items, size):
+    group = []
+    for item in items:
+        group.append(item)
+        if len(group) == size:
+            yield group
+            group = []
+    if group:
+        yield group
+[[/try]]
+
+[[try Core | Primes without end]]
+Write the generator `primes()`, which yields all primes, forever.
+[[start]]
+from itertools import islice
+
+def primes():
+    yield 2
+[[tests]]
+list(islice(primes(), 8)) == [2, 3, 5, 7, 11, 13, 17, 19]
+next(p for p in primes() if p > 1000) == 1009
+[[sol]]
+from itertools import islice
+
+def primes():
+    n = 2
+    while True:
+        if all(n % d for d in range(2, int(n ** 0.5) + 1)):
+            yield n
+        n += 1
+[[/try]]
+
+[[sum: yield hands out a value and pauses the function | Calling a generator function runs nothing until the first next | Generators are lazy, so they can be endless and need almost no memory | They can be used only once]]
+=== pipelines | Pipelines and itertools | Connect generators like pipes | 35+10 | flow
+You have a log file with ten million lines and want the sum of one column. Loading it all is out of the question. With generators you build a pipe instead: every line flows through alone.
+
+[[goals: Connect generators into a pipeline | Know the most useful parts of itertools | See in which order things happen]]
+
+## One line at a time
+[[run A pipeline]]
+[[file access.log]]
+10.0.0.1 /index 200 512
+10.0.0.2 /shop 500 0
+10.0.0.1 /shop 200 2048
+10.0.0.3 /index 404 120
+10.0.0.2 /shop 200 1024
+[[start]]
+def read(name):
+    with open(name) as file:
+        for line in file:
+            yield line.split()
+
+def successful(rows):
+    for row in rows:
+        if row[2] == "200":
+            yield row
+
+def sizes(rows):
+    for row in rows:
+        yield int(row[3])
+
+print(sum(sizes(successful(read("access.log")))))
+[[/run]]
+
+Each stage does one thing and can be tested alone. `sum` pulls at the end of the pipe, and the pull travels through to the file. At any moment only one line is in memory.
+
+[[predict]]
+def numbers():
+    for n in (1, 2):
+        print("make", n)
+        yield n
+
+def doubled(ns):
+    for n in ns:
+        yield n * 2
+
+for x in doubled(numbers()):
+    print("use", x)
+[[opts]]
+make 1 then make 2 then use 2 then use 4 | *make 1 then use 2 then make 2 then use 4 || Nothing is made in advance. Each value goes through the whole pipe before the next one starts.
+[[/predict]]
+
+## itertools: ready-made parts
+[[run The best of itertools]]
+from itertools import chain, count, takewhile, pairwise, accumulate, product, combinations, groupby
+
+print(list(chain([1, 2], [3])))                       # one after the other
+print(list(takewhile(lambda n: n < 20, (n * n for n in count(1)))))
+print(list(pairwise([3, 8, 9])))                      # neighbours
+print(list(accumulate([5, 10, 2])))                   # running total
+print(list(product("ab", [1, 2])))                    # everything with everything
+print(list(combinations(["Ana", "Luka", "Maja"], 2))) # all pairs
+[[/run]]
+
+## groupby needs sorted data
+`groupby` puts *neighbours* with the same key together. Without sorting, the same key appears several times:
+
+[[run Group]]
+from itertools import groupby
+
+words = ["ant", "bee", "ape", "bat"]
+by_letter = lambda w: w[0]
+print([(k, list(g)) for k, g in groupby(words, key=by_letter)])
+print([(k, list(g)) for k, g in groupby(sorted(words, key=by_letter), key=by_letter)])
+[[/run]]
+
+[[check: You want to find the largest jump between neighbouring temperatures. What helps most? || combinations | *pairwise | product || max(abs(b - a) for a, b in pairwise(temps)) says exactly what you mean.]]
+
+[[myth: Lazy code is always the better code. || Errors appear late, at the place where someone uses the values. And if you need the data twice, you need a list anyway.]]
+
+[[deep tee, zip_longest and batched]]
+Three more that save work: `zip_longest` fills up the shorter list, `batched` (new since Python 3.12) cuts into groups, and `tee` makes two iterators out of one.
+
+[[run]]
+from itertools import zip_longest, batched
+print(list(zip_longest([1, 2, 3], "ab", fillvalue="-")))
+print(list(batched("ABCDEFG", 3)))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Is it sorted?]]
+Write `is_sorted(items)` with `pairwise` and `all`.
+[[start]]
+from itertools import pairwise
+
+def is_sorted(items):
+    return True
+[[tests]]
+is_sorted([1, 2, 2, 5]) == True
+is_sorted([3, 1]) == False
+is_sorted([]) == True
+uses: pairwise
+[[sol]]
+from itertools import pairwise
+
+def is_sorted(items):
+    return all(a <= b for a, b in pairwise(items))
+[[/try]]
+
+[[try Core | Runs]]
+Write `runs(text)`, which returns pairs of a character and the length of its run: `"aaab"` gives `[("a", 3), ("b", 1)]`. Use `groupby`.
+[[start]]
+from itertools import groupby
+
+def runs(text):
+    return []
+[[tests]]
+runs("aaab") == [("a", 3), ("b", 1)]
+runs("abba") == [("a", 1), ("b", 2), ("a", 1)]
+runs("") == []
+[[sol]]
+from itertools import groupby
+
+def runs(text):
+    return [(char, len(list(group))) for char, group in groupby(text)]
+---
+Here the missing sorting is exactly what we want. This is run-length encoding, a simple way to compress data.
+[[/try]]
+
+[[try Core | Your own stage]]
+Write two generators for a sensor pipeline: `numbers(lines)` yields every line that is a number, as a float, and skips the rest. `smooth(values)` yields the average of each value and the one before it (nothing for the first).
+[[start]]
+def numbers(lines):
+    yield from lines
+
+def smooth(values):
+    yield from values
+[[tests]]
+list(numbers(["1", "x", "2.5"])) == [1.0, 2.5]
+list(smooth([2, 4, 10])) == [3, 7]
+list(smooth(numbers(["4", "error", "6"]))) == [5]
+list(smooth([])) == []
+[[sol]]
+def numbers(lines):
+    for line in lines:
+        try:
+            yield float(line)
+        except ValueError:
+            pass
+
+def smooth(values):
+    previous = None
+    for value in values:
+        if previous is not None:
+            yield (previous + value) / 2
+        previous = value
+---
+`except ValueError: pass` is fine here: one certain exception, one line, and skipping is exactly the task.
+[[/try]]
+
+[[try Challenge | Merge two sorted streams]]
+Write the generator `merged(a, b)`. Both iterables are sorted, and possibly endless. Yield all values in sorted order, without making lists.
+[[start]]
+from itertools import islice, count
+
+def merged(a, b):
+    yield from a
+    yield from b
+[[tests]]
+list(merged([1, 4, 9], [2, 3, 10, 11])) == [1, 2, 3, 4, 9, 10, 11]
+list(merged([], [1])) == [1]
+list(islice(merged(count(0, 2), count(1, 2)), 6)) == [0, 1, 2, 3, 4, 5]
+[[sol]]
+from itertools import islice, count
+
+def merged(a, b):
+    a, b, end = iter(a), iter(b), object()
+    x, y = next(a, end), next(b, end)
+    while x is not end and y is not end:
+        if x <= y:
+            yield x
+            x = next(a, end)
+        else:
+            yield y
+            y = next(b, end)
+    if x is not end:
+        yield x
+        yield from a
+    if y is not end:
+        yield y
+        yield from b
+---
+`end = object()` is a unique marker. `None` wouldn't do, because it could be a value in the data. The standard library has this function: `heapq.merge`.
+[[/try]]
+
+[[sum: Generators connect into pipelines in which one value flows at a time | itertools has pairwise, chain, accumulate, product, combinations and many more | groupby only groups neighbours | Lazy code delays errors as well as work]]
+=== context-managers | Your own with | Set up and clean up | 30+5 | exit | opt
+`with open(...)` closes the file in every case. You can write such a helper for anything that has to be undone: a changed setting, a running clock, a lock.
+
+[[goals: Write a context manager with yield | Understand what __enter__ and __exit__ do]]
+
+## With a generator
+[[run A stopwatch]]
+from contextlib import contextmanager
+import time
+
+@contextmanager
+def timed(label):
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        print(f"{label}: {time.perf_counter() - start:.3f} s")
+
+with timed("adding up"):
+    total = sum(range(300_000))
+print(total)
+[[/run]]
+
+Everything before `yield` runs at the start of the block, and everything after it at the end. `finally` guarantees the clean-up, even if an error happens inside the block. If you `yield` a value, it arrives behind `as`.
+
+[[predict]]
+from contextlib import contextmanager
+
+@contextmanager
+def box():
+    print("open")
+    try:
+        yield "inside"
+    finally:
+        print("close")
+
+try:
+    with box() as b:
+        print(b)
+        1 / 0
+except ZeroDivisionError:
+    print("caught")
+[[opts]]
+open then inside then caught then close | *open then inside then close then caught | open then inside then caught || The block is cleaned up first. Only then does the exception travel on to the except.
+[[/predict]]
+
+## With a class
+Behind the scenes, `with` calls two methods:
+
+[[run Two methods]]
+class Indent:
+    level = 0
+    def __enter__(self):
+        Indent.level += 1
+        return self
+    def __exit__(self, kind, error, trace):
+        Indent.level -= 1
+
+def say(text):
+    print("    " * Indent.level + text)
+
+say("one")
+with Indent():
+    say("two")
+    with Indent():
+        say("three")
+say("four")
+[[/run]]
+
+If `__exit__` returns True, the exception is swallowed. Do that only on purpose.
+
+[[check: What belongs into a context manager? || Any function | *Something that must be undone at the end, whatever happens | Only files || Open and close, start and stop, change and restore: pairs of actions.]]
+
+## Exercises
+[[try Core | Change and restore]]
+Write the context manager `setting(d, key, value)`. Inside the block, `d[key]` has the new value. Afterwards the old one is back, even after an error.
+[[start]]
+from contextlib import contextmanager
+
+@contextmanager
+def setting(d, key, value):
+    yield
+
+config = {"lang": "en"}
+with setting(config, "lang", "sl"):
+    inside = config["lang"]
+after = config["lang"]
+try:
+    with setting(config, "lang", "de"):
+        raise RuntimeError
+except RuntimeError:
+    pass
+[[tests]]
+inside == "sl"
+after == "en"
+config == {"lang": "en"}
+[[sol]]
+from contextlib import contextmanager
+
+@contextmanager
+def setting(d, key, value):
+    old = d[key]
+    d[key] = value
+    try:
+        yield
+    finally:
+        d[key] = old
+
+config = {"lang": "en"}
+with setting(config, "lang", "sl"):
+    inside = config["lang"]
+after = config["lang"]
+try:
+    with setting(config, "lang", "de"):
+        raise RuntimeError
+except RuntimeError:
+    pass
+[[/try]]
+
+[[try Core | Expect an error]]
+Write a class `Expects(kind)`. `with Expects(ValueError):` swallows exactly this kind of exception and sets `caught` to True. Every other exception goes on its way.
+[[start]]
+class Expects:
+    def __init__(self, kind):
+        self.kind, self.caught = kind, False
+
+def try_it(kind, action):        # a helper for the tests
+    e = Expects(kind)
+    try:
+        with e:
+            action()
+    except Exception as x:
+        return "through: " + type(x).__name__
+    return e.caught
+[[tests]]
+try_it(ValueError, lambda: int("x")) == True
+try_it(ValueError, lambda: 5) == False
+try_it(ValueError, lambda: 1 / 0) == "through: ZeroDivisionError"
+[[sol]]
+class Expects:
+    def __init__(self, kind):
+        self.kind, self.caught = kind, False
+    def __enter__(self):
+        return self
+    def __exit__(self, kind, error, trace):
+        self.caught = kind is not None and issubclass(kind, self.kind)
+        return self.caught
+
+def try_it(kind, action):        # a helper for the tests
+    e = Expects(kind)
+    try:
+        with e:
+            action()
+    except Exception as x:
+        return "through: " + type(x).__name__
+    return e.caught
+---
+pytest has the same thing under the name `pytest.raises`. You'll use it in Chapter 4.
+[[/try]]
+
+[[sum: with runs something before and after a block, in every case | @contextmanager turns a generator with one yield into a context manager | Put the clean-up into finally]]
+=== checkpoint-2 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+You know now what a `for` loop does, and you can make your own sequences. Check yourself.
+
+[[quiz]]
+What does `for` call first? || next | *iter | len | list || It asks for an iterator, and then for one value after the other.
+How does an iterator say that it's finished? || It returns None | *It raises StopIteration | It returns False | It deletes itself || None could be a normal value in the data.
+`z = zip(a, b); list(z); list(z)`. What is the second list? || The same | *Empty | An error | Reversed || zip gives an iterator, and it's used up.
+What happens when you call a generator function? || It runs to the first yield | It runs completely | *Nothing in its body runs yet | It returns a list || The body starts with the first next.
+What's the difference between yield and return? || None | *yield pauses the function and it can go on later | yield is faster | return gives several values || All local variables survive the pause.
+How much memory does `(n for n in range(10**9))` take? || Several gigabytes | *Almost none | 1 GB | It doesn't work || Each value is made only when it's needed.
+What does `pairwise([1, 2, 3])` give? || (1, 2, 3) | *(1, 2), (2, 3) | (1, 2), (1, 3), (2, 3) | (1, 2), (3, None) || Neighbours that overlap. All pairs would be combinations.
+Why sort before `groupby`? || It's faster | *It only groups neighbours | It can't handle numbers | For the alphabet || Equal keys that stand apart end up in different groups.
++ What does `yield from items` do? || Yields the list as one value | *Yields each item in turn | Returns items | Loops forever || It's short for a loop with a yield inside.
++ Which part of a @contextmanager function runs at the end of the with block? || Before the yield | *After the yield | All of it | None || Put it into finally, so that it also runs after an error.
+[[/quiz]]

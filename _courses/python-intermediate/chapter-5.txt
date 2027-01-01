@@ -1,0 +1,294 @@
+# Type hints
+=== first-hints | Notes that a tool can check | int, str, list, None | 35+10 | text
+Half of all small mistakes in Python are mix-ups: a text where a number should be, a None that nobody expected. Type hints write down what you mean. Your editor and a checker then find the mix-ups *before* the program runs.
+
+[[goals: Annotate parameters and results | Describe lists, dictionaries and optional values | Know that Python itself ignores hints]]
+
+## The notation
+[[run Hints]]
+def price(net: float, rate: float = 0.22) -> float:
+    return net * (1 + rate)
+
+name: str = "Ana"
+scores: list[int] = [3, 5]
+ages: dict[str, int] = {"Ana": 34}
+point: tuple[float, float] = (1.5, 2.0)
+
+print(price(100))
+print(price.__annotations__)
+[[/run]]
+
+After a parameter comes a colon and the type, and after the arrow the type of the result. Inside a function you rarely need hints, because the checker works out the rest by itself.
+
+## Python doesn't check them
+[[predict]]
+def double(n: int) -> int:
+    return n * 2
+
+print(double("ab"))
+[[opts]]
+*abab | 4 | An error || Python reads the hints and ignores them. Only a separate tool complains.
+[[/predict]]
+
+The tool is called a **type checker**. The best-known ones are mypy and Pyright. Pyright is behind the Python support in VS Code, so you see the red line while you type:
+
+[[code plain]]
+(.venv) $ pip install mypy
+(.venv) $ mypy shop.py
+shop.py:4: error: Argument 1 to "double" has incompatible type "str"; expected "int"
+[[/code]]
+
+## Maybe None
+Many functions find something or don't. Write that down with `|`, which reads as "or":
+
+[[run Find or None]]
+def find(names: list[str], start: str) -> str | None:
+    for name in names:
+        if name.startswith(start):
+            return name
+    return None
+
+result = find(["Ana", "Luka"], "L")
+if result is not None:
+    print(result.upper())
+[[/run]]
+
+Without the `if`, the checker reports: "None has no attribute upper". This is the most valuable message of all, because it finds the mistake that occurs most often in running programs.
+
+[[check: What does def load(path: str|None = None) say about path? || It must be given | *It may be left out, and then it's None | It's always None || The type allows both, and the default is None.]]
+
+[[myth: With type hints, Python becomes faster and safer by itself. || Nothing changes when the program runs. The safety comes from the checker that you run beforehand.]]
+
+[[deep Accept a lot, promise exactly]]
+For parameters, name the most general thing you need; for results, be exact. A function that only loops needs no list:
+
+[[run]]
+from collections.abc import Iterable, Sequence, Callable
+
+def total(numbers: Iterable[float]) -> float:            # list, tuple, generator: all fine
+    return sum(numbers)
+
+def last(items: Sequence[str]) -> str:                   # needs positions
+    return items[-1]
+
+def apply(f: Callable[[int], int], n: int) -> int:       # a function from int to int
+    return f(n)
+
+print(total(x / 2 for x in range(4)), last(("a", "b")), apply(lambda x: x + 1, 5))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Annotate it]]
+Add hints to `repeat`: a text and a whole number go in, a list of texts comes out.
+[[start]]
+def repeat(word, times):
+    return [word] * times
+[[tests]]
+repeat.__annotations__ == {"word": str, "times": int, "return": list[str]}
+repeat("a", 2) == ["a", "a"]
+[[sol]]
+def repeat(word: str, times: int) -> list[str]:
+    return [word] * times
+[[/try]]
+
+[[try Core | Listen to the checker]]
+mypy says about this function: *Item "None" of "str | None" has no attribute "split"*. Repair it, so that a missing name gives an empty text.
+[[start]]
+def initials(name: str | None) -> str:
+    return "".join(part[0] for part in name.split())
+[[tests]]
+initials("Ana Novak") == "AN"
+initials(None) == ""
+initials("") == ""
+[[sol]]
+def initials(name: str | None) -> str:
+    if name is None:
+        return ""
+    return "".join(part[0] for part in name.split())
+[[/try]]
+
+[[ex Core]]Which hint fits each function: one that returns the three longest words of a text, one that counts the words, one that prints a report?[[sol]]`(text: str) -> list[str]`, `(text: str) -> dict[str, int]`, and `(...) -> None`. A function without a return returns None, and the hint says so.[[/ex]]
+
+[[sum: name: type, and -> type for the result | list[int], dict[str, int], tuple[float, float], str or None with a bar | Python ignores hints, and mypy or Pyright checks them | The best find: a None that nobody has dealt with]]
+=== better-types | More precise types | Literal, TypedDict, Protocol | 35+10 | layers
+`str` allows every text in the world. Often you mean exactly three of them. The more precisely you say what you mean, the more a checker can find.
+
+[[goals: Allow only certain values | Describe the keys of a dictionary | Ask for methods instead of classes]]
+
+## Only these values
+[[run Enum and Literal]]
+from enum import Enum
+from typing import Literal
+
+class Status(Enum):
+    OPEN = "open"
+    PAID = "paid"
+    CANCELLED = "cancelled"
+
+def describe(s: Status) -> str:
+    return f"The order is {s.value}."
+
+print(describe(Status.PAID))
+print(Status("open"))
+print([s.name for s in Status])
+
+def move(direction: Literal["left", "right"]) -> int:
+    return -1 if direction == "left" else 1
+
+print(move("left"))
+[[/run]]
+
+An `Enum` is a class with a fixed set of values. `Status.PIAD` fails at once; the text `"piad"` would have gone unnoticed. `Literal` is the light version for a few texts.
+
+## Dictionaries with fixed keys
+Data from JSON comes as dictionaries. A `TypedDict` describes them:
+
+[[run TypedDict]]
+from typing import TypedDict, NotRequired
+
+class Movie(TypedDict):
+    title: str
+    year: int
+    rating: NotRequired[float]
+
+def label(m: Movie) -> str:
+    return f"{m['title']} ({m['year']})"
+
+print(label({"title": "Alien", "year": 1979}))
+[[/run]]
+
+It remains an ordinary dictionary. If you design the data yourself, a data class is usually better.
+
+## Duck typing with a hint: Protocol
+"Any object that has a method `area()`" is a type as well:
+
+[[run Protocol]]
+from typing import Protocol
+
+class HasArea(Protocol):
+    def area(self) -> float: ...
+
+class Square:
+    def __init__(self, a: float):
+        self.a = a
+    def area(self) -> float:
+        return self.a ** 2
+
+def total_area(shapes: list[HasArea]) -> float:
+    return sum(s.area() for s in shapes)
+
+print(total_area([Square(2), Square(3)]))
+[[/run]]
+
+`Square` doesn't inherit from `HasArea` and doesn't even know about it. It fits because it has the method.
+
+[[check: A function only needs something with a write method: a file, a network connection, a list wrapper. What's the best hint? || Any | object | *A Protocol with the method write || Any switches the check off. A Protocol says exactly what's needed.]]
+
+[[myth: Any is a good hint when I'm not sure. || Any means "don't check anything here". It spreads to everything that touches the value. Use it as the last way out.]]
+
+[[deep Generic functions]]
+`first` returns an item of the same type that's in the list. How do you say that? With a type variable in square brackets:
+
+[[run]]
+def first[T](items: list[T]) -> T:
+    return items[0]
+
+class Stack[T]:
+    def __init__(self) -> None:
+        self.items: list[T] = []
+    def push(self, item: T) -> None:
+        self.items.append(item)
+    def pop(self) -> T:
+        return self.items.pop()
+
+s = Stack[int]()
+s.push(4)
+print(first(["a", "b"]), s.pop())
+[[/run]]
+
+The checker now knows that `first(["a"])` is a text and that `s.push("x")` is wrong. This notation needs Python 3.12 or later. In older code you'll see `T = TypeVar("T")`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Traffic light]]
+Write the enum `Light` with RED, YELLOW and GREEN (values "red", "yellow", "green") and the function `after(light)`: red becomes green, green becomes yellow, yellow becomes red.
+[[start]]
+from enum import Enum
+[[tests]]
+after(Light.RED) is Light.GREEN
+after(Light.GREEN) is Light.YELLOW
+after(Light.YELLOW) is Light.RED
+Light("red") is Light.RED
+[[sol]]
+from enum import Enum
+
+class Light(Enum):
+    RED = "red"
+    YELLOW = "yellow"
+    GREEN = "green"
+
+def after(light: Light) -> Light:
+    return {Light.RED: Light.GREEN, Light.GREEN: Light.YELLOW, Light.YELLOW: Light.RED}[light]
+[[/try]]
+
+[[try Core | Check at run time]]
+Hints aren't checked, but you can read them! Write the decorator `strict`. It checks each positional argument against its hint and raises a TypeError if it doesn't fit. Simple types such as int and str are enough. `inspect.signature(f).parameters` gives the parameters in order, each with an `annotation`.
+[[start]]
+import functools, inspect
+
+def strict(f):
+    return f
+
+@strict
+def repeat(word: str, times: int):
+    return word * times
+
+def outcome(*args):              # a helper for the tests
+    try:
+        return repeat(*args)
+    except TypeError:
+        return "refused"
+[[tests]]
+outcome("ab", 2) == "abab"
+outcome(3, 2) == "refused"
+outcome("ab", "2") == "refused"
+[[sol]]
+import functools, inspect
+
+def strict(f):
+    types = [p.annotation for p in inspect.signature(f).parameters.values()]
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        for value, kind in zip(args, types):
+            if kind is not inspect.Parameter.empty and not isinstance(value, kind):
+                raise TypeError(f"{value!r} is not {kind.__name__}")
+        return f(*args, **kwargs)
+    return wrapper
+
+@strict
+def repeat(word: str, times: int):
+    return word * times
+
+def outcome(*args):              # a helper for the tests
+    try:
+        return repeat(*args)
+    except TypeError:
+        return "refused"
+---
+The library **pydantic** does this thoroughly, for whole classes. Web frameworks use it to check the data that comes from outside.
+[[/try]]
+
+[[sum: Enum and Literal allow only certain values | TypedDict describes dictionaries with fixed keys | A Protocol asks for methods, not for a family | Any switches the check off]]
+=== checkpoint-5 | Checkpoint | Questions on the whole chapter | 10 | flag
+A short one: do you read hints correctly?
+
+[[quiz]]
+What happens with `def f(n: int)` and the call `f("x")`? || A TypeError at the call | *Python runs it; a type checker would complain | The text becomes a number | The program doesn't start || Hints are only notes for Python itself.
+How do you write "a list of texts"? || list(str) | [str] | *list[str] | str[] || Square brackets behind the container.
+What does `-> None` mean? || The function is unfinished | *It returns nothing | It may return anything | It returns 0 || For functions that only do something.
+A function returns `int|None`. What must the caller do? || Nothing | *Deal with the case None | Convert to int | Catch an error || The checker insists on it.
+What's an Enum for? || Counting | *A fixed set of named values | Lists of numbers | Speed || Typing mistakes in names show at once.
+What does a Protocol describe? || A network rule | *Which methods an object must have | A parent class | A file format || The class needn't inherit from it.
+Why avoid Any? || It's slow | *It switches the check off | It's old | It only works with lists || And that spreads to everything around it.
+[[/quiz]]

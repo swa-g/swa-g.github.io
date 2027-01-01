@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replacing the outside world, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="Test without network and clock.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/test-doubles.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=8">
+</head>
+<body data-course="python-intermediate" data-stop="test-doubles">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="why-test" class=""></i><i data-stop="pytest-basics" class=""></i><i data-stop="fixtures-and-parameters" class=""></i><i data-stop="test-doubles" class="now opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/fixtures-and-parameters.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-4.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 4: Testing<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Replacing the outside world</h1>
+<p class="lead">Your function asks a weather service on the internet. The test should run without a network, in milliseconds, and always with the same answer. So you replace the service with a stand-in.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Hand in what should be replaceable</li><li>Use Mock to record calls</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-simplest-way-hand-it-in">The simplest way: hand it in</a></li><li><a href="#mock-a-stand-in-that-remembers">Mock: a stand-in that remembers</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-simplest-way-hand-it-in">The simplest way: hand it in</h2>
+<div class="widget"><h3>A stand-in</h3><div class="py" data-key="test-doubles-1"><script type="application/json">{"code": "def advice(city, get_temperature):\n    t = get_temperature(city)\n    return \"coat\" if t < 10 else \"T-shirt\"\n\ndef test_cold():\n    assert advice(\"Bled\", get_temperature=lambda city: 3) == \"coat\"\n\ndef test_warm():\n    assert advice(\"Koper\", get_temperature=lambda city: 28) == \"T-shirt\"", "pytest": true}</script><noscript><pre>def advice(city, get_temperature):
+    t = get_temperature(city)
+    return &quot;coat&quot; if t &lt; 10 else &quot;T-shirt&quot;
+
+def test_cold():
+    assert advice(&quot;Bled&quot;, get_temperature=lambda city: 3) == &quot;coat&quot;
+
+def test_warm():
+    assert advice(&quot;Koper&quot;, get_temperature=lambda city: 28) == &quot;T-shirt&quot;</pre></noscript></div></div>
+<p>The real program hands in the function that uses the internet, and the test hands in a lambda. This is called <b>dependency injection</b>: a big name for a parameter.</p>
+<h2 id="mock-a-stand-in-that-remembers">Mock: a stand-in that remembers</h2>
+<p>Sometimes you don't want to know what came back, but whether something was <i>called</i>: was the mail sent?</p>
+<div class="widget"><h3>Was it sent?</h3><div class="py" data-key="test-doubles-2"><script type="application/json">{"code": "from unittest.mock import Mock\n\ndef checkout(cart, send_mail):\n    total = sum(cart.values())\n    if total:\n        send_mail(\"shop@example.com\", f\"New order: {total}\")\n    return total\n\ndef test_mail_is_sent():\n    mail = Mock()\n    assert checkout({\"tea\": 3, \"cake\": 4}, mail) == 7\n    mail.assert_called_once_with(\"shop@example.com\", \"New order: 7\")\n\ndef test_no_mail_for_empty_cart():\n    mail = Mock()\n    checkout({}, mail)\n    mail.assert_not_called()", "pytest": true}</script><noscript><pre>from unittest.mock import Mock
+
+def checkout(cart, send_mail):
+    total = sum(cart.values())
+    if total:
+        send_mail(&quot;shop@example.com&quot;, f&quot;New order: {total}&quot;)
+    return total
+
+def test_mail_is_sent():
+    mail = Mock()
+    assert checkout({&quot;tea&quot;: 3, &quot;cake&quot;: 4}, mail) == 7
+    mail.assert_called_once_with(&quot;shop@example.com&quot;, &quot;New order: 7&quot;)
+
+def test_no_mail_for_empty_cart():
+    mail = Mock()
+    checkout({}, mail)
+    mail.assert_not_called()</pre></noscript></div></div>
+<p><code>Mock(return_value=5)</code> returns 5, and <code>Mock(side_effect=ConnectionError)</code> raises an error. So you can test what your program does when the network is down, without pulling the plug.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What's the risk of replacing everything by stand-ins?</p><div class="opts"><button type="button">Tests become slow</button><button type="button">You test your assumptions about the outside world, not the world itself</button><button type="button">pytest doesn't allow it</button></div><p class="why" aria-live="polite" hidden>Keep a few tests that use the real thing, and run them less often.</p></div>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Record the calls</h3><p>Write your own small <code>Recorder(answer)</code>. It can be called with any values, returns the answer, and stores the values of every call as a tuple in the list <code>calls</code>.</p><div class="py" data-key="test-doubles-3"><script type="application/json">{"code": "class Recorder:\n    def __init__(self, answer=None):\n        self.calls = []\n\nr = Recorder(\"ok\")\ngot = [r(\"a\", 1), r()]", "tests": "got == [\"ok\", \"ok\"]\nr.calls == [(\"a\", 1), ()]\nRecorder().calls == []"}</script><noscript><pre>class Recorder:
+    def __init__(self, answer=None):
+        self.calls = []
+
+r = Recorder(&quot;ok&quot;)
+got = [r(&quot;a&quot;, 1), r()]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class Recorder:
+    def __init__(self, answer=None):
+        self.answer, self.calls = answer, []
+    def __call__(self, *args):
+        self.calls.append(args)
+        return self.answer
+
+r = Recorder("ok")
+got = [r("a", 1), r()]</pre></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Hand in services, clocks and chance as parameters</li><li>Mock records how it was called and can raise errors</li><li>Keep some tests with the real thing</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/fixtures-and-parameters.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Fixtures and parameters</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-4.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=8"></script>
+  <script src="/assets/course-widgets.js?v=8"></script>
+  <script src="/assets/courses.js?v=8"></script>
+  <script src="/assets/course-python.js?v=8"></script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Threads and processes, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="For ordinary functions and heavy work.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/threads-and-processes.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=8">
+</head>
+<body data-course="python-intermediate" data-stop="threads-and-processes">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="waiting-or-working" class=""></i><i data-stop="asyncio" class=""></i><i data-stop="threads-and-processes" class="now "></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/asyncio.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-6.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Doing things at the same time</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Threads and processes</h1>
+<p class="lead">Not every library knows asyncio, and calculations need more than one processor. For both, Python has one common and simple interface: <code>concurrent.futures</code>.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use a pool of threads or processes</li><li>Recognise a race condition and prevent it</li><li>Choose the right tool</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#pools">Pools</a></li><li><a href="#race-conditions">Race conditions</a></li><li><a href="#which-one">Which one?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<p><i>Browsers don't let Python start threads or processes. So run the examples with these on your own computer. Everything else runs here.</i></p>
+<h2 id="pools">Pools</h2>
+<pre class="pycode">from concurrent.futures import ThreadPoolExecutor
+import urllib.request
+
+def size(url):
+    with urllib.request.urlopen(url, timeout=10) as page:
+        return url, len(page.read())
+
+urls = ["https://www.python.org", "https://docs.python.org", "https://pypi.org"]
+with ThreadPoolExecutor(max_workers=8) as pool:
+    for url, n in pool.map(size, urls):
+        print(url, n)</pre>
+<p><code>pool.map</code> works like <code>map</code>, only at the same time. The function needs no <code>async</code> and no <code>await</code>. That's the great advantage: any ordinary function will do.</p>
+<p>For calculations, change a single word:</p>
+<pre class="pycode">from concurrent.futures import ProcessPoolExecutor
+
+def is_prime(n):
+    return n &gt; 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))
+
+if __name__ == "__main__":                 # necessary for processes!
+    numbers = range(10**12, 10**12 + 200)
+    with ProcessPoolExecutor() as pool:
+        print(sum(pool.map(is_prime, numbers)))</pre>
+<p>Each process is a Python of its own with its own memory. Arguments and results are copied between them, so it only pays off if each job takes a good while, say more than a few milliseconds.</p>
+<h2 id="race-conditions">Race conditions</h2>
+<p>Threads share their memory. That's practical and treacherous. <code>balance += 1</code> is really three steps: read, add, write. If two threads get mixed up, one deposit is lost. We can replay this step by step, with generators as threads:</p>
+<div class="widget"><h3>A lost deposit, in slow motion</h3><div class="py" data-key="threads-and-processes-1"><script type="application/json">{"code": "balance = 0\n\ndef deposit(name):\n    global balance\n    seen = balance                       # 1. read\n    print(name, \"reads\", seen)\n    yield                                # here the other thread gets its turn\n    balance = seen + 1                   # 2. add and 3. write\n    print(name, \"writes\", balance)\n    yield\n\na, b = deposit(\"A\"), deposit(\"B\")\nnext(a); next(b); next(a); next(b)\nprint(\"two deposits, balance:\", balance)"}</script><noscript><pre>balance = 0
+
+def deposit(name):
+    global balance
+    seen = balance                       # 1. read
+    print(name, &quot;reads&quot;, seen)
+    yield                                # here the other thread gets its turn
+    balance = seen + 1                   # 2. add and 3. write
+    print(name, &quot;writes&quot;, balance)
+    yield
+
+a, b = deposit(&quot;A&quot;), deposit(&quot;B&quot;)
+next(a); next(b); next(a); next(b)
+print(&quot;two deposits, balance:&quot;, balance)</pre></noscript></div></div>
+<p>In a real program, this happens once in ten thousand runs, and never while you're watching. A <b>lock</b> helps: only one thread at a time may enter.</p>
+<pre class="pycode">lock = threading.Lock()
+
+def deposit():
+    global balance
+    with lock:
+        balance += 1</pre>
+<p>Even better: don't share anything. Let each thread return its result, and add up at the end. That's what <code>pool.map</code> does.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> What's the safest way to sum up the results of 8 threads?</p><div class="opts"><button type="button">A global variable</button><button type="button">A global variable with time.sleep</button><button type="button">Each one returns its part, and the main program adds them</button></div><p class="why" aria-live="polite" hidden>Without shared data, there's no race.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “It has run a hundred times without a mistake, so there's no race condition.”</p><p>The order of threads depends on chance and load. The mistake appears on the customer's computer, on a Friday evening.</p></div>
+<h2 id="which-one">Which one?</h2>
+<div class="scroll"><table><thead><tr><th>Situation</th><th>Tool</th></tr></thead><tbody><tr><td>Calculating with pure Python</td><td><code>ProcessPoolExecutor</code></td></tr><tr><td>Some slow files or requests, ordinary libraries</td><td><code>ThreadPoolExecutor</code></td></tr><tr><td>Hundreds of connections, async libraries</td><td><code>asyncio</code></td></tr><tr><td>It's fast enough already</td><td>nothing at all</td></tr></tbody></table></div>
+<details class="deep"><summary><span><em>Go deeper</em> Deadlock</span></summary><div><p>Two threads each hold a lock and wait for the lock of the other. Both wait forever. The rule that prevents it: everyone takes the locks <b>in the same order</b>. Here's a picture with two people and two forks:</p>
+<pre class="pycode plain">Ana   holds fork 1, waits for fork 2
+Luka  holds fork 2, waits for fork 1</pre>
+<p>If both take fork 1 first, one of them waits, and the other one eats. Then they change over.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Divide the work</h3><p>Write <code>split(n, workers)</code>. It divides the numbers from 0 up to (not including) n into ranges for the workers, as equal as possible, and returns a list of pairs (start, stop). Earlier workers get the extra ones.</p><div class="py" data-key="threads-and-processes-2"><script type="application/json">{"code": "def split(n, workers):\n    return [(0, n)]", "tests": "split(10, 3) == [(0, 4), (4, 7), (7, 10)]\nsplit(4, 2) == [(0, 2), (2, 4)]\nsplit(2, 3) == [(0, 1), (1, 2), (2, 2)]"}</script><noscript><pre>def split(n, workers):
+    return [(0, n)]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def split(n, workers):
+    size, extra = divmod(n, workers)
+    parts, start = [], 0
+    for i in range(workers):
+        stop = start + size + (i &lt; extra)
+        parts.append((start, stop))
+        start = stop
+    return parts</pre><p><code>i &lt; extra</code> is True or False, and Python counts that as 1 or 0.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>All orders</h3><p>Two threads, A and B, each do the two steps read (r) and write (w). Write <code>lost(order)</code>. It gets an order such as <code>["Ar", "Br", "Aw", "Bw"]</code>, replays two deposits of 1 as above, and returns True if one of them is lost.</p><div class="py" data-key="threads-and-processes-3"><script type="application/json">{"code": "def lost(order):\n    return False", "tests": "lost([\"Ar\", \"Aw\", \"Br\", \"Bw\"]) == False\nlost([\"Ar\", \"Br\", \"Aw\", \"Bw\"]) == True\nlost([\"Br\", \"Bw\", \"Ar\", \"Aw\"]) == False\nlost([\"Br\", \"Ar\", \"Aw\", \"Bw\"]) == True"}</script><noscript><pre>def lost(order):
+    return False</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def lost(order):
+    balance, seen = 0, {}
+    for name, step in order:
+        if step == "r":
+            seen[name] = balance
+        else:
+            balance = seen[name] + 1
+    return balance != 2</pre><p>Of the six possible orders, only two are correct: those in which one thread is completely finished before the other begins.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>ThreadPoolExecutor for waiting, ProcessPoolExecutor for calculating</li><li>Shared data plus threads means race conditions, so use a lock or don't share</li><li>Processes need if __name__ == "__main__" and jobs that are large enough</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/asyncio.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>asyncio</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-6.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=8"></script>
+  <script src="/assets/course-widgets.js?v=8"></script>
+  <script src="/assets/courses.js?v=8"></script>
+  <script src="/assets/course-python.js?v=8"></script>
+</body>
+</html>

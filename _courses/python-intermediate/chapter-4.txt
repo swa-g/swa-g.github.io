@@ -1,0 +1,510 @@
+# Testing
+=== why-test | Why test? | Prove that it works, again and again | 35+10 | check
+You change one line, and something breaks at the other end of the program. You notice three weeks later. Tests are small programs that check your program, in seconds, after every change.
+
+[[goals: Write a test function with assert | Find good cases, especially at the edges | Write the test before the repair]]
+
+## assert
+`assert` means: "I claim that this is true". If not, an AssertionError stops everything:
+
+[[run A function and its tests]]
+def median(numbers):
+    """The middle value of the sorted numbers."""
+    s = sorted(numbers)
+    return s[len(s) // 2]
+
+def test_odd():
+    assert median([3, 1, 2]) == 2
+
+def test_even():
+    assert median([1, 2, 3, 4]) == 2.5
+
+for test in (test_odd, test_even):
+    try:
+        test()
+        print("ok    ", test.__name__)
+    except AssertionError:
+        print("FAILED", test.__name__)
+[[/run]]
+
+One test fails. That's good news: it found a mistake before a user did. With an even number of values, the median is the average of the two in the middle. Repair the function and run it again.
+
+## Which cases?
+You can't test everything. Choose cases that are *different in kind*:
+
+| Kind | For median
+| The normal case | `[3, 1, 2]`
+| The smallest case | `[5]`, and what about `[]`?
+| The edges, where a rule changes | even and odd length
+| The unusual | equal values, negative values, already sorted
+
+Most mistakes sit at the edges: at 0, at 1, at the last item, at the empty list.
+
+[[check: A shop gives a discount from 100 euros up. Which prices do you test? || 50 and 200 | *99.99, 100 and 100.01 | Only 100 || A wrong sign, > in place of >=, shows only right at the limit.]]
+
+## First the test, then the repair
+Someone reports a mistake. Before you touch the code, write a test that shows it. It must fail. Then repair the code until it passes. That way you know that you found the right mistake, and it can never come back unnoticed.
+
+[[predict]]
+def discount(price):
+    return price * 0.9 if price > 100 else price
+
+def test_limit():
+    assert discount(100) == 90
+
+try:
+    test_limit()
+    print("ok")
+except AssertionError:
+    print("failed")
+[[opts]]
+ok | *failed || 100 > 100 is False, so there's no discount. The test protects the rule "from 100 up".
+[[/predict]]
+
+[[myth: Tests prove that there are no mistakes. || They prove that the cases you thought of work. That's a lot, and it's far more than "I tried it once".]]
+
+[[deep Code that's easy to test]]
+A function that asks with `input`, calculates and prints is hard to test. Separate the calculation from the talking. And hand in what changes, such as the date or chance, as a parameter:
+
+[[run]]
+from datetime import date
+
+def is_weekend(day=None):
+    day = day or date.today()
+    return day.weekday() >= 5
+
+assert is_weekend(date(2027, 1, 2))       # a Saturday
+assert not is_weekend(date(2027, 1, 4))   # a Monday
+print("both fine")
+[[/run]]
+
+If a function is hard to test, that's often a sign that it does too many things.
+[[/deep]]
+
+## Exercises
+In these exercises **you** write the tests. The page checks whether your tests accept the right function and catch the broken ones.
+
+[[try Core | Catch the broken maximum]]
+Fill `test(largest)` with asserts. It must pass for a correct function and fail for each of the three broken ones.
+[[start]]
+def test(largest):
+    assert largest([1, 2, 3]) == 3
+
+def catches(f):                  # True if your test finds a mistake in f
+    try:
+        test(f)
+    except Exception:
+        return True
+    return False
+
+def last(items): return items[-1]
+def from_zero(items):
+    best = 0
+    for x in items:
+        if x > best: best = x
+    return best
+def first_two(items): return max(items[:2]) if len(items) < 3 else max(items[:3])
+[[tests]]
+catches(max) == False
+catches(last) == True
+catches(from_zero) == True
+catches(first_two) == True
+[[sol]]
+def test(largest):
+    assert largest([1, 2, 3]) == 3
+    assert largest([9, 2, 3]) == 9           # not at the end
+    assert largest([-5, -2, -9]) == -2       # only negative numbers
+    assert largest([1, 2, 3, 4, 8, 5]) == 8  # a longer list
+
+def catches(f):                  # True if your test finds a mistake in f
+    try:
+        test(f)
+    except Exception:
+        return True
+    return False
+
+def last(items): return items[-1]
+def from_zero(items):
+    best = 0
+    for x in items:
+        if x > best: best = x
+    return best
+def first_two(items): return max(items[:2]) if len(items) < 3 else max(items[:3])
+[[/try]]
+
+[[try Core | Repair with a test]]
+The leap year rule: divisible by 4, but not by 100, unless it's also divisible by 400. This function is wrong for one kind of year. Add that case to the test, then repair the function.
+[[start]]
+def is_leap(year):
+    return year % 4 == 0 and year % 100 != 0
+
+def test_leap():
+    assert is_leap(2024)
+    assert not is_leap(2023)
+    assert not is_leap(1900)
+
+test_leap()
+[[tests]]
+is_leap(2000) == True
+is_leap(1900) == False
+is_leap(2028) == True
+is_leap(2100) == False
+[[sol]]
+def is_leap(year):
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+def test_leap():
+    assert is_leap(2024)
+    assert not is_leap(2023)
+    assert not is_leap(1900)
+    assert is_leap(2000)
+
+test_leap()
+[[/try]]
+
+[[sum: A test calls your code and claims a result with assert | Test the normal case, the smallest case and the edges | For each mistake: first a test that fails, then the repair | Code that only calculates is easy to test]]
+=== pytest-basics | pytest | The tool everyone uses | 40+10 | screen
+Running tests by hand with a loop works. **pytest** does it better: it finds your tests by itself, runs them all, and shows exactly what was different. The real pytest runs here in the page.
+
+[[goals: Write tests that pytest finds | Read its report | Test that an error is raised]]
+
+## Name it right, that's all
+Files called `test_*.py`, and in them functions called `test_*`. The tests here are complete; press the button:
+
+[[run Your first report | pytest]]
+def price_with_tax(net, rate=0.22):
+    return round(net * (1 + rate), 2)
+
+def test_standard_rate():
+    assert price_with_tax(100) == 122
+
+def test_other_rate():
+    assert price_with_tax(100, rate=0.095) == 109.5
+
+def test_wrong_on_purpose():
+    assert price_with_tax(10) == 12
+[[/run]]
+
+Read the report. Each point is a passed test, and `F` is a failed one. Below it stands the line with the `assert`, and under it what the two sides were: `12.2 == 12`. At the very end comes the summary.
+
+On your own computer:
+
+[[code plain]]
+(.venv) $ pip install pytest
+(.venv) $ pytest                         run everything
+(.venv) $ pytest -k tax                  only tests with "tax" in the name
+(.venv) $ pytest -x                      stop at the first failure
+[[/code]]
+
+Put the code into `shop.py` and the tests into `test_shop.py`, which starts with `from shop import price_with_tax`.
+
+## Errors and floats
+[[run Two helpers | pytest]]
+import pytest
+
+def average(numbers):
+    if not numbers:
+        raise ValueError("no numbers")
+    return sum(numbers) / len(numbers)
+
+def test_empty_list_is_refused():
+    with pytest.raises(ValueError, match="no numbers"):
+        average([])
+
+def test_floats():
+    assert average([0.1, 0.2]) == pytest.approx(0.15)
+[[/run]]
+
+`pytest.raises` demands that the block raises this exception. `pytest.approx` compares floats with a small tolerance, because `0.1 + 0.2` isn't exactly `0.3`.
+
+[[check: A test passes although you've just broken the function on purpose. What does that tell you? || pytest is broken | *The test doesn't check that behaviour | The function is right after all || Break your code deliberately from time to time. Only a test that can fail is worth something.]]
+
+## One thing per test
+A good test has three parts: prepare, do, check. Its name says what should be true. If `test_empty_list_is_refused` fails, you know what's wrong without reading any code.
+
+[[deep How much is tested?]]
+**Coverage** measures which lines your tests reach:
+
+[[code plain]]
+(.venv) $ pip install pytest-cov
+(.venv) $ pytest --cov=shop --cov-report=term-missing
+shop.py     24      3    88%   31-33
+[[/code]]
+
+Lines 31 to 33 never ran in any test. That's useful to know. But 100 percent doesn't mean "without mistakes": a line can run without anyone checking its result.
+[[/deep]]
+
+[[myth: I'll write the tests at the end, if there's time. || There never is. And at the end the code is often shaped so that it can't be tested. Write them alongside: a few minutes each, and you save the hours of searching.]]
+
+## Exercises
+[[ex Warm-up]]Look at the report of the first example again. Which two numbers were compared in the failed test, and how many tests passed?[[sol]]12.2 (the result) and 12 (the claim). The last line says `1 failed, 2 passed`. The test itself is wrong here: 10 euros plus 22 percent are 12.20.[[/ex]]
+
+[[try Core | Test a converter]]
+Write two test functions for `to_seconds("1:30")`, which should return 90. `test_normal(f)` checks normal values. `test_refuses(f)` checks that `"1:75"` is refused with a ValueError, using `pytest.raises`. The page tries them on a good version and two broken ones.
+[[start]]
+import pytest
+
+def test_normal(f):
+    pass
+
+def test_refuses(f):
+    pass
+
+def good(t):
+    m, s = map(int, t.split(":"))
+    if not 0 <= s < 60:
+        raise ValueError("seconds must be below 60")
+    return m * 60 + s
+def no_check(t):
+    m, s = map(int, t.split(":"))
+    return m * 60 + s
+def minutes_only(t):
+    m, s = map(int, t.split(":"))
+    if s > 59: raise ValueError
+    return m * 60
+
+def result(test, f):
+    try:
+        test(f)
+    except BaseException:
+        return "fails"
+    return "passes"
+[[tests]]
+result(test_normal, good) == "passes"
+result(test_refuses, good) == "passes"
+result(test_refuses, no_check) == "fails"
+result(test_normal, minutes_only) == "fails"
+[[sol]]
+import pytest
+
+def test_normal(f):
+    assert f("1:30") == 90
+    assert f("0:05") == 5
+
+def test_refuses(f):
+    with pytest.raises(ValueError):
+        f("1:75")
+
+def good(t):
+    m, s = map(int, t.split(":"))
+    if not 0 <= s < 60:
+        raise ValueError("seconds must be below 60")
+    return m * 60 + s
+def no_check(t):
+    m, s = map(int, t.split(":"))
+    return m * 60 + s
+def minutes_only(t):
+    m, s = map(int, t.split(":"))
+    if s > 59: raise ValueError
+    return m * 60
+
+def result(test, f):
+    try:
+        test(f)
+    except BaseException:
+        return "fails"
+    return "passes"
+[[/try]]
+
+[[sum: pytest runs every function test_* in every file test_*.py | It shows both sides of a failed assert | pytest.raises expects an error, and pytest.approx compares floats | One behaviour per test, with a name that says it]]
+=== fixtures-and-parameters | Fixtures and parameters | Less repetition in tests | 35+5 | copy
+After twenty tests you notice that they all start the same way, and that ten of them differ only in two numbers. pytest has an answer to both.
+
+[[goals: Run one test with many values | Prepare test data with fixtures | Use temporary files]]
+
+## One test, many cases
+[[run parametrize | pytest]]
+import pytest
+
+def is_palindrome(text):
+    letters = [c.lower() for c in text if c.isalpha()]
+    return letters == letters[::-1]
+
+@pytest.mark.parametrize("text, expected", [
+    ("level", True),
+    ("Never odd or even", True),
+    ("python", False),
+    ("", True),
+    ("Ab", False),
+])
+def test_palindrome(text, expected):
+    assert is_palindrome(text) == expected
+[[/run]]
+
+That's five tests, and each one is reported separately. A new case is one more line.
+
+## Fixtures: what a test needs
+A **fixture** is a function that prepares something. A test asks for it simply by naming it as a parameter:
+
+[[run A fresh account for every test | pytest]]
+import pytest
+
+class Account:
+    def __init__(self, balance):
+        self.balance = balance
+    def withdraw(self, amount):
+        if amount > self.balance:
+            raise ValueError("not enough money")
+        self.balance -= amount
+
+@pytest.fixture
+def account():
+    return Account(100)
+
+def test_withdraw(account):
+    account.withdraw(30)
+    assert account.balance == 70
+
+def test_too_much(account):
+    with pytest.raises(ValueError):
+        account.withdraw(500)
+    assert account.balance == 100      # not 70: each test gets its own
+[[/run]]
+
+[[check: Why does every test get its own account? || To save time | *So that no test can influence another | Because of the class || Tests must give the same result alone, together and in any order.]]
+
+If something has to be cleaned up, write `yield account` instead of `return`. Everything after the yield runs when the test is done.
+
+## Built-in fixtures
+| Fixture | Gives you
+| `tmp_path` | an empty folder just for this test
+| `capsys` | what was printed
+| `monkeypatch` | a way to replace something for the length of the test
+
+[[run Files and printing | pytest]]
+import json
+
+def save(path, data):
+    path.write_text(json.dumps(data))
+    print("saved", len(data), "items")
+
+def test_save(tmp_path, capsys):
+    file = tmp_path / "x.json"
+    save(file, [1, 2, 3])
+    assert json.loads(file.read_text()) == [1, 2, 3]
+    assert capsys.readouterr().out == "saved 3 items\n"
+[[/run]]
+
+[[myth: A test that reads the database on my computer is a good test, because it's realistic. || It fails on every other computer and as soon as the data changes. Make the data inside the test.]]
+
+## Exercises
+[[ex Core]]A function `shipping(weight)` costs 3 up to 1 kg, 5 up to 5 kg and 9 above that. Which cases go into the `parametrize` list?[[sol]]Both sides of each limit: (0.5, 3), (1, 3), (1.01, 5), (5, 5), (5.01, 9), (30, 9). Also think about 0 and negative weights. Should they be refused? If so, that's a second test with `pytest.raises`.[[/ex]]
+
+[[try Core | Build parametrize yourself]]
+To see that there's no magic in it, write a decorator `cases(*values)`. It calls the test function for each tuple of values and stores the number of failures in `f.failures`.
+[[start]]
+def cases(*values):
+    return lambda f: f
+
+@cases((1, 1), (2, 4), (3, 6), (4, 16))
+def test_square(n, expected):
+    assert n * n == expected
+[[tests]]
+test_square.failures == 1
+[[sol]]
+def cases(*values):
+    def decorator(f):
+        f.failures = 0
+        for v in values:
+            try:
+                f(*v)
+            except AssertionError:
+                f.failures += 1
+        return f
+    return decorator
+
+@cases((1, 1), (2, 4), (3, 6), (4, 16))
+def test_square(n, expected):
+    assert n * n == expected
+[[/try]]
+
+[[sum: parametrize runs one test with many sets of values | A fixture prepares what a test needs, fresh for each test | tmp_path, capsys and monkeypatch come with pytest | Tests must not depend on each other]]
+=== test-doubles | Replacing the outside world | Test without network and clock | 25+5 | box | opt
+Your function asks a weather service on the internet. The test should run without a network, in milliseconds, and always with the same answer. So you replace the service with a stand-in.
+
+[[goals: Hand in what should be replaceable | Use Mock to record calls]]
+
+## The simplest way: hand it in
+[[run A stand-in | pytest]]
+def advice(city, get_temperature):
+    t = get_temperature(city)
+    return "coat" if t < 10 else "T-shirt"
+
+def test_cold():
+    assert advice("Bled", get_temperature=lambda city: 3) == "coat"
+
+def test_warm():
+    assert advice("Koper", get_temperature=lambda city: 28) == "T-shirt"
+[[/run]]
+
+The real program hands in the function that uses the internet, and the test hands in a lambda. This is called **dependency injection**: a big name for a parameter.
+
+## Mock: a stand-in that remembers
+Sometimes you don't want to know what came back, but whether something was *called*: was the mail sent?
+
+[[run Was it sent? | pytest]]
+from unittest.mock import Mock
+
+def checkout(cart, send_mail):
+    total = sum(cart.values())
+    if total:
+        send_mail("shop@example.com", f"New order: {total}")
+    return total
+
+def test_mail_is_sent():
+    mail = Mock()
+    assert checkout({"tea": 3, "cake": 4}, mail) == 7
+    mail.assert_called_once_with("shop@example.com", "New order: 7")
+
+def test_no_mail_for_empty_cart():
+    mail = Mock()
+    checkout({}, mail)
+    mail.assert_not_called()
+[[/run]]
+
+`Mock(return_value=5)` returns 5, and `Mock(side_effect=ConnectionError)` raises an error. So you can test what your program does when the network is down, without pulling the plug.
+
+[[check: What's the risk of replacing everything by stand-ins? || Tests become slow | *You test your assumptions about the outside world, not the world itself | pytest doesn't allow it || Keep a few tests that use the real thing, and run them less often.]]
+
+## Exercises
+[[try Core | Record the calls]]
+Write your own small `Recorder(answer)`. It can be called with any values, returns the answer, and stores the values of every call as a tuple in the list `calls`.
+[[start]]
+class Recorder:
+    def __init__(self, answer=None):
+        self.calls = []
+
+r = Recorder("ok")
+got = [r("a", 1), r()]
+[[tests]]
+got == ["ok", "ok"]
+r.calls == [("a", 1), ()]
+Recorder().calls == []
+[[sol]]
+class Recorder:
+    def __init__(self, answer=None):
+        self.answer, self.calls = answer, []
+    def __call__(self, *args):
+        self.calls.append(args)
+        return self.answer
+
+r = Recorder("ok")
+got = [r("a", 1), r()]
+[[/try]]
+
+[[sum: Hand in services, clocks and chance as parameters | Mock records how it was called and can raise errors | Keep some tests with the real thing]]
+=== checkpoint-4 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Tests are the difference between "I hope it works" and "I know it works".
+
+[[quiz]]
+What does `assert x == 5` do if x is 4? || Sets x to 5 | Prints False | *Raises an AssertionError | Nothing || The program, or the test, stops there.
+Where do most mistakes hide? || In the middle | *At the edges: empty, zero, first, last | In long names | In comments || That's where the rules change.
+Someone reports a mistake. What do you do first? || Repair it | *Write a test that shows it | Delete the function | Write to the user || The failing test proves that you've understood it.
+How does pytest find your tests? || You list them in a file | *By the names test_*.py and test_* | By their length | It asks || Nothing needs to be registered.
+How do you test that a function refuses bad input? || assert f(x) is None | *with pytest.raises(ValueError): f(x) | try: f(x) | You can't || The test fails if no exception comes.
+`assert 0.1 + 0.2 == 0.3` fails. What now? || Leave it out | *Compare with pytest.approx(0.3) | Use strings | Round to whole numbers || Floats aren't exact.
+What is a fixture? || A repaired test | *A function that prepares something for a test | A list of cases | A report || The test asks for it through a parameter name.
+What does parametrize save you? || Time at run time | *Writing the same test many times | The assert | Imports || One test, many sets of values.
++ 100% coverage means || no mistakes | *every line ran at least once | every case was checked | the tests are good || Running isn't the same as checking.
++ Why hand in `get_temperature` as a parameter? || It's faster | *A test can replace it by a stand-in | Python demands it | To save a global variable || Then the test needs no network.
+[[/quiz]]

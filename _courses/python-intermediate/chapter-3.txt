@@ -1,0 +1,535 @@
+# Decorators
+=== first-decorator | Your first decorator | Wrap a function | 40+10 | layers
+You'd like to know how long certain functions take. Writing the same four lines into each of them is tedious, and later you have to take them all out again. A **decorator** puts such behaviour around a function without touching it.
+
+[[goals: Explain what @name does | Write a decorator that fits every function | Keep the name of the function with wraps]]
+
+## Wrap it
+Here's everything you already know: a function that takes a function and returns a new one.
+
+[[run By hand, then with @]]
+def loud(f):
+    def wrapper(name):
+        print("before")
+        result = f(name)
+        print("after")
+        return result
+    return wrapper
+
+def greet(name):
+    print("Hello", name)
+
+greet = loud(greet)        # replace greet by its wrapped version
+greet("Ana")
+
+@loud                      # exactly the same, in a nicer form
+def bye(name):
+    print("Bye", name)
+
+bye("Luka")
+[[/run]]
+
+`@loud` above a `def` means: define the function, then do `bye = loud(bye)`. That's the whole secret. Step through it once and watch which function is called when.
+
+## For every function
+This `wrapper` only fits functions with exactly one value. With `*args` and `**kwargs` it fits all of them:
+
+[[run The pattern]]
+import functools
+
+def logged(f):
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        result = f(*args, **kwargs)
+        print(f"{f.__name__}{args} -> {result}")
+        return result
+    return wrapper
+
+@logged
+def add(a, b):
+    """Add two numbers."""
+    return a + b
+
+@logged
+def power(base, exponent=2):
+    return base ** exponent
+
+add(2, 3)
+power(5)
+print(add.__name__, "|", add.__doc__)
+[[/run]]
+
+Learn this shape by heart. `functools.wraps` copies the name and the docstring of the original onto the wrapper. Without it, every decorated function would be called `wrapper`.
+
+[[predict]]
+def shout(f):
+    def wrapper(*args):
+        f(*args).upper()
+    return wrapper
+
+@shout
+def hi():
+    return "hi"
+
+print(hi())
+[[opts]]
+HI | hi | *None || The wrapper calculates "HI" but has no return. This is the most common mistake with decorators.
+[[/predict]]
+
+[[check: When does the code inside the decorator, but outside the wrapper, run? || At every call | *Once, when the function is defined | Never || Python applies the decorator as soon as it has read the def.]]
+
+[[deep Several decorators]]
+They're applied from the bottom to the top. `@a` above `@b` means `f = a(b(f))`:
+
+[[run]]
+def bold(f):
+    return lambda: "<b>" + f() + "</b>"
+def italic(f):
+    return lambda: "<i>" + f() + "</i>"
+
+@bold
+@italic
+def text():
+    return "Hi"
+
+print(text())
+[[/run]]
+[[/deep]]
+
+[[myth: Decorators are magic that changes the function itself. || The original isn't touched. The name just points to a new function that calls the old one.]]
+
+## Exercises
+[[try Warm-up | Count the calls]]
+Write the decorator `counted`. The decorated function gets an attribute `calls` with the number of calls. (A function can have attributes: `wrapper.calls = 0`.)
+[[start]]
+def counted(f):
+    return f
+
+@counted
+def add(a, b):
+    return a + b
+
+results = [add(1, 2), add(3, b=4)]
+[[tests]]
+results == [3, 7]
+add.calls == 2
+[[sol]]
+import functools
+
+def counted(f):
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        return f(*args, **kwargs)
+    wrapper.calls = 0
+    return wrapper
+
+@counted
+def add(a, b):
+    return a + b
+
+results = [add(1, 2), add(3, b=4)]
+[[/try]]
+
+[[try Core | Only positive results]]
+Write the decorator `non_negative`. If the decorated function returns a negative number, the decorator returns 0 instead. The name of the function must survive.
+[[start]]
+def non_negative(f):
+    return f
+
+@non_negative
+def balance(income, costs):
+    return income - costs
+[[tests]]
+balance(5, 3) == 2
+balance(3, 5) == 0
+balance(income=1, costs=9) == 0
+balance.__name__ == "balance"
+[[sol]]
+import functools
+
+def non_negative(f):
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        return max(0, f(*args, **kwargs))
+    return wrapper
+
+@non_negative
+def balance(income, costs):
+    return income - costs
+[[/try]]
+
+[[try Core | Remember the results]]
+Write the decorator `memo`. It keeps a dictionary from arguments to results, so that the function never calculates the same thing twice. Positional arguments are enough.
+[[start]]
+def memo(f):
+    return f
+
+calls = 0
+
+@memo
+def fib(n):
+    global calls
+    calls += 1
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+result = fib(30)
+[[tests]]
+result == 832040
+calls == 31
+[[sol]]
+import functools
+
+def memo(f):
+    known = {}
+    @functools.wraps(f)
+    def wrapper(*args):
+        if args not in known:
+            known[args] = f(*args)
+        return known[args]
+    return wrapper
+
+calls = 0
+
+@memo
+def fib(n):
+    global calls
+    calls += 1
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+result = fib(30)
+---
+31 calls instead of 2.7 million. The recursive calls inside `fib` also go through the decorator, because the name `fib` points to the wrapper.
+[[/try]]
+
+[[sum: @deco above a def means f = deco(f) | The wrapper takes `*args` and `**kwargs`, calls f and returns its result | functools.wraps keeps the name and the docstring]]
+=== decorators-with-options | Decorators with options | @retry(times=3) | 30+5 | tree
+`@retry(times=3)` has brackets and a value. How does it fit in? One more level of function.
+
+[[goals: Write a decorator that takes options | Name the job of each of the three levels | Register functions with a decorator]]
+
+## Three levels
+[[run Repeat]]
+import functools
+
+def repeat(times):                       # 1. takes the options
+    def decorator(f):                    # 2. takes the function
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):    # 3. takes the arguments of the call
+            for _ in range(times):
+                result = f(*args, **kwargs)
+            return result
+        return wrapper
+    return decorator
+
+@repeat(times=3)
+def hello(name):
+    print("Hello", name)
+
+hello("Ana")
+[[/run]]
+
+`@repeat(times=3)` is evaluated first: `repeat(times=3)` is called and returns `decorator`. Then this is used like any other decorator: `hello = repeat(times=3)(hello)`.
+
+[[check: What goes wrong with @repeat instead of @repeat(times=3)? || Nothing, times becomes 1 | *The function hello is taken for the value of times | Python reports a missing bracket || repeat gets the function as its only argument, and hello becomes a decorator that waits for a function.]]
+
+## Registering
+A decorator doesn't have to wrap anything. It can just take note of the function and give it back. Web frameworks work like this:
+
+[[run A tiny web framework]]
+routes = {}
+
+def route(path):
+    def decorator(f):
+        routes[path] = f
+        return f
+    return decorator
+
+@route("/")
+def home():
+    return "Welcome"
+
+@route("/about")
+def about():
+    return "All about us"
+
+def visit(path):
+    return routes[path]() if path in routes else "404"
+
+print(visit("/"), visit("/about"), visit("/shop"), sep="\n")
+[[/run]]
+
+If you've seen Flask or FastAPI: that's what `@app.get("/")` does at its core.
+
+[[deep A class as a decorator]]
+Anything that can be called can be a decorator, so also a class with `__call__`. This is tidy if there's a lot to remember:
+
+[[run]]
+class Timed:
+    def __init__(self, f):
+        self.f, self.calls = f, 0
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        return self.f(*args, **kwargs)
+
+@Timed
+def add(a, b):
+    return a + b
+
+print(add(1, 2), add(3, 4), add.calls)
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | Try again]]
+Write `retry(times)`. The decorated function is called up to `times` times until it succeeds. If the last attempt fails as well, its exception goes through.
+[[start]]
+def retry(times):
+    def decorator(f):
+        return f
+    return decorator
+
+log = []
+
+@retry(times=3)
+def shaky():
+    log.append("try")
+    if len(log) < 3:
+        raise ConnectionError("no answer")
+    return "ok"
+
+result = shaky()
+[[tests]]
+result == "ok"
+len(log) == 3
+[[sol]]
+import functools
+
+def retry(times):
+    def decorator(f):
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, times + 1):
+                try:
+                    return f(*args, **kwargs)
+                except Exception:
+                    if attempt == times:
+                        raise
+        return wrapper
+    return decorator
+
+log = []
+
+@retry(times=3)
+def shaky():
+    log.append("try")
+    if len(log) < 3:
+        raise ConnectionError("no answer")
+    return "ok"
+
+result = shaky()
+[[/try]]
+
+[[try Core | Commands]]
+Write the decorator `command(name)`, which registers functions in the dictionary `commands`, and `run(line)`, which takes a line such as `"add 2 3"`, calls the function with the rest of the words, and returns the result. An unknown command returns `"unknown"`.
+[[start]]
+commands = {}
+
+def command(name):
+    return lambda f: f
+
+def run(line):
+    return "unknown"
+
+@command("add")
+def add(a, b):
+    return int(a) + int(b)
+
+@command("hi")
+def greet(name):
+    return "Hi " + name
+[[tests]]
+run("add 2 3") == 5
+run("hi Ana") == "Hi Ana"
+run("dance") == "unknown"
+add("1", "1") == 2
+[[sol]]
+commands = {}
+
+def command(name):
+    def decorator(f):
+        commands[name] = f
+        return f
+    return decorator
+
+def run(line):
+    name, *words = line.split()
+    return commands[name](*words) if name in commands else "unknown"
+
+@command("add")
+def add(a, b):
+    return int(a) + int(b)
+
+@command("hi")
+def greet(name):
+    return "Hi " + name
+[[/try]]
+
+[[sum: A decorator with options is a function that returns a decorator | Three levels: options, function, arguments | A decorator can also just register a function and return it unchanged]]
+=== built-in-decorators | Decorators you get for free | cache, property, classmethod | 30+10 | star
+The standard library has a small set of decorators that you'll use much more often than your own.
+
+[[goals: Cache results with functools.cache | Offer several ways to create an object | Know when a method doesn't need self]]
+
+## cache
+What you built as `memo` exists already:
+
+[[run Before and after]]
+from functools import cache
+import time
+
+def slow_fib(n):
+    return n if n < 2 else slow_fib(n - 1) + slow_fib(n - 2)
+
+@cache
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+t = time.perf_counter(); slow_fib(22); a = time.perf_counter() - t
+t = time.perf_counter(); fib(22); b = time.perf_counter() - t
+print(f"without: {a:.4f} s, with cache: {b:.6f} s")
+print(fib(200))
+print(fib.cache_info())
+[[/run]]
+
+`@lru_cache(maxsize=1000)` keeps only the 1,000 results that were used most recently. Two conditions: the arguments must be usable as dictionary keys, so no lists, and the function must always return the same result for the same values.
+
+[[check: Which function should never be cached? || area(radius) | is_prime(n) | *current_temperature(city) || Its result changes with time. The cache would repeat the old one forever.]]
+
+## classmethod: another way to create objects
+`__init__` exists only once. With `@classmethod` you offer named ways of creating an object. The method gets the class as `cls`:
+
+[[run Three doors]]
+class Color:
+    def __init__(self, r, g, b):
+        self.r, self.g, self.b = r, g, b
+
+    @classmethod
+    def from_hex(cls, text):
+        text = text.removeprefix("#")
+        return cls(*(int(text[i:i + 2], 16) for i in (0, 2, 4)))
+
+    @classmethod
+    def grey(cls, level):
+        return cls(level, level, level)
+
+    def __repr__(self):
+        return f"Color({self.r}, {self.g}, {self.b})"
+
+print(Color.from_hex("#ffd45c"), Color.grey(128))
+[[/run]]
+
+You know this from `date.today()`, `date.fromisoformat(...)` and `dict.fromkeys(...)`.
+
+`@staticmethod` is for a helper that needs neither the object nor the class. It lives in the class only because it belongs there by topic. An ordinary function beside the class does the job just as well.
+
+[[predict]]
+class A:
+    @classmethod
+    def who(cls):
+        return cls.__name__
+
+class B(A):
+    pass
+
+print(A.who(), B.who(), B().who())
+[[opts]]
+A A A | *A B B | A B A || cls is the class through which you call. That's why from_hex also works for children of Color.
+[[/predict]]
+
+[[deep cached_property and total_ordering]]
+`cached_property` calculates once at the first access and then stores the value in the object. `total_ordering` adds the missing comparisons if you write `__eq__` and `__lt__`:
+
+[[run]]
+from functools import cached_property, total_ordering
+
+@total_ordering
+class Report:
+    def __init__(self, numbers):
+        self.numbers = numbers
+    @cached_property
+    def total(self):
+        print("calculating")
+        return sum(self.numbers)
+    def __eq__(self, other): return self.total == other.total
+    def __lt__(self, other): return self.total < other.total
+
+a, b = Report([1, 2]), Report([5])
+print(a >= b, a.total)
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Stairs]]
+You climb stairs by taking one or two steps at a time. `ways(n)` is the number of different ways up n steps: `ways(n - 1) + ways(n - 2)`, with `ways(0)` and `ways(1)` both 1. Write it with recursion and make it fast.
+[[start]]
+def ways(n):
+    return 1
+[[tests]]
+ways(3) == 3
+ways(10) == 89
+ways(150) == 16130531424904581415797907386349
+[[sol]]
+from functools import cache
+
+@cache
+def ways(n):
+    return 1 if n < 2 else ways(n - 1) + ways(n - 2)
+[[/try]]
+
+[[try Core | Time from a text]]
+Write a class `Time(hours, minutes)` with the class method `parse("14:05")` and the class method `from_minutes(n)`. `==` must work.
+[[start]]
+class Time:
+    def __init__(self, hours, minutes):
+        self.hours, self.minutes = hours, minutes
+[[tests]]
+Time.parse("14:05") == Time(14, 5)
+Time.from_minutes(125) == Time(2, 5)
+(Time(1, 0) == Time(1, 1)) == False
+uses: classmethod
+[[sol]]
+from dataclasses import dataclass
+
+@dataclass
+class Time:
+    hours: int
+    minutes: int
+
+    @classmethod
+    def parse(cls, text):
+        return cls(*map(int, text.split(":")))
+
+    @classmethod
+    def from_minutes(cls, n):
+        return cls(*divmod(n, 60))
+---
+`divmod(125, 60)` gives the quotient and the remainder together: (2, 5).
+[[/try]]
+
+[[sum: @cache stores results, for functions whose result depends only on their arguments | @classmethod offers named ways to create objects | @property, @staticmethod, @cached_property and @dataclass are decorators, too]]
+=== checkpoint-3 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Decorators look mysterious only until you've written one. You've written several.
+
+[[quiz]]
+`@deco` above `def f` is short for || deco(f()) | *f = deco(f) | f.deco() | import deco || The name f then points to whatever deco returned.
+A decorated function suddenly returns None. What's the likely cause? || wraps is missing | *The wrapper doesn't return the result | The function is too slow | There are two decorators || result = f(...) and return result.
+What is functools.wraps for? || Speed | *The wrapper keeps the name and docstring of the original | It calls the function | It catches errors || Otherwise help and error messages show "wrapper".
+Why `*args, **kwargs` in the wrapper? || It's required by @ | *So that it fits functions with any parameters | To change the values | To save memory || It passes on everything unchanged.
+How many levels of functions does `@repeat(3)` need? || 1 | 2 | *3 | 4 || Options, function, arguments of the call.
+Which function is good for @cache? || random_number() | read_clock() | *shortest_path(a, b) on a fixed map | append_line(file) || Same arguments, same result, no side effects.
+What does a classmethod get as its first value? || The object | *The class | Nothing | The module || By convention it's called cls.
++ `@a` above `@b` above f: which one is applied first? || a | *b | Both at once | It's random || From the bottom up: a(b(f)).
++ Can a decorator return the original function? || No | *Yes, for example after registering it | Only with wraps | Only for classes || Frameworks use this to collect functions.
++ Why does @cache fail for `f([1, 2])`? || Lists are too large | *A list can't be a dictionary key | The result is a list | It doesn't fail || Use a tuple as the argument.
+[[/quiz]]

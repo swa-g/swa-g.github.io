@@ -1,0 +1,438 @@
+# Doing things at the same time
+=== waiting-or-working | Waiting or working? | The question that decides everything | 30+5 | scale
+A program downloads 100 pages, each in half a second. One after the other: 50 seconds. But the computer hardly does anything in that time. It waits. Concurrency uses the waiting. And sometimes the computer really is working hard, and then you need something else entirely.
+
+[[goals: Tell waiting from calculating | Know the three tools and when they help | Estimate what you can gain]]
+
+## Two kinds of slow
+- **I/O-bound**: the program waits for something outside: the network, a disk, a person.
+- **CPU-bound**: the processor is busy calculating.
+
+Think of a cook. While the water heats up (waiting), he can chop onions. But he can't chop onions and carrots at the same time (calculating). For that you need a second cook.
+
+| Tool | Picture | Good for
+| `asyncio` | one cook who never stands idle | very many things that wait
+| threads | several cooks, one knife | some things that wait
+| processes | several kitchens | heavy calculating
+
+[[check: A program resizes 1,000 photos, and the processor is at 100 percent. What helps? || asyncio | More waiting | *Several processes || It's calculating, not waiting. Only more processors help.]]
+
+## Why "one knife"? The GIL
+In the usual Python, a lock makes sure that only **one thread at a time** runs Python code: the *Global Interpreter Lock*. While a thread waits for the network, it lets go of the lock, and others can run. That's why threads help with waiting but not with calculating.
+
+Since Python 3.13 there's also a version without this lock, called *free-threaded*. It isn't the standard one yet, because many libraries first have to adapt.
+
+[[myth: Twice as many threads, twice as fast. || For calculations, ordinary Python threads don't get faster at all. And no method speeds up the part that has to run one after the other.]]
+
+[[deep Amdahl's law]]
+If 20 percent of the work can't be divided, the whole can never be more than 5 times as fast, no matter how many processors you have:
+
+[[run]]
+def speedup(serial, workers):
+    return 1 / (serial + (1 - serial) / workers)
+
+for workers in (2, 4, 16, 1000):
+    print(workers, "workers:", round(speedup(0.2, workers), 2), "times as fast")
+[[/run]]
+
+So look first for the part that can't be divided.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]Waiting or calculating? a) Reading 500 files from a slow network drive, b) checking whether a number with 20 digits is prime, c) a chat server with 10,000 connected people, d) training a small neural network in pure Python.[[sol]]a) waiting, b) calculating, c) waiting, almost all the time, d) calculating. Libraries such as NumPy calculate outside of Python, and there threads can help as well.[[/ex]]
+
+[[try Core | How long will it take?]]
+n jobs each wait t seconds, and w workers share them. Write `duration(n, t, w)`. Example: 10 jobs of 2 seconds with 4 workers take 3 rounds, so 6 seconds.
+[[start]]
+def duration(n, t, w):
+    return n * t
+[[tests]]
+duration(10, 2, 4) == 6
+duration(8, 1, 8) == 1
+duration(0, 5, 2) == 0
+duration(5, 3, 1) == 15
+[[sol]]
+import math
+
+def duration(n, t, w):
+    return math.ceil(n / w) * t
+[[/try]]
+
+[[sum: First ask: is the program waiting or calculating? | asyncio and threads use waiting time | Processes use several processors for calculating | The part that can't be divided limits the gain]]
+=== asyncio | asyncio | One worker who never stands idle | 45+10 | clock
+With `asyncio`, a single thread looks after thousands of waiting jobs. The code tells Python where it's waiting, and Python uses the time for something else.
+
+[[goals: Write coroutines with async and await | Run several at once with gather | Recognise code that blocks everyone]]
+
+## async and await
+[[run One after the other, then together]]
+import asyncio, time
+
+async def fetch(name, seconds):
+    print("start ", name)
+    await asyncio.sleep(seconds)        # stands for waiting for the network
+    print("finish", name)
+    return name.upper()
+
+async def one_by_one():
+    return [await fetch("a", 0.3), await fetch("b", 0.2), await fetch("c", 0.1)]
+
+async def together():
+    return await asyncio.gather(fetch("a", 0.3), fetch("b", 0.2), fetch("c", 0.1))
+
+for job in (one_by_one, together):
+    t = time.perf_counter()
+    print(asyncio.run(job()), f"{time.perf_counter() - t:.1f} s\n")
+[[/run]]
+
+Compare the order of the lines. In the second run all three start at once, and the whole takes as long as the slowest one.
+
+- `async def` defines a **coroutine**: a function that can pause.
+- `await` says: "I'm waiting for this now. Others may run."
+- `asyncio.gather` starts several and collects the results in the order of the call.
+- `asyncio.run` starts the whole thing. Call it once, from ordinary code.
+
+A coroutine is a relative of the generator: it pauses at `await` as a generator does at `yield`.
+
+[[predict]]
+import asyncio
+
+async def hello():
+    print("hello")
+
+async def main():
+    c = hello()
+    print("made")
+    await c
+
+asyncio.run(main())
+[[opts]]
+hello then made | *made then hello | made || Calling a coroutine function runs nothing. It starts with the await.
+[[/predict]]
+
+If you forget the `await`, nothing happens, and Python warns: "coroutine was never awaited".
+
+## The one big mistake
+There's only one worker. If he stops at something that isn't `await`, **everyone** stands still:
+
+[[run time.sleep blocks everyone]]
+import asyncio, time
+
+async def good():
+    await asyncio.sleep(0.2)
+
+async def bad():
+    time.sleep(0.2)             # no await: nobody else can run
+
+async def main(job):
+    t = time.perf_counter()
+    await asyncio.gather(job(), job(), job())
+    print(job.__name__, f"{time.perf_counter() - t:.1f} s")
+
+asyncio.run(main(good))
+asyncio.run(main(bad))
+[[/run]]
+
+The same goes for long calculations and for libraries that know nothing about asyncio. `requests` blocks; for asyncio you take `httpx` or `aiohttp`.
+
+[[check: Inside a coroutine, you call a function that calculates for 5 seconds. What happens to the other 1,000 connections? || They go on | *They all wait 5 seconds | They're closed || Hand heavy work to a process, or to a thread with await asyncio.to_thread(f).]]
+
+## Errors and limits
+[[run A limit of two at a time]]
+import asyncio
+
+async def download(n, gate):
+    async with gate:
+        print("start", n)
+        await asyncio.sleep(0.05)
+        print("done ", n)
+        return n
+
+async def main():
+    gate = asyncio.Semaphore(2)         # at most two inside
+    print(await asyncio.gather(*(download(n, gate) for n in range(4))))
+    try:
+        async with asyncio.timeout(0.05):
+            await asyncio.sleep(5)
+    except TimeoutError:
+        print("gave up after the time limit")
+
+asyncio.run(main())
+[[/run]]
+
+Be polite to other people's servers: limit how much you do at once, and set a time limit for everything that comes from outside.
+
+[[deep TaskGroup: the modern gather]]
+Since Python 3.11 there's `TaskGroup`. If one task fails, it stops the others and reports all errors. With `gather`, the others keep running.
+
+[[run]]
+import asyncio
+
+async def square(n):
+    await asyncio.sleep(0.01)
+    return n * n
+
+async def main():
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(square(n)) for n in range(4)]
+    print([t.result() for t in tasks])      # here, all are finished
+
+asyncio.run(main())
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Add them up]]
+`slow_double` is given. Write the coroutine `total(numbers)`, which doubles all numbers at the same time and returns the sum. Ten numbers must not take longer than one.
+[[start]]
+import asyncio, time
+
+async def slow_double(n):
+    await asyncio.sleep(0.1)
+    return 2 * n
+
+async def total(numbers):
+    return 0
+
+t = time.perf_counter()
+result = asyncio.run(total(range(10)))
+seconds = time.perf_counter() - t
+[[tests]]
+result == 90
+seconds < 0.5
+[[sol]]
+import asyncio, time
+
+async def slow_double(n):
+    await asyncio.sleep(0.1)
+    return 2 * n
+
+async def total(numbers):
+    return sum(await asyncio.gather(*(slow_double(n) for n in numbers)))
+
+t = time.perf_counter()
+result = asyncio.run(total(range(10)))
+seconds = time.perf_counter() - t
+[[/try]]
+
+[[try Core | Who was first?]]
+Write `race(jobs)`. Each job is a pair (name, seconds). Let all of them sleep for their time at once, and return the names in the order in which they finish.
+[[start]]
+import asyncio
+
+async def race(jobs):
+    return [name for name, _ in jobs]
+
+result = asyncio.run(race([("a", 0.15), ("b", 0.05), ("c", 0.1)]))
+[[tests]]
+result == ["b", "c", "a"]
+avoid: sorted
+[[sol]]
+import asyncio
+
+async def race(jobs):
+    finished = []
+    async def run(name, seconds):
+        await asyncio.sleep(seconds)
+        finished.append(name)
+    await asyncio.gather(*(run(name, seconds) for name, seconds in jobs))
+    return finished
+
+result = asyncio.run(race([("a", 0.15), ("b", 0.05), ("c", 0.1)]))
+[[/try]]
+
+[[try Core | With a safety net]]
+Write the coroutine `safe(job, seconds, default)`. It waits for the coroutine `job`, but at most `seconds`. If it takes longer, it returns the default.
+[[start]]
+import asyncio
+
+async def work(seconds, result):
+    await asyncio.sleep(seconds)
+    return result
+
+async def safe(job, seconds, default):
+    return await job
+
+async def main():
+    return await asyncio.gather(safe(work(0.01, "fast"), 0.2, None), safe(work(3, "slow"), 0.05, "too late"))
+
+result = asyncio.run(main())
+[[tests]]
+result == ["fast", "too late"]
+[[sol]]
+import asyncio
+
+async def work(seconds, result):
+    await asyncio.sleep(seconds)
+    return result
+
+async def safe(job, seconds, default):
+    try:
+        return await asyncio.wait_for(job, seconds)
+    except TimeoutError:
+        return default
+
+async def main():
+    return await asyncio.gather(safe(work(0.01, "fast"), 0.2, None), safe(work(3, "slow"), 0.05, "too late"))
+
+result = asyncio.run(main())
+[[/try]]
+
+[[sum: async def defines a coroutine, and await marks where it waits | gather runs several at once, and its result keeps the order | Anything slow without await stops everyone | Use limits and time-outs for the outside world]]
+=== threads-and-processes | Threads and processes | For ordinary functions and heavy work | 35+10 | fork
+Not every library knows asyncio, and calculations need more than one processor. For both, Python has one common and simple interface: `concurrent.futures`.
+
+[[goals: Use a pool of threads or processes | Recognise a race condition and prevent it | Choose the right tool]]
+
+*Browsers don't let Python start threads or processes. So run the examples with these on your own computer. Everything else runs here.*
+
+## Pools
+[[code]]
+from concurrent.futures import ThreadPoolExecutor
+import urllib.request
+
+def size(url):
+    with urllib.request.urlopen(url, timeout=10) as page:
+        return url, len(page.read())
+
+urls = ["https://www.python.org", "https://docs.python.org", "https://pypi.org"]
+with ThreadPoolExecutor(max_workers=8) as pool:
+    for url, n in pool.map(size, urls):
+        print(url, n)
+[[/code]]
+
+`pool.map` works like `map`, only at the same time. The function needs no `async` and no `await`. That's the great advantage: any ordinary function will do.
+
+For calculations, change a single word:
+
+[[code]]
+from concurrent.futures import ProcessPoolExecutor
+
+def is_prime(n):
+    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))
+
+if __name__ == "__main__":                 # necessary for processes!
+    numbers = range(10**12, 10**12 + 200)
+    with ProcessPoolExecutor() as pool:
+        print(sum(pool.map(is_prime, numbers)))
+[[/code]]
+
+Each process is a Python of its own with its own memory. Arguments and results are copied between them, so it only pays off if each job takes a good while, say more than a few milliseconds.
+
+## Race conditions
+Threads share their memory. That's practical and treacherous. `balance += 1` is really three steps: read, add, write. If two threads get mixed up, one deposit is lost. We can replay this step by step, with generators as threads:
+
+[[run A lost deposit, in slow motion]]
+balance = 0
+
+def deposit(name):
+    global balance
+    seen = balance                       # 1. read
+    print(name, "reads", seen)
+    yield                                # here the other thread gets its turn
+    balance = seen + 1                   # 2. add and 3. write
+    print(name, "writes", balance)
+    yield
+
+a, b = deposit("A"), deposit("B")
+next(a); next(b); next(a); next(b)
+print("two deposits, balance:", balance)
+[[/run]]
+
+In a real program, this happens once in ten thousand runs, and never while you're watching. A **lock** helps: only one thread at a time may enter.
+
+[[code]]
+lock = threading.Lock()
+
+def deposit():
+    global balance
+    with lock:
+        balance += 1
+[[/code]]
+
+Even better: don't share anything. Let each thread return its result, and add up at the end. That's what `pool.map` does.
+
+[[check: What's the safest way to sum up the results of 8 threads? || A global variable | A global variable with time.sleep | *Each one returns its part, and the main program adds them || Without shared data, there's no race.]]
+
+[[myth: It has run a hundred times without a mistake, so there's no race condition. || The order of threads depends on chance and load. The mistake appears on the customer's computer, on a Friday evening.]]
+
+## Which one?
+| Situation | Tool
+| Calculating with pure Python | `ProcessPoolExecutor`
+| Some slow files or requests, ordinary libraries | `ThreadPoolExecutor`
+| Hundreds of connections, async libraries | `asyncio`
+| It's fast enough already | nothing at all
+
+[[deep Deadlock]]
+Two threads each hold a lock and wait for the lock of the other. Both wait forever. The rule that prevents it: everyone takes the locks **in the same order**. Here's a picture with two people and two forks:
+
+[[code plain]]
+Ana   holds fork 1, waits for fork 2
+Luka  holds fork 2, waits for fork 1
+[[/code]]
+
+If both take fork 1 first, one of them waits, and the other one eats. Then they change over.
+[[/deep]]
+
+## Exercises
+[[try Core | Divide the work]]
+Write `split(n, workers)`. It divides the numbers from 0 up to (not including) n into ranges for the workers, as equal as possible, and returns a list of pairs (start, stop). Earlier workers get the extra ones.
+[[start]]
+def split(n, workers):
+    return [(0, n)]
+[[tests]]
+split(10, 3) == [(0, 4), (4, 7), (7, 10)]
+split(4, 2) == [(0, 2), (2, 4)]
+split(2, 3) == [(0, 1), (1, 2), (2, 2)]
+[[sol]]
+def split(n, workers):
+    size, extra = divmod(n, workers)
+    parts, start = [], 0
+    for i in range(workers):
+        stop = start + size + (i < extra)
+        parts.append((start, stop))
+        start = stop
+    return parts
+---
+`i < extra` is True or False, and Python counts that as 1 or 0.
+[[/try]]
+
+[[try Core | All orders]]
+Two threads, A and B, each do the two steps read (r) and write (w). Write `lost(order)`. It gets an order such as `["Ar", "Br", "Aw", "Bw"]`, replays two deposits of 1 as above, and returns True if one of them is lost.
+[[start]]
+def lost(order):
+    return False
+[[tests]]
+lost(["Ar", "Aw", "Br", "Bw"]) == False
+lost(["Ar", "Br", "Aw", "Bw"]) == True
+lost(["Br", "Bw", "Ar", "Aw"]) == False
+lost(["Br", "Ar", "Aw", "Bw"]) == True
+[[sol]]
+def lost(order):
+    balance, seen = 0, {}
+    for name, step in order:
+        if step == "r":
+            seen[name] = balance
+        else:
+            balance = seen[name] + 1
+    return balance != 2
+---
+Of the six possible orders, only two are correct: those in which one thread is completely finished before the other begins.
+[[/try]]
+
+[[sum: ThreadPoolExecutor for waiting, ProcessPoolExecutor for calculating | Shared data plus threads means race conditions, so use a lock or don't share | Processes need if __name__ == "__main__" and jobs that are large enough]]
+=== checkpoint-6 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Concurrency is where even experienced people make mistakes. Take your time.
+
+[[quiz]]
+A program spends 95% of its time waiting for a server. What kind is it? || CPU-bound | *I/O-bound | Broken | Parallel || So asyncio or threads help.
+Why don't ordinary Python threads speed up calculations? || They're too slow to start | *Only one at a time may run Python code | They use one file | They do || That's the Global Interpreter Lock.
+What does `await` tell Python? || Stop the program | *I'm waiting here, so others may run | Start a new thread | Repeat this || At every await, the one worker can switch.
+Three coroutines sleep 1, 2 and 3 seconds in a gather. How long does it take? || 6 s | *About 3 s | 1 s | 2 s || As long as the slowest.
+What's wrong with `time.sleep(1)` in a coroutine? || Nothing | It's too short | *It blocks all other coroutines | It's a syntax error || Use await asyncio.sleep(1).
+What is a race condition? || A speed test | *The result depends on which thread happens to be first | Too many processes | A time-out || Shared data, changed by several at once.
+How do you avoid it best? || Hope | time.sleep between threads | *Share no data, or protect it with a lock | Use more threads || What isn't shared can't be damaged.
++ Each job takes 0.01 ms, and there are many. Why is a process pool slower than a simple loop? || Processes are broken | *Copying the data takes longer than the work | The GIL | It isn't || Put many small jobs together into large ones.
++ 10% of the work can't be divided. What's the largest possible speed-up? || 2 times | 90 times | *10 times | No limit || 1 / 0.1 = 10, by Amdahl's law.
++ What is a deadlock? || A program that has ended | *Two wait for each other forever | A broken lock | A lost deposit || Take locks always in the same order.
+[[/quiz]]

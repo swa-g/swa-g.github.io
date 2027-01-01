@@ -1,0 +1,449 @@
+# Functions in depth
+=== arguments | Flexible arguments | Defaults, keywords, stars | 35+10 | fn
+`print` takes any number of values and has options such as `sep` and `end`. How do you write a function like that? This lesson opens the toolbox.
+
+[[goals: Use default values and keyword arguments | Accept any number of values | Avoid the trap with changeable defaults]]
+
+## Defaults and keywords
+[[run Options]]
+def greet(name, greeting="Hello", mark="!"):
+    return f"{greeting}, {name}{mark}"
+
+print(greet("Ana"))
+print(greet("Ana", "Hi"))
+print(greet("Ana", mark="?"))            # by name, so the order doesn't matter
+[[/run]]
+
+If a call reads like `resize(img, 200, 100, True, False)`, nobody knows what the values mean. A star in the parameter list **forces** callers to write the names:
+
+[[run Names required]]
+def resize(width, height, *, keep_ratio=True, sharpen=False):
+    return width, height, keep_ratio, sharpen
+
+print(resize(200, 100, sharpen=True))
+try:
+    resize(200, 100, False)
+except TypeError as e:
+    print(e)
+[[/run]]
+
+## Any number of values
+`*args` collects all extra values into a tuple, and `**kwargs` all extra names into a dictionary:
+
+[[run Collect]]
+def show(*args, **kwargs):
+    print(args, kwargs)
+
+show(1, 2, color="red", size=3)
+
+def total(*numbers):
+    return sum(numbers)
+
+print(total(), total(5), total(1, 2, 3))
+[[/run]]
+
+In a **call**, the stars do the opposite. They unpack a list or a dictionary into single arguments:
+
+[[predict]]
+def f(a, b, c=0):
+    return a + 10 * b + 100 * c
+
+values = [1, 2]
+options = {"c": 3}
+print(f(*values, **options))
+[[opts]]
+*321 | 123 | 21 || a is 1, b is 2 and c is 3, so 1 + 20 + 300.
+[[/predict]]
+
+This pair lets a function pass on everything it got without knowing what it is. You'll need exactly that for decorators.
+
+[[check: A function is defined as def f(x, *, y). Which call works? || f(1, 2) | *f(1, y=2) | f(y=2) || Everything after the star must be given by name, and x is still required.]]
+
+## The trap
+A default value is created **once**, when Python reads the `def`, and not at each call:
+
+[[run One list for all calls]]
+def add(item, basket=[]):
+    basket.append(item)
+    return basket
+
+print(add("tea"))
+print(add("milk"))
+[[/run]]
+
+The second call finds the tea of the first one. Use `None` as the default and make the list inside: `if basket is None: basket = []`.
+
+[[myth: Default values are evaluated at every call. || Only at the definition. With numbers and texts you never notice, because nobody can change them. With lists and dictionaries you do.]]
+
+[[deep Positional only]]
+A slash in the parameter list means: everything before it can't be given by name. `def pow(base, exp, /)` leaves the author free to rename `base` later, because no caller can depend on the name. You'll often see it in the documentation of built-in functions, such as `len(obj, /)`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Repair the default]]
+Repair `log`, so that each call without a list starts with a new one.
+[[start]]
+def log(message, entries=[]):
+    entries.append(message)
+    return entries
+[[tests]]
+log("a") == ["a"]
+log("b") == ["b"]
+log("c", ["x"]) == ["x", "c"]
+[[sol]]
+def log(message, entries=None):
+    if entries is None:
+        entries = []
+    entries.append(message)
+    return entries
+[[/try]]
+
+[[try Core | Build a tag]]
+Write `tag(name, *content, **attributes)`. It returns HTML: `tag("a", "Click", " me", href="/x")` gives `<a href="/x">Click me</a>`.
+[[start]]
+def tag(name, *content, **attributes):
+    return ""
+[[tests]]
+tag("p", "Hi") == "<p>Hi</p>"
+tag("a", "Click", " me", href="/x") == '<a href="/x">Click me</a>'
+tag("img", src="a.png", width=5) == '<img src="a.png" width="5"></img>'
+[[sol]]
+def tag(name, *content, **attributes):
+    extra = "".join(f' {key}="{value}"' for key, value in attributes.items())
+    return f"<{name}{extra}>{''.join(content)}</{name}>"
+[[/try]]
+
+[[try Core | Call with a configuration]]
+`connect` is given. Write `connect_all(configs)`, which calls it once for each dictionary in the list and returns the results.
+[[start]]
+def connect(host, port=80, secure=False):
+    return f"{'https' if secure else 'http'}://{host}:{port}"
+
+def connect_all(configs):
+    return []
+[[tests]]
+connect_all([{"host": "a"}, {"host": "b", "port": 443, "secure": True}]) == ["http://a:80", "https://b:443"]
+connect_all([]) == []
+[[sol]]
+def connect(host, port=80, secure=False):
+    return f"{'https' if secure else 'http'}://{host}:{port}"
+
+def connect_all(configs):
+    return [connect(**c) for c in configs]
+[[/try]]
+
+[[sum: Parameters after a lone `*` must be given by name | `*args` and `**kwargs` collect, and in a call the stars unpack | A default value exists only once, so never use a list or dictionary for it]]
+=== scope-and-closures | Scope and closures | Functions that remember | 35+10 | box
+Can a function remember something between two calls, without a class and without a global variable? Yes. It's called a closure, and decorators are built on it.
+
+[[goals: Know where Python looks for a name | Write a function that makes functions | Change a remembered value with nonlocal]]
+
+## Where does Python look?
+For each name, Python searches in this order and takes the first match:
+
+1. **L**ocal: inside the current function
+2. **E**nclosing: in the functions around it
+3. **G**lobal: at the top level of the file
+4. **B**uilt-in: names such as `len`
+
+[[predict]]
+x = "global"
+def outer():
+    x = "outer"
+    def inner():
+        return x
+    return inner()
+print(outer(), x)
+[[opts]]
+global global | *outer global | outer outer || inner has no x of its own, so it looks in the function around it. The global x stays untouched.
+[[/predict]]
+
+## A function that makes functions
+[[run A factory]]
+def multiplier(factor):
+    def multiply(x):
+        return x * factor
+    return multiply
+
+double = multiplier(2)
+triple = multiplier(3)
+print(double(5), triple(5))
+[[/run]]
+
+`multiplier(2)` has long finished when you call `double(5)`. Still, `multiply` knows that `factor` was 2. The inner function carries the names it needs with it. Function plus remembered names: that's a **closure**.
+
+## Change what's remembered
+Reading works without further ado. For assigning, Python needs to know that you mean the outer name:
+
+[[run A counter without a class]]
+def counter():
+    n = 0
+    def press():
+        nonlocal n
+        n += 1
+        return n
+    return press
+
+a = counter()
+b = counter()
+print(a(), a(), a())
+print(b())
+[[/run]]
+
+Without the line `nonlocal n` you get an UnboundLocalError. Try it: delete the line. Each call of `counter()` makes a fresh `n`, so a and b count separately.
+
+[[check: When is a class better than a closure? || Always | *As soon as there are several values or several operations | Never || One value and one operation: closure. An account with deposit, withdraw and balance: class.]]
+
+[[myth: global is the quick solution for shared values. || Then every function in the file can change the value, and when it's wrong, you have to read them all. Pass values in and return results instead.]]
+
+[[deep Closures in a loop: a classic surprise]]
+A closure remembers the **name**, not the value it had at that moment:
+
+[[run]]
+functions = []
+for i in range(3):
+    functions.append(lambda: i)
+print([f() for f in functions])
+
+functions = []
+for i in range(3):
+    functions.append(lambda i=i: i)      # store the value as a default
+print([f() for f in functions])
+[[/run]]
+
+In the first loop, all three functions look up `i` when they're called, and by then it's 2. Here the "trap" of the last lesson turns into a tool: default values are evaluated at once.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | In between]]
+Write `between(low, high)`. It returns a function that checks whether a number lies between the two limits, limits included.
+[[start]]
+def between(low, high):
+    pass
+[[tests]]
+between(1, 6)(3) == True
+between(1, 6)(6) == True
+between(1, 6)(7) == False
+[[sol]]
+def between(low, high):
+    def check(x):
+        return low <= x <= high
+    return check
+[[/try]]
+
+[[try Core | Running average]]
+Write `averager()`. It returns a function that takes a number and returns the average of all numbers it has received so far.
+[[start]]
+def averager():
+    pass
+
+avg = averager()
+results = [avg(10), avg(20), avg(60)]
+[[tests]]
+results == [10, 15, 30]
+averager()(7) == 7
+[[sol]]
+def averager():
+    numbers = []
+    def add(x):
+        numbers.append(x)
+        return sum(numbers) / len(numbers)
+    return add
+
+avg = averager()
+results = [avg(10), avg(20), avg(60)]
+---
+No `nonlocal` is needed, because `append` changes the list and doesn't give the name a new value.
+[[/try]]
+
+[[try Core | Only once]]
+Write `once(f)`. It returns a function that calls `f` the first time and returns its result. Every further call returns the same result without calling `f` again.
+[[start]]
+def once(f):
+    return f
+
+calls = []
+def load():
+    calls.append(1)
+    return "data"
+
+get = once(load)
+results = [get(), get(), get()]
+[[tests]]
+results == ["data", "data", "data"]
+len(calls) == 1
+[[sol]]
+def once(f):
+    done, result = False, None
+    def wrapper():
+        nonlocal done, result
+        if not done:
+            result, done = f(), True
+        return result
+    return wrapper
+
+calls = []
+def load():
+    calls.append(1)
+    return "data"
+
+get = once(load)
+results = [get(), get(), get()]
+---
+You've just written a decorator. Chapter 3 makes this official.
+[[/try]]
+
+[[sum: Python looks for names locally, then around, then globally, then in the built-ins | A closure is a function that remembers names from the place where it was made | nonlocal lets it assign to them | Closures remember names, not values]]
+=== functions-as-values | Functions as values | map, filter, partial, operator | 30+10 | flow
+A function is a value like any other. You can store it, put it into a dictionary, and hand it to another function. That replaces long chains of `if`.
+
+[[goals: Choose functions from a dictionary | Write and use functions that take functions | Read map, filter and partial]]
+
+## A dictionary instead of if-elif
+[[run A calculator]]
+def add(a, b): return a + b
+def sub(a, b): return a - b
+
+operations = {"+": add, "-": sub, "*": lambda a, b: a * b}
+
+for sign in "+-*":
+    print(6, sign, 3, "=", operations[sign](6, 3))
+[[/run]]
+
+Note the brackets: `add` is the function, and `add(6, 3)` is its result. A new operation is a new entry; the rest of the program stays as it is.
+
+## Functions that take functions
+`sorted(words, key=len)` gets the function `len`. You can write such functions yourself:
+
+[[run Apply several steps]]
+def pipeline(value, *steps):
+    for step in steps:
+        value = step(value)
+    return value
+
+print(pipeline("  Hello World ", str.strip, str.lower, lambda s: s.replace(" ", "-")))
+[[/run]]
+
+[[predict]]
+def twice(f):
+    return lambda x: f(f(x))
+
+print(twice(lambda n: n * 3)(2))
+[[opts]]
+6 | 12 | *18 || f is applied twice: 2 · 3 = 6, then 6 · 3 = 18.
+[[/predict]]
+
+## map and filter
+You'll meet both in other people's code. A comprehension is usually easier to read:
+
+| With map or filter | As a comprehension
+| `map(str, numbers)` | `str(n) for n in numbers`
+| `filter(f, items)` | `x for x in items if f(x)`
+
+`map` is at its best with a function that already has a name: `list(map(int, "3 5 8".split()))`.
+
+## partial: fix some of the values
+[[run Half a call]]
+from functools import partial
+
+def power(base, exponent):
+    return base ** exponent
+
+square = partial(power, exponent=2)
+print(square(7))
+
+from operator import itemgetter
+people = [("Ana", 34), ("Luka", 29)]
+print(sorted(people, key=itemgetter(1)))   # the same as lambda p: p[1]
+[[/run]]
+
+[[check: button.on_click(save()) is meant to save when the button is clicked. What really happens? || It works | *save runs immediately, and its result is stored as the action | An error in the syntax || Hand over the function itself: button.on_click(save).]]
+
+[[deep reduce: fold a list into one value]]
+`reduce` applies a function of two values again and again: `f(f(f(a, b), c), d)`.
+
+[[run]]
+from functools import reduce
+print(reduce(lambda a, b: a * b, [1, 2, 3, 4, 5]))
+print(reduce(lambda a, b: a if len(a) > len(b) else b, ["fig", "banana", "kiwi"]))
+[[/run]]
+
+For sums, products and maxima there are `sum`, `math.prod` and `max`. An ordinary loop is often clearer than reduce.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Units]]
+Fill the dictionary `to_metres` with functions for `"km"`, `"cm"` and `"mi"` (1 mile is 1609 metres) and use it in `convert(value, unit)`.
+[[start]]
+to_metres = {}
+
+def convert(value, unit):
+    return value
+[[tests]]
+convert(2, "km") == 2000
+convert(50, "cm") == 0.5
+convert(1, "mi") == 1609
+avoid: if
+[[sol]]
+to_metres = {
+    "km": lambda x: x * 1000,
+    "cm": lambda x: x / 100,
+    "mi": lambda x: x * 1609,
+}
+
+def convert(value, unit):
+    return to_metres[unit](value)
+[[/try]]
+
+[[try Core | Compose]]
+Write `compose(*functions)`. It returns one function that applies all of them, from left to right. Without any functions, the result is the value itself.
+[[start]]
+def compose(*functions):
+    return lambda x: x
+[[tests]]
+compose(str.strip, str.title)("  ana ") == "Ana"
+compose(lambda x: x + 1, lambda x: x * 2)(5) == 12
+compose()(7) == 7
+[[sol]]
+def compose(*functions):
+    def run(x):
+        for f in functions:
+            x = f(x)
+        return x
+    return run
+[[/try]]
+
+[[try Core | Sort by two things]]
+Sort the people by city, and within a city by age, oldest first. Write `ordered(people)` in one line with a key that returns a tuple.
+[[start]]
+people = [("Ana", "Koper", 34), ("Luka", "Bled", 29), ("Maja", "Koper", 51), ("Tom", "Bled", 40)]
+
+def ordered(people):
+    return people
+[[tests]]
+[p[0] for p in ordered(people)] == ["Tom", "Luka", "Maja", "Ana"]
+[[sol]]
+people = [("Ana", "Koper", 34), ("Luka", "Bled", 29), ("Maja", "Koper", 51), ("Tom", "Bled", 40)]
+
+def ordered(people):
+    return sorted(people, key=lambda p: (p[1], -p[2]))
+---
+Tuples are compared from left to right. The minus turns the order of the numbers round.
+[[/try]]
+
+[[sum: Without brackets you have the function, and with brackets its result | A dictionary of functions replaces a chain of if | key=, map and partial all work with functions as values | If a comprehension says it more clearly, take the comprehension]]
+=== checkpoint-1 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Arguments, scopes, closures, functions as values: these are the building blocks for everything that follows.
+
+[[quiz]]
+`def f(a, *rest)`, called as `f(1, 2, 3)`. What is rest? || [2, 3] | *(2, 3) | 2 | {2, 3} || `*rest` always collects into a tuple.
+Why is `def f(x=[])` dangerous? || Lists are slow | *All calls share the same list | It's a syntax error | x can't be changed || The default is created once, at the definition.
+What does `f(**{"a": 1})` do? || Passes a dictionary | *Calls f(a=1) | Multiplies | An error || Two stars unpack names and values.
+What does LEGB describe? || The order of arguments | *Where Python looks for a name | Kinds of loops | File formats || Local, enclosing, global, built-in.
+A closure remembers || a copy of all variables | *names from the function around it | nothing after the return | only numbers || And it sees their current value when it's called.
+When do you need `nonlocal`? || For reading an outer variable | *For assigning to an outer variable | For every closure | For global names || Reading works without it.
+What is `operations["+"]` if the dictionary stores functions? || A result | *A function that you can call | A text | An error || Add brackets with values to get a result.
+What does `partial(f, 5)` return? || f(5) | *A function that calls f with 5 first | Half of f | A tuple || The remaining values come later.
++ `[lambda: i for i in range(3)]`, each called afterwards. What do they return? || 0, 1, 2 | *2, 2, 2 | 3, 3, 3 | An error || They look up i when called, and its last value was 2.
++ What does the slash mean in `def f(x, /)`? || Division | x is optional | *x can't be given by name | x must be given by name || The star after it would mean the opposite.
+[[/quiz]]

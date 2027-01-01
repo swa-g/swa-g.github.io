@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pipelines and itertools, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="Connect generators like pipes.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/pipelines.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=8">
+</head>
+<body data-course="python-intermediate" data-stop="pipelines">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="how-for-works" class=""></i><i data-stop="generators" class=""></i><i data-stop="pipelines" class="now "></i><i data-stop="context-managers" class="opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/generators.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/context-managers.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: Iterators and generators</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Pipelines and itertools</h1>
+<p class="lead">You have a log file with ten million lines and want the sum of one column. Loading it all is out of the question. With generators you build a pipe instead: every line flows through alone.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Connect generators into a pipeline</li><li>Know the most useful parts of itertools</li><li>See in which order things happen</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#one-line-at-a-time">One line at a time</a></li><li><a href="#itertools-ready-made-parts">itertools: ready-made parts</a></li><li><a href="#groupby-needs-sorted-data">groupby needs sorted data</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="one-line-at-a-time">One line at a time</h2>
+<div class="widget"><h3>A pipeline</h3><div class="py" data-key="pipelines-1"><script type="application/json">{"code": "def read(name):\n    with open(name) as file:\n        for line in file:\n            yield line.split()\n\ndef successful(rows):\n    for row in rows:\n        if row[2] == \"200\":\n            yield row\n\ndef sizes(rows):\n    for row in rows:\n        yield int(row[3])\n\nprint(sum(sizes(successful(read(\"access.log\")))))", "files": {"access.log": "10.0.0.1 /index 200 512\n10.0.0.2 /shop 500 0\n10.0.0.1 /shop 200 2048\n10.0.0.3 /index 404 120\n10.0.0.2 /shop 200 1024\n"}}</script><noscript><pre>def read(name):
+    with open(name) as file:
+        for line in file:
+            yield line.split()
+
+def successful(rows):
+    for row in rows:
+        if row[2] == &quot;200&quot;:
+            yield row
+
+def sizes(rows):
+    for row in rows:
+        yield int(row[3])
+
+print(sum(sizes(successful(read(&quot;access.log&quot;)))))</pre></noscript></div></div>
+<p>Each stage does one thing and can be tested alone. <code>sum</code> pulls at the end of the pipe, and the pull travels through to the file. At any moment only one line is in memory.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">def numbers():
+    for n in (1, 2):
+        print("make", n)
+        yield n
+
+def doubled(ns):
+    for n in ns:
+        yield n * 2
+
+for x in doubled(numbers()):
+    print("use", x)</pre><div class="opts"><button type="button">make 1 then make 2 then use 2 then use 4</button><button type="button">make 1 then use 2 then make 2 then use 4</button></div><p class="why" aria-live="polite" hidden>Nothing is made in advance. Each value goes through the whole pipe before the next one starts.</p></div>
+<h2 id="itertools-ready-made-parts">itertools: ready-made parts</h2>
+<div class="widget"><h3>The best of itertools</h3><div class="py" data-key="pipelines-2"><script type="application/json">{"code": "from itertools import chain, count, takewhile, pairwise, accumulate, product, combinations, groupby\n\nprint(list(chain([1, 2], [3])))                       # one after the other\nprint(list(takewhile(lambda n: n < 20, (n * n for n in count(1)))))\nprint(list(pairwise([3, 8, 9])))                      # neighbours\nprint(list(accumulate([5, 10, 2])))                   # running total\nprint(list(product(\"ab\", [1, 2])))                    # everything with everything\nprint(list(combinations([\"Ana\", \"Luka\", \"Maja\"], 2))) # all pairs"}</script><noscript><pre>from itertools import chain, count, takewhile, pairwise, accumulate, product, combinations, groupby
+
+print(list(chain([1, 2], [3])))                       # one after the other
+print(list(takewhile(lambda n: n &lt; 20, (n * n for n in count(1)))))
+print(list(pairwise([3, 8, 9])))                      # neighbours
+print(list(accumulate([5, 10, 2])))                   # running total
+print(list(product(&quot;ab&quot;, [1, 2])))                    # everything with everything
+print(list(combinations([&quot;Ana&quot;, &quot;Luka&quot;, &quot;Maja&quot;], 2))) # all pairs</pre></noscript></div></div>
+<h2 id="groupby-needs-sorted-data">groupby needs sorted data</h2>
+<p><code>groupby</code> puts <i>neighbours</i> with the same key together. Without sorting, the same key appears several times:</p>
+<div class="widget"><h3>Group</h3><div class="py" data-key="pipelines-3"><script type="application/json">{"code": "from itertools import groupby\n\nwords = [\"ant\", \"bee\", \"ape\", \"bat\"]\nby_letter = lambda w: w[0]\nprint([(k, list(g)) for k, g in groupby(words, key=by_letter)])\nprint([(k, list(g)) for k, g in groupby(sorted(words, key=by_letter), key=by_letter)])"}</script><noscript><pre>from itertools import groupby
+
+words = [&quot;ant&quot;, &quot;bee&quot;, &quot;ape&quot;, &quot;bat&quot;]
+by_letter = lambda w: w[0]
+print([(k, list(g)) for k, g in groupby(words, key=by_letter)])
+print([(k, list(g)) for k, g in groupby(sorted(words, key=by_letter), key=by_letter)])</pre></noscript></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> You want to find the largest jump between neighbouring temperatures. What helps most?</p><div class="opts"><button type="button">combinations</button><button type="button">pairwise</button><button type="button">product</button></div><p class="why" aria-live="polite" hidden>max(abs(b - a) for a, b in pairwise(temps)) says exactly what you mean.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “Lazy code is always the better code.”</p><p>Errors appear late, at the place where someone uses the values. And if you need the data twice, you need a list anyway.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> tee, zip_longest and batched</span></summary><div><p>Three more that save work: <code>zip_longest</code> fills up the shorter list, <code>batched</code> (new since Python 3.12) cuts into groups, and <code>tee</code> makes two iterators out of one.</p>
+<div class="widget"><div class="py" data-key="pipelines-4"><script type="application/json">{"code": "from itertools import zip_longest, batched\nprint(list(zip_longest([1, 2, 3], \"ab\", fillvalue=\"-\")))\nprint(list(batched(\"ABCDEFG\", 3)))"}</script><noscript><pre>from itertools import zip_longest, batched
+print(list(zip_longest([1, 2, 3], &quot;ab&quot;, fillvalue=&quot;-&quot;)))
+print(list(batched(&quot;ABCDEFG&quot;, 3)))</pre></noscript></div></div></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Is it sorted?</h3><p>Write <code>is_sorted(items)</code> with <code>pairwise</code> and <code>all</code>.</p><div class="py" data-key="pipelines-5"><script type="application/json">{"code": "from itertools import pairwise\n\ndef is_sorted(items):\n    return True", "tests": "is_sorted([1, 2, 2, 5]) == True\nis_sorted([3, 1]) == False\nis_sorted([]) == True\nuses: pairwise"}</script><noscript><pre>from itertools import pairwise
+
+def is_sorted(items):
+    return True</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from itertools import pairwise
+
+def is_sorted(items):
+    return all(a &lt;= b for a, b in pairwise(items))</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Runs</h3><p>Write <code>runs(text)</code>, which returns pairs of a character and the length of its run: <code>"aaab"</code> gives <code>[("a", 3), ("b", 1)]</code>. Use <code>groupby</code>.</p><div class="py" data-key="pipelines-6"><script type="application/json">{"code": "from itertools import groupby\n\ndef runs(text):\n    return []", "tests": "runs(\"aaab\") == [(\"a\", 3), (\"b\", 1)]\nruns(\"abba\") == [(\"a\", 1), (\"b\", 2), (\"a\", 1)]\nruns(\"\") == []"}</script><noscript><pre>from itertools import groupby
+
+def runs(text):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from itertools import groupby
+
+def runs(text):
+    return [(char, len(list(group))) for char, group in groupby(text)]</pre><p>Here the missing sorting is exactly what we want. This is run-length encoding, a simple way to compress data.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Your own stage</h3><p>Write two generators for a sensor pipeline: <code>numbers(lines)</code> yields every line that is a number, as a float, and skips the rest. <code>smooth(values)</code> yields the average of each value and the one before it (nothing for the first).</p><div class="py" data-key="pipelines-7"><script type="application/json">{"code": "def numbers(lines):\n    yield from lines\n\ndef smooth(values):\n    yield from values", "tests": "list(numbers([\"1\", \"x\", \"2.5\"])) == [1.0, 2.5]\nlist(smooth([2, 4, 10])) == [3, 7]\nlist(smooth(numbers([\"4\", \"error\", \"6\"]))) == [5]\nlist(smooth([])) == []"}</script><noscript><pre>def numbers(lines):
+    yield from lines
+
+def smooth(values):
+    yield from values</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def numbers(lines):
+    for line in lines:
+        try:
+            yield float(line)
+        except ValueError:
+            pass
+
+def smooth(values):
+    previous = None
+    for value in values:
+        if previous is not None:
+            yield (previous + value) / 2
+        previous = value</pre><p><code>except ValueError: pass</code> is fine here: one certain exception, one line, and skipping is exactly the task.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Merge two sorted streams</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Merge two sorted streams</h3><p>Write the generator <code>merged(a, b)</code>. Both iterables are sorted, and possibly endless. Yield all values in sorted order, without making lists.</p><div class="py" data-key="pipelines-8"><script type="application/json">{"code": "from itertools import islice, count\n\ndef merged(a, b):\n    yield from a\n    yield from b", "tests": "list(merged([1, 4, 9], [2, 3, 10, 11])) == [1, 2, 3, 4, 9, 10, 11]\nlist(merged([], [1])) == [1]\nlist(islice(merged(count(0, 2), count(1, 2)), 6)) == [0, 1, 2, 3, 4, 5]"}</script><noscript><pre>from itertools import islice, count
+
+def merged(a, b):
+    yield from a
+    yield from b</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from itertools import islice, count
+
+def merged(a, b):
+    a, b, end = iter(a), iter(b), object()
+    x, y = next(a, end), next(b, end)
+    while x is not end and y is not end:
+        if x &lt;= y:
+            yield x
+            x = next(a, end)
+        else:
+            yield y
+            y = next(b, end)
+    if x is not end:
+        yield x
+        yield from a
+    if y is not end:
+        yield y
+        yield from b</pre><p><code>end = object()</code> is a unique marker. <code>None</code> wouldn't do, because it could be a value in the data. The standard library has this function: <code>heapq.merge</code>.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Generators connect into pipelines in which one value flows at a time</li><li>itertools has pairwise, chain, accumulate, product, combinations and many more</li><li>groupby only groups neighbours</li><li>Lazy code delays errors as well as work</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/generators.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Generators</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/context-managers.html"><span>Your own with</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=8"></script>
+  <script src="/assets/course-widgets.js?v=8"></script>
+  <script src="/assets/courses.js?v=8"></script>
+  <script src="/assets/course-python.js?v=8"></script>
+</body>
+</html>

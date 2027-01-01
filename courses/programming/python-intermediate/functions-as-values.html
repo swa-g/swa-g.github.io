@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Functions as values, Python Intermediate | Swarnendu Ghosh</title>
+  <meta name="description" content="map, filter, partial, operator.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-intermediate/functions-as-values.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=8">
+</head>
+<body data-course="python-intermediate" data-stop="functions-as-values">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-intermediate/">Python Intermediate</a></nav><div class="segs" aria-hidden="true"><i data-stop="arguments" class=""></i><i data-stop="scope-and-closures" class=""></i><i data-stop="functions-as-values" class="now "></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-intermediate/scope-and-closures.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-intermediate/checkpoint-1.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 1: Functions in depth</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Functions as values</h1>
+<p class="lead">A function is a value like any other. You can store it, put it into a dictionary, and hand it to another function. That replaces long chains of <code>if</code>.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Choose functions from a dictionary</li><li>Write and use functions that take functions</li><li>Read map, filter and partial</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-dictionary-instead-of-if-elif">A dictionary instead of if-elif</a></li><li><a href="#functions-that-take-functions">Functions that take functions</a></li><li><a href="#map-and-filter">map and filter</a></li><li><a href="#partial-fix-some-of-the-values">partial: fix some of the values</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-dictionary-instead-of-if-elif">A dictionary instead of if-elif</h2>
+<div class="widget"><h3>A calculator</h3><div class="py" data-key="functions-as-values-1"><script type="application/json">{"code": "def add(a, b): return a + b\ndef sub(a, b): return a - b\n\noperations = {\"+\": add, \"-\": sub, \"*\": lambda a, b: a * b}\n\nfor sign in \"+-*\":\n    print(6, sign, 3, \"=\", operations[sign](6, 3))"}</script><noscript><pre>def add(a, b): return a + b
+def sub(a, b): return a - b
+
+operations = {&quot;+&quot;: add, &quot;-&quot;: sub, &quot;*&quot;: lambda a, b: a * b}
+
+for sign in &quot;+-*&quot;:
+    print(6, sign, 3, &quot;=&quot;, operations[sign](6, 3))</pre></noscript></div></div>
+<p>Note the brackets: <code>add</code> is the function, and <code>add(6, 3)</code> is its result. A new operation is a new entry; the rest of the program stays as it is.</p>
+<h2 id="functions-that-take-functions">Functions that take functions</h2>
+<p><code>sorted(words, key=len)</code> gets the function <code>len</code>. You can write such functions yourself:</p>
+<div class="widget"><h3>Apply several steps</h3><div class="py" data-key="functions-as-values-2"><script type="application/json">{"code": "def pipeline(value, *steps):\n    for step in steps:\n        value = step(value)\n    return value\n\nprint(pipeline(\"  Hello World \", str.strip, str.lower, lambda s: s.replace(\" \", \"-\")))"}</script><noscript><pre>def pipeline(value, *steps):
+    for step in steps:
+        value = step(value)
+    return value
+
+print(pipeline(&quot;  Hello World &quot;, str.strip, str.lower, lambda s: s.replace(&quot; &quot;, &quot;-&quot;)))</pre></noscript></div></div>
+<div class="check" data-a="2"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">def twice(f):
+    return lambda x: f(f(x))
+
+print(twice(lambda n: n * 3)(2))</pre><div class="opts"><button type="button">6</button><button type="button">12</button><button type="button">18</button></div><p class="why" aria-live="polite" hidden>f is applied twice: 2 · 3 = 6, then 6 · 3 = 18.</p></div>
+<h2 id="map-and-filter">map and filter</h2>
+<p>You'll meet both in other people's code. A comprehension is usually easier to read:</p>
+<div class="scroll"><table><thead><tr><th>With map or filter</th><th>As a comprehension</th></tr></thead><tbody><tr><td><code>map(str, numbers)</code></td><td><code>str(n) for n in numbers</code></td></tr><tr><td><code>filter(f, items)</code></td><td><code>x for x in items if f(x)</code></td></tr></tbody></table></div>
+<p><code>map</code> is at its best with a function that already has a name: <code>list(map(int, "3 5 8".split()))</code>.</p>
+<h2 id="partial-fix-some-of-the-values">partial: fix some of the values</h2>
+<div class="widget"><h3>Half a call</h3><div class="py" data-key="functions-as-values-3"><script type="application/json">{"code": "from functools import partial\n\ndef power(base, exponent):\n    return base ** exponent\n\nsquare = partial(power, exponent=2)\nprint(square(7))\n\nfrom operator import itemgetter\npeople = [(\"Ana\", 34), (\"Luka\", 29)]\nprint(sorted(people, key=itemgetter(1)))   # the same as lambda p: p[1]"}</script><noscript><pre>from functools import partial
+
+def power(base, exponent):
+    return base ** exponent
+
+square = partial(power, exponent=2)
+print(square(7))
+
+from operator import itemgetter
+people = [(&quot;Ana&quot;, 34), (&quot;Luka&quot;, 29)]
+print(sorted(people, key=itemgetter(1)))   # the same as lambda p: p[1]</pre></noscript></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> button.on_click(save()) is meant to save when the button is clicked. What really happens?</p><div class="opts"><button type="button">It works</button><button type="button">save runs immediately, and its result is stored as the action</button><button type="button">An error in the syntax</button></div><p class="why" aria-live="polite" hidden>Hand over the function itself: button.on_click(save).</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> reduce: fold a list into one value</span></summary><div><p><code>reduce</code> applies a function of two values again and again: <code>f(f(f(a, b), c), d)</code>.</p>
+<div class="widget"><div class="py" data-key="functions-as-values-4"><script type="application/json">{"code": "from functools import reduce\nprint(reduce(lambda a, b: a * b, [1, 2, 3, 4, 5]))\nprint(reduce(lambda a, b: a if len(a) > len(b) else b, [\"fig\", \"banana\", \"kiwi\"]))"}</script><noscript><pre>from functools import reduce
+print(reduce(lambda a, b: a * b, [1, 2, 3, 4, 5]))
+print(reduce(lambda a, b: a if len(a) &gt; len(b) else b, [&quot;fig&quot;, &quot;banana&quot;, &quot;kiwi&quot;]))</pre></noscript></div></div>
+<p>For sums, products and maxima there are <code>sum</code>, <code>math.prod</code> and <code>max</code>. An ordinary loop is often clearer than reduce.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Units</h3><p>Fill the dictionary <code>to_metres</code> with functions for <code>"km"</code>, <code>"cm"</code> and <code>"mi"</code> (1 mile is 1609 metres) and use it in <code>convert(value, unit)</code>.</p><div class="py" data-key="functions-as-values-5"><script type="application/json">{"code": "to_metres = {}\n\ndef convert(value, unit):\n    return value", "tests": "convert(2, \"km\") == 2000\nconvert(50, \"cm\") == 0.5\nconvert(1, \"mi\") == 1609\navoid: if"}</script><noscript><pre>to_metres = {}
+
+def convert(value, unit):
+    return value</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">to_metres = {
+    "km": lambda x: x * 1000,
+    "cm": lambda x: x / 100,
+    "mi": lambda x: x * 1609,
+}
+
+def convert(value, unit):
+    return to_metres[unit](value)</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Compose</h3><p>Write <code>compose(&#42;functions)</code>. It returns one function that applies all of them, from left to right. Without any functions, the result is the value itself.</p><div class="py" data-key="functions-as-values-6"><script type="application/json">{"code": "def compose(*functions):\n    return lambda x: x", "tests": "compose(str.strip, str.title)(\"  ana \") == \"Ana\"\ncompose(lambda x: x + 1, lambda x: x * 2)(5) == 12\ncompose()(7) == 7"}</script><noscript><pre>def compose(*functions):
+    return lambda x: x</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def compose(*functions):
+    def run(x):
+        for f in functions:
+            x = f(x)
+        return x
+    return run</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Sort by two things</h3><p>Sort the people by city, and within a city by age, oldest first. Write <code>ordered(people)</code> in one line with a key that returns a tuple.</p><div class="py" data-key="functions-as-values-7"><script type="application/json">{"code": "people = [(\"Ana\", \"Koper\", 34), (\"Luka\", \"Bled\", 29), (\"Maja\", \"Koper\", 51), (\"Tom\", \"Bled\", 40)]\n\ndef ordered(people):\n    return people", "tests": "[p[0] for p in ordered(people)] == [\"Tom\", \"Luka\", \"Maja\", \"Ana\"]"}</script><noscript><pre>people = [(&quot;Ana&quot;, &quot;Koper&quot;, 34), (&quot;Luka&quot;, &quot;Bled&quot;, 29), (&quot;Maja&quot;, &quot;Koper&quot;, 51), (&quot;Tom&quot;, &quot;Bled&quot;, 40)]
+
+def ordered(people):
+    return people</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">people = [("Ana", "Koper", 34), ("Luka", "Bled", 29), ("Maja", "Koper", 51), ("Tom", "Bled", 40)]
+
+def ordered(people):
+    return sorted(people, key=lambda p: (p[1], -p[2]))</pre><p>Tuples are compared from left to right. The minus turns the order of the numbers round.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Without brackets you have the function, and with brackets its result</li><li>A dictionary of functions replaces a chain of if</li><li>key=, map and partial all work with functions as values</li><li>If a comprehension says it more clearly, take the comprehension</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-intermediate/scope-and-closures.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Scope and closures</span></a><a class="btn primary" data-finish href="/courses/programming/python-intermediate/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-intermediate/checkpoint-1.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-intermediate/outline.js?v=8"></script>
+  <script src="/assets/course-widgets.js?v=8"></script>
+  <script src="/assets/courses.js?v=8"></script>
+  <script src="/assets/course-python.js?v=8"></script>
+</body>
+</html>

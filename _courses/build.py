@@ -15,6 +15,7 @@
   [[try Level | Title]] task [[start]] code [[tests]] tests [[sol]] code --- explanation [[/try]]    ([[maps]] adds the car)
   [[predict]] code [[opts]] a | *b | c || why [[/predict]]     [[order Title]] lines in the right order [[/order]]
   [[file name.csv]] before [[start]] gives the program a file.   [[code plain]] shows text that is not in the language of the course.
+  [[run Title | error]] expects an error, [[run Title | pytest]] runs the code as a test file.
   [[hint Title]] an answer or a hint that stays closed in both modes [[/hint]]
   [[quiz]] one question per line: question || a | *b | c || why   ("+ " in front: only in Deep Mode) [[/quiz]]
 - Looks: assets/courses.css     Saved progress, quick checks, quiz: assets/courses.js
@@ -28,7 +29,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "7"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "8"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -185,7 +186,7 @@ def files_in(p):
     return {k[5:]: v + "\n" for k, v in p.items() if k.startswith("file ")} or None
 
 
-def pybox(code, tests=None, maps=None, files=None):
+def pybox(code, tests=None, maps=None, files=None, flag=""):
     STOP["n"] += 1
     data = {"code": code}
     if tests:
@@ -194,6 +195,8 @@ def pybox(code, tests=None, maps=None, files=None):
         data["maps"] = maps
     if files:
         data["files"] = files
+    if flag == "pytest":
+        data["pytest"] = True
     return '<div class="py" data-key="%s-%d"><script type="application/json">%s</script><noscript><pre>%s</pre></noscript></div>' % (
         STOP["id"], STOP["n"], json.dumps(data, ensure_ascii=False).replace("</", "<\\/"), html.escape(code))
 
@@ -207,7 +210,7 @@ def b_run(title, body):
     title, _, flag = [x.strip() for x in title.partition("|")]
     code, maps = (p["start"] if "start" in p else p[""]), cities(p["maps"]) if "maps" in p else None
     BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": code, "maps": maps, "files": files_in(p), "flag": flag})
-    return '<div class="widget">%s%s</div>' % ("<h3>%s</h3>" % inline(title) if title else "", pybox(code, None, maps, files_in(p)))
+    return '<div class="widget">%s%s</div>' % ("<h3>%s</h3>" % inline(title) if title else "", pybox(code, None, maps, files_in(p), flag))
 
 
 def b_try(title, body):

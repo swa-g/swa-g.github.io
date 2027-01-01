@@ -1,0 +1,392 @@
+# Project: a job runner
+=== plan-the-runner | Plan it | What should it do? | 25 | map
+Every larger system has a program that does jobs in the right order: fetch the data, clean it, calculate, send the report. It tries again if something fails, and it does several things at once if they don't depend on each other. You'll build a small one. It uses everything from this course.
+
+[[goals: Describe the program through the code you'd like to write | Recognise dependencies as a graph | Divide the work into testable parts]]
+
+## Start at the end
+How would you *like* to use it? Write down the code before it exists:
+
+[[code]]
+runner = Runner()
+
+@runner.job()
+def fetch():
+    return [3, None, 5]
+
+@runner.job(needs=["fetch"], retries=2)
+def clean(fetch):
+    return [x for x in fetch if x is not None]
+
+@runner.job(needs=["clean"])
+def report(clean):
+    return f"{len(clean)} values, sum {sum(clean)}"
+
+print(runner.run())          # {'fetch': ..., 'clean': ..., 'report': '2 values, sum 8'}
+[[/code]]
+
+This is a good way to design a tool: the user's side first. What do we see?
+
+- A decorator with options **registers** jobs (Chapter 3).
+- `needs` names the jobs that must be finished before. Their results arrive as arguments.
+- `retries` says how often to try again.
+
+[[check: Why should jobs get the results of others as arguments and not from global variables? || It's shorter | *Each job can then be tested alone, with any input | Python demands it || clean([1, None]) works in a test without fetch.]]
+
+## The order
+fetch before clean, clean before report. With more jobs, this becomes a network. An order in which every job comes after everything it needs is called a **topological order**. If A needs B and B needs A, there's none, and the program must say so clearly.
+
+## Three parts
+1. `order(needs)`: a pure function that works out the order.
+2. `Runner`: registers jobs and runs them one after the other, with retries.
+3. An asynchronous version that runs independent jobs at the same time.
+
+Each part has its own tests, and after part 2 you already have something useful.
+
+[[ex Core]]Draw the network for cooking: wash vegetables, cut vegetables, boil water, cook pasta, make sauce (needs cut vegetables), serve (needs pasta and sauce). What can happen at the same time?[[sol]]Wash → cut → sauce → serve, and boil → pasta → serve. Boiling water and washing vegetables don't depend on each other, so the two strands run side by side. Only "serve" waits for both.[[/ex]]
+
+[[sum: Write the code that you'd like to use first | Dependencies form a network, and the order follows from it | Small parts, each with its own tests]]
+=== find-the-order | Find the order | A pure function | 35 | tree
+The heart of the runner is a function that has nothing to do with jobs at all. It gets a dictionary and returns a list.
+
+[[goals: Write a topological sort | Detect circles | Test the property and not one certain solution]]
+
+## The idea
+1. Find all jobs that need nothing that's still open.
+2. Put them into the result and mark them as done.
+3. Repeat. If nothing can be found although jobs are left, there's a circle.
+
+[[try Core | order]]
+Write the generator `waves(needs)`. `needs` is a dictionary from each job to the list of jobs that it needs. Each yielded value is a sorted list of jobs that can run now, because everything they need came in earlier waves. If there's a circle, raise `ValueError` with the message `circle: ` and the open jobs, sorted, separated by commas and a space.
+[[start]]
+def waves(needs):
+    yield sorted(needs)
+
+def message(needs):              # a helper for the tests
+    try:
+        list(waves(needs))
+    except ValueError as e:
+        return str(e)
+    return "no error"
+[[tests]]
+list(waves({"c": ["b"], "b": ["a"], "a": []})) == [["a"], ["b"], ["c"]]
+list(waves({"x": [], "y": [], "z": ["x", "y"]})) == [["x", "y"], ["z"]]
+list(waves({})) == []
+message({"a": [], "b": ["c"], "c": ["b"]}) == "circle: b, c"
+[[sol]]
+def waves(needs):
+    done, left = set(), dict(needs)
+    while left:
+        ready = sorted(job for job, before in left.items() if done.issuperset(before))
+        if not ready:
+            raise ValueError("circle: " + ", ".join(sorted(left)))
+        yield ready
+        done.update(ready)
+        for job in ready:
+            del left[job]
+
+def message(needs):              # a helper for the tests
+    try:
+        list(waves(needs))
+    except ValueError as e:
+        return str(e)
+    return "no error"
+---
+`done.issuperset(before)` asks: does done contain everything in before? For an empty list that's always true.
+[[/try]]
+
+## How do you test that?
+Often there are several correct orders. So don't check for one certain list. Check the **property**: no job comes before something that it needs. And check it with many random networks:
+
+[[run Random networks | pytest]]
+import random
+
+def waves(needs):
+    done, left = set(), dict(needs)
+    while left:
+        ready = sorted(j for j, before in left.items() if done.issuperset(before))
+        if not ready:
+            raise ValueError("circle")
+        yield ready
+        done.update(ready)
+        for j in ready:
+            del left[j]
+
+def test_everything_comes_after_its_needs():
+    for seed in range(200):
+        random.seed(seed)
+        n = random.randint(1, 12)
+        needs = {i: random.sample(range(i), random.randint(0, i)) for i in range(n)}
+        place = {job: k for k, wave in enumerate(waves(needs)) for job in wave}
+        assert set(place) == set(needs)
+        assert all(place[b] < place[job] for job in needs for b in needs[job])
+[[/run]]
+
+This style is called **property-based testing**. The library Hypothesis does it thoroughly and looks for the smallest example that fails.
+
+[[check: A job needs "fech", but the job is called "fetch". What does waves do? || It ignores it | *It reports a circle, which is misleading | It corrects the name || "fech" will never be done. A friendly program checks first whether all names exist. The Runner will do that.]]
+
+[[sum: Take the jobs that are ready, mark them, and repeat | Nothing ready but something left means a circle | Test properties with random data]]
+=== build-the-runner | Build the runner | Register, run, try again | 40 | box
+Now the class. It collects jobs through a decorator, and `run` goes through the waves.
+
+[[goals: Combine a class with a decorator with options | Handle failures without losing the rest | Write messages that help]]
+
+[[try Core | Runner]]
+Complete the class.
+
+- `job(needs=(), retries=0)` returns a decorator. It stores the function with its options under its name and returns the function unchanged.
+- `run()` runs all jobs in the order of the waves and returns a dictionary of results. Each job gets the results of its needs by name: `f(**{name: results[name] ...})`.
+- If a job raises an exception, it's tried again up to `retries` times. After that, the last exception goes through.
+- If a job needs an unknown name, `run` raises a `ValueError` that contains this name.
+[[start]]
+def waves(needs):
+    done, left = set(), dict(needs)
+    while left:
+        ready = sorted(j for j, before in left.items() if done.issuperset(before))
+        if not ready:
+            raise ValueError("circle: " + ", ".join(sorted(left)))
+        yield ready
+        done.update(ready)
+        for j in ready:
+            del left[j]
+
+class Runner:
+    def __init__(self):
+        self.jobs = {}
+
+    def job(self, needs=(), retries=0):
+        return lambda f: f
+
+    def run(self):
+        return {}
+
+
+r = Runner()
+attempts = []
+
+@r.job(needs=["clean"])
+def report(clean):
+    return f"{len(clean)} values"
+
+@r.job()
+def fetch():
+    return [3, None, 5]
+
+@r.job(needs=["fetch"], retries=2)
+def clean(fetch):
+    attempts.append(1)
+    if len(attempts) < 3:
+        raise ConnectionError("try again")
+    return [x for x in fetch if x is not None]
+
+results = r.run()
+wrong = Runner()
+wrong.job(needs=["fech"])(report)
+try:
+    wrong.run()
+    problem = ""
+except ValueError as e:
+    problem = str(e)
+[[tests]]
+results == {"fetch": [3, None, 5], "clean": [3, 5], "report": "2 values"}
+len(attempts) == 3
+("fech" in problem) == True
+clean([1, None]) == [1]
+[[sol]]
+def waves(needs):
+    done, left = set(), dict(needs)
+    while left:
+        ready = sorted(j for j, before in left.items() if done.issuperset(before))
+        if not ready:
+            raise ValueError("circle: " + ", ".join(sorted(left)))
+        yield ready
+        done.update(ready)
+        for j in ready:
+            del left[j]
+
+class Runner:
+    def __init__(self):
+        self.jobs = {}
+
+    def job(self, needs=(), retries=0):
+        def decorator(f):
+            self.jobs[f.__name__] = (f, tuple(needs), retries)
+            return f
+        return decorator
+
+    def run(self):
+        needs = {name: before for name, (_, before, _) in self.jobs.items()}
+        for name, before in needs.items():
+            for b in before:
+                if b not in needs:
+                    raise ValueError(f"job {name!r} needs {b!r}, which doesn't exist")
+        results = {}
+        for wave in waves(needs):
+            for name in wave:
+                results[name] = self.attempt(name, results)
+        return results
+
+    def attempt(self, name, results):
+        f, before, retries = self.jobs[name]
+        for left in range(retries, -1, -1):
+            try:
+                return f(**{b: results[b] for b in before})
+            except Exception:
+                if left == 0:
+                    raise
+
+
+r = Runner()
+attempts = []
+
+@r.job(needs=["clean"])
+def report(clean):
+    return f"{len(clean)} values"
+
+@r.job()
+def fetch():
+    return [3, None, 5]
+
+@r.job(needs=["fetch"], retries=2)
+def clean(fetch):
+    attempts.append(1)
+    if len(attempts) < 3:
+        raise ConnectionError("try again")
+    return [x for x in fetch if x is not None]
+
+results = r.run()
+wrong = Runner()
+wrong.job(needs=["fech"])(report)
+try:
+    wrong.run()
+    problem = ""
+except ValueError as e:
+    problem = str(e)
+---
+Notice that `report` is registered before `fetch`. The order in the file doesn't matter; the waves find the right one.
+[[/try]]
+
+[[check: The decorator returns f unchanged. What's the advantage? || It's faster | *clean(...) can still be called and tested like an ordinary function | It saves a wraps || Nothing is hidden behind a wrapper.]]
+
+[[sum: The decorator registers, and run executes | Check names before you start, not in the middle | Keep the retry logic in a method of its own]]
+=== all-at-once | All at once | The asynchronous version | 35 | cycle
+Jobs in the same wave don't depend on each other. So they can run at the same time.
+
+[[goals: Run each wave with gather | Measure the gain | Look back and ahead]]
+
+## Wave by wave
+[[run The fast runner]]
+import asyncio, time
+
+def waves(needs):
+    done, left = set(), dict(needs)
+    while left:
+        ready = sorted(j for j, before in left.items() if done.issuperset(before))
+        if not ready:
+            raise ValueError("circle: " + ", ".join(sorted(left)))
+        yield ready
+        done.update(ready)
+        for j in ready:
+            del left[j]
+
+class AsyncRunner:
+    def __init__(self):
+        self.jobs = {}
+
+    def job(self, needs=()):
+        def decorator(f):
+            self.jobs[f.__name__] = (f, tuple(needs))
+            return f
+        return decorator
+
+    async def run(self):
+        results = {}
+        for wave in waves({name: before for name, (_, before) in self.jobs.items()}):
+            print("running together:", wave)
+            values = await asyncio.gather(*(self.start(name, results) for name in wave))
+            results.update(zip(wave, values))
+        return results
+
+    def start(self, name, results):
+        f, before = self.jobs[name]
+        return f(**{b: results[b] for b in before})
+
+r = AsyncRunner()
+
+@r.job()
+async def weather():
+    await asyncio.sleep(0.2)
+    return "sun"
+
+@r.job()
+async def traffic():
+    await asyncio.sleep(0.2)
+    return "quiet"
+
+@r.job(needs=["weather", "traffic"])
+async def advice(weather, traffic):
+    await asyncio.sleep(0.1)
+    return f"{weather}, {traffic}: take the bike"
+
+t = time.perf_counter()
+print(asyncio.run(r.run())["advice"])
+print(f"{time.perf_counter() - t:.1f} s instead of 0.5 s")
+[[/run]]
+
+`waves` wasn't touched. A pure function can simply be used again.
+
+## Make it your own
+Copy it to your computer and develop it further:
+
+- add `retries` to the asynchronous version
+- limit how many jobs run at once, with a Semaphore
+- write a report at the end: which job took how long, which one failed
+- a job that fails shouldn't stop the jobs that don't need it
+
+[[try Challenge | Who can go on?]]
+Write `affected(needs, failed)`. If the job `failed` fails, which other jobs can't run, directly or through others? Return them as a sorted list.
+[[start]]
+def affected(needs, failed):
+    return []
+[[tests]]
+affected({"a": [], "b": ["a"], "c": ["b"], "d": []}, "a") == ["b", "c"]
+affected({"a": [], "b": ["a"]}, "b") == []
+affected({"a": [], "b": ["a"], "c": ["a", "b"], "e": ["c"]}, "b") == ["c", "e"]
+[[sol]]
+def affected(needs, failed):
+    hit = {failed}
+    changed = True
+    while changed:
+        changed = False
+        for job, before in needs.items():
+            if job not in hit and hit.intersection(before):
+                hit.add(job)
+                changed = True
+    return sorted(hit - {failed})
+[[/try]]
+
+## You've finished Python Intermediate
+You've built a tool with decorators, generators, tests and asyncio, and you understand every line of it. Real tools of this kind are called Airflow, Luigi or Prefect.
+
+Where next? **Python Advanced** brings you the big libraries for data and science. **Data Structures** and **Algorithms** show why some programs are fast and others aren't.
+
+[[sum: Jobs in the same wave run together | Pure functions can be used again without changes | Small tested parts grow into real tools]]
+=== checkpoint-8 | Final test | Questions on the whole course | 15+5 | star
+One question from every corner of the course.
+
+[[quiz]]
+What does `def f(*, size)` demand? || Any number of values | *size must be given by name | size is optional | size is a list || Everything after the lone star is given by name.
+What is a closure? || The end of a function | *A function that remembers names from around it | A class with one method | A closed file || Decorators rely on it.
+Which of these is used up after one pass? || A list | A text | *A generator | A range || A generator is its own bookmark.
+What does `next(g)` do with a generator? || Starts it again | *Runs it to the next yield | Returns all values | Deletes it || Then it pauses with all its variables.
+What must a wrapper almost always do with the result of f? || Print it | *Return it | Store it | Round it || Otherwise the decorated function gives None.
+Which test name is best? || test1 | test_function | *test_empty_list_is_refused | check || When it fails, you know what's wrong.
+What checks type hints? || Python | *A tool such as mypy or your editor | pytest | Nobody || Python itself ignores them at run time.
+100 downloads, each waiting 1 second. What fits? || Processes | *asyncio or threads | A faster loop | Recursion || The program only waits.
+100 heavy calculations in pure Python. What fits? || asyncio | Threads | *Processes | gather || Each process has its own interpreter and lock.
+What's the best first step to make a program faster? || Use C | *Profile it | Remove functions | Shorter names || Measure first.
++ `f = cache(f)` is the same as || f(cache) | *@cache above def f | cache.f() | import cache || That's all a decorator is.
++ What does property-based testing check? || Attributes | *A rule that must hold for many random inputs | @property | Speed || For example: sorting twice changes nothing.
++ What's special about `yield` in a context manager? || It returns the result | *It marks where the with block runs | It repeats the block | It ends the program || Before it: set up. After it: clean up.
+[[/quiz]]

@@ -10,7 +10,7 @@ const ready = (async () => {
 })();
 const have = {};
 async function libraries(m, id) {
-  const text = m.src + "\n" + (m.tests || "") + "\n" + Object.values(m.files || {}).join("\n");
+  const text = m.src + "\n" + (m.tests || "") + "\n" + (m.pytest ? "import pytest" : "") + "\n" + Object.values(m.files || {}).join("\n");
   for (const [find, name, first] of [["numpy", "numpy", "numpy"], ["pandas", "pandas", "pandas"], ["matplotlib", "matplotlib", "matplotlib.pyplot"], ["scipy", "scipy", "scipy"], ["sklearn", "scikit-learn", "sklearn"], ["bs4", "beautifulsoup4", "bs4"], ["pytest", "pytest", "pytest"]]) {
     if (have[find] || !new RegExp("(import|from)\\s+" + find + "\\b").test(text)) continue;
     postMessage({ id, note: "Loading " + find + ". This happens only the first time." });

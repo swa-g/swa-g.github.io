@@ -1,0 +1,340 @@
+# Making it fast
+=== measure-first | Measure first | timeit and the profiler | 35+10 | clock
+"This loop must be the slow part." It's almost never the part you think it is. Before you change a single line, measure.
+
+[[goals: Time a piece of code properly | Find the slow spot with a profiler | Decide whether it's worth it]]
+
+## A fair stopwatch
+[[run timeit]]
+import timeit
+
+data = list(range(1000))
+setup = {"data": data}
+loop = timeit.timeit("""
+result = []
+for x in data:
+    result.append(x * 2)
+""", globals=setup, number=500)
+comp = timeit.timeit("[x * 2 for x in data]", globals=setup, number=500)
+print(f"loop: {loop * 1000:.1f} ms, comprehension: {comp * 1000:.1f} ms")
+print(f"{loop / comp:.1f} times as fast")
+[[/run]]
+
+`timeit` runs the code many times, because a single run is too short to measure and depends on chance. Run it several times and look at how much the numbers vary. Differences of ten percent usually mean nothing.
+
+For single stretches in a program, use `time.perf_counter()` before and after.
+
+## Where does the time go?
+A **profiler** writes down how often each function is called and how long it takes:
+
+[[run Find the culprit]]
+import cProfile, pstats
+
+def load():
+    return [str(n) for n in range(8000)]
+
+def clean(rows):
+    seen = []
+    for r in rows:
+        if r not in seen:           # innocent, or not?
+            seen.append(r)
+    return seen
+
+def report(rows):
+    return ", ".join(sorted(rows))
+
+def main():
+    return len(report(clean(load())))
+
+with cProfile.Profile() as p:
+    main()
+pstats.Stats(p).sort_stats("cumulative").print_stats("load|clean|report|main")
+[[/run]]
+
+The column `tottime` is the time in the function itself, and `cumtime` includes everything that it called. `clean` takes almost everything. Replace the list `seen` by a set, with `add`, and run it again. That one change does more than all other improvements together.
+
+On your own computer: `python3 -m cProfile -s cumulative program.py`.
+
+[[check: load takes 5% of the time, clean 90%, report 5%. You make load twice as fast. What do you gain? || 50% | *2.5% | 5% || Half of 5 percent. Only the large part is worth your time.]]
+
+## Is it worth it?
+Ask three questions before you start: does it run often? Does anyone wait for it? Will it still be readable afterwards? A report that runs once a month may take ten seconds.
+
+[[myth: Fast code is good code. || First correct, then clear, then, if necessary, fast. Clear code can be made fast. Fast code with mistakes is no use to anyone.]]
+
+[[deep Memory]]
+The module `tracemalloc` shows how much memory your program needs:
+
+[[run]]
+import tracemalloc
+tracemalloc.start()
+numbers = [n * n for n in range(50_000)]
+now, peak = tracemalloc.get_traced_memory()
+print(f"{peak / 1e6:.1f} MB for the list")
+tracemalloc.reset_peak()
+del numbers
+before = tracemalloc.get_traced_memory()[0]
+total = sum(n * n for n in range(50_000))
+print(f"{(tracemalloc.get_traced_memory()[1] - before) / 1e6:.3f} MB for the generator")
+tracemalloc.stop()
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | A timing decorator]]
+Write the decorator `timed`. It adds up the seconds that the function needs over all calls in `f.total`, and the number of calls in `f.calls`.
+[[start]]
+import time
+
+def timed(f):
+    return f
+
+@timed
+def work(n):
+    time.sleep(n)
+    return n
+
+results = [work(0.02), work(0.03)]
+[[tests]]
+results == [0.02, 0.03]
+work.calls == 2
+0.045 < work.total < 0.5
+[[sol]]
+import functools, time
+
+def timed(f):
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return f(*args, **kwargs)
+        finally:
+            wrapper.total += time.perf_counter() - start
+            wrapper.calls += 1
+    wrapper.total, wrapper.calls = 0, 0
+    return wrapper
+
+@timed
+def work(n):
+    time.sleep(n)
+    return n
+
+results = [work(0.02), work(0.03)]
+[[/try]]
+
+[[ex Core]]The profiler shows `1200000 calls, tottime 3.1` for a function with a single line, and `1 call, tottime 0.2` for a complicated one. Where do you look first?[[sol]]At the short one. And the better question is often not "how do I make it faster?", but "why is it called 1.2 million times?". Perhaps a result can be calculated once before the loop.[[/ex]]
+
+[[sum: Measure before you change anything | timeit for small pieces, cProfile for whole programs | Improve the largest part, because the others don't matter | Correct first, then clear, then fast]]
+=== right-structure | The right structure | set, dict, deque, and less work | 40+10 | grid
+The biggest gains don't come from tricks. They come from a data structure that fits the question, and from work that you don't do at all.
+
+[[goals: Know which operations are cheap and which are expensive | Replace searching by looking up | Move work out of loops]]
+
+## What costs what?
+| Operation | list | set / dict | deque
+| `x in ...` | slow: looks at each item | **fast** | slow
+| add at the end | fast | fast | fast
+| add or remove at the front | slow: moves all others | – | **fast**
+| item at position i | fast | – | slow in the middle
+| sorted order | after `sort` | no | no
+
+"Slow" means that the time grows with the number of items: O(n). "Fast" means that it stays the same: O(1).
+
+[[run Look for yourself]]
+import timeit
+
+for n in (1_000, 10_000, 100_000):
+    as_list, as_set = list(range(n)), set(range(n))
+    a = timeit.timeit(lambda: -1 in as_list, number=20) / 20
+    b = timeit.timeit(lambda: -1 in as_set, number=20) / 20
+    print(f"{n:>7} items: list {a * 1e6:>8.1f} µs   set {b * 1e6:.2f} µs")
+[[/run]]
+
+[[check: A queue of jobs: new ones join at the back, and the next one is taken from the front. What do you take? || list with pop(0) | set | *collections.deque with popleft() || pop(0) moves all remaining items by one place, every time.]]
+
+## Look up instead of searching
+A loop inside a loop is the most common reason for slow programs. Often a dictionary replaces the inner one:
+
+[[run Orders and customers]]
+import time
+customers = [{"id": i, "name": f"name{i}"} for i in range(3000)]
+orders = [{"customer": (i * 7) % 3000, "total": i} for i in range(3000)]
+
+t = time.perf_counter()
+slow = []
+for o in orders:
+    for c in customers:                    # up to 9 million comparisons
+        if c["id"] == o["customer"]:
+            slow.append((c["name"], o["total"]))
+            break
+print(f"nested loops: {time.perf_counter() - t:.3f} s")
+
+t = time.perf_counter()
+by_id = {c["id"]: c for c in customers}    # build once
+fast = [(by_id[o["customer"]]["name"], o["total"]) for o in orders]
+print(f"dictionary:   {time.perf_counter() - t:.3f} s", fast == slow)
+[[/run]]
+
+## Work you don't do
+- Calculate things that don't change **before** the loop.
+- Stop as soon as you know: `any` and `all` do, `sum(...) > 0` doesn't.
+- Let built-in functions run: `sum`, `max`, `sorted`, `"".join` are written in C.
+- Cache: `@functools.cache`.
+
+[[predict]]
+def noisy(x):
+    print(x, end=" ")
+    return x > 1
+
+print(any(noisy(x) for x in [1, 2, 3]))
+[[opts]]
+1 2 3 True | *1 2 True | 2 True || any stops at the first True. The 3 is never looked at.
+[[/predict]]
+
+[[myth: I need a faster language. || First a better method. From O(n²) to O(n) makes a program with 100,000 items thousands of times as fast. Another language gives you a factor of perhaps 50.]]
+
+[[deep When Python itself is the limit]]
+For large amounts of numbers, take **NumPy**: a whole array in one call, calculated in C. You'll learn it in Python Advanced. Beyond that, **Numba** translates single functions into machine code, and modules can be written in C, C++ or Rust.
+
+Objects with few fixed attributes need less memory with `__slots__`, or `@dataclass(slots=True)`:
+
+[[run]]
+import sys
+class A:
+    def __init__(self): self.x, self.y = 1, 2
+class B:
+    __slots__ = ("x", "y")
+    def __init__(self): self.x, self.y = 1, 2
+a, b = A(), B()
+print(sys.getsizeof(a) + sys.getsizeof(a.__dict__), "bytes, with slots", sys.getsizeof(b))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Common friends]]
+Write `common(a, b)`: the names that occur in both lists, sorted. It must also be quick for two lists of 6,000 names.
+[[start]]
+import time
+
+def common(a, b):
+    return sorted(x for x in a if x in b)
+
+big_a = [f"n{i}" for i in range(6000)]
+big_b = [f"n{i}" for i in range(6000)][::-1]
+t = time.perf_counter()
+size = len(common(big_a, big_b))
+seconds = time.perf_counter() - t
+[[tests]]
+common(["Ana", "Luka", "Tom"], ["Tom", "Ana"]) == ["Ana", "Tom"]
+common([], ["x"]) == []
+uses: set
+size == 6000
+seconds < 0.2
+[[sol]]
+import time
+
+def common(a, b):
+    return sorted(set(a) & set(b))
+
+big_a = [f"n{i}" for i in range(6000)]
+big_b = [f"n{i}" for i in range(6000)][::-1]
+t = time.perf_counter()
+size = len(common(big_a, big_b))
+seconds = time.perf_counter() - t
+[[/try]]
+
+[[try Core | Two that add up]]
+Write `has_pair(numbers, target)`: are there two different positions whose numbers add up to the target? The simple version with two loops is O(n²). Write one with a single loop and a set of the numbers you've seen.
+[[start]]
+import time
+
+def has_pair(numbers, target):
+    for i in range(len(numbers)):
+        for j in range(i + 1, len(numbers)):
+            if numbers[i] + numbers[j] == target:
+                return True
+    return False
+
+t = time.perf_counter()
+has_pair(range(0, 6000, 2), 4001)
+seconds = time.perf_counter() - t
+[[tests]]
+has_pair([3, 9, 4], 7) == True
+has_pair([3, 9], 6) == False
+has_pair([3, 3], 6) == True
+seconds < 0.1
+[[sol]]
+import time
+
+def has_pair(numbers, target):
+    seen = set()
+    for n in numbers:
+        if target - n in seen:
+            return True
+        seen.add(n)
+    return False
+
+t = time.perf_counter()
+has_pair(range(0, 6000, 2), 4001)
+seconds = time.perf_counter() - t
+---
+For each number you ask: has its partner been here already? This question is one of the favourites in job interviews.
+[[/try]]
+
+[[try Challenge | The last n]]
+Write a class `Recent(n)` with `add(x)` and `average()` over the last n values. Both must be O(1), no matter how large n is. `deque(maxlen=n)` throws out the oldest value by itself. Keep the sum as well.
+[[start]]
+from collections import deque
+
+class Recent:
+    def __init__(self, n):
+        self.values = deque(maxlen=n)
+    def add(self, x):
+        self.values.append(x)
+    def average(self):
+        return sum(self.values) / len(self.values)
+
+r = Recent(3)
+averages = []
+for x in [3, 6, 9, 30]:
+    r.add(x)
+    averages.append(r.average())
+[[tests]]
+averages == [3, 4.5, 6, 15]
+avoid: sum
+[[sol]]
+from collections import deque
+
+class Recent:
+    def __init__(self, n):
+        self.values, self.total = deque(maxlen=n), 0
+    def add(self, x):
+        if len(self.values) == self.values.maxlen:
+            self.total -= self.values[0]
+        self.values.append(x)
+        self.total += x
+    def average(self):
+        return self.total / len(self.values)
+
+r = Recent(3)
+averages = []
+for x in [3, 6, 9, 30]:
+    r.add(x)
+    averages.append(r.average())
+[[/try]]
+
+[[sum: in is slow for lists and fast for sets and dictionaries | Build a dictionary once instead of searching again and again | Use deque for queues | Do less: outside the loop, stop early, cache]]
+=== checkpoint-7 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Measure, choose the structure, do less. Do you remember the details?
+
+[[quiz]]
+What's the first step if a program is slow? || Rewrite the loops | Buy a new computer | *Measure where the time goes | Use threads || Guesses are usually wrong.
+Why does timeit run the code many times? || To warm up | *A single run is too short and depends on chance | To find errors | To save memory || The average is reliable.
+`x in big_list` takes time that || stays the same | *grows with the length | halves each time | depends on x's type || In the worst case, every item is looked at.
+Which structure answers "have I seen this before?" fastest? || list | tuple | *set | str || Its lookup takes about the same time for ten items and for ten million.
+What's wrong with `queue.pop(0)` on a long list? || It returns the wrong item | *All other items move by one place | It's not allowed | It sorts the list || deque.popleft() doesn't have to.
+When does `any(...)` stop? || At the end | *At the first true value | At the first false value | Never || And all stops at the first false one.
+Which change usually brings the most? || Shorter names | *A method with slower growth, such as O(n) for O(n²) | A faster computer | Fewer functions || The gain grows with the amount of data.
++ What's the difference between tottime and cumtime? || None | *cumtime includes the functions that were called | tottime is an estimate | cumtime counts calls || A high cumtime with a low tottime: look further down.
++ What does `__slots__` save? || Time at start | *Memory for each object | Typing | Nothing || The object no longer needs a dictionary for its attributes.
+[[/quiz]]

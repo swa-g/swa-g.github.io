@@ -281,8 +281,13 @@ def loops():
             pass
 
     def arun(main, *, debug=None, loop_factory=None):
-        with asyncio.Runner(debug=debug, loop_factory=Loop) as r:
-            return r.run(main)
+        outer = asyncio._get_running_loop()      # the browser's own loop
+        asyncio._set_running_loop(None)
+        try:
+            with asyncio.Runner(debug=debug, loop_factory=Loop) as r:
+                return r.run(main)
+        finally:
+            asyncio._set_running_loop(outer)
     asyncio.run, asyncio._course = arun, True
 
 
@@ -473,12 +478,18 @@ def expression(t, ns):
         sys.stdout = old
 
 
+PYTEST = "import pytest\npytest.main(['-q', '-p', 'no:cacheprovider', '--capture=sys', '--color=no', 'test_lesson.py'])"
+
+
 def run(msg):
     m = json.loads(msg)
     car = m.get("car")
     seed, files, limit = m.get("seed", 1), m.get("files"), m.get("limit") or 400
     if m["do"] == "check":
         return json.dumps({"rows": check(m["src"], m["tests"], seed, car, files, limit)})
+    if m.get("pytest"):           # the program is a test file, and pytest runs it
+        files, m["src"] = {**(files or {}), "test_lesson.py": m["src"]}, PYTEST
+        os.environ["COLUMNS"] = "62"
     steps = [] if m["do"] == "trace" else None
     r, _ = execute(m["src"], m.get("inputs", []), seed, car[m.get("map", 0)] if car else None, steps, files=files, limit=limit)
     if steps is not None:
