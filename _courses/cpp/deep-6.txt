@@ -1,0 +1,824 @@
+=== exceptions-cpp
+[[deep Four promises about exceptions]]
+For every function, ask: “in which state is everything if an exception occurs in the middle?” David Abrahams named four levels:
+
+| Guarantee | Promises | Example
+| **nothrow** | it never throws | `swap`, moving, destructors
+| **strong** | either it works, or everything is as before | `v.push_back(x)`
+| **basic** | nothing leaks, all invariants hold, but the content may have changed | most functions
+| none | anything is possible | a mistake
+
+You get the basic one nearly for free with RAII. The strong one often comes with a simple recipe: **first do everything that can go wrong, on a copy. At the end swap, because that can't fail.**
+
+[[run All or nothing]]
+#include <iostream>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using Accounts = std::map<std::string, int>;
+struct Transfer { std::string from, to; int amount; };
+
+void run_all(Accounts& accounts, const std::vector<Transfer>& list) {
+    Accounts copy = accounts;
+    for (const auto& t : list) {
+        if (copy.at(t.from) < t.amount) throw std::runtime_error(t.from + " can't pay");
+        copy.at(t.from) -= t.amount;
+        copy.at(t.to) += t.amount;
+    }
+    accounts.swap(copy);                         // from here on, nothing can fail
+}
+
+int main() {
+    Accounts a = {{"Ana", 100}, {"Bor", 50}};
+    for (const std::vector<Transfer>& list : {std::vector<Transfer>{{"Ana", "Bor", 30}}, {{"Ana", "Bor", 40}, {"Ana", "Bor", 40}}}) {
+        try {
+            run_all(a, list);
+        } catch (const std::exception& e) {
+            std::cout << e.what() << ": nothing was changed. ";
+        }
+        std::cout << "Ana " << a["Ana"] << ", Bor " << a["Bor"] << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+In the second list, the first transfer would have been possible. But half a list is worse than none.
+[[/deep]]
+
+[[deep What an exception costs]]
+As long as nothing is thrown, modern implementations cost practically nothing: there's no check after each call. The compiler writes tables instead (“if something flies through here, destroy these objects”). Only when something is thrown are these tables searched, and this takes about 1 to 5 microseconds, a thousand times as long as a normal `return`.
+
+From this follows the rule: for the *exceptional*, they're ideal. For things that happen all the time (the user types letters instead of a number, a key isn't in the map), take `optional` or `expected`. In games and in devices with hard time limits, exceptions are often switched off altogether.
+[[/deep]]
+
+[[deep Destructors must not throw]]
+While an exception is on its way, destructors run. If one of them throws as well, there'd be two exceptions at once, and C++ gives up: `std::terminate`. That's why destructors are `noexcept` automatically. If closing a file can fail, and you care about it, offer a `close()` function that may throw, and call it deliberately. The destructor then only serves as a net, and swallows errors.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Try again]]
+Write a template `retry(int times, f)`, which calls f() and returns its result. If it throws a `std::runtime_error`, it's tried again, at most `times` attempts altogether. After the last one, the exception goes on to the caller. Other exceptions go on immediately.
+[[start]]
+#include <stdexcept>
+
+auto retry(int times, auto f) {
+    return f();
+}
+[[tests]]
+do: int n = 0; auto flaky = [&] { if (++n < 3) throw std::runtime_error("no"); return n * 10; };
+retry(5, flaky) == 30
+do: n = -10; bool failed = false; try { retry(4, flaky); } catch (const std::runtime_error&) { failed = true; }
+failed
+n == -6
+do: int k = 0; try { retry(4, [&]() -> int { k++; throw std::logic_error("bug"); }); } catch (const std::logic_error&) {}
+k == 1
+[[sol]]
+#include <stdexcept>
+
+auto retry(int times, auto f) {
+    for (int attempt = 1;; attempt++) {
+        try {
+            return f();
+        } catch (const std::runtime_error&) {
+            if (attempt >= times) throw;
+        }
+    }
+}
+---
+`throw;` without anything throws the *same* exception on, with its original type. `throw e;` would make a copy, and cut it down to `runtime_error`. Repeating a programming mistake (`logic_error`) is pointless: it'd go wrong every time.
+[[/try]]
+[[/deep]]
+=== optional-expected
+[[deep Errors as values: three languages, one idea]]
+Go returns two values (`x, err := f()`), and you have to check after each call. Rust returns a `Result`, and a `?` after the call passes an error on by itself. C++23 has `std::expected`, with functions for chains:
+
+[[run A chain in which every link can fail]]
+#include <expected>
+#include <iostream>
+#include <string>
+
+using Result = std::expected<double, std::string>;
+
+Result parse(const std::string& s) {
+    std::size_t used = 0;
+    if (s.empty() || (!std::isdigit(static_cast<unsigned char>(s[0])) && s[0] != '-')) return std::unexpected("not a number: " + s);
+    double x = std::stod(s, &used);
+    if (used != s.size()) return std::unexpected("rubbish behind the number: " + s);
+    return x;
+}
+Result positive(double x) {
+    if (x <= 0) return std::unexpected("must be positive");
+    return x;
+}
+
+int main() {
+    for (std::string s : {"4", "abc", "-2", "5kg"}) {
+        auto r = parse(s).and_then(positive).transform([](double x) { return 100 / x; });
+        if (r) std::cout << *r << "\n";
+        else std::cout << "? " << r.error() << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+`and_then` calls a function that can itself fail. `transform` calls one that always works. If there's already an error, both do nothing, and pass it on. In functional programming, this pattern is called a *monad*, a big word for “a pipeline that notices when something has gone wrong”.
+
+| | exception | expected
+| Can be overlooked | no: the program ends | yes, if nobody looks
+| Visible in the signature | no | yes
+| Passes through many levels | by itself | every level has to pass it on
+| Costs in the good case | nothing | a small check
+| Costs in the bad case | much | a small check
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Settings with reasons]]
+Write `std::expected<int, std::string> port(const std::map<std::string, std::string>& settings)`: looks up “port”. Errors: `missing`, `not a number` (empty, or with a character that isn't a digit, or more than 6 digits) and `out of range` (not 1 to 65535).
+[[start]]
+#include <expected>
+#include <map>
+#include <string>
+
+std::expected<int, std::string> port(const std::map<std::string, std::string>& settings) {
+    return 0;
+}
+[[tests]]
+port({{"port", "8080"}}).value_or(-1) == 8080
+port({}).error() == "missing"
+port({{"port", "80a"}}).error() == "not a number"
+port({{"port", ""}}).error() == "not a number"
+port({{"port", "0"}}).error() == "out of range"
+port({{"port", "70000"}}).error() == "out of range"
+port({{"port", "99999999999"}}).error() == "not a number"
+[[sol]]
+#include <expected>
+#include <map>
+#include <string>
+
+std::expected<int, std::string> port(const std::map<std::string, std::string>& settings) {
+    auto it = settings.find("port");
+    if (it == settings.end()) return std::unexpected("missing");
+    const std::string& s = it->second;
+    if (s.empty() || s.size() > 6 || s.find_first_not_of("0123456789") != s.npos) return std::unexpected("not a number");
+    int n = std::stoi(s);
+    if (n < 1 || n > 65535) return std::unexpected("out of range");
+    return n;
+}
+---
+The limit of 6 digits prevents `stoi` from throwing because of a number that's too large. For such tasks, the library also has `std::from_chars`, which never throws, and doesn't need a string either.
+[[/try]]
+[[/deep]]
+=== compile-time
+[[deep Tables that are ready before the start]]
+`constexpr` functions may contain loops, local variables, even `std::vector` (as long as it's gone again at the end). So you can have whole tables calculated by the compiler:
+
+[[run A table of primes inside the program]]
+#include <array>
+#include <iostream>
+
+constexpr int N = 1000;
+
+constexpr auto sieve = [] {
+    std::array<bool, N> prime{};
+    for (int i = 2; i < N; i++) prime[i] = true;
+    for (int i = 2; i * i < N; i++) {
+        if (!prime[i]) continue;
+        for (int j = i * i; j < N; j += i) prime[j] = false;
+    }
+    return prime;
+}();
+
+constexpr int count = [] {
+    int n = 0;
+    for (bool p : sieve) n += p;
+    return n;
+}();
+
+static_assert(sieve[997] && !sieve[999]);
+static_assert(count == 168);
+
+int main() {
+    std::cout << count << " primes below " << N << ", and the program didn't calculate any of it\n";
+    return 0;
+}
+[[/run]]
+
+This is how checksum tables, tables for sine values in small devices, or the move tables of chess programs are made. In the past, people wrote a separate program that printed C code.
+
+**`consteval`** is stricter: such a function *must* run while compiling. **`constinit`** says of a global variable: its initial value is known while compiling.
+[[/deep]]
+
+[[deep Check text while compiling]]
+[[run A wrong colour is a compile error | error]]
+#include <iostream>
+#include <string_view>
+
+struct Colour {
+    int r, g, b;
+    consteval Colour(std::string_view s) : r(hex(s, 1)), g(hex(s, 3)), b(hex(s, 5)) {
+        if (s.size() != 7 || s[0] != '#') throw "a colour looks like #rrggbb";
+    }
+private:
+    static constexpr int digit(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        throw "not a hexadecimal digit";
+    }
+    static constexpr int hex(std::string_view s, int i) { return 16 * digit(s[i]) + digit(s[i + 1]); }
+};
+
+int main() {
+    Colour ok("#ff8000");
+    std::cout << ok.r << " " << ok.g << " " << ok.b << "\n";
+    Colour wrong("#ff80g0");
+    return 0;
+}
+[[/run]]
+
+A `throw` that's reached while compiling is a compile error. Delete the line with `wrong`, and it works. `std::format` checks its placeholders in just this way: a wrong `{:d}` for a text doesn't compile.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A hash for switch]]
+`switch` can't do texts, but it can do numbers that are known while compiling. Write `constexpr std::uint32_t hash(std::string_view s)` by the FNV-1a method: begin with 2166136261, then for each character: XOR with the character (as `unsigned char`), and multiply by 16777619.
+[[start]]
+#include <cstdint>
+#include <string_view>
+
+constexpr std::uint32_t hash(std::string_view s) {
+    return 0;
+}
+
+int command(std::string_view s) {
+    switch (hash(s)) {
+        case hash("start"): return 1;
+        default: return 0;
+    }
+}
+[[tests]]
+hash("") == 2166136261u
+hash("a") == 0xe40c292cu
+hash("foobar") == 0xbf9cf968u
+command("start") == 1
+command("stop") == 2
+command("other") == 0
+do: static_assert(hash("foobar") == 0xbf9cf968u);
+[[sol]]
+#include <cstdint>
+#include <string_view>
+
+constexpr std::uint32_t hash(std::string_view s) {
+    std::uint32_t h = 2166136261u;
+    for (char c : s) {
+        h ^= static_cast<unsigned char>(c);
+        h *= 16777619u;
+    }
+    return h;
+}
+
+int command(std::string_view s) {
+    switch (hash(s)) {
+        case hash("start"): return 1;
+        case hash("stop"): return 2;
+        default: return 0;
+    }
+}
+---
+If two `case` texts had the same hash, the compiler would complain. Only a completely foreign text with the same hash could slip through by chance: where that matters, compare again afterwards.
+[[/try]]
+[[/deep]]
+=== coroutines | Functions that pause | Coroutines and generators | 0 | loop | after:compile-time
+A normal function starts, works and ends. A **coroutine** can *pause* in the middle, hand over a value, and continue later in exactly the same place, with all its local variables. In Python you know it as `yield`. C++ has had it since 2020, and here you look behind the scenes.
+
+[[goals: Explain what happens when a function pauses | Write a generator with co_yield | Walk through trees without a stack of your own]]
+
+## What you want to write
+[[code]]
+Generator<int> countdown(int n) {
+    while (n > 0) co_yield n--;
+}
+
+for (int x : countdown(3)) std::cout << x;    // 321
+[[/code]]
+
+Since C++23, `std::generator` is in the library for this. Not all compilers have it yet (the one in your browser doesn't either), so we build it ourselves. This shows what the compiler does.
+
+## What the compiler makes of it
+As soon as `co_yield`, `co_await` or `co_return` occurs in a function, it's a coroutine. Its local variables then no longer live on the stack, but in an object on the heap, the **coroutine frame**, together with a note of where it paused. The caller gets a *handle* to it, with which he can say `resume()`.
+
+How it behaves is decided by a helper class named `promise_type`:
+
+[[run Your own generator]]
+#include <coroutine>
+#include <exception>
+#include <iostream>
+#include <utility>
+
+template <typename T>
+class Generator {
+public:
+    struct promise_type {
+        T value;
+        Generator get_return_object() { return Generator(Handle::from_promise(*this)); }
+        std::suspend_always initial_suspend() { return {}; }              // don't start yet
+        std::suspend_always final_suspend() noexcept { return {}; }       // stay, so that done() can be asked
+        std::suspend_always yield_value(T x) { value = std::move(x); return {}; }   // co_yield x
+        void return_void() {}
+        void unhandled_exception() { throw; }
+    };
+    using Handle = std::coroutine_handle<promise_type>;
+
+    explicit Generator(Handle h) : h_(h) {}
+    Generator(Generator&& o) noexcept : h_(std::exchange(o.h_, {})) {}
+    ~Generator() { if (h_) h_.destroy(); }
+
+    struct End {};
+    struct Iterator {
+        Handle h;
+        T& operator*() const { return h.promise().value; }
+        Iterator& operator++() { h.resume(); return *this; }
+        bool operator!=(End) const { return !h.done(); }
+    };
+    Iterator begin() { h_.resume(); return {h_}; }
+    End end() { return {}; }
+
+private:
+    Handle h_;
+};
+
+Generator<long long> fibonacci() {
+    long long a = 0, b = 1;
+    while (true) {
+        co_yield a;
+        a = std::exchange(b, a + b);
+    }
+}
+
+Generator<int> countdown(int n) {
+    std::cout << "(go) ";
+    while (n > 0) co_yield n--;
+    std::cout << "(end)\n";
+}
+
+int main() {
+    for (int x : countdown(3)) std::cout << x << " ";
+    for (long long f : fibonacci()) {
+        if (f > 1000) break;
+        std::cout << f << " ";
+    }
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+`fibonacci` is an endless loop, and yet everything ends: after the `break`, the destructor of the generator destroys the frame, with all the local variables in it. RAII again.
+
+The `promise_type` is boilerplate that you write once in your life, or take from a library. What matters is what's above it: `co_yield` turns the matter around. The function that *makes* the values can be written as if it were simply printing them.
+
+[[check: Where do `a` and `b` of fibonacci live between two values? || On the stack | *In the coroutine frame on the heap | In global variables | In registers || The stack is used by others in the meantime.]]
+
+## The most beautiful use: trees
+In the lesson on iterators, we said that walking through a tree with `++` is hard. With a coroutine it's simply the recursion that you already know:
+
+[[run Two trees, side by side]]
+[[file generator.hpp]]
+#pragma once
+#include <coroutine>
+#include <utility>
+template <typename T>
+class Generator {
+public:
+    struct promise_type {
+        T value;
+        Generator get_return_object() { return Generator(Handle::from_promise(*this)); }
+        std::suspend_always initial_suspend() { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        std::suspend_always yield_value(T x) { value = std::move(x); return {}; }
+        void return_void() {}
+        void unhandled_exception() { throw; }
+    };
+    using Handle = std::coroutine_handle<promise_type>;
+    explicit Generator(Handle h) : h_(h) {}
+    Generator(Generator&& o) noexcept : h_(std::exchange(o.h_, {})) {}
+    ~Generator() { if (h_) h_.destroy(); }
+    struct End {};
+    struct Iterator { Handle h; T& operator*() const { return h.promise().value; } Iterator& operator++() { h.resume(); return *this; } bool operator!=(End) const { return !h.done(); } };
+    Iterator begin() { h_.resume(); return {h_}; }
+    End end() { return {}; }
+private:
+    Handle h_;
+};
+[[start]]
+#include <iostream>
+#include <memory>
+#include "generator.hpp"
+
+struct Node {
+    int value;
+    std::unique_ptr<Node> left, right;
+};
+using Tree = std::unique_ptr<Node>;
+
+void insert(Tree& t, int x) {
+    if (!t) t = std::make_unique<Node>(Node{x, nullptr, nullptr});
+    else insert(x < t->value ? t->left : t->right, x);
+}
+
+Generator<int> in_order(const Tree& t) {
+    if (!t) co_return;
+    for (int x : in_order(t->left)) co_yield x;
+    co_yield t->value;
+    for (int x : in_order(t->right)) co_yield x;
+}
+
+bool same_content(const Tree& a, const Tree& b) {
+    auto x = in_order(a), y = in_order(b);
+    auto i = x.begin();
+    auto j = y.begin();
+    for (; i != x.end() && j != y.end(); ++i, ++j) {
+        if (*i != *j) return false;
+    }
+    return !(i != x.end()) && !(j != y.end());
+}
+
+int main() {
+    Tree a, b, c;
+    for (int x : {4, 2, 6, 1, 3}) insert(a, x);
+    for (int x : {1, 2, 3, 4, 6}) insert(b, x);
+    for (int x : {1, 2, 3, 5, 6}) insert(c, x);
+    for (int x : in_order(a)) std::cout << x << " ";
+    std::cout << "| " << same_content(a, b) << same_content(a, c) << "\n";
+    return 0;
+}
+[[/run]]
+
+`same_content` compares two trees of completely different shapes, without first writing them into lists, and stops at the first difference. With ordinary recursion this isn't possible, because you can't pause two recursions at the same time.
+
+(The cost: each value is passed up through all levels, so O(n · height) in total. The real `std::generator` solves this with `co_yield std::ranges::elements_of(…)`.)
+
+[[deep co_await: waiting without blocking]]
+The second use is even more important. A server with 10,000 connections mostly waits. A thread for each would cost gigabytes for the stacks alone. A coroutine costs a few hundred bytes:
+
+[[code]]
+Task<void> serve(Socket s) {
+    while (true) {
+        std::string line = co_await s.read_line();   // pauses here, and others continue
+        co_await s.write("You said: " + line);
+    }
+}
+[[/code]]
+
+At `co_await`, the coroutine pauses, and the *event loop* continues with another one, until the operating system reports that the data is there. It's the same principle as `async` and `await` in Python and JavaScript. The C++ library only offers the building blocks. Loops and network come from libraries such as Boost.Asio.
+[[/deep]]
+
+[[deep A dangerous trap]]
+A coroutine pauses *before its first line*. Parameters by value are copied into the frame, but references stay references:
+
+[[code]]
+Generator<char> letters(const std::string& s) { for (char c : s) co_yield c; }
+
+auto g = letters(std::string("abc"));     // the text dies at the semicolon
+for (char c : g) …                        // and s dangles
+[[/code]]
+
+So for coroutines, the rule is turned around: take parameters **by value**, unless you're sure that the object lives long enough.
+[[/deep]]
+
+## Exercises
+[[try Core | A pipeline of generators]]
+Given is `Generator<T>` from above. Write `Generator<int> numbers(int from)` (endless), and `Generator<int> sift(Generator<int> in, int p)`, which passes on everything that isn't divisible by p. Then `primes(n)`, the first n primes: take the first number from the pipeline, it's prime, and build another sieve on top of it.
+[[file generator.hpp]]
+#pragma once
+#include <coroutine>
+#include <utility>
+template <typename T>
+class Generator {
+public:
+    struct promise_type {
+        T value;
+        Generator get_return_object() { return Generator(Handle::from_promise(*this)); }
+        std::suspend_always initial_suspend() { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        std::suspend_always yield_value(T x) { value = std::move(x); return {}; }
+        void return_void() {}
+        void unhandled_exception() { throw; }
+    };
+    using Handle = std::coroutine_handle<promise_type>;
+    explicit Generator(Handle h) : h_(h) {}
+    Generator(Generator&& o) noexcept : h_(std::exchange(o.h_, {})) {}
+    ~Generator() { if (h_) h_.destroy(); }
+    T next() { h_.resume(); return h_.promise().value; }
+    struct End {};
+    struct Iterator { Handle h; T& operator*() const { return h.promise().value; } Iterator& operator++() { h.resume(); return *this; } bool operator!=(End) const { return !h.done(); } };
+    Iterator begin() { h_.resume(); return {h_}; }
+    End end() { return {}; }
+private:
+    Handle h_;
+};
+[[start]]
+#include "generator.hpp"
+#include <vector>
+
+Generator<int> numbers(int from) {
+    co_yield from;
+}
+
+Generator<int> sift(Generator<int> in, int p) {
+    co_return;
+}
+
+std::vector<int> primes(int n) {
+    return {};
+}
+[[tests]]
+do: auto g = numbers(5); g.next(); int second = g.next();
+second == 6
+do: auto odd = sift(numbers(1), 2); odd.next(); int third = (odd.next(), odd.next());
+third == 5
+primes(10) == std::vector{2, 3, 5, 7, 11, 13, 17, 19, 23, 29}
+primes(0).empty()
+[[sol]]
+#include "generator.hpp"
+#include <memory>
+#include <vector>
+
+Generator<int> numbers(int from) {
+    while (true) co_yield from++;
+}
+
+Generator<int> sift(Generator<int> in, int p) {
+    for (int x : in) {
+        if (x % p != 0) co_yield x;
+    }
+}
+
+std::vector<int> primes(int n) {
+    std::vector<int> result;
+    auto line = std::make_unique<Generator<int>>(numbers(2));
+    while (std::ssize(result) < n) {
+        int p = line->next();
+        result.push_back(p);
+        line = std::make_unique<Generator<int>>(sift(std::move(*line), p));
+    }
+    return result;
+}
+---
+Each sieve owns the one before it: `in` is taken by value, and lives in the frame of the coroutine. At the end, the outermost one destroys the whole chain. Our `Generator` has no move assignment, so the `unique_ptr` helps. This chain is beautiful, but not fast: for the n-th prime, every number runs through up to n sieves.
+[[/try]]
+
+[[sum: A coroutine pauses and continues later, with all its variables | Its frame is on the heap, and the generator owns it | co_yield makes values, co_await waits | Parameters by value, because the caller may be long gone]]
+=== fast-programs | Why is it slow? | The cache, allocations, and honest measuring | 0 | clock | after:coroutines
+You choose C++ because speed matters. But a program isn't fast just because it's written in C++. It's fast if it works *with* the machine. Three things decide: the algorithm, the cache, and the number of requests for memory.
+
+[[goals: Arrange data for the cache | Find and avoid allocations | Measure without fooling yourself]]
+
+## The price list
+| Action | Takes about | If 1 ns were 1 second
+| add two numbers | 0.3 ns | a blink
+| read from the L1 cache | 1 ns | 1 second
+| read from the L2 cache | 4 ns | 4 seconds
+| wrongly predicted branch | 5 ns | 5 seconds
+| **read from main memory** | 80 ns | **1½ minutes**
+| `new` and `delete` | 20 to 50 ns | half a minute
+| start a thread | 20,000 ns | 5½ hours
+
+One access to main memory costs as much as more than 200 additions. That's why counting the operations isn't enough. What counts is *where the data is*. Memory comes in blocks of 64 bytes (a *cache line*), so the neighbours come along for free.
+
+## Arrange the data by use
+A thousand particles, and only the positions are needed at the moment:
+
+[[run Count the cache lines]]
+#include <cstdint>
+#include <iostream>
+#include <set>
+#include <string>
+#include <vector>
+
+struct Particle {                                    // array of structs (AoS)
+    float x, y, z;
+    float speed[3];
+    float mass;
+    std::int32_t colour, kind;
+    char name[28];
+};
+struct Particles {                                   // struct of arrays (SoA)
+    std::vector<float> x, y, z;
+    std::vector<float> mass;
+};
+
+std::set<std::uintptr_t> lines;
+float read(const float& f) { lines.insert(reinterpret_cast<std::uintptr_t>(&f) / 64); return f; }
+
+int main() {
+    const int n = 1000;
+    std::vector<Particle> a(n);
+    Particles b{std::vector<float>(n), std::vector<float>(n), std::vector<float>(n), std::vector<float>(n)};
+    float sum = 0;
+    for (const auto& p : a) {
+        sum += read(p.x);
+    }
+    std::cout << "one Particle: " << sizeof(Particle) << " bytes\n";
+    std::cout << "array of structs: about " << (lines.size() + 50) / 100 * 100 << " cache lines\n";
+    lines.clear();
+    for (float x : b.x) { (void)x; }
+    for (int i = 0; i < n; i++) sum += read(b.x[i]);
+    std::cout << "struct of arrays: fewer than " << (lines.size() + 9) / 10 * 10 << " cache lines\n";
+    return 0;
+}
+[[/run]]
+
+The same calculation, and only about a sixteenth of the memory traffic: of every line loaded, all 16 numbers are needed, and not just one. In addition, the compiler can process 8 or 16 numbers at once (SIMD) if they lie side by side. Game engines and NumPy arrange their data this way.
+
+[[check: A `std::list<int>` and a `std::vector<int>` with a million numbers each are summed up. Both are O(n). Why is the vector often 10 to 50 times as fast? || Its loop is shorter | *Its numbers lie side by side, and in the list nearly every step can be an access to main memory | Lists are badly programmed || The same number of steps, but very different steps.]]
+
+## Count the allocations
+An allocator tells the container where to get memory. You can write your own that counts:
+
+[[run Who asks for memory, and how often?]]
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+int requests = 0;
+template <typename T>
+struct Counting {
+    using value_type = T;
+    Counting() = default;
+    template <typename U> Counting(const Counting<U>&) {}
+    T* allocate(std::size_t n) { requests++; return std::allocator<T>().allocate(n); }
+    void deallocate(T* p, std::size_t n) { std::allocator<T>().deallocate(p, n); }
+    bool operator==(const Counting&) const = default;
+};
+template <typename T> using Vec = std::vector<T, Counting<T>>;
+
+void report(const char* what) { std::cout << requests << "\t" << what << "\n"; requests = 0; }
+
+int main() {
+    Vec<int> a;
+    for (int i = 0; i < 1000; i++) a.push_back(i);
+    report("push_back, without reserve");
+
+    Vec<int> b;
+    b.reserve(1000);
+    for (int i = 0; i < 1000; i++) b.push_back(i);
+    report("push_back, with reserve");
+
+    for (int round = 0; round < 100; round++) { Vec<int> tmp(10); tmp[0] = round; }
+    report("a new vector in each round");
+
+    Vec<int> tmp;
+    for (int round = 0; round < 100; round++) { tmp.assign(10, 0); tmp[0] = round; }
+    report("the same vector, used again");
+    return 0;
+}
+[[/run]]
+
+The last one is the best trick in everyday life: make a vector or string *outside* the loop, and empty it with `clear()` in each round. It keeps its memory.
+
+[[deep Arenas: pmr]]
+If a lot of small objects are made and all disappear together (for a request, for a picture of a game, while compiling a file), an **arena** is unbeatable: a large block from which one simply cuts off pieces, and at the end everything is freed at once. The library has this ready-made, in the namespace `std::pmr`:
+
+[[run Everything from one block]]
+#include <array>
+#include <cstddef>
+#include <iostream>
+#include <list>
+#include <memory_resource>
+
+int main() {
+    std::array<std::byte, 4096> block;
+    std::pmr::monotonic_buffer_resource arena(block.data(), block.size(), std::pmr::null_memory_resource());
+    std::pmr::list<int> l(&arena);
+    for (int i = 0; i < 100; i++) l.push_back(i);
+    auto* p = reinterpret_cast<std::byte*>(&l.front());
+    std::cout << std::boolalpha << "in the block: " << (p >= block.data() && p < block.data() + block.size()) << "\n";
+    return 0;
+}
+[[/run]]
+
+A list with 100 nodes, and not a single request to the heap. `null_memory_resource` means: if the block isn't enough, throw `bad_alloc` instead of getting more in secret.
+[[/deep]]
+
+[[deep Measure, but honestly]]
+1. **With optimisation** (`-O2`). Without it, you measure something that nobody will ever use. Vectors are then often ten times as slow.
+2. **Look at the whole first**, with a *profiler*: `perf record ./prog` and `perf report` on Linux, Instruments on a Mac. Your guess about the slowest place is wrong more often than right.
+3. **Small measurements lie.** If the result isn't used, the compiler deletes the whole calculation: 0 nanoseconds! Libraries such as Google Benchmark prevent this with `DoNotOptimize`.
+4. **Several times, and take the minimum or the median.** The operating system always interferes.
+5. **With real data.** Sorted test data makes the branch prediction look good, and small test data fits into the cache.
+
+And Amdahl's law: if a part takes 10 percent of the time, you can gain at most 10 percent there, even if you make it infinitely fast.
+[[/deep]]
+
+[[deep Branches that can be predicted]]
+The processor starts on the next instructions before it knows how an `if` turns out. It guesses, and it's right about 95 percent of the time. If it's wrong, it throws the work away: 15 to 20 cycles are lost. With random data and a 50:50 condition, this can dominate a loop.
+
+One of the most famous questions on Stack Overflow is called “Why is processing a sorted array faster than processing an unsorted array?”. The same loop `if (x >= 128) sum += x;` was six times as fast with sorted data, because the branch is then predictable: first always no, then always yes. Without a branch (`sum += x * (x >= 128);`) it doesn't matter. Today's compilers often do this by themselves.
+[[/deep]]
+
+## Exercises
+[[try Core | Remove without allocating]]
+Write `void squeeze(std::string& s)`, which turns several spaces in a row into one, and removes the spaces at the beginning and at the end. In place, in a single pass, and without a second string. (Two positions: one reads, one writes.)
+[[start]]
+#include <string>
+
+void squeeze(std::string& s) {
+}
+[[tests]]
+do: std::string s = "   the   quick  fox   and a few more words "; const char* p = s.data(); squeeze(s);
+s == "the quick fox and a few more words"
+s.data() == p
+do: s = "     "; squeeze(s);
+s == ""
+do: s = "one"; squeeze(s);
+s == "one"
+[[sol]]
+#include <string>
+
+void squeeze(std::string& s) {
+    std::size_t w = 0;
+    for (std::size_t r = 0; r < s.size(); r++) {
+        if (s[r] != ' ' || (w > 0 && s[w - 1] != ' ')) s[w++] = s[r];
+    }
+    if (w > 0 && s[w - 1] == ' ') w--;
+    s.resize(w);
+}
+---
+A space is only written if something is already there and it doesn't end with a space. Since w ≤ r always holds, nothing unread is overwritten. Making a string smaller never costs an allocation.
+[[/try]]
+
+[[ex Core]]A program spends 80 percent of its time reading files and 20 percent calculating. a) You make the calculation ten times as fast. How much faster is the whole? b) And if you make reading twice as fast?[[sol]]a) 0.8 + 0.2/10 = 0.82 of the time, so a factor of 1.22. b) 0.8/2 + 0.2 = 0.6, so a factor of 1.67. The smaller improvement in the right place wins. That's Amdahl's law: speed-up = 1 / ((1 − p) + p/s).[[/ex]]
+
+[[read: Ulrich Drepper: *What Every Programmer Should Know About Memory* | Mike Acton: *Data-Oriented Design and C++*, a talk at CppCon 2014]]
+
+[[sum: Memory access dominates, so put together what's used together | reserve, and use buffers again | Measure with -O2, with a profiler, and with real data | The largest part decides, not the most interesting one]]
+=== threads-cpp
+[[deep Waiting for something: condition_variable]]
+One thread makes tasks, another one works on them. How does the second one wait, without constantly asking and wasting time? With a **condition variable**: it sleeps until somebody wakes it.
+
+[[code]]
+template <typename T>
+class Queue {
+public:
+    void push(T x) {
+        { std::lock_guard lock(m_); q_.push(std::move(x)); }
+        ready_.notify_one();
+    }
+    std::optional<T> pop() {                       // waits; empty means: finished
+        std::unique_lock lock(m_);
+        ready_.wait(lock, [&] { return !q_.empty() || closed_; });
+        if (q_.empty()) return std::nullopt;
+        T x = std::move(q_.front());
+        q_.pop();
+        return x;
+    }
+    void close() {
+        { std::lock_guard lock(m_); closed_ = true; }
+        ready_.notify_all();
+    }
+private:
+    std::mutex m_;
+    std::condition_variable ready_;
+    std::queue<T> q_;
+    bool closed_ = false;
+};
+[[/code]]
+
+`wait` opens the lock while sleeping, and closes it again before it returns. The lambda is important: threads sometimes wake up *for no reason* (this is allowed), and then the condition is simply checked again.
+
+With this queue, a **thread pool** is ten lines away: some `jthread`s that run `while (auto task = q.pop()) (*task)();`, and a queue of `std::function<void()>`.
+[[/deep]]
+
+[[deep Divide and rule: a parallel sum]]
+[[code]]
+double parallel_sum(std::span<const double> v) {
+    unsigned n = std::max(1u, std::thread::hardware_concurrency());
+    std::vector<double> part(n);
+    {
+        std::vector<std::jthread> workers;
+        for (unsigned i = 0; i < n; i++) {
+            workers.emplace_back([&, i] {
+                double sum = 0;                                  // a local variable!
+                for (std::size_t k = v.size() * i / n; k < v.size() * (i + 1) / n; k++) sum += v[k];
+                part[i] = sum;
+            });
+        }
+    }                                                            // all the jthreads end here
+    return std::accumulate(part.begin(), part.end(), 0.0);
+}
+[[/code]]
+
+No lock is needed: each thread writes only to its own place. If they wrote to `part[i]` in each step instead of to the local `sum`, they'd all fight for the same cache line, and the program would be *slower* than with a single thread. This is called **false sharing**.
+
+And `[&, i]`: everything by reference, but i as a copy. With `[&]`, each thread would see an i that has changed in the meantime.
+[[/deep]]
+=== checkpoint-6
+What does the strong guarantee promise? || It never throws | *It works completely, or everything stays as it was | No leaks | It's repeated || Recipe: work on a copy, and swap at the end.
+What happens if a destructor throws while another exception is on its way? || Both are caught | The second one is ignored | *The program is ended | It restarts || That's why destructors are noexcept.
+What does `throw;` do in a catch block? || Ends the program | *Passes on the same exception, with its original type | Creates a new one | Nothing || `throw e;` would make a copy and might cut something off.
+Where do the local variables of a coroutine live while it's paused? || On the stack | *In its frame, usually on the heap | Nowhere | In the caller || That's how it can continue later.
+Why should a coroutine take its parameters by value? || For the speed | *It continues when the caller's objects may be long gone | It's required | They'd be const || References would dangle.
+Reading from main memory takes about as long as || an addition | *some 200 additions | 2 additions | starting a thread || So put side by side what's used together.
+A part takes 10 percent of the time. How much can you gain there at most? || Half | *10 percent | Any amount | Nothing || Amdahl's law.

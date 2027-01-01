@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="threads-cpp">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,12 +40,12 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions-cpp" class=""></i><i data-stop="optional-expected" class=""></i><i data-stop="compile-time" class="opt"></i><i data-stop="threads-cpp" class="now opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/compile-time.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-6.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions-cpp" class=""></i><i data-stop="optional-expected" class=""></i><i data-stop="compile-time" class="opt"></i><i data-stop="coroutines" class="opt"></i><i data-stop="fast-programs" class="opt"></i><i data-stop="threads-cpp" class="now opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/fast-programs.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-6.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 6: When things go wrong, and when they go fast<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Several things at once</h1>
 <p class="lead">Your processor has several cores. A program uses only one, unless it starts <b>threads</b>. C++ gives you direct access to them, and with that new ways to get things wrong.</p>
 <p>The browser lets this course use only one core, so the programs here are only shown. Run them on your own computer.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Start and join threads</li><li>Recognise a data race</li><li>Protect shared data</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#start">Start</a></li><li><a href="#the-data-race">The data race</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Start and join threads</li><li>Recognise a data race</li><li>Protect shared data</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#start">Start</a></li><li><a href="#the-data-race">The data race</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Waiting for something: condition_variable</a></li><li><a href="#deep-2">Divide and rule: a parallel sum</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="start">Start</h2>
 <pre class="pycode">#include &lt;iostream&gt;
 #include &lt;thread&gt;
@@ -75,15 +75,61 @@ std::mutex m;                        // for everything else
 <details class="deep"><summary><span><em>Go deeper</em> Results from another thread</span></summary><div><p><code>std::async</code> runs a function in the background and gives you a <b>future</b>, a promise of the result: <code>auto f = std::async(std::launch::async, slow, 42);</code>, and later <code>int r = f.get();</code>. Exceptions are carried over, too. Since C++17 many algorithms can work in parallel by themselves: <code>std::sort(std::execution::par, v.begin(), v.end());</code>. And <code>-fsanitize=thread</code> finds data races for you.</p></div></details>
 <h2 id="exercises">Exercises</h2>
 <p><div class="ex"><small class="lvl">Core</small>What's wrong? a) A lambda with <code>[&amp;]</code> is started in a thread, and the function returns at once, while the thread goes on. b) Thread 1 locks A and then B, thread 2 locks B and then A. c) <code>std::vector&lt;int&gt; v;</code>, and two threads call <code>v.push_back</code>.<details><summary>Show solution</summary><div>a) The captured local variables are gone: dangling references. b) Each can wait for the other for ever, a <b>deadlock</b>. Always lock in the same order, or both at once with <code>std::scoped_lock(a, b)</code>. c) A data race: push_back changes size and memory. It needs a mutex.</div></details></div></p>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Waiting for something: condition_variable</span></summary><div><p>One thread makes tasks, another one works on them. How does the second one wait, without constantly asking and wasting time? With a <b>condition variable</b>: it sleeps until somebody wakes it.</p>
+<pre class="pycode">template &lt;typename T&gt;
+class Queue {
+public:
+    void push(T x) {
+        { std::lock_guard lock(m_); q_.push(std::move(x)); }
+        ready_.notify_one();
+    }
+    std::optional&lt;T&gt; pop() {                       // waits; empty means: finished
+        std::unique_lock lock(m_);
+        ready_.wait(lock, [&amp;] { return !q_.empty() || closed_; });
+        if (q_.empty()) return std::nullopt;
+        T x = std::move(q_.front());
+        q_.pop();
+        return x;
+    }
+    void close() {
+        { std::lock_guard lock(m_); closed_ = true; }
+        ready_.notify_all();
+    }
+private:
+    std::mutex m_;
+    std::condition_variable ready_;
+    std::queue&lt;T&gt; q_;
+    bool closed_ = false;
+};</pre>
+<p><code>wait</code> opens the lock while sleeping, and closes it again before it returns. The lambda is important: threads sometimes wake up <i>for no reason</i> (this is allowed), and then the condition is simply checked again.</p>
+<p>With this queue, a <b>thread pool</b> is ten lines away: some <code>jthread</code>s that run <code>while (auto task = q.pop()) (&#42;task)();</code>, and a queue of <code>std::function&lt;void()&gt;</code>.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Divide and rule: a parallel sum</span></summary><div><pre class="pycode">double parallel_sum(std::span&lt;const double&gt; v) {
+    unsigned n = std::max(1u, std::thread::hardware_concurrency());
+    std::vector&lt;double&gt; part(n);
+    {
+        std::vector&lt;std::jthread&gt; workers;
+        for (unsigned i = 0; i &lt; n; i++) {
+            workers.emplace_back([&amp;, i] {
+                double sum = 0;                                  // a local variable!
+                for (std::size_t k = v.size() * i / n; k &lt; v.size() * (i + 1) / n; k++) sum += v[k];
+                part[i] = sum;
+            });
+        }
+    }                                                            // all the jthreads end here
+    return std::accumulate(part.begin(), part.end(), 0.0);
+}</pre>
+<p>No lock is needed: each thread writes only to its own place. If they wrote to <code>part[i]</code> in each step instead of to the local <code>sum</code>, they'd all fight for the same cache line, and the program would be <i>slower</i> than with a single thread. This is called <b>false sharing</b>.</p>
+<p>And <code>[&amp;, i]</code>: everything by reference, but i as a copy. With <code>[&amp;]</code>, each thread would see an i that has changed in the meantime.</p></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>jthread starts a thread and waits for it at the end</li><li>Shared, and at least one writes: protect it</li><li>atomic for single numbers, mutex with lock_guard for the rest</li><li>Measure whether it's worth it</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/compile-time.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Calculate before the program runs</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-6.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/fast-programs.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Why is it slow?</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-6.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

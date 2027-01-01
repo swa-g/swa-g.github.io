@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="plan-the-calculator">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-calculator" class="now "></i><i data-stop="build-the-parser" class=""></i><i data-stop="finish-the-calculator" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/checkpoint-6.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/build-the-parser.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-calculator" class="now "></i><i data-stop="build-the-parser" class=""></i><i data-stop="calculator-with-a-tree" class="opt"></i><i data-stop="finish-the-calculator" class=""></i><i data-stop="ray-tracer" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/checkpoint-6.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/build-the-parser.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 7: Project: a calculator with a brain</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Plan and tokens</h1>
 <p class="lead">At the end you'll write something that looks like magic at first: a program that understands <code>3 + 4 &#42; (2 - 1)</code>, and later even <code>x = 5</code>. It's a tiny programming language. Python and C++ are read by their compilers in exactly the same steps.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Divide a large task into steps</li><li>Write a tokeniser</li><li>Use variant, vector and exceptions together</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#three-steps">Three steps</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Divide a large task into steps</li><li>Write a tokeniser</li><li>Use variant, vector and exceptions together</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#three-steps">Three steps</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Error messages that point to the place</a></li><li><a href="#deep-2">Is a tokeniser a machine?</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="three-steps">Three steps</h2>
 <ol class="steps"><li><b>Tokeniser</b>: cut the text into pieces. <code>12+x</code> becomes <code>12</code>, <code>+</code>, <code>x</code>.</li><li><b>Parser</b>: find out what belongs together, with the rules “times before plus” and “brackets first”.</li><li><b>Evaluate</b>: calculate.</li></ol>
 <p>We begin with the pieces. Each is a <b>token</b>: a number, a name or a sign.</p>
@@ -159,15 +159,49 @@ std::vector&lt;Token&gt; tokenize(const std::string&amp; s) {
     tokens.push_back({Token::End, ""});
     return tokens;
 }</pre><p>Only two small changes. That's the sign of a good structure.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Error messages that point to the place</span></summary><div><p>“something is missing here” is friendly, but where is <i>here</i>? Good compilers show the line and put a mark under the place. All it takes is one more number per token: its position in the text.</p>
+<div class="widget"><h3>With a pointer to the place</h3><div class="py" data-key="plan-the-calculator-3"><script type="application/json">{"code": "#include <iostream>\n#include <stdexcept>\n#include <string>\n\nstruct Problem : std::runtime_error {\n    std::size_t at;\n    Problem(const std::string& what, std::size_t at) : std::runtime_error(what), at(at) {}\n};\n\nvoid check(const std::string& s) {\n    int open = 0;\n    for (std::size_t i = 0; i < s.size(); i++) {\n        if (s[i] == '(') open++;\n        if (s[i] == ')' && --open < 0) throw Problem(\"this bracket was never opened\", i);\n        if (std::string(\"0123456789+-*/(). \").find(s[i]) == std::string::npos) throw Problem(\"I don't know this sign\", i);\n    }\n    if (open > 0) throw Problem(\"a ) is missing\", s.size());\n}\n\nint main() {\n    for (std::string s : {\"2 * (3 + 4))\", \"12 $ 4\", \"(1 + 2\"}) {\n        try {\n            check(s);\n        } catch (const Problem& p) {\n            std::cout << s << \"\\n\" << std::string(p.at, ' ') << \"^ \" << p.what() << \"\\n\";\n        }\n    }\n    return 0;\n}", "steps": "a69ad8d1796603b0"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+
+struct Problem : std::runtime_error {
+    std::size_t at;
+    Problem(const std::string&amp; what, std::size_t at) : std::runtime_error(what), at(at) {}
+};
+
+void check(const std::string&amp; s) {
+    int open = 0;
+    for (std::size_t i = 0; i &lt; s.size(); i++) {
+        if (s[i] == &#x27;(&#x27;) open++;
+        if (s[i] == &#x27;)&#x27; &amp;&amp; --open &lt; 0) throw Problem(&quot;this bracket was never opened&quot;, i);
+        if (std::string(&quot;0123456789+-*/(). &quot;).find(s[i]) == std::string::npos) throw Problem(&quot;I don&#x27;t know this sign&quot;, i);
+    }
+    if (open &gt; 0) throw Problem(&quot;a ) is missing&quot;, s.size());
+}
+
+int main() {
+    for (std::string s : {&quot;2 * (3 + 4))&quot;, &quot;12 $ 4&quot;, &quot;(1 + 2&quot;}) {
+        try {
+            check(s);
+        } catch (const Problem&amp; p) {
+            std::cout &lt;&lt; s &lt;&lt; &quot;\n&quot; &lt;&lt; std::string(p.at, &#x27; &#x27;) &lt;&lt; &quot;^ &quot; &lt;&lt; p.what() &lt;&lt; &quot;\n&quot;;
+        }
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>An exception class of your own can carry anything that the one who catches it needs. Languages are remembered for their error messages: Elm and Rust have made them their trademark, and since then C++ compilers and Python have become much better at them, too.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Is a tokeniser a machine?</span></summary><div><p>Our tokeniser decides by the first character what's coming, and then reads as long as it fits. In theory, it's a <b>finite automaton</b>: a few states, and a table that says which character leads from where to where. Each token can be described by a regular expression: a number is <code>[0-9]+(\.[0-9]+)?</code>, a name is <code>[a-z][a-z0-9]&#42;</code>. Tools such as <i>flex</i> generate the program from such expressions.</p>
+<p>A finite automaton can't <i>count</i>. So it can't decide whether brackets match at any depth. For this you need a stack or recursion, and that's exactly the border between the tokeniser and the parser. (The linguist Noam Chomsky described this hierarchy in 1956, when thinking about human languages.)</p></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Tokenise, parse, evaluate: three simple steps instead of one hard one</li><li>An End token saves many checks</li><li>Report mistakes where they're found</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/checkpoint-6.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/build-the-parser.html"><span>The parser</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

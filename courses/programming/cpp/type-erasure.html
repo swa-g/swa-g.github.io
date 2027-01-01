@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One box for everything that fits, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="std::function from the inside, and type erasure.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/type-erasure.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="type-erasure">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="inheritance-cpp" class=""></i><i data-stop="composition-and-variant" class=""></i><i data-stop="type-erasure" class="now opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/composition-and-variant.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Families of classes<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>One box for everything that fits</h1>
+<p class="lead">Inheritance demands that all types have the same base class. A variant demands that you know all types in advance. There's a third way, which needs neither: <b>type erasure</b>. <code>std::function</code> and <code>std::any</code> work like this, and it's perhaps the most elegant trick in C++.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use std::function, and know what it costs</li><li>Build type erasure yourself</li><li>Choose between the three ways</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#std-function-anything-that-can-be-called">std::function: anything that can be called</a></li><li><a href="#built-by-yourself">Built by yourself</a></li><li><a href="#draw-everything">Draw everything</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="std-function-anything-that-can-be-called">std::function: anything that can be called</h2>
+<div class="widget"><h3>Buttons</h3><div class="py" data-key="type-erasure-1"><script type="application/json">{"code": "#include <functional>\n#include <iostream>\n#include <map>\n#include <string>\n\nint triple(int x) { return 3 * x; }\nstruct Add { int n; int operator()(int x) const { return x + n; } };\n\nint main() {\n    std::map<std::string, std::function<int(int)>> f;\n    f[\"triple\"] = triple;\n    f[\"add 5\"] = Add{5};\n    int k = 10;\n    f[\"times k\"] = [k](int x) { return x * k; };\n    for (const auto& [name, g] : f) std::cout << name << \": \" << g(7) << \"\\n\";\n    f[\"nothing\"];\n    std::cout << (f[\"nothing\"] ? \"full\" : \"empty\") << \"\\n\";\n    return 0;\n}", "steps": "557cb5868fc3cd7e"}</script><noscript><pre>#include &lt;functional&gt;
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;string&gt;
+
+int triple(int x) { return 3 * x; }
+struct Add { int n; int operator()(int x) const { return x + n; } };
+
+int main() {
+    std::map&lt;std::string, std::function&lt;int(int)&gt;&gt; f;
+    f[&quot;triple&quot;] = triple;
+    f[&quot;add 5&quot;] = Add{5};
+    int k = 10;
+    f[&quot;times k&quot;] = [k](int x) { return x * k; };
+    for (const auto&amp; [name, g] : f) std::cout &lt;&lt; name &lt;&lt; &quot;: &quot; &lt;&lt; g(7) &lt;&lt; &quot;\n&quot;;
+    f[&quot;nothing&quot;];
+    std::cout &lt;&lt; (f[&quot;nothing&quot;] ? &quot;full&quot; : &quot;empty&quot;) &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>An ordinary function, an object and a lambda have three completely different types, and yet they're in the same map. How can that be?</p>
+<h2 id="built-by-yourself">Built by yourself</h2>
+<p>The trick has three parts: (1) a hidden interface with a virtual function, (2) a <i>template</i> that derives a fitting class from it for every type, and (3) a shell that owns a pointer to it.</p>
+<div class="widget"><h3>Your own Function</h3><div class="py" data-key="type-erasure-2"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <utility>\n\nclass Function {                                     // for int(int)\n    struct Base {                                    // (1) what we need\n        virtual ~Base() = default;\n        virtual int call(int) const = 0;\n        virtual std::unique_ptr<Base> clone() const = 0;\n    };\n    template <typename F>\n    struct Holder : Base {                           // (2) one class for each F\n        explicit Holder(F f) : f_(std::move(f)) {}\n        int call(int x) const override { return f_(x); }\n        std::unique_ptr<Base> clone() const override { return std::make_unique<Holder>(f_); }\n        F f_;\n    };\n    std::unique_ptr<Base> p_;                        // (3) the shell\n\npublic:\n    template <typename F>\n    Function(F f) : p_(std::make_unique<Holder<F>>(std::move(f))) {}\n    Function(const Function& o) : p_(o.p_->clone()) {}\n    int operator()(int x) const { return p_->call(x); }\n};\n\nint main() {\n    int n = 5;\n    Function f = [n](int x) { return x + n; };\n    Function g = f;\n    Function h = +[](int x) { return x * x; };\n    std::cout << f(1) << g(2) << h(3) << \"\\n\";\n    return 0;\n}", "steps": "a9ce958702f464d1"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;utility&gt;
+
+class Function {                                     // for int(int)
+    struct Base {                                    // (1) what we need
+        virtual ~Base() = default;
+        virtual int call(int) const = 0;
+        virtual std::unique_ptr&lt;Base&gt; clone() const = 0;
+    };
+    template &lt;typename F&gt;
+    struct Holder : Base {                           // (2) one class for each F
+        explicit Holder(F f) : f_(std::move(f)) {}
+        int call(int x) const override { return f_(x); }
+        std::unique_ptr&lt;Base&gt; clone() const override { return std::make_unique&lt;Holder&gt;(f_); }
+        F f_;
+    };
+    std::unique_ptr&lt;Base&gt; p_;                        // (3) the shell
+
+public:
+    template &lt;typename F&gt;
+    Function(F f) : p_(std::make_unique&lt;Holder&lt;F&gt;&gt;(std::move(f))) {}
+    Function(const Function&amp; o) : p_(o.p_-&gt;clone()) {}
+    int operator()(int x) const { return p_-&gt;call(x); }
+};
+
+int main() {
+    int n = 5;
+    Function f = [n](int x) { return x + n; };
+    Function g = f;
+    Function h = +[](int x) { return x * x; };
+    std::cout &lt;&lt; f(1) &lt;&lt; g(2) &lt;&lt; h(3) &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>From the outside, there's one single type, <code>Function</code>, which can be copied like an int. Which type is inside was known only for a moment: in the constructor. After that, it's “erased”, and only the virtual table still knows it.</p>
+<p><code>clone</code> is necessary because a <code>Base</code> doesn't know how large it really is. Only the <code>Holder</code> can copy itself. This pattern is called a <i>virtual constructor</i>.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why doesn't the lambda have to be derived from anything?</p><div class="opts"><button type="button">Because lambdas are special</button><button type="button">Because the template writes the derived class for it, as a shell around it</button><button type="button">Because of the cast</button></div><p class="why" aria-live="polite" hidden>The inheritance is there, but hidden inside. Users never see it.</p></div>
+<h2 id="draw-everything">Draw everything</h2>
+<p>The same trick works for any interface. Here for “everything for which there's a function <code>draw(x)</code>”, even for <code>int</code> and for types from other libraries:</p>
+<div class="widget"><h3>Things that can be drawn</h3><div class="py" data-key="type-erasure-3"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <string>\n#include <vector>\n\nclass Drawable {\n    struct Base { virtual ~Base() = default; virtual void go() const = 0; };\n    template <typename T>\n    struct Holder : Base {\n        explicit Holder(T x) : x_(std::move(x)) {}\n        void go() const override { draw(x_); }\n        T x_;\n    };\n    std::shared_ptr<const Base> p_;\n\npublic:\n    template <typename T>\n    Drawable(T x) : p_(std::make_shared<Holder<T>>(std::move(x))) {}\n    friend void draw(const Drawable& d) { d.p_->go(); }\n};\n\nstruct Circle { double r; };\nvoid draw(const Circle& c) { std::cout << \"circle \" << c.r << \"\\n\"; }\nstruct Text { std::string s; };\nvoid draw(const Text& t) { std::cout << \"text \" << t.s << \"\\n\"; }\nvoid draw(const std::vector<Drawable>& all) {\n    std::cout << \"(\\n\";\n    for (const auto& d : all) draw(d);\n    std::cout << \")\\n\";\n}\n\nint main() {\n    std::vector<Drawable> picture = {Circle{1}, Text{\"hello\"}};\n    picture.push_back(Circle{2});\n    std::vector<Drawable> album = {Text{\"album\"}, picture};\n    draw(album);\n    return 0;\n}", "steps": "b7894f8efc074cbd"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+class Drawable {
+    struct Base { virtual ~Base() = default; virtual void go() const = 0; };
+    template &lt;typename T&gt;
+    struct Holder : Base {
+        explicit Holder(T x) : x_(std::move(x)) {}
+        void go() const override { draw(x_); }
+        T x_;
+    };
+    std::shared_ptr&lt;const Base&gt; p_;
+
+public:
+    template &lt;typename T&gt;
+    Drawable(T x) : p_(std::make_shared&lt;Holder&lt;T&gt;&gt;(std::move(x))) {}
+    friend void draw(const Drawable&amp; d) { d.p_-&gt;go(); }
+};
+
+struct Circle { double r; };
+void draw(const Circle&amp; c) { std::cout &lt;&lt; &quot;circle &quot; &lt;&lt; c.r &lt;&lt; &quot;\n&quot;; }
+struct Text { std::string s; };
+void draw(const Text&amp; t) { std::cout &lt;&lt; &quot;text &quot; &lt;&lt; t.s &lt;&lt; &quot;\n&quot;; }
+void draw(const std::vector&lt;Drawable&gt;&amp; all) {
+    std::cout &lt;&lt; &quot;(\n&quot;;
+    for (const auto&amp; d : all) draw(d);
+    std::cout &lt;&lt; &quot;)\n&quot;;
+}
+
+int main() {
+    std::vector&lt;Drawable&gt; picture = {Circle{1}, Text{&quot;hello&quot;}};
+    picture.push_back(Circle{2});
+    std::vector&lt;Drawable&gt; album = {Text{&quot;album&quot;}, picture};
+    draw(album);
+    return 0;
+}</pre></noscript></div></div>
+<p>A picture can contain a picture, although nobody has planned it. And since what's inside never changes (<code>const</code>), a <code>shared_ptr</code> is enough, and copies are cheap.</p>
+<div class="scroll"><table><thead><tr><th></th><th>inheritance</th><th>variant</th><th>type erasure</th></tr></thead><tbody><tr><td>New kinds</td><td>derive a class</td><td>change the variant</td><td>just write a function</td></tr><tr><td>Works with types of others</td><td>no</td><td>yes</td><td>yes</td></tr><tr><td>Values (can be copied, no <code>unique_ptr</code>)</td><td>no</td><td>yes</td><td>yes</td></tr><tr><td>Cost</td><td>heap, virtual call</td><td>nothing extra</td><td>mostly heap, virtual call</td></tr></tbody></table></div>
+<details class="deep"><summary><span><em>Go deeper</em> What std::function costs</span></summary><div><p>As with strings, small things are stored directly in the object: a lambda with one or two captured ints needs no heap. With more, a request for memory is added. And each call goes through a pointer, and can't be inserted directly.</p>
+<p>So: for <b>storing</b> and for interfaces between modules, <code>std::function</code>. For <b>parameters</b> that are called at once (as in <code>sort</code>), a template: <code>void each(auto f)</code>. C++23 adds <code>std::move_only_function</code>, which can also hold lambdas with a <code>unique_ptr</code>.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Observers: tell everyone who wants to know</span></summary><div><p>With <code>std::function</code>, one of the best-known design patterns shrinks to a few lines:</p>
+<div class="widget"><h3>Something has changed</h3><div class="py" data-key="type-erasure-4"><script type="application/json">{"code": "#include <functional>\n#include <iostream>\n#include <map>\n#include <utility>\n\ntemplate <typename T>\nclass Observed {\npublic:\n    explicit Observed(T x) : x_(std::move(x)) {}\n    int watch(std::function<void(const T&)> f) { who_[next_] = std::move(f); return next_++; }\n    void forget(int id) { who_.erase(id); }\n    void set(T x) {\n        if (x == x_) return;\n        x_ = std::move(x);\n        for (const auto& [id, f] : who_) f(x_);\n    }\nprivate:\n    T x_;\n    std::map<int, std::function<void(const T&)>> who_;\n    int next_ = 0;\n};\n\nint main() {\n    Observed<int> temperature(20);\n    int log = temperature.watch([](int t) { std::cout << \"log \" << t << \"; \"; });\n    temperature.watch([](int t) { if (t > 30) std::cout << \"too hot!\"; });\n    temperature.set(25);\n    temperature.set(35);\n    temperature.forget(log);\n    temperature.set(40);\n    std::cout << \"\\n\";\n    return 0;\n}", "steps": "08abebefea713c5f"}</script><noscript><pre>#include &lt;functional&gt;
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;utility&gt;
+
+template &lt;typename T&gt;
+class Observed {
+public:
+    explicit Observed(T x) : x_(std::move(x)) {}
+    int watch(std::function&lt;void(const T&amp;)&gt; f) { who_[next_] = std::move(f); return next_++; }
+    void forget(int id) { who_.erase(id); }
+    void set(T x) {
+        if (x == x_) return;
+        x_ = std::move(x);
+        for (const auto&amp; [id, f] : who_) f(x_);
+    }
+private:
+    T x_;
+    std::map&lt;int, std::function&lt;void(const T&amp;)&gt;&gt; who_;
+    int next_ = 0;
+};
+
+int main() {
+    Observed&lt;int&gt; temperature(20);
+    int log = temperature.watch([](int t) { std::cout &lt;&lt; &quot;log &quot; &lt;&lt; t &lt;&lt; &quot;; &quot;; });
+    temperature.watch([](int t) { if (t &gt; 30) std::cout &lt;&lt; &quot;too hot!&quot;; });
+    temperature.set(25);
+    temperature.set(35);
+    temperature.forget(log);
+    temperature.set(40);
+    std::cout &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>The trap with observers: if the watching object dies before the watched one, a call goes into nowhere. So <code>watch</code> should better return an RAII object that logs off by itself in its destructor.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Undo</h3><p>Write a class <code>History</code> with <code>void run(std::function&lt;void()&gt; f, std::function&lt;void()&gt; undo)</code>, which executes f and remembers undo, <code>bool undo()</code> and <code>bool redo()</code> (false if there's nothing). A new <code>run</code> after an <code>undo</code> deletes what could have been redone.</p><div class="py" data-key="type-erasure-5"><script type="application/json">{"code": "#include <functional>\n#include <utility>\n#include <vector>\n\nclass History {\npublic:\n    void run(std::function<void()> f, std::function<void()> undo) {}\n    bool undo() { return false; }\n    bool redo() { return false; }\n};", "tests": "do: std::string s; History h; auto type = [&](char c) { h.run([&s, c] { s += c; }, [&s] { s.pop_back(); }); };\ndo: type('a'); type('b'); type('c');\ns == \"abc\"\nh.undo() && h.undo()\ns == \"a\"\nh.redo()\ns == \"ab\"\ndo: type('x');\ns == \"abx\"\n!h.redo()\nh.undo() && h.undo() && h.undo()\n!h.undo()\ns == \"\""}</script><noscript><pre>#include &lt;functional&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+class History {
+public:
+    void run(std::function&lt;void()&gt; f, std::function&lt;void()&gt; undo) {}
+    bool undo() { return false; }
+    bool redo() { return false; }
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;functional&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+class History {
+public:
+    void run(std::function&lt;void()&gt; f, std::function&lt;void()&gt; undo) {
+        f();
+        steps_.resize(at_);
+        steps_.push_back({std::move(f), std::move(undo)});
+        at_++;
+    }
+    bool undo() {
+        if (at_ == 0) return false;
+        steps_[--at_].undo();
+        return true;
+    }
+    bool redo() {
+        if (at_ == steps_.size()) return false;
+        steps_[at_++].redo();
+        return true;
+    }
+
+private:
+    struct Step { std::function&lt;void()&gt; redo, undo; };
+    std::vector&lt;Step&gt; steps_;
+    std::size_t at_ = 0;
+};</pre><p>One vector and one position: everything before <code>at_</code> has been done, everything after it can be redone. Every editor does it like this (the <i>command</i> pattern). Invariant: 0 ≤ at ≤ number of steps.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>What would you choose: inheritance, variant, or type erasure? a) The instructions of a small virtual machine, about 20, fixed. b) Plug-ins for a music program, written by others, loaded as files. c) A list of callbacks. d) The pieces of a chess game.<details><summary>Show solution</summary><div>a) variant: the set is fixed, fast, and the compiler checks that no case is missing. b) Inheritance, so a class with virtual functions: a fixed interface that others implement, even in separately compiled files. c) Type erasure, so std::function. d) None of them: an <code>enum</code> and a table are enough, as the pieces differ in data (how they move) rather than in code. Programmers love class hierarchies for chess pieces, and chess programs never use them.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Sean Parent: <i>Inheritance Is The Base Class of Evil</i>, a talk of 24 minutes, on YouTube</li><li>Klaus Iglberger: <i>C++ Software Design</i></li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>std::function holds everything that can be called like this</li><li>Hidden interface, a template that derives, and a shell around it</li><li>No type has to know anything about it</li><li>Store with std::function, pass on with a template</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/composition-and-variant.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Is inheritance the answer?</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

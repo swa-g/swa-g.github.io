@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Write your own iterator, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="So that your type plays along everywhere.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/iterators-in-depth.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="iterators-in-depth">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="templates" class=""></i><i data-stop="containers" class=""></i><i data-stop="algorithms-cpp" class=""></i><i data-stop="iterators-in-depth" class="now opt"></i><i data-stop="views" class="opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/algorithms-cpp.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/views.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 4: Templates and the library<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Write your own iterator</h1>
+<p class="lead">A hundred algorithms and a dozen containers: that would be 1,200 functions, if it weren't for iterators. They're the plug that fits everything. In this lesson you build your own, and from then on, range-for and the algorithms of the library work with your types.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Name the five kinds of iterators</li><li>Write an iterator for your own structure</li><li>Let values be calculated on demand</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#what-range-for-really-does">What range-for really does</a></li><li><a href="#five-strengths">Five strengths</a></li><li><a href="#a-proper-one">A proper one</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="what-range-for-really-does">What range-for really does</h2>
+<p><code>for (auto x : c) { … }</code> is a short form. The compiler writes this:</p>
+<pre class="pycode">auto it = c.begin();
+auto end = c.end();
+for (; it != end; ++it) {
+    auto x = *it;
+    …
+}</pre>
+<p>So a type needs <code>begin()</code> and <code>end()</code>, and what they return needs <code>!=</code>, <code>++</code> and <code>&#42;</code>. That's all. It needn't be a container in memory:</p>
+<div class="widget"><h3>Count, without a list</h3><div class="py" data-key="iterators-in-depth-1"><script type="application/json">{"code": "#include <iostream>\n\nclass Range {\npublic:\n    Range(int from, int to, int step = 1) : from_(from), to_(to), step_(step) {}\n\n    class Iterator {\n    public:\n        Iterator(int x, int step) : x_(x), step_(step) {}\n        int operator*() const { return x_; }\n        Iterator& operator++() { x_ += step_; return *this; }\n        bool operator!=(const Iterator& o) const { return x_ < o.x_; }\n    private:\n        int x_, step_;\n    };\n\n    Iterator begin() const { return {from_, step_}; }\n    Iterator end() const { return {to_, step_}; }\n\nprivate:\n    int from_, to_, step_;\n};\n\nint main() {\n    for (int x : Range(0, 20, 6)) std::cout << x << \" \";\n    std::cout << \"\\n\";\n    return 0;\n}", "steps": "6383fedf06b9229e"}</script><noscript><pre>#include &lt;iostream&gt;
+
+class Range {
+public:
+    Range(int from, int to, int step = 1) : from_(from), to_(to), step_(step) {}
+
+    class Iterator {
+    public:
+        Iterator(int x, int step) : x_(x), step_(step) {}
+        int operator*() const { return x_; }
+        Iterator&amp; operator++() { x_ += step_; return *this; }
+        bool operator!=(const Iterator&amp; o) const { return x_ &lt; o.x_; }
+    private:
+        int x_, step_;
+    };
+
+    Iterator begin() const { return {from_, step_}; }
+    Iterator end() const { return {to_, step_}; }
+
+private:
+    int from_, to_, step_;
+};
+
+int main() {
+    for (int x : Range(0, 20, 6)) std::cout &lt;&lt; x &lt;&lt; &quot; &quot;;
+    std::cout &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>!=</code> is a bit of a fib here: it says “still smaller”, so that a step which jumps over the end is no problem. For range-for it's good enough, but it isn't honest. The algorithms of the library expect more.</p>
+<h2 id="five-strengths">Five strengths</h2>
+<div class="scroll"><table><thead><tr><th>Kind</th><th>Can do</th><th>Examples</th></tr></thead><tbody><tr><td>input</td><td>read once, forwards</td><td><code>cin</code>, a generator</td></tr><tr><td>forward</td><td>read several times</td><td><code>forward_list</code>, <code>unordered_map</code></td></tr><tr><td>bidirectional</td><td>also backwards <code>--</code></td><td><code>list</code>, <code>map</code>, <code>set</code></td></tr><tr><td>random access</td><td>jump: <code>it + n</code>, <code>it1 - it2</code>, <code>&lt;</code></td><td><code>deque</code></td></tr><tr><td>contiguous</td><td>everything lies side by side</td><td><code>vector</code>, <code>string</code>, arrays</td></tr></tbody></table></div>
+<p>Each algorithm states what it needs. <code>sort</code> needs jumps, and so <code>sort</code> doesn't work with a <code>list</code> (that's why there's <code>list::sort</code>). <code>find</code> is content with the weakest kind.</p>
+<h2 id="a-proper-one">A proper one</h2>
+<p>For the library to accept an iterator, it has to say a few things about itself: the type of the value, and the type of a distance. Here's one for a linked list:</p>
+<div class="widget"><h3>A list for all algorithms</h3><div class="py" data-key="iterators-in-depth-2"><script type="application/json">{"code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <iterator>\n#include <memory>\n#include <numeric>\n\ntemplate <typename T>\nclass List {\n    struct Node { T value; std::unique_ptr<Node> next; };\n\npublic:\n    void push_front(T x) { head_ = std::make_unique<Node>(Node{std::move(x), std::move(head_)}); }\n\n    class Iterator {\n    public:\n        using value_type = T;\n        using difference_type = std::ptrdiff_t;\n        Iterator() = default;\n        explicit Iterator(Node* n) : n_(n) {}\n        T& operator*() const { return n_->value; }\n        Iterator& operator++() { n_ = n_->next.get(); return *this; }\n        Iterator operator++(int) { auto old = *this; ++*this; return old; }\n        bool operator==(const Iterator&) const = default;\n    private:\n        Node* n_ = nullptr;\n    };\n    Iterator begin() const { return Iterator(head_.get()); }\n    Iterator end() const { return Iterator(); }\n\nprivate:\n    std::unique_ptr<Node> head_;\n};\n\nstatic_assert(std::forward_iterator<List<int>::Iterator>);\n\nint main() {\n    List<int> l;\n    for (int x : {5, 12, 7, 20}) l.push_front(x);\n    std::cout << *std::ranges::max_element(l) << \" \" << std::ranges::count_if(l, [](int x) { return x > 6; }) << \" \";\n    *std::ranges::find(l, 7) = 0;\n    for (int x : l) std::cout << x << \" \";\n    std::cout << \"\\n\";\n    return 0;\n}", "steps": "e16f4e3134ed28b9"}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;iterator&gt;
+#include &lt;memory&gt;
+#include &lt;numeric&gt;
+
+template &lt;typename T&gt;
+class List {
+    struct Node { T value; std::unique_ptr&lt;Node&gt; next; };
+
+public:
+    void push_front(T x) { head_ = std::make_unique&lt;Node&gt;(Node{std::move(x), std::move(head_)}); }
+
+    class Iterator {
+    public:
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        Iterator() = default;
+        explicit Iterator(Node* n) : n_(n) {}
+        T&amp; operator*() const { return n_-&gt;value; }
+        Iterator&amp; operator++() { n_ = n_-&gt;next.get(); return *this; }
+        Iterator operator++(int) { auto old = *this; ++*this; return old; }
+        bool operator==(const Iterator&amp;) const = default;
+    private:
+        Node* n_ = nullptr;
+    };
+    Iterator begin() const { return Iterator(head_.get()); }
+    Iterator end() const { return Iterator(); }
+
+private:
+    std::unique_ptr&lt;Node&gt; head_;
+};
+
+static_assert(std::forward_iterator&lt;List&lt;int&gt;::Iterator&gt;);
+
+int main() {
+    List&lt;int&gt; l;
+    for (int x : {5, 12, 7, 20}) l.push_front(x);
+    std::cout &lt;&lt; *std::ranges::max_element(l) &lt;&lt; &quot; &quot; &lt;&lt; std::ranges::count_if(l, [](int x) { return x &gt; 6; }) &lt;&lt; &quot; &quot;;
+    *std::ranges::find(l, 7) = 0;
+    for (int x : l) std::cout &lt;&lt; x &lt;&lt; &quot; &quot;;
+    std::cout &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>The <code>static_assert</code> is the best line here: if anything's missing, the compiler tells you what. <code>operator++(int)</code>, with the unused <code>int</code>, is the version <i>behind</i>: <code>it++</code>. It has to copy the old state. That's why one writes <code>++it</code> in loops.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does <code>std::ranges::sort(l)</code> not work with our list?</p><div class="opts"><button type="button">Because the list is not sorted</button><button type="button">sort needs jumps (random access), and our iterator can only go on by one</button><button type="button">Because of the unique_ptr</button></div><p class="why" aria-live="polite" hidden>The compiler says: the constraint random_access_iterator isn't satisfied.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> The end needn't be an iterator</span></summary><div><p>Since C++20, <code>end()</code> may return another type, a <b>sentinel</b>. So “the end” can be a question instead of a place: “is the character a zero?”, or “has the input ended?”. For this, <code>std::default_sentinel</code> is ready:</p>
+<div class="widget"><h3>Until the zero</h3><div class="py" data-key="iterators-in-depth-3"><script type="application/json">{"code": "#include <algorithm>\n#include <iostream>\n#include <iterator>\n\nstruct CText {\n    const char* p;\n    struct Iterator {\n        using value_type = char;\n        using difference_type = std::ptrdiff_t;\n        const char* p;\n        char operator*() const { return *p; }\n        Iterator& operator++() { ++p; return *this; }\n        Iterator operator++(int) { auto o = *this; ++p; return o; }\n        bool operator==(const Iterator&) const = default;\n        bool operator==(std::default_sentinel_t) const { return *p == '\\0'; }\n    };\n    Iterator begin() const { return {p}; }\n    std::default_sentinel_t end() const { return {}; }\n};\n\nint main() {\n    std::cout << std::ranges::count(CText{\"banana\"}, 'a') << \"\\n\";\n    return 0;\n}", "steps": "507db118cd7d74d5"}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;iterator&gt;
+
+struct CText {
+    const char* p;
+    struct Iterator {
+        using value_type = char;
+        using difference_type = std::ptrdiff_t;
+        const char* p;
+        char operator*() const { return *p; }
+        Iterator&amp; operator++() { ++p; return *this; }
+        Iterator operator++(int) { auto o = *this; ++p; return o; }
+        bool operator==(const Iterator&amp;) const = default;
+        bool operator==(std::default_sentinel_t) const { return *p == &#x27;\0&#x27;; }
+    };
+    Iterator begin() const { return {p}; }
+    std::default_sentinel_t end() const { return {}; }
+};
+
+int main() {
+    std::cout &lt;&lt; std::ranges::count(CText{&quot;banana&quot;}, &#x27;a&#x27;) &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>The length is never calculated: it counts and looks for the end in a single pass. With <code>strlen</code> first, there would be two.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Trees are harder</span></summary><div><p>For a search tree, <code>++</code> has to find the <i>next larger</i> node: if there's a right subtree, it's the leftmost node in there. Otherwise, go up until you come from the left. For this, each node needs a pointer to its parent (that's what <code>std::map</code> does), or the iterator carries a stack with it. With recursion it would be easy, but an iterator must be able to <i>stop</i> in between and continue later. The lesson on coroutines in chapter 6 shows how the compiler can do this work for you.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Pairs of neighbours</h3><p>Write a class <code>Lines</code> for a text that gives the lines one by one as a <code>std::string_view</code> in a range-for, without the <code>\n</code>. The last line counts even without a <code>\n</code> at the end, but after a final <code>\n</code>, no empty line follows. An empty text has no lines.</p><div class="py" data-key="iterators-in-depth-4"><script type="application/json">{"code": "#include <string>\n#include <string_view>\n#include <vector>\n\nclass Lines {\npublic:\n    explicit Lines(std::string_view text) : text_(text) {}\n\nprivate:\n    std::string_view text_;\n};", "tests": "do: auto all = [](std::string_view t) { std::vector<std::string> v; for (std::string_view l : Lines(t)) v.emplace_back(l); return v; };\nall(\"one\\ntwo\") == std::vector<std::string>{\"one\", \"two\"}\nall(\"one\\n\\ntwo\\n\") == std::vector<std::string>{\"one\", \"\", \"two\"}\nall(\"\").empty()\nall(\"\\n\") == std::vector<std::string>{\"\"}"}</script><noscript><pre>#include &lt;string&gt;
+#include &lt;string_view&gt;
+#include &lt;vector&gt;
+
+class Lines {
+public:
+    explicit Lines(std::string_view text) : text_(text) {}
+
+private:
+    std::string_view text_;
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;algorithm&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+#include &lt;vector&gt;
+
+class Lines {
+public:
+    explicit Lines(std::string_view text) : text_(text) {}
+
+    class Iterator {
+    public:
+        explicit Iterator(std::string_view rest) : rest_(rest) {}
+        std::string_view operator*() const { return rest_.substr(0, rest_.find('\n')); }
+        Iterator&amp; operator++() {
+            auto i = rest_.find('\n');
+            rest_ = i == rest_.npos ? std::string_view{} : rest_.substr(i + 1);
+            return *this;
+        }
+        bool operator!=(const Iterator&amp; o) const { return rest_.size() != o.rest_.size(); }
+    private:
+        std::string_view rest_;
+    };
+    Iterator begin() const { return Iterator(text_); }
+    Iterator end() const { return Iterator({}); }
+
+private:
+    std::string_view text_;
+};</pre><p>The state of the iterator is simply “what's left”. It's at the end when nothing's left. Nothing is copied: each line is a view into the original text.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>Your <code>Range</code> from above is to become a real forward iterator. What's wrong with <code>!=</code> meaning “smaller”, and how do you make it honest?<details><summary>Show solution</summary><div><code>==</code> has to be a real equality: two iterators are equal exactly when they're at the same place. With “smaller”, <code>a != b</code> can be true and <code>b != a</code> false, and an algorithm that asks the other way round never ends. The honest solution: calculate the end in <code>end()</code> so that it's exactly hit, by rounding up: <code>from + (to − from + step − 1) / step &#42; step</code>. Or let <code>end()</code> return a sentinel, and define <code>==</code> between iterator and sentinel as <code>x &gt;= to</code>. In addition you need <code>value_type</code>, <code>difference_type</code>, a constructor without arguments and <code>it++</code>.</div></details></div></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>range-for needs begin, end, !=, ++ and *, and nothing else</li><li>Every algorithm asks for a minimum strength of the iterator</li><li>A static_assert with the concept checks it immediately</li><li>The values needn't exist anywhere before somebody asks</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/algorithms-cpp.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Algorithms and lambdas</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/views.html"><span>Ranges and views</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

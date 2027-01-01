@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Opens every page of a course in a real browser, in both modes, wide and narrow, and runs all its code there.
 Needs: pip install playwright.    python3 _courses/browser_check.py python-fundamentals [--pages] [--code] [--fresh]
---fresh starts Python anew for every lesson, as for a student."""
+--only=lesson-a,lesson-b limits the code checks to these lessons. --fresh starts Python anew for every lesson, as for a student."""
 import functools, hashlib, http.server, importlib.util, json, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
 sys.dont_write_bytecode = True
@@ -58,7 +58,9 @@ if __name__ == "__main__":
                         c.close()
             print(folder, len(al) + 1, "pages; problems so far:", bad)
             if "--pages" not in sys.argv:
-                every = jobs_of(folder, conf); g = b.new_page(); g.goto(P)
+                every = jobs_of(folder, conf); only = next((a[7:].split(",") for a in sys.argv if a.startswith("--only=")), None)
+                if only: every = [j for j in every if j[0].split(":")[0] in only]
+                g = b.new_page(); g.goto(P)
                 for worker, jobs in (("/assets/py-worker.js", [j for j in every if not j[1]["lang"]]), ("/assets/cc-worker.js", [j for j in every if j[1]["lang"]])):
                     if not jobs: continue
                     r = g.evaluate(RUN, [worker + "?q", jobs, "--fresh" in sys.argv]); bad += len(r[0])

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A picture out of nothing, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="A ray tracer, from the first point to the mirror.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/ray-tracer.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="ray-tracer">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-calculator" class=""></i><i data-stop="build-the-parser" class=""></i><i data-stop="calculator-with-a-tree" class="opt"></i><i data-stop="finish-the-calculator" class=""></i><i data-stop="ray-tracer" class="now opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/finish-the-calculator.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-7.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Project: a calculator with a brain<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A picture out of nothing</h1>
+<p class="lead">As a second project, something for the eyes: a program that calculates a picture with light, shadow and reflection. Films by Pixar are made like this in principle, and here it fits into about 100 lines. Operators, <code>optional</code>, classes and a bit of geometry, everything together.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use your own vector type for geometry</li><li>Find the point where a ray hits a sphere</li><li>Combine light, shadow and reflection</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-idea">The idea</a></li><li><a href="#several-things-shadows-and-mirrors">Several things, shadows and mirrors</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-idea">The idea</h2>
+<p>In reality, light flies from the lamp onto things, and some of it into the eye. Nearly all of it misses the eye, so calculating that would be a waste. We turn it around: from the eye, we send one <b>ray</b> through each point of the picture, and ask: what does it hit first, and how bright is it there?</p>
+<p>A ray is a starting point and a direction: P(t) = O + t · D. A sphere with the centre C and the radius r consists of all points with |P − C|² = r². Put one into the other, and you get a quadratic equation for t:</p>
+<p>t² + 2t · (D · (O − C)) + |O − C|² − r² = 0 (if D has the length 1)</p>
+<p>No solution: missed. Two solutions: in at the front and out at the back. We need the smallest positive t.</p>
+<div class="widget"><h3>A sphere with light</h3><div class="py" data-key="ray-tracer-1"><script type="application/json">{"code": "#include <algorithm>\n#include <cmath>\n#include <iostream>\n#include <optional>\n#include <string>\n\nstruct Vec { double x = 0, y = 0, z = 0; };\nVec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }\nVec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }\nVec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }\ndouble dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }\nVec unit(Vec a) { return 1 / std::sqrt(dot(a, a)) * a; }\n\nstruct Ray { Vec from, to; };\nstruct Sphere {\n    Vec centre;\n    double r;\n    std::optional<double> hit(const Ray& ray) const {\n        Vec v = ray.from - centre;\n        double b = dot(ray.to, v), d = b * b - dot(v, v) + r * r;\n        if (d < 0) return std::nullopt;\n        double t = -b - std::sqrt(d);\n        if (t > 1e-6) return t;\n        return std::nullopt;\n    }\n};\n\nint main() {\n    const std::string shades = \" .:-=+*#%@\";\n    Sphere ball{{0, 0, 5}, 1.6};\n    Vec light = unit({-1, 1, -1});\n    for (int row = 0; row < 22; row++) {\n        for (int col = 0; col < 60; col++) {\n            Ray ray{{0, 0, 0}, unit({(col - 30) / 45.0, (11 - row) / 22.0, 1})};\n            char c = ' ';\n            if (auto t = ball.hit(ray)) {\n                Vec p = ray.from + *t * ray.to;\n                Vec normal = unit(p - ball.centre);\n                double bright = std::max(0.0, dot(normal, light));\n                c = shades[1 + static_cast<int>(bright * 8.99)];\n            }\n            std::cout << c;\n        }\n        std::cout << \"\\n\";\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;cmath&gt;
+#include &lt;iostream&gt;
+#include &lt;optional&gt;
+#include &lt;string&gt;
+
+struct Vec { double x = 0, y = 0, z = 0; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec unit(Vec a) { return 1 / std::sqrt(dot(a, a)) * a; }
+
+struct Ray { Vec from, to; };
+struct Sphere {
+    Vec centre;
+    double r;
+    std::optional&lt;double&gt; hit(const Ray&amp; ray) const {
+        Vec v = ray.from - centre;
+        double b = dot(ray.to, v), d = b * b - dot(v, v) + r * r;
+        if (d &lt; 0) return std::nullopt;
+        double t = -b - std::sqrt(d);
+        if (t &gt; 1e-6) return t;
+        return std::nullopt;
+    }
+};
+
+int main() {
+    const std::string shades = &quot; .:-=+*#%@&quot;;
+    Sphere ball{{0, 0, 5}, 1.6};
+    Vec light = unit({-1, 1, -1});
+    for (int row = 0; row &lt; 22; row++) {
+        for (int col = 0; col &lt; 60; col++) {
+            Ray ray{{0, 0, 0}, unit({(col - 30) / 45.0, (11 - row) / 22.0, 1})};
+            char c = &#x27; &#x27;;
+            if (auto t = ball.hit(ray)) {
+                Vec p = ray.from + *t * ray.to;
+                Vec normal = unit(p - ball.centre);
+                double bright = std::max(0.0, dot(normal, light));
+                c = shades[1 + static_cast&lt;int&gt;(bright * 8.99)];
+            }
+            std::cout &lt;&lt; c;
+        }
+        std::cout &lt;&lt; &quot;\n&quot;;
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>The brightness comes from <b>Lambert's law</b> of 1760: a surface facing the light gets most of it, and one at an angle gets less, by the cosine of the angle. And the scalar product of two vectors of length 1 <i>is</i> the cosine. So <code>dot(normal, light)</code> is the whole physics of light here.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why <code>max(0, …)</code>?</p><div class="opts"><button type="button">Against rounding errors</button><button type="button">If the surface faces away from the light, the cosine is negative, and it's simply dark there</button><button type="button">So that the index fits</button></div><p class="why" aria-live="polite" hidden>Negative light doesn't exist.</p></div>
+<h2 id="several-things-shadows-and-mirrors">Several things, shadows and mirrors</h2>
+<p>Three additions make a toy into a picture:</p>
+<ul><li><b>Several things</b>: take the hit with the smallest t.</li><li><b>Shadow</b>: from the point that was hit, send another ray <i>to the light</i>. If it hits something on the way, the point is in the shadow.</li><li><b>Reflection</b>: send a ray in the mirrored direction, and ask the same function which brightness it finds. Recursion!</li></ul>
+<div class="widget"><h3>The scene</h3><div class="py" data-key="ray-tracer-2"><script type="application/json">{"code": "#include <algorithm>\n#include <cmath>\n#include <iostream>\n#include <optional>\n#include <string>\n#include <vector>\n\nstruct Vec { double x = 0, y = 0, z = 0; };\nVec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }\nVec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }\nVec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }\ndouble dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }\nVec unit(Vec a) { return 1 / std::sqrt(dot(a, a)) * a; }\n\nstruct Ray { Vec from, to; };\nstruct Hit { double t; Vec normal; double colour, mirror; };\nstruct Sphere { Vec centre; double r, colour, mirror; };\n\nclass Scene {\npublic:\n    void add(Sphere s) { spheres_.push_back(s); }\n\n    double brightness(const Ray& ray, int bounces = 4) const {\n        auto h = first_hit(ray);\n        if (!h) return 0.15 + 0.35 * std::max(0.0, ray.to.y);              // the sky\n        Vec p = ray.from + h->t * ray.to;\n        bool shadow = first_hit({p, light_}).has_value();\n        double own = h->colour * (0.12 + (shadow ? 0 : 0.88 * std::max(0.0, dot(h->normal, light_))));\n        if (h->mirror == 0 || bounces == 0) return own;\n        Ray mirrored{p, ray.to - 2 * dot(ray.to, h->normal) * h->normal};\n        return (1 - h->mirror) * own + h->mirror * brightness(mirrored, bounces - 1);\n    }\n\nprivate:\n    std::optional<Hit> first_hit(const Ray& ray) const {\n        std::optional<Hit> best;\n        for (const auto& s : spheres_) {\n            Vec v = ray.from - s.centre;\n            double b = dot(ray.to, v), d = b * b - dot(v, v) + s.r * s.r;\n            if (d < 0) continue;\n            double t = -b - std::sqrt(d);\n            if (t > 1e-6 && (!best || t < best->t)) best = Hit{t, unit(ray.from + t * ray.to - s.centre), s.colour, s.mirror};\n        }\n        if (ray.to.y < 0) {                                                // the floor, a chessboard at y = -1\n            double t = (-1 - ray.from.y) / ray.to.y;\n            if (t > 1e-6 && t < 40 && (!best || t < best->t)) {\n                Vec p = ray.from + t * ray.to;\n                bool light_tile = (static_cast<int>(std::floor(p.x)) + static_cast<int>(std::floor(p.z))) % 2 == 0;\n                best = Hit{t, {0, 1, 0}, light_tile ? 0.95 : 0.35, 0};\n            }\n        }\n        return best;\n    }\n    std::vector<Sphere> spheres_;\n    Vec light_ = unit({-1, 1.4, -1});\n};\n\nint main() {\n    const std::string shades = \" .:-=+*#%@\";\n    Scene scene;\n    scene.add({{-1.3, 0, 5}, 1, 1, 0});\n    scene.add({{1.2, 0.2, 6}, 1.2, 0.9, 0.75});\n    for (int row = 0; row < 30; row++) {\n        std::string line;\n        for (int col = 0; col < 78; col++) {\n            Ray ray{{0, 0.6, 0}, unit({(col - 39) / 50.0, (11 - row) / 25.0, 1})};\n            double b = std::clamp(scene.brightness(ray), 0.0, 0.999);\n            line += shades[static_cast<int>(b * shades.size())];\n        }\n        std::cout << line << \"\\n\";\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;cmath&gt;
+#include &lt;iostream&gt;
+#include &lt;optional&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+struct Vec { double x = 0, y = 0, z = 0; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec unit(Vec a) { return 1 / std::sqrt(dot(a, a)) * a; }
+
+struct Ray { Vec from, to; };
+struct Hit { double t; Vec normal; double colour, mirror; };
+struct Sphere { Vec centre; double r, colour, mirror; };
+
+class Scene {
+public:
+    void add(Sphere s) { spheres_.push_back(s); }
+
+    double brightness(const Ray&amp; ray, int bounces = 4) const {
+        auto h = first_hit(ray);
+        if (!h) return 0.15 + 0.35 * std::max(0.0, ray.to.y);              // the sky
+        Vec p = ray.from + h-&gt;t * ray.to;
+        bool shadow = first_hit({p, light_}).has_value();
+        double own = h-&gt;colour * (0.12 + (shadow ? 0 : 0.88 * std::max(0.0, dot(h-&gt;normal, light_))));
+        if (h-&gt;mirror == 0 || bounces == 0) return own;
+        Ray mirrored{p, ray.to - 2 * dot(ray.to, h-&gt;normal) * h-&gt;normal};
+        return (1 - h-&gt;mirror) * own + h-&gt;mirror * brightness(mirrored, bounces - 1);
+    }
+
+private:
+    std::optional&lt;Hit&gt; first_hit(const Ray&amp; ray) const {
+        std::optional&lt;Hit&gt; best;
+        for (const auto&amp; s : spheres_) {
+            Vec v = ray.from - s.centre;
+            double b = dot(ray.to, v), d = b * b - dot(v, v) + s.r * s.r;
+            if (d &lt; 0) continue;
+            double t = -b - std::sqrt(d);
+            if (t &gt; 1e-6 &amp;&amp; (!best || t &lt; best-&gt;t)) best = Hit{t, unit(ray.from + t * ray.to - s.centre), s.colour, s.mirror};
+        }
+        if (ray.to.y &lt; 0) {                                                // the floor, a chessboard at y = -1
+            double t = (-1 - ray.from.y) / ray.to.y;
+            if (t &gt; 1e-6 &amp;&amp; t &lt; 40 &amp;&amp; (!best || t &lt; best-&gt;t)) {
+                Vec p = ray.from + t * ray.to;
+                bool light_tile = (static_cast&lt;int&gt;(std::floor(p.x)) + static_cast&lt;int&gt;(std::floor(p.z))) % 2 == 0;
+                best = Hit{t, {0, 1, 0}, light_tile ? 0.95 : 0.35, 0};
+            }
+        }
+        return best;
+    }
+    std::vector&lt;Sphere&gt; spheres_;
+    Vec light_ = unit({-1, 1.4, -1});
+};
+
+int main() {
+    const std::string shades = &quot; .:-=+*#%@&quot;;
+    Scene scene;
+    scene.add({{-1.3, 0, 5}, 1, 1, 0});
+    scene.add({{1.2, 0.2, 6}, 1.2, 0.9, 0.75});
+    for (int row = 0; row &lt; 30; row++) {
+        std::string line;
+        for (int col = 0; col &lt; 78; col++) {
+            Ray ray{{0, 0.6, 0}, unit({(col - 39) / 50.0, (11 - row) / 25.0, 1})};
+            double b = std::clamp(scene.brightness(ray), 0.0, 0.999);
+            line += shades[static_cast&lt;int&gt;(b * shades.size())];
+        }
+        std::cout &lt;&lt; line &lt;&lt; &quot;\n&quot;;
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>The left ball throws a shadow on the floor, and in the right one the chessboard is reflected. Nobody has programmed “reflection of the floor”. It simply follows, because each ray asks the whole scene.</p>
+<p>The <code>1e-6</code> is important: due to rounding, the point p may lie a tiny bit <i>inside</i> the sphere. Without this minimum distance, the surface would throw a shadow onto itself, and the picture would have dark freckles (“shadow acne”, as it's really called).</p>
+<details class="deep"><summary><span><em>Go deeper</em> From characters to a real image</span></summary><div><p>On your own computer, write the picture to a file. The simplest format is <b>PPM</b>: a header and then three numbers from 0 to 255 per point. Colours are then a <code>Vec</code> with red, green and blue.</p>
+<pre class="pycode">std::ofstream out("scene.ppm");
+out &lt;&lt; "P3\n" &lt;&lt; width &lt;&lt; " " &lt;&lt; height &lt;&lt; "\n255\n";
+for (…) out &lt;&lt; red &lt;&lt; " " &lt;&lt; green &lt;&lt; " " &lt;&lt; blue &lt;&lt; "\n";</pre>
+<p>With 1,920 × 1,080 points there are two million rays, and every one of them is independent of the others: ideal for threads. Divide the lines up between <code>jthread</code>s, and on 8 cores it's nearly 8 times as fast.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> How do the professionals do it?</span></summary><div><ul><li><b>Soft shadows, matt reflections, light that bounces off walls</b>: don't send one ray per point, but hundreds in random directions, and take the mean (<i>path tracing</i>, a Monte Carlo method). With few rays, the picture is noisy, and the error falls only with 1/√n.</li><li><b>Millions of triangles instead of two spheres</b>: testing each ray against each triangle would take forever. So put them into a tree of boxes (<i>bounding volume hierarchy</i>): if the ray misses the box, it misses everything in it. That turns n into log n.</li><li><b>Graphics cards</b> have had their own circuits for exactly this test since 2018.</li></ul></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Reflect</h3><p>Write <code>Vec reflect(Vec d, Vec n)</code> (n has length 1), and <code>std::optional&lt;double&gt; hit_plane(Vec from, Vec to, Vec point, Vec n)</code>: t for the hit with a plane through <code>point</code> with the normal n. Parallel (|D · n| < 1e-9) or behind the start (t ≤ 1e-6): no hit.</p><div class="py" data-key="ray-tracer-3"><script type="application/json">{"code": "#include <cmath>\n#include <optional>\n\nstruct Vec { double x = 0, y = 0, z = 0; bool operator==(const Vec&) const = default; };\nVec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }\nVec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }\nVec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }\ndouble dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }\n\nVec reflect(Vec d, Vec n) {\n    return d;\n}\n\nstd::optional<double> hit_plane(Vec from, Vec to, Vec point, Vec n) {\n    return std::nullopt;\n}", "tests": "reflect(Vec{1, -1, 0}, Vec{0, 1, 0}) == Vec{1, 1, 0}\nreflect(Vec{0, 0, 1}, Vec{0, 0, -1}) == Vec{0, 0, -1}\nhit_plane(Vec{0, 2, 0}, Vec{0, -1, 0}, Vec{0, 0, 0}, Vec{0, 1, 0}).value_or(-1) == 2.0\nhit_plane(Vec{0, 2, 0}, Vec{0, -0.5, 1}, Vec{5, -1, 5}, Vec{0, 1, 0}).value_or(-1) == 6.0\n!hit_plane(Vec{0, 2, 0}, Vec{0, 1, 0}, Vec{0, 0, 0}, Vec{0, 1, 0}).has_value()\n!hit_plane(Vec{0, 2, 0}, Vec{1, 0, 0}, Vec{0, 0, 0}, Vec{0, 1, 0}).has_value()"}</script><noscript><pre>#include &lt;cmath&gt;
+#include &lt;optional&gt;
+
+struct Vec { double x = 0, y = 0, z = 0; bool operator==(const Vec&amp;) const = default; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+Vec reflect(Vec d, Vec n) {
+    return d;
+}
+
+std::optional&lt;double&gt; hit_plane(Vec from, Vec to, Vec point, Vec n) {
+    return std::nullopt;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;cmath&gt;
+#include &lt;optional&gt;
+
+struct Vec { double x = 0, y = 0, z = 0; bool operator==(const Vec&amp;) const = default; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+Vec reflect(Vec d, Vec n) {
+    return d - 2 * dot(d, n) * n;
+}
+
+std::optional&lt;double&gt; hit_plane(Vec from, Vec to, Vec point, Vec n) {
+    double down = dot(to, n);
+    if (std::abs(down) &lt; 1e-9) return std::nullopt;
+    double t = dot(point - from, n) / down;
+    if (t &lt;= 1e-6) return std::nullopt;
+    return t;
+}</pre><p>For the plane: (O + tD − P) · n = 0, solved for t. And for the reflection: <code>dot(d, n)</code> is the part of d that goes into the surface. Take it away once, and the ray glides along the surface. Take it away twice, and it bounces off.</p></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Your picture has jagged edges (“staircases”). How could you smooth them, and what does it cost?<details><summary>Show solution</summary><div>Send several rays per point, slightly shifted within the point (a grid of 2 × 2 or 4 × 4, or random), and take the mean. Points on an edge thus get values in between. It's called <i>anti-aliasing</i>, and costs 4 or 16 times as much. Cleverer: first send a single ray everywhere, and only where neighbouring points differ greatly, send more.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>Peter Shirley: <i>Ray Tracing in One Weekend</i>, free online, in C++, with colours, glass and blur</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Send rays from the eye, not from the lamp</li><li>Ray and sphere: a quadratic equation</li><li>Shadow and reflection are just more rays</li><li>optional says elegantly “perhaps hit nothing”</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/finish-the-calculator.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Variables and the finished program</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-7.html"><span>Final test</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

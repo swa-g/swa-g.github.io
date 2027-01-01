@@ -1,0 +1,673 @@
+=== first-class-cpp
+[[deep A class is its promise]]
+What makes a good class? Not that it contains data, but that it guarantees something. This guarantee is called the **class invariant**: a sentence that's true after every public function. For the account: “the balance isn't negative”. For a fraction: “the denominator isn't 0, and it's reduced”. For a vector: “size ≤ capacity, and the first `size` places are filled”.
+
+With this view, the questions of design nearly answer themselves:
+
+- **Constructor**: makes the invariant true.
+- **Each public function**: may assume it at the start, and has to restore it at the end. In between, it may be broken for a short time.
+- **private**: everything that could break it.
+- **No invariant at all?** Then it's just data, and a `struct` with public members is the honest choice. A class with `get_x` and `set_x` for everything protects nothing.
+
+And a function that doesn't need the private parts doesn't belong into the class. The fewer functions could break the invariant, the fewer you have to check.
+[[/deep]]
+
+[[deep What an object looks like in memory]]
+Objects are as large as their data, and not a byte larger. Functions aren't in there: they exist once, in the program. Every call passes the address of the object along, and inside it's called `this`.
+
+[[run Nothing extra]]
+#include <iostream>
+
+struct Plain { int a; int b; };
+
+class Fancy {
+public:
+    void set(int a, int b) { this->a_ = a; b_ = b; }
+    int sum() const { return a_ + b_; }
+    Fancy& twice() { a_ *= 2; b_ *= 2; return *this; }
+private:
+    int a_ = 0, b_ = 0;
+};
+
+int main() {
+    std::cout << sizeof(Plain) << " " << sizeof(Fancy) << "\n";
+    Fancy f;
+    f.set(1, 2);
+    std::cout << f.twice().twice().sum() << "\n";
+    return 0;
+}
+[[/run]]
+
+`return *this;` returns the object itself, so calls can be chained. As a C programmer, you'd have written `int Fancy_sum(const Fancy* this)`: exactly this is what the compiler makes of it, and the `const` behind the function is the `const` of this pointer.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A sensor with a memory]]
+Write `Sensor`, which keeps the last 3 values: `add(double)`, `mean()` (the average of the values present, 0 if there are none), and `stable()` (true if there are 3 values that differ by at most 0.5 in all). Store only three numbers and a counter, without a vector.
+[[start]]
+class Sensor {
+public:
+    void add(double x) {}
+    double mean() const { return 0; }
+    bool stable() const { return false; }
+};
+[[tests]]
+do: Sensor s;
+s.mean() == 0.0
+do: s.add(4);
+s.mean() == 4.0
+!s.stable()
+do: s.add(5); s.add(9);
+s.mean() == 6.0
+!s.stable()
+do: s.add(9.5); s.add(9.25);
+s.mean() == 9.25
+s.stable()
+[[sol]]
+#include <algorithm>
+
+class Sensor {
+public:
+    void add(double x) {
+        v_[n_ % 3] = x;
+        n_++;
+    }
+    double mean() const {
+        int k = std::min(n_, 3);
+        double sum = 0;
+        for (int i = 0; i < k; i++) sum += v_[i];
+        return k == 0 ? 0 : sum / k;
+    }
+    bool stable() const {
+        if (n_ < 3) return false;
+        auto [low, high] = std::minmax({v_[0], v_[1], v_[2]});
+        return high - low <= 0.5;
+    }
+
+private:
+    double v_[3] = {};
+    int n_ = 0;
+};
+---
+`n_ % 3` always overwrites the oldest value: a ring. The invariant: the last `min(n, 3)` values are in `v_`, in any order. For the mean and for the smallest and largest, the order doesn't matter.
+[[/try]]
+[[/deep]]
+=== constructors
+[[deep Which functions does the compiler write for you?]]
+If you write nothing, a class gets six functions as a present: a constructor without arguments, a destructor, copy constructor, copy assignment, move constructor, move assignment. Each simply does the same for all the members, one after the other. But as soon as you write one of them yourself, some of the others disappear:
+
+| You write … | Then this is missing
+| any constructor | the one without arguments
+| a destructor | moving: “move” silently becomes copying
+| a copy function | moving
+| a move function | copying: it's forbidden
+
+So the best class writes *none* of the five (the rule of zero). If you need the one without arguments: `Name() = default;`. If you want to forbid something: `Name(const Name&) = delete;`.
+[[/deep]]
+
+[[deep Named constructors]]
+`Temperature(300)`: degrees or Kelvin? Two constructors with the same types are impossible. The elegant solution is **static functions** that make objects, and a private constructor:
+
+[[run You can read what's meant]]
+#include <iostream>
+
+class Temperature {
+public:
+    static Temperature celsius(double c) { return Temperature(c + 273.15); }
+    static Temperature kelvin(double k) { return Temperature(k); }
+    double in_celsius() const { return k_ - 273.15; }
+    double in_kelvin() const { return k_; }
+
+private:
+    explicit Temperature(double k) : k_(k) {}
+    double k_;
+};
+
+int main() {
+    auto t = Temperature::celsius(20);
+    std::cout << t.in_kelvin() << " " << Temperature::kelvin(300).in_celsius() << "\n";
+    return 0;
+}
+[[/run]]
+
+A `static` function belongs to the class and not to an object, so it has no `this`. In 1999, NASA's Mars Climate Orbiter was lost because one program calculated in pounds of force and the other in newtons. Types of this kind make such a mistake impossible.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Lengths that can't be confused]]
+Write a class `Length` with the static functions `metres(double)` and `feet(double)` (1 foot = 0.3048 m), and with `in_metres()` and `in_feet()`. It should be possible to add two lengths with `+` and compare them with `<`. `Length(5)` must not compile.
+[[start]]
+class Length {
+};
+[[tests]]
+Length::metres(3).in_metres() == 3.0
+Length::feet(10).in_metres() == 3.048
+do: Length sum = Length::metres(1) + Length::feet(1);
+sum.in_metres() == 1.3048
+Length::feet(3) < Length::metres(1)
+!(Length::feet(4) < Length::metres(1))
+!std::is_constructible_v<Length, double>
+[[sol]]
+class Length {
+public:
+    static Length metres(double m) { return Length(m); }
+    static Length feet(double f) { return Length(f * 0.3048); }
+    double in_metres() const { return m_; }
+    double in_feet() const { return m_ / 0.3048; }
+    Length operator+(Length o) const { return Length(m_ + o.m_); }
+    bool operator<(Length o) const { return m_ < o.m_; }
+
+private:
+    explicit Length(double m) : m_(m) {}
+    double m_;
+};
+---
+Member functions may also use the private parts of *another* object of the same class: the lock is for the class, not for the object. And `Length` is as large and as fast as a bare `double`.
+[[/try]]
+[[/deep]]
+=== raii
+[[deep RAII for anything that has two ends]]
+RAII isn't only about memory. Everything that comes in pairs is suitable: open and close, lock and unlock, switch on and switch off, begin and end. A small helper class takes *any* action for “at the end”:
+
+[[run Whatever happens]]
+#include <iostream>
+#include <stdexcept>
+#include <utility>
+
+template <typename F>
+class Finally {
+public:
+    explicit Finally(F f) : f_(std::move(f)) {}
+    ~Finally() { f_(); }
+    Finally(const Finally&) = delete;
+    Finally& operator=(const Finally&) = delete;
+
+private:
+    F f_;
+};
+
+void work(bool fails) {
+    std::cout << "light on, ";
+    Finally off([] { std::cout << "light off\n"; });
+    if (fails) throw std::runtime_error("oh");
+    std::cout << "working, ";
+}
+
+int main() {
+    work(false);
+    try {
+        work(true);
+    } catch (const std::exception& e) {
+        std::cout << "caught: " << e.what() << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+Notice the order in the second case: first the light goes off, then the error is caught. Compare it with Python's `with` and Go's `defer`. The classic trap, by the way: `Finally([] { … });` without a name is a temporary object, and dies at once.
+[[/deep]]
+
+[[deep The order is your friend]]
+Objects are destroyed in the reverse order of their making, without exception. So whatever is made later may use what was made earlier: it's guaranteed to still be alive at the end. For a class, this means: **the order of the members is a statement about dependencies.**
+
+[[run Last in, first out]]
+#include <iostream>
+#include <string>
+
+struct Part {
+    std::string name;
+    ~Part() { std::cout << "-" << name << " "; }
+};
+
+class Machine {
+    Part power_{"power"};
+    Part motor_{"motor"};
+    Part tool_{"tool"};
+public:
+    ~Machine() { std::cout << "stop: "; }
+};
+
+int main() {
+    Part room{"room"};
+    Machine m;
+    std::cout << "working | ";
+    return 0;
+}
+[[/run]]
+
+First the body of the destructor runs, then the members go from the bottom to the top, and then whatever was made before. The motor can still use the power while it's being destroyed.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Restore the old value]]
+Write a class `Restore`: `Restore r(x);` for an `int& x` remembers the current value and puts it back at the end of the block. With `r.keep();`, the new value stays. Copying is forbidden.
+[[start]]
+class Restore {
+};
+[[tests]]
+do: int level = 3; { Restore r(level); level = 9; }
+level == 3
+do: { Restore r(level); level = 7; r.keep(); }
+level == 7
+do: auto risky = [&] { Restore r(level); level = 100; throw 1; }; try { risky(); } catch (int) {}
+level == 7
+!std::is_copy_constructible_v<Restore>
+[[sol]]
+class Restore {
+public:
+    explicit Restore(int& x) : x_(x), old_(x) {}
+    ~Restore() {
+        if (!keep_) x_ = old_;
+    }
+    Restore(const Restore&) = delete;
+    Restore& operator=(const Restore&) = delete;
+    void keep() { keep_ = true; }
+
+private:
+    int& x_;
+    int old_;
+    bool keep_ = false;
+};
+---
+That's a transaction in miniature: without a `keep` (a “commit”), everything is undone, even in the case of an exception. Databases promise the same on a large scale.
+[[/try]]
+[[/deep]]
+=== operators-cpp
+[[deep The complete set for a number type]]
+For types that behave like numbers, there's a tried and tested pattern: write `+=` as a member, and `+` as a free function that uses `+=`. So the logic exists only once.
+
+[[run Fractions]]
+#include <iostream>
+#include <numeric>
+#include <stdexcept>
+
+class Fraction {
+public:
+    Fraction(long long n = 0, long long d = 1) : n_(n), d_(d) {
+        if (d_ == 0) throw std::invalid_argument("denominator 0");
+        if (d_ < 0) { n_ = -n_; d_ = -d_; }
+        long long g = std::gcd(n_, d_);
+        n_ /= g; d_ /= g;
+    }
+    Fraction& operator+=(const Fraction& o) { return *this = Fraction(n_ * o.d_ + o.n_ * d_, d_ * o.d_); }
+    Fraction& operator*=(const Fraction& o) { return *this = Fraction(n_ * o.n_, d_ * o.d_); }
+    friend Fraction operator+(Fraction a, const Fraction& b) { return a += b; }
+    friend Fraction operator*(Fraction a, const Fraction& b) { return a *= b; }
+    friend bool operator==(const Fraction&, const Fraction&) = default;
+    friend auto operator<=>(const Fraction& a, const Fraction& b) { return a.n_ * b.d_ <=> b.n_ * a.d_; }
+    friend std::ostream& operator<<(std::ostream& out, const Fraction& f) {
+        return f.d_ == 1 ? out << f.n_ : out << f.n_ << "/" << f.d_;
+    }
+
+private:
+    long long n_, d_;
+};
+
+int main() {
+    Fraction sum;
+    for (int k = 1; k <= 10; k++) sum += Fraction(1, k);
+    std::cout << sum << "\n" << Fraction(1, 2) + 1 << " " << 2 * Fraction(3, -4) << " " << (Fraction(1, 3) < Fraction(1, 2)) << "\n";
+    return 0;
+}
+[[/run]]
+
+Why can you write `2 * Fraction(3, -4)`, with the number on the left? Because the constructor isn't `explicit` (here on purpose), the 2 silently becomes a fraction. And because `*` is a *free* function, this works on both sides. As a member, only the right side would be converted. And the invariant “reduced, denominator positive” makes the comparison member by member correct: 1/2 and 2/4 are the same inside.
+[[/deep]]
+
+[[deep Which operators exist, and which ones to leave alone]]
+You can overload nearly everything: `+ - * / %`, `== <=>`, `[] ()`, `++ --`, `* ->` (for smart pointers), `<< >>`, even `new` and `,`. Not possible: `.`, `::`, `?:`, `sizeof`, and new signs such as `**`. Precedence and the number of operands can't be changed either.
+
+Leave `&&`, `||` and `,` alone: your own versions no longer stop early, since they're ordinary function calls, and both sides are always evaluated. And `^` for powers looks nice, but has a lower precedence than `+`: `2 * x ^ 2 + 1` would be read as `(2 * x) ^ (2 + 1)`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Complex numbers]]
+Write a struct `Complex` with `re` and `im`, the operators `+`, `-`, `*` and `==`, and the function `norm2(z)` = re² + im². Then `int steps(Complex c, int limit)`: how many times can you repeat z → z² + c (starting from 0) until |z|² > 4? At most `limit`.
+[[start]]
+struct Complex {
+    double re = 0, im = 0;
+};
+
+int steps(Complex c, int limit) {
+    return 0;
+}
+[[tests]]
+Complex{1, 2} + Complex{3, -1} == Complex{4, 1}
+Complex{1, 2} - Complex{3, -1} == Complex{-2, 3}
+Complex{0, 1} * Complex{0, 1} == Complex{-1, 0}
+norm2(Complex{3, 4}) == 25.0
+steps(Complex{0, 0}, 50) == 50
+steps(Complex{1, 0}, 50) == 3
+steps(Complex{2, 2}, 50) == 1
+[[sol]]
+struct Complex {
+    double re = 0, im = 0;
+    bool operator==(const Complex&) const = default;
+};
+
+Complex operator+(Complex a, Complex b) { return {a.re + b.re, a.im + b.im}; }
+Complex operator-(Complex a, Complex b) { return {a.re - b.re, a.im - b.im}; }
+Complex operator*(Complex a, Complex b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+double norm2(Complex z) { return z.re * z.re + z.im * z.im; }
+
+int steps(Complex c, int limit) {
+    Complex z;
+    for (int n = 1; n <= limit; n++) {
+        z = z * z + c;
+        if (norm2(z) > 4) return n;
+    }
+    return limit;
+}
+---
+`z = z * z + c` stands there as in a maths book. That's what operators are for. And `steps` is the heart of the **Mandelbrot set**: the points that never leave form the famous apple man. You'll draw it in the next lesson's first program.
+[[/try]]
+[[/deep]]
+=== big-numbers | Numbers without a limit | A complete class, from the plan to the test | 0 | calc | after:operators-cpp
+`long long` ends at about 9 · 10¹⁸. Python just goes on calculating. In this lesson you build a type `Big` that can do that as well. It's the best exercise for everything in this chapter: an invariant, constructors, operators, and tests.
+
+[[goals: Plan a class from its invariant | Implement operators with algorithms from school | Test a number type with its laws]]
+
+[[run First a picture: the Mandelbrot set]]
+#include <iostream>
+
+struct C { double re = 0, im = 0; };
+C operator+(C a, C b) { return {a.re + b.re, a.im + b.im}; }
+C operator*(C a, C b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+
+int main() {
+    for (double y = 1.2; y >= -1.2; y -= 0.12) {
+        for (double x = -2.1; x <= 0.7; x += 0.045) {
+            C z, c{x, y};
+            int n = 0;
+            while (n < 60 && z.re * z.re + z.im * z.im <= 4) { z = z * z + c; n++; }
+            std::cout << " .:-=+*#%@"[n == 60 ? 9 : n / 3 % 9];
+        }
+        std::cout << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+## The plan
+How do we store a number with any number of digits? As a vector of digits. But instead of digits from 0 to 9 we take “digits” from 0 to 999,999,999: nine decimal places in one `uint32_t`. That saves memory, and is about 80 times as fast for multiplying, because 81 small products become a single one.
+
+The **invariant**:
+
+1. The digits are in the vector from the lowest to the highest (so adding at the end is easy).
+2. Each digit is smaller than 1,000,000,000.
+3. There are no zeros at the top. The number 0 is an *empty* vector.
+
+Thanks to (3), every number has exactly one form, and `==` may simply compare the vectors.
+
+[[run Add and multiply, as in school]]
+#include <algorithm>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <vector>
+
+class Big {
+public:
+    Big(std::uint64_t n = 0) {
+        for (; n > 0; n /= base) d_.push_back(n % base);
+    }
+
+    Big& operator+=(const Big& o) {
+        d_.resize(std::max(d_.size(), o.d_.size()));
+        std::uint64_t carry = 0;
+        for (std::size_t i = 0; i < d_.size(); i++) {
+            std::uint64_t s = carry + d_[i] + (i < o.d_.size() ? o.d_[i] : 0);
+            d_[i] = s % base;
+            carry = s / base;
+        }
+        if (carry > 0) d_.push_back(carry);
+        return *this;
+    }
+
+    friend Big operator*(const Big& a, const Big& b) {
+        Big r;
+        r.d_.resize(a.d_.size() + b.d_.size());
+        for (std::size_t i = 0; i < a.d_.size(); i++) {
+            std::uint64_t carry = 0;
+            for (std::size_t j = 0; j < b.d_.size() || carry > 0; j++) {
+                std::uint64_t s = r.d_[i + j] + carry;
+                if (j < b.d_.size()) s += std::uint64_t{a.d_[i]} * b.d_[j];
+                r.d_[i + j] = s % base;
+                carry = s / base;
+            }
+        }
+        while (!r.d_.empty() && r.d_.back() == 0) r.d_.pop_back();
+        return r;
+    }
+
+    friend Big operator+(Big a, const Big& b) { return a += b; }
+    bool operator==(const Big&) const = default;
+
+    std::string text() const {
+        if (d_.empty()) return "0";
+        std::string s = std::to_string(d_.back());
+        for (std::size_t i = d_.size() - 1; i-- > 0;) {
+            std::string part = std::to_string(d_[i]);
+            s += std::string(9 - part.size(), '0') + part;
+        }
+        return s;
+    }
+
+private:
+    static constexpr std::uint32_t base = 1'000'000'000;
+    std::vector<std::uint32_t> d_;
+};
+
+int main() {
+    Big f = 1;
+    for (int k = 2; k <= 50; k++) f = f * k;
+    std::cout << "50! = " << f.text() << "\n";
+
+    Big a = 0, b = 1;
+    for (int i = 0; i < 300; i++) { Big c = a + b; a = b; b = c; }
+    std::cout << "F(300) = " << a.text() << "\n";
+    return 0;
+}
+[[/run]]
+
+Look at three places where many would stumble:
+
+- **Does it overflow?** The largest intermediate result is (10⁹ − 1)² + 2 · 10⁹, so about 10¹⁸. That fits into 64 bits. With a base of 10¹⁰ it would no longer fit. That's the reason for the nine.
+- **`text()`** has to fill up each digit except the top one with zeros: 1 · 10⁹ + 5 is “1000000005”, and not “15”.
+- **The loop backwards** with `i-- > 0`: since `i` has no sign, `i >= 0` would always be true.
+
+[[check: Why are the digits stored from the lowest to the highest? || Because the computer does so | *With a carry, the number grows at the top, and push_back at the end is cheap | For the output || At the front, every carry would have to move everything.]]
+
+## Does it obey the laws?
+How do you test a number type? Single examples aren't enough. But numbers have **laws**, and they must hold for *all* values. And for small ones we can compare with `long long`:
+
+[[run Laws instead of examples]]
+[[file big.hpp]]
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
+class Big {
+public:
+    Big(std::uint64_t n = 0) { for (; n > 0; n /= base) d_.push_back(n % base); }
+    Big& operator+=(const Big& o) {
+        d_.resize(std::max(d_.size(), o.d_.size())); std::uint64_t carry = 0;
+        for (std::size_t i = 0; i < d_.size(); i++) { std::uint64_t s = carry + d_[i] + (i < o.d_.size() ? o.d_[i] : 0); d_[i] = s % base; carry = s / base; }
+        if (carry > 0) d_.push_back(carry);
+        return *this;
+    }
+    friend Big operator*(const Big& a, const Big& b) {
+        Big r; r.d_.resize(a.d_.size() + b.d_.size());
+        for (std::size_t i = 0; i < a.d_.size(); i++) { std::uint64_t carry = 0;
+            for (std::size_t j = 0; j < b.d_.size() || carry > 0; j++) { std::uint64_t s = r.d_[i + j] + carry; if (j < b.d_.size()) s += std::uint64_t{a.d_[i]} * b.d_[j]; r.d_[i + j] = s % base; carry = s / base; } }
+        while (!r.d_.empty() && r.d_.back() == 0) r.d_.pop_back();
+        return r;
+    }
+    friend Big operator+(Big a, const Big& b) { return a += b; }
+    bool operator==(const Big&) const = default;
+private:
+    static constexpr std::uint32_t base = 1'000'000'000;
+    std::vector<std::uint32_t> d_;
+};
+[[start]]
+#include <iostream>
+#include <random>
+#include "big.hpp"
+
+int main() {
+    std::mt19937_64 rng(1);
+    auto number = [&] {                         // small, medium, large, and values near the border
+        Big x = rng() >> (rng() % 64);
+        while (rng() % 3 == 0) x = x * Big(rng()) + Big(999'999'999);
+        return x;
+    };
+    int tests = 0;
+    for (int i = 0; i < 3000; i++) {
+        Big a = number(), b = number(), c = number();
+        bool ok = a + b == b + a && a * b == b * a && (a + b) + c == a + (b + c) &&
+                  (a * b) * c == a * (b * c) && a * (b + c) == a * b + a * c && a * 0 == 0 && a * 1 == a;
+        std::uint64_t x = rng() >> 33, y = rng() >> 33;
+        ok = ok && Big(x) * Big(y) == Big(x * y) && Big(x) + Big(y) == Big(x + y);
+        if (!ok) { std::cout << "a law is broken\n"; return 1; }
+        tests++;
+    }
+    std::cout << tests << " rounds, all laws hold\n";
+    return 0;
+}
+[[/run]]
+
+[[deep Faster than in school]]
+The school method needs n² steps for two numbers with n digits. In 1960, the 23-year-old student Anatoly Karatsuba found a way with about n^1.58 within a week, after the great mathematician Kolmogorov had claimed in a seminar that n² was the limit. With 10,000 digits that's already many times as fast. (The lesson *Multiply faster than at school* in the algorithms course shows how.) Python uses it, too, from about 600 digits on. And for millions of digits, libraries such as GMP use the fast Fourier transform.
+[[/deep]]
+
+[[deep Dividing is the hard one]]
+Dividing by a *small* number (one digit in our sense) is easy: from the top, take the remainder along, exactly as you learned in school. Dividing by a long number means *guessing* each digit of the result, and correcting it. Donald Knuth describes the method carefully in volume 2 of *The Art of Computer Programming* (“Algorithm D”). It's infamous for mistakes that occur only once in billions of cases. In 1994, a mistake in a table for just such guesses cost Intel 475 million dollars: the Pentium sometimes divided wrongly.
+[[/deep]]
+
+## Exercises
+[[try Core | Read, compare, subtract]]
+Complete this simpler version with the base 10: a constructor from a text (leading zeros are allowed), `<`, and `-` for a ≥ b. Keep the invariant: no zeros at the top.
+[[start]]
+#include <algorithm>
+#include <string>
+#include <vector>
+
+class Big {
+public:
+    explicit Big(const std::string& s) {}
+    std::string text() const {
+        if (d_.empty()) return "0";
+        std::string s;
+        for (int x : d_) s += char('0' + x);
+        std::ranges::reverse(s);
+        return s;
+    }
+    bool operator<(const Big& o) const { return false; }
+    Big operator-(const Big& o) const { return *this; }
+
+private:
+    std::vector<int> d_;   // from the lowest to the highest, no zeros at the top
+};
+[[tests]]
+Big("0012").text() == "12"
+Big("000").text() == "0"
+Big("99") < Big("100")
+!(Big("100") < Big("99"))
+Big("123") < Big("124")
+!(Big("5") < Big("5"))
+(Big("1000") - Big("1")).text() == "999"
+(Big("100000000000000000000") - Big("99999999999999999999")).text() == "1"
+(Big("7") - Big("7")).text() == "0"
+[[sol]]
+#include <algorithm>
+#include <string>
+#include <vector>
+
+class Big {
+public:
+    explicit Big(const std::string& s) {
+        for (char c : s) d_.push_back(c - '0');
+        std::ranges::reverse(d_);
+        trim();
+    }
+    std::string text() const {
+        if (d_.empty()) return "0";
+        std::string s;
+        for (int x : d_) s += char('0' + x);
+        std::ranges::reverse(s);
+        return s;
+    }
+    bool operator<(const Big& o) const {
+        if (d_.size() != o.d_.size()) return d_.size() < o.d_.size();
+        for (std::size_t i = d_.size(); i-- > 0;) {
+            if (d_[i] != o.d_[i]) return d_[i] < o.d_[i];
+        }
+        return false;
+    }
+    Big operator-(const Big& o) const {
+        Big r = *this;
+        int borrow = 0;
+        for (std::size_t i = 0; i < r.d_.size(); i++) {
+            int x = r.d_[i] - borrow - (i < o.d_.size() ? o.d_[i] : 0);
+            borrow = x < 0;
+            r.d_[i] = x + 10 * borrow;
+        }
+        r.trim();
+        return r;
+    }
+
+private:
+    void trim() {
+        while (!d_.empty() && d_.back() == 0) d_.pop_back();
+    }
+    std::vector<int> d_;   // from the lowest to the highest, no zeros at the top
+};
+---
+`trim` restores the invariant, and both places that could break it call it. Without it, `1000 - 1` would be “0999”, and comparing by the length would go wrong: the mistake would only show much later, somewhere else. That's why it's worth writing the invariant down.
+[[/try]]
+
+[[try Core | Divide by a small number]]
+Write `std::string divide(const std::string& number, int by, int& remainder)` for a number with any number of digits, and 1 ≤ by ≤ 1,000,000. The result has no leading zeros.
+[[start]]
+#include <string>
+
+std::string divide(const std::string& number, int by, int& remainder) {
+    return number;
+}
+[[tests]]
+do: int r = -1; auto q = divide("1000000000000000000000", 7, r);
+q == "142857142857142857142"
+r == 6
+divide("6", 7, r) == "0"
+r == 6
+divide("144", 12, r) == "12"
+r == 0
+[[sol]]
+#include <string>
+
+std::string divide(const std::string& number, int by, int& remainder) {
+    std::string result;
+    long long rest = 0;
+    for (char c : number) {
+        rest = rest * 10 + (c - '0');
+        int digit = rest / by;
+        rest %= by;
+        if (digit > 0 || !result.empty()) result += char('0' + digit);
+    }
+    remainder = rest;
+    return result.empty() ? "0" : result;
+}
+---
+By the way, this is also how you convert numbers to another base: divide by 2 again and again and collect the remainders, and you have the binary digits.
+[[/try]]
+
+[[sum: First the invariant, then the functions | Every operation restores it, best with one small private function | Check that intermediate results fit | Laws such as a · (b + c) = a · b + a · c are wonderful tests]]
+=== checkpoint-2
+What's a class invariant? || A constant member | *A sentence about the object that holds after every public function | A private function | A test || The constructor makes it true, and the functions keep it.
+How large is an object with two ints and five member functions? || 28 bytes | *As large as two ints | It depends on the functions | 40 bytes || The functions exist only once, in the program.
+You write a destructor of your own. What happens with std::move on this class? || An error | *It silently copies | It works as before | It crashes || Writing a destructor makes the automatic move functions disappear.
+In which order are the members of a class destroyed? || As declared | *In the reverse order | By size | At random || Whatever came later could use what came earlier.
+Why write `+` with the help of `+=`? || It's shorter to call | *The logic exists only once | It's required | For the speed || `a += b` changes its own copy and returns it.
+Why should you not overload `&&`? || It isn't possible | *Both sides would always be evaluated | It's slow | It has no precedence || Your own version is an ordinary function call.
+Why does `Big` store the number 0 as an empty vector? || To save memory | *So that each number has exactly one form, and == is simple | Because of the output | By accident || Unique forms make comparisons easy.

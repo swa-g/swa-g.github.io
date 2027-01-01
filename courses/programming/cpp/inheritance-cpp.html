@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="inheritance-cpp">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="inheritance-cpp" class="now "></i><i data-stop="composition-and-variant" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/checkpoint-4.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/composition-and-variant.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="inheritance-cpp" class="now "></i><i data-stop="composition-and-variant" class=""></i><i data-stop="type-erasure" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/checkpoint-4.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/composition-and-variant.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 5: Families of classes</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Inheritance and virtual</h1>
 <p class="lead">A drawing program has circles, squares and texts. All can be drawn, and each does it differently. With <b>inheritance</b> they share an interface, and with <b>virtual functions</b> the right one runs, even if the calling code doesn't know which kind it has in front of it.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Derive a class from another</li><li>Explain what virtual changes</li><li>Keep different kinds in one list</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-common-interface">A common interface</a></li><li><a href="#what-virtual-does">What virtual does</a></li><li><a href="#two-traps">Two traps</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Derive a class from another</li><li>Explain what virtual changes</li><li>Keep different kinds in one list</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-common-interface">A common interface</a></li><li><a href="#what-virtual-does">What virtual does</a></li><li><a href="#two-traps">Two traps</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">The vtable, built by hand</a></li><li><a href="#deep-2">Liskov: when is a square a rectangle?</a></li><li><a href="#deep-3">Non-virtual interface</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="a-common-interface">A common interface</h2>
 <div class="widget"><h3>Shapes</h3><div class="py" data-key="inheritance-cpp-1"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <vector>\n\nclass Shape {\npublic:\n    virtual ~Shape() = default;\n    virtual double area() const = 0;\n    virtual const char* name() const = 0;\n};\n\nclass Circle : public Shape {\npublic:\n    explicit Circle(double r) : r_(r) {}\n    double area() const override { return 3.14159 * r_ * r_; }\n    const char* name() const override { return \"circle\"; }\n\nprivate:\n    double r_;\n};\n\nclass Square : public Shape {\npublic:\n    explicit Square(double a) : a_(a) {}\n    double area() const override { return a_ * a_; }\n    const char* name() const override { return \"square\"; }\n\nprivate:\n    double a_;\n};\n\nint main() {\n    std::vector<std::unique_ptr<Shape>> shapes;\n    shapes.push_back(std::make_unique<Circle>(1));\n    shapes.push_back(std::make_unique<Square>(2));\n    for (const auto& s : shapes) {\n        std::cout << s->name() << \" \" << s->area() << \"\\n\";\n    }\n    return 0;\n}", "steps": "b4ec0e5149b8754c"}</script><noscript><pre>#include &lt;iostream&gt;
 #include &lt;memory&gt;
@@ -193,16 +193,150 @@ double best_price(double price, const std::vector&lt;std::unique_ptr&lt;Discount
     }
     return best;
 }</pre></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> The vtable, built by hand</span></summary><div><p>What does the compiler do with <code>virtual</code>? It makes one table with addresses of functions per class, the <b>vtable</b>, and puts a pointer to it into each object. You can build this yourself with the means of C:</p>
+<div class="widget"><h3>virtual without virtual</h3><div class="py" data-key="inheritance-cpp-5"><script type="application/json">{"code": "#include <iostream>\n\nstruct Shape;\nstruct Table {\n    double (*area)(const Shape*);\n    const char* (*name)(const Shape*);\n};\nstruct Shape { const Table* table; };\n\nstruct Circle { Shape base; double r; };\nstruct Square { Shape base; double a; };\n\ndouble circle_area(const Shape* s) { auto c = reinterpret_cast<const Circle*>(s); return 3.14159 * c->r * c->r; }\ndouble square_area(const Shape* s) { auto q = reinterpret_cast<const Square*>(s); return q->a * q->a; }\nconst Table circle_table = {circle_area, [](const Shape*) { return \"circle\"; }};\nconst Table square_table = {square_area, [](const Shape*) { return \"square\"; }};\n\nstruct Real { virtual double area() const = 0; virtual ~Real() = default; };\n\nint main() {\n    Circle c{{&circle_table}, 1};\n    Square q{{&square_table}, 2};\n    for (const Shape* s : {&c.base, &q.base}) {\n        std::cout << s->table->name(s) << \" \" << s->table->area(s) << \"\\n\";\n    }\n    std::cout << \"an object with virtual functions has at least \" << sizeof(Real) / sizeof(void*) << \" pointer inside\\n\";\n    return 0;\n}", "steps": "3fa627cd2134a848"}</script><noscript><pre>#include &lt;iostream&gt;
+
+struct Shape;
+struct Table {
+    double (*area)(const Shape*);
+    const char* (*name)(const Shape*);
+};
+struct Shape { const Table* table; };
+
+struct Circle { Shape base; double r; };
+struct Square { Shape base; double a; };
+
+double circle_area(const Shape* s) { auto c = reinterpret_cast&lt;const Circle*&gt;(s); return 3.14159 * c-&gt;r * c-&gt;r; }
+double square_area(const Shape* s) { auto q = reinterpret_cast&lt;const Square*&gt;(s); return q-&gt;a * q-&gt;a; }
+const Table circle_table = {circle_area, [](const Shape*) { return &quot;circle&quot;; }};
+const Table square_table = {square_area, [](const Shape*) { return &quot;square&quot;; }};
+
+struct Real { virtual double area() const = 0; virtual ~Real() = default; };
+
+int main() {
+    Circle c{{&amp;circle_table}, 1};
+    Square q{{&amp;square_table}, 2};
+    for (const Shape* s : {&amp;c.base, &amp;q.base}) {
+        std::cout &lt;&lt; s-&gt;table-&gt;name(s) &lt;&lt; &quot; &quot; &lt;&lt; s-&gt;table-&gt;area(s) &lt;&lt; &quot;\n&quot;;
+    }
+    std::cout &lt;&lt; &quot;an object with virtual functions has at least &quot; &lt;&lt; sizeof(Real) / sizeof(void*) &lt;&lt; &quot; pointer inside\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>s-&gt;table-&gt;area(s)</code>: follow a pointer, read an address, jump there. That's a virtual call. It takes about 1 to 3 nanoseconds, and above all, the compiler can't insert the function directly, as it doesn't know which one it will be. In a loop over millions of tiny objects you notice it, and almost nowhere else.</p>
+<p>And now slicing becomes clear as well: <code>Animal copy = dog;</code> makes an <i>Animal</i>, with the table of Animal.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Liskov: when is a square a rectangle?</span></summary><div><p>In mathematics, every square is a rectangle. In a program, <code>class Square : public Rectangle</code> is a famous mistake:</p>
+<div class="widget"><h3>It looked so logical</h3><div class="py" data-key="inheritance-cpp-6"><script type="application/json">{"code": "#include <iostream>\n\nclass Rectangle {\npublic:\n    virtual ~Rectangle() = default;\n    virtual void set_width(int w) { w_ = w; }\n    virtual void set_height(int h) { h_ = h; }\n    int area() const { return w_ * h_; }\nprotected:\n    int w_ = 0, h_ = 0;\n};\n\nclass Square : public Rectangle {\npublic:\n    void set_width(int w) override { w_ = h_ = w; }\n    void set_height(int h) override { w_ = h_ = h; }\n};\n\nvoid stretch(Rectangle& r) {\n    r.set_width(5);\n    r.set_height(4);\n    std::cout << \"expected 20, got \" << r.area() << \"\\n\";\n}\n\nint main() {\n    Rectangle r;\n    Square s;\n    stretch(r);\n    stretch(s);\n    return 0;\n}", "steps": "bab33c1cd3865888"}</script><noscript><pre>#include &lt;iostream&gt;
+
+class Rectangle {
+public:
+    virtual ~Rectangle() = default;
+    virtual void set_width(int w) { w_ = w; }
+    virtual void set_height(int h) { h_ = h; }
+    int area() const { return w_ * h_; }
+protected:
+    int w_ = 0, h_ = 0;
+};
+
+class Square : public Rectangle {
+public:
+    void set_width(int w) override { w_ = h_ = w; }
+    void set_height(int h) override { w_ = h_ = h; }
+};
+
+void stretch(Rectangle&amp; r) {
+    r.set_width(5);
+    r.set_height(4);
+    std::cout &lt;&lt; &quot;expected 20, got &quot; &lt;&lt; r.area() &lt;&lt; &quot;\n&quot;;
+}
+
+int main() {
+    Rectangle r;
+    Square s;
+    stretch(r);
+    stretch(s);
+    return 0;
+}</pre></noscript></div></div>
+<p><code>stretch</code> relies on width and height being independent. Square breaks this expectation. Barbara Liskov made it a rule in 1987: <b>everything that holds for the base class has to hold for the derived one, too.</b> It's not about the meaning of the words, but about the <i>behaviour</i> that callers may rely on. (If the objects couldn't be changed, a square would be a perfectly fine rectangle.)</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Non-virtual interface</span></summary><div><p>A pattern used in the library itself: the public function is <i>not</i> virtual, and calls a private virtual one. So the base class keeps control of what always has to happen before and after:</p>
+<div class="widget"><h3>The base class keeps the frame</h3><div class="py" data-key="inheritance-cpp-7"><script type="application/json">{"code": "#include <iostream>\n#include <stdexcept>\n\nclass Export {\npublic:\n    virtual ~Export() = default;\n    void save(const std::string& data) {\n        if (data.empty()) throw std::invalid_argument(\"nothing to save\");\n        std::cout << \"<\" ;\n        write(data);\n        std::cout << \">\\n\";\n    }\nprivate:\n    virtual void write(const std::string& data) = 0;\n};\n\nclass Loud : public Export {\n    void write(const std::string& d) override { for (char c : d) std::cout << static_cast<char>(std::toupper(c)); }\n};\n\nint main() {\n    Loud l;\n    l.save(\"hello\");\n    return 0;\n}", "steps": "5ea59659fd778ac3"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;stdexcept&gt;
+
+class Export {
+public:
+    virtual ~Export() = default;
+    void save(const std::string&amp; data) {
+        if (data.empty()) throw std::invalid_argument(&quot;nothing to save&quot;);
+        std::cout &lt;&lt; &quot;&lt;&quot; ;
+        write(data);
+        std::cout &lt;&lt; &quot;&gt;\n&quot;;
+    }
+private:
+    virtual void write(const std::string&amp; data) = 0;
+};
+
+class Loud : public Export {
+    void write(const std::string&amp; d) override { for (char c : d) std::cout &lt;&lt; static_cast&lt;char&gt;(std::toupper(c)); }
+};
+
+int main() {
+    Loud l;
+    l.save(&quot;hello&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>A derived class can <i>replace</i> a private virtual function without being able to <i>call</i> it. No derived class can forget the check.</p></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Accounts with rules</h3><p>Write an abstract class <code>Account</code> with <code>bool withdraw(double x)</code> (not virtual) and <code>double balance()</code>. <code>withdraw</code> refuses amounts ≤ 0, otherwise it asks the private virtual function <code>double limit() const</code> how far the balance may go down, and withdraws if it's enough. Derive <code>Basic</code> (limit 0) and <code>Credit(double start, double credit)</code> (limit −credit). <code>Basic(double start)</code>.</p><div class="py" data-key="inheritance-cpp-8"><script type="application/json">{"code": "#include <type_traits>\n\nclass Account {\npublic:\n    explicit Account(double start) : balance_(start) {}\n    virtual ~Account() = default;\n    double balance() const { return balance_; }\n\nprivate:\n    double balance_;\n};", "tests": "do: Basic b(100); Credit c(100, 50); Account& x = b; Account& y = c;\n!x.withdraw(101)\nx.withdraw(100)\nx.balance() == 0.0\n!x.withdraw(-5)\ny.withdraw(150)\ny.balance() == -50.0\n!y.withdraw(1)\nstd::is_abstract_v<Account>\nuses: override"}</script><noscript><pre>#include &lt;type_traits&gt;
+
+class Account {
+public:
+    explicit Account(double start) : balance_(start) {}
+    virtual ~Account() = default;
+    double balance() const { return balance_; }
+
+private:
+    double balance_;
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;type_traits&gt;
+
+class Account {
+public:
+    explicit Account(double start) : balance_(start) {}
+    virtual ~Account() = default;
+    double balance() const { return balance_; }
+    bool withdraw(double x) {
+        if (x &lt;= 0 || balance_ - x &lt; limit()) return false;
+        balance_ -= x;
+        return true;
+    }
+
+private:
+    virtual double limit() const = 0;
+    double balance_;
+};
+
+class Basic : public Account {
+public:
+    explicit Basic(double start) : Account(start) {}
+private:
+    double limit() const override { return 0; }
+};
+
+class Credit : public Account {
+public:
+    Credit(double start, double credit) : Account(start), credit_(credit) {}
+private:
+    double limit() const override { return -credit_; }
+    double credit_;
+};</pre><p>The variable part is a single number, so the derived classes consist of nearly nothing. Honestly: then one class with a member <code>limit_</code> would be even better. Before every inheritance, ask yourself whether the difference is <i>behaviour</i> or just a <i>value</i>.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>A derived class is a special kind of its base</li><li>virtual: the real type of the object decides</li><li>Write override, and a virtual destructor</li><li>Use references or smart pointers, never copies</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/checkpoint-4.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/composition-and-variant.html"><span>Is inheritance the answer?</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/course-widgets-3.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/course-widgets-3.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

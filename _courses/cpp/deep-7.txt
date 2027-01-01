@@ -1,0 +1,677 @@
+=== plan-the-calculator
+[[deep Error messages that point to the place]]
+“something is missing here” is friendly, but where is *here*? Good compilers show the line and put a mark under the place. All it takes is one more number per token: its position in the text.
+
+[[run With a pointer to the place]]
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+struct Problem : std::runtime_error {
+    std::size_t at;
+    Problem(const std::string& what, std::size_t at) : std::runtime_error(what), at(at) {}
+};
+
+void check(const std::string& s) {
+    int open = 0;
+    for (std::size_t i = 0; i < s.size(); i++) {
+        if (s[i] == '(') open++;
+        if (s[i] == ')' && --open < 0) throw Problem("this bracket was never opened", i);
+        if (std::string("0123456789+-*/(). ").find(s[i]) == std::string::npos) throw Problem("I don't know this sign", i);
+    }
+    if (open > 0) throw Problem("a ) is missing", s.size());
+}
+
+int main() {
+    for (std::string s : {"2 * (3 + 4))", "12 $ 4", "(1 + 2"}) {
+        try {
+            check(s);
+        } catch (const Problem& p) {
+            std::cout << s << "\n" << std::string(p.at, ' ') << "^ " << p.what() << "\n";
+        }
+    }
+    return 0;
+}
+[[/run]]
+
+An exception class of your own can carry anything that the one who catches it needs. Languages are remembered for their error messages: Elm and Rust have made them their trademark, and since then C++ compilers and Python have become much better at them, too.
+[[/deep]]
+
+[[deep Is a tokeniser a machine?]]
+Our tokeniser decides by the first character what's coming, and then reads as long as it fits. In theory, it's a **finite automaton**: a few states, and a table that says which character leads from where to where. Each token can be described by a regular expression: a number is `[0-9]+(\.[0-9]+)?`, a name is `[a-z][a-z0-9]*`. Tools such as *flex* generate the program from such expressions.
+
+A finite automaton can't *count*. So it can't decide whether brackets match at any depth. For this you need a stack or recursion, and that's exactly the border between the tokeniser and the parser. (The linguist Noam Chomsky described this hierarchy in 1956, when thinking about human languages.)
+[[/deep]]
+=== build-the-parser
+[[deep Another way: precedence as a number]]
+With 15 levels of precedence, as in C++, you'd need 15 functions that call each other. **Precedence climbing** (Vaughan Pratt, 1973) makes do with one: each operator has a number, and the function gets the minimum strength that it may take:
+
+[[run One function for all levels]]
+#include <cmath>
+#include <iostream>
+#include <map>
+#include <string>
+
+struct Op { int strength; bool right; double (*f)(double, double); };
+const std::map<char, Op> ops = {
+    {'+', {1, false, [](double a, double b) { return a + b; }}}, {'-', {1, false, [](double a, double b) { return a - b; }}},
+    {'*', {2, false, [](double a, double b) { return a * b; }}}, {'/', {2, false, [](double a, double b) { return a / b; }}},
+    {'^', {3, true, [](double a, double b) { return std::pow(a, b); }}},
+};
+
+class Parser {
+public:
+    explicit Parser(std::string s) : s_(std::move(s)) {}
+    double expression(int least = 1) {
+        double left = atom();
+        while (true) {
+            auto it = ops.find(peek());
+            if (it == ops.end() || it->second.strength < least) return left;
+            at_++;
+            const Op& op = it->second;
+            left = op.f(left, expression(op.right ? op.strength : op.strength + 1));
+        }
+    }
+
+private:
+    char peek() {
+        while (at_ < s_.size() && s_[at_] == ' ') at_++;
+        return at_ < s_.size() ? s_[at_] : '\0';
+    }
+    double atom() {
+        if (peek() == '(') {
+            at_++;
+            double v = expression();
+            peek();
+            at_++;
+            return v;
+        }
+        std::size_t used = 0;
+        double v = std::stod(s_.substr(at_), &used);
+        at_ += used;
+        return v;
+    }
+    std::string s_;
+    std::size_t at_ = 0;
+};
+
+int main() {
+    for (std::string s : {"2 + 3 * 4", "10 - 4 - 3", "2 ^ 3 ^ 2", "2 * (1 + 2) ^ 2 - 1"}) std::cout << s << " = " << Parser(s).expression() << "\n";
+    return 0;
+}
+[[/run]]
+
+The decisive spot is `strength + 1`: for operators that work from left to right, the right side may only contain *stronger* ones. So in `10 - 4 - 3`, the second minus isn't taken by the inner call, but stays for the loop. A new operator is now one line in a table. Python's own parser, clang and many others use this for expressions.
+[[/deep]]
+=== calculator-with-a-tree | A tree instead of a number | Formulas that the computer can rearrange | 0 | tree | after:build-the-parser
+Our parser calculates while reading. So afterwards, the formula is gone. If it builds a **tree** instead, you can do anything with it: calculate with many values of x, simplify, print, and even find the derivative. This is how WolframAlpha, SymPy and the machine learning libraries begin.
+
+[[goals: Represent a formula as a tree of variants | Write functions by recursion over the tree | Derive and simplify symbolically]]
+
+## The tree
+A formula is a number, or a variable, or an operation with two formulas. So it contains itself, and for this we need a pointer. A `shared_ptr<const …>` fits well: nothing is ever changed, so parts may be used in several places.
+
+[[run Build, calculate, print]]
+#include <cmath>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <variant>
+
+struct Node;
+using Formula = std::shared_ptr<const Node>;
+
+struct Number { double v; };
+struct Variable {};
+struct Operation { char sign; Formula a, b; };
+struct Node { std::variant<Number, Variable, Operation> kind; };
+
+Formula num(double v) { return std::make_shared<Node>(Number{v}); }
+Formula x() { return std::make_shared<Node>(Variable{}); }
+Formula op(char c, Formula a, Formula b) { return std::make_shared<Node>(Operation{c, std::move(a), std::move(b)}); }
+
+double value(const Formula& f, double at) {
+    if (auto* n = std::get_if<Number>(&f->kind)) return n->v;
+    if (std::holds_alternative<Variable>(f->kind)) return at;
+    const auto& o = std::get<Operation>(f->kind);
+    double a = value(o.a, at), b = value(o.b, at);
+    switch (o.sign) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/': return a / b;
+        default: return std::pow(a, b);
+    }
+}
+
+int strength(char c) { return c == '+' || c == '-' ? 1 : c == '*' || c == '/' ? 2 : 3; }
+
+std::string text(const Formula& f, int outside = 0) {
+    if (auto* n = std::get_if<Number>(&f->kind)) {
+        std::string s = std::to_string(n->v);
+        s.erase(s.find_last_not_of('0') + 1);
+        if (s.back() == '.') s.pop_back();
+        return n->v < 0 && outside > 0 ? "(" + s + ")" : s;
+    }
+    if (std::holds_alternative<Variable>(f->kind)) return "x";
+    const auto& o = std::get<Operation>(f->kind);
+    int p = strength(o.sign);
+    std::string s = text(o.a, o.sign == '^' ? p + 1 : p) + " " + o.sign + " " + text(o.b, o.sign == '^' ? p : p + 1);
+    return p < outside ? "(" + s + ")" : s;
+}
+
+int main() {
+    Formula f = op('*', op('+', x(), num(1)), op('^', x(), num(2)));
+    std::cout << text(f) << "\n";
+    for (double v : {0.0, 1.0, 2.5}) std::cout << "x = " << v << ": " << value(f, v) << "\n";
+    return 0;
+}
+[[/run]]
+
+`text` puts brackets only where they're needed. For this, it gets told how strongly the operator *outside* binds. It's the parser turned upside down.
+
+[[check: Why does `text(o.b, p + 1)` demand more strength on the right than on the left? || A typo | *So that a − (b − c) keeps its brackets, while (a − b) − c doesn't need any | For the spaces || On the right, an operator of the same strength needs brackets, as we calculate from left to right.]]
+
+## Derive
+You know the rules from school. Each becomes one line:
+
+| f | f′
+| a number | 0
+| x | 1
+| a + b | a′ + b′
+| a · b | a′ · b + a · b′
+| a / b | (a′ · b − a · b′) / b²
+| aⁿ (n a number) | n · aⁿ⁻¹ · a′
+
+[[run The computer does your homework]]
+[[file formula.hpp]]
+#pragma once
+#include <cmath>
+#include <memory>
+#include <string>
+#include <variant>
+struct Node;
+using Formula = std::shared_ptr<const Node>;
+struct Number { double v; };
+struct Variable {};
+struct Operation { char sign; Formula a, b; };
+struct Node { std::variant<Number, Variable, Operation> kind; };
+inline Formula num(double v) { return std::make_shared<Node>(Number{v}); }
+inline Formula x() { return std::make_shared<Node>(Variable{}); }
+inline Formula op(char c, Formula a, Formula b) { return std::make_shared<Node>(Operation{c, std::move(a), std::move(b)}); }
+inline double value(const Formula& f, double at) {
+    if (auto* n = std::get_if<Number>(&f->kind)) return n->v;
+    if (std::holds_alternative<Variable>(f->kind)) return at;
+    const auto& o = std::get<Operation>(f->kind); double a = value(o.a, at), b = value(o.b, at);
+    switch (o.sign) { case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; default: return std::pow(a, b); }
+}
+inline std::string text(const Formula& f, int outside = 0) {
+    if (auto* n = std::get_if<Number>(&f->kind)) { std::string s = std::to_string(n->v); s.erase(s.find_last_not_of('0') + 1); if (s.back() == '.') s.pop_back(); return n->v < 0 && outside > 0 ? "(" + s + ")" : s; }
+    if (std::holds_alternative<Variable>(f->kind)) return "x";
+    const auto& o = std::get<Operation>(f->kind); int p = o.sign == '+' || o.sign == '-' ? 1 : o.sign == '^' ? 3 : 2;
+    std::string s = text(o.a, o.sign == '^' ? p + 1 : p) + " " + o.sign + " " + text(o.b, o.sign == '^' ? p : p + 1);
+    return p < outside ? "(" + s + ")" : s;
+}
+[[start]]
+#include <iostream>
+#include "formula.hpp"
+
+Formula derive(const Formula& f) {
+    if (std::holds_alternative<Number>(f->kind)) return num(0);
+    if (std::holds_alternative<Variable>(f->kind)) return num(1);
+    const auto& [sign, a, b] = std::get<Operation>(f->kind);
+    switch (sign) {
+        case '+':
+        case '-': return op(sign, derive(a), derive(b));
+        case '*': return op('+', op('*', derive(a), b), op('*', a, derive(b)));
+        case '/': return op('/', op('-', op('*', derive(a), b), op('*', a, derive(b))), op('^', b, num(2)));
+        default: {
+            double n = std::get<Number>(b->kind).v;
+            return op('*', op('*', num(n), op('^', a, num(n - 1))), derive(a));
+        }
+    }
+}
+
+bool is(const Formula& f, double v) { auto* n = std::get_if<Number>(&f->kind); return n && n->v == v; }
+
+Formula simplify(const Formula& f) {
+    auto* o = std::get_if<Operation>(&f->kind);
+    if (!o) return f;
+    Formula a = simplify(o->a), b = simplify(o->b);
+    char c = o->sign;
+    if (std::holds_alternative<Number>(a->kind) && std::holds_alternative<Number>(b->kind)) return num(value(op(c, a, b), 0));
+    if (is(a, 0) && c == '+') return b;
+    if (is(b, 0) && (c == '+' || c == '-')) return a;
+    if (c == '*' && (is(a, 0) || is(b, 0))) return num(0);
+    if (c == '*' && is(a, 1)) return b;
+    if (is(b, 1) && (c == '*' || c == '/' || c == '^')) return a;
+    return op(c, a, b);
+}
+
+int main() {
+    Formula f = op('+', op('*', num(3), op('^', x(), num(2))), op('*', num(5), x()));
+    Formula d = derive(f);
+    std::cout << "f  = " << text(f) << "\n";
+    std::cout << "f' = " << text(d) << "\n";
+    std::cout << "   = " << text(simplify(d)) << "\n";
+
+    double h = 1e-6, at = 2;
+    std::cout << "check at 2: " << value(d, at) << " and " << (value(f, at + h) - value(f, at - h)) / (2 * h) << "\n";
+    return 0;
+}
+[[/run]]
+
+The derivative is correct, but clumsy, and `simplify` cleans up after it. The last line is a wonderful test: it compares the rule with the difference quotient, so with a completely different way of calculating.
+
+Notice the `b` in `op('*', derive(a), b)`: the same subtree is used again, without copying. That's what `shared_ptr<const Node>` makes possible.
+
+[[deep That's how neural networks learn]]
+PyTorch builds just such a tree while calculating (a graph, to be exact), and walks through it backwards in order to get the derivatives with respect to *all* the weights at once (*backpropagation*). It doesn't calculate a formula for the derivative, but its *value*. This avoids the main problem of our method: the formulas for derivatives explode. Try `derive(derive(derive(f)))` for a fraction.
+
+In C++ there's an even shorter trick, **dual numbers**: a type with a value *and* a derivative, for which `+` and `*` are defined by the rules above. Put it into any template function, and out comes the derivative as well. You can build it in the exercise below.
+[[/deep]]
+
+[[deep When are two formulas the same?]]
+`2 * x` and `x + x` are equal, but our tree doesn't know that. In general, it's even *provably impossible* to decide for any two formulas (with sine, absolute value and so on) whether they're always equal: Daniel Richardson proved this in 1968. So practical systems bring formulas into a *normal form* (polynomials, for example, sorted by powers), or try out a few random values. If both match in ten places, they're almost certainly equal.
+[[/deep]]
+
+## Exercises
+[[try Core | Dual numbers]]
+Write a struct `Dual` with `v` (value) and `d` (derivative), and `+`, `-`, `*`, `/` by the rules for derivatives. Ordinary numbers should be usable directly (derivative 0). Then `slope(f, x)`: the derivative of any template function at x. Call f with `Dual{x, 1}`.
+[[start]]
+struct Dual {
+    double v = 0, d = 0;
+    Dual(double v, double d = 0) : v(v), d(d) {}
+};
+
+double slope(auto f, double x) {
+    return 0;
+}
+[[tests]]
+slope([](auto x) { return x * x * x; }, 2) == 12.0
+slope([](auto x) { return 3 * x * x + 5 * x - 7; }, 1) == 11.0
+slope([](auto x) { return 1 / x; }, 2) == -0.25
+slope([](auto x) { auto y = x; for (int i = 0; i < 3; i++) y = y * 2 + 1; return y; }, 5) == 8.0
+[[sol]]
+struct Dual {
+    double v = 0, d = 0;
+    Dual(double v, double d = 0) : v(v), d(d) {}
+};
+
+Dual operator+(Dual a, Dual b) { return {a.v + b.v, a.d + b.d}; }
+Dual operator-(Dual a, Dual b) { return {a.v - b.v, a.d - b.d}; }
+Dual operator*(Dual a, Dual b) { return {a.v * b.v, a.d * b.v + a.v * b.d}; }
+Dual operator/(Dual a, Dual b) { return {a.v / b.v, (a.d * b.v - a.v * b.d) / (b.v * b.v)}; }
+
+double slope(auto f, double x) {
+    return f(Dual{x, 1}).d;
+}
+---
+The last test contains a loop: no formula anywhere, and yet an exact derivative. It's not an approximation like the difference quotient. This is called *automatic differentiation*, and it's one of the most useful ideas in scientific computing.
+[[/try]]
+
+[[try Core | How deep, how large?]]
+Write `int height(const Formula& f)` (a number or x has height 1), and `Formula replace(const Formula& f, const Formula& by)`, which replaces every x by another formula. What doesn't contain an x should be *used again*, not copied.
+[[file formula.hpp]]
+#pragma once
+#include <memory>
+#include <variant>
+struct Node;
+using Formula = std::shared_ptr<const Node>;
+struct Number { double v; };
+struct Variable {};
+struct Operation { char sign; Formula a, b; };
+struct Node { std::variant<Number, Variable, Operation> kind; };
+inline Formula num(double v) { return std::make_shared<Node>(Number{v}); }
+inline Formula x() { return std::make_shared<Node>(Variable{}); }
+inline Formula op(char c, Formula a, Formula b) { return std::make_shared<Node>(Operation{c, std::move(a), std::move(b)}); }
+[[start]]
+#include "formula.hpp"
+#include <algorithm>
+
+int height(const Formula& f) {
+    return 1;
+}
+
+Formula replace(const Formula& f, const Formula& by) {
+    return f;
+}
+[[tests]]
+do: auto fixed = op('+', num(1), num(2)); auto f = op('*', fixed, x()); auto g = replace(f, op('-', x(), num(3)));
+height(num(5)) == 1
+height(f) == 3
+do: const auto& top = std::get<Operation>(g->kind);
+top.a == fixed
+std::get<Operation>(top.b->kind).sign == '-'
+replace(fixed, num(9)) == fixed
+[[sol]]
+#include "formula.hpp"
+#include <algorithm>
+
+int height(const Formula& f) {
+    auto* o = std::get_if<Operation>(&f->kind);
+    return o ? 1 + std::max(height(o->a), height(o->b)) : 1;
+}
+
+Formula replace(const Formula& f, const Formula& by) {
+    if (std::holds_alternative<Variable>(f->kind)) return by;
+    auto* o = std::get_if<Operation>(&f->kind);
+    if (!o) return f;
+    Formula a = replace(o->a, by), b = replace(o->b, by);
+    return a == o->a && b == o->b ? f : op(o->sign, a, b);
+}
+---
+`==` of two `shared_ptr`s compares the addresses: is it the same node? Only the path from the root to an x is built anew. Git stores your files in exactly this way: a new version shares everything that hasn't changed.
+[[/try]]
+
+[[sum: Whoever keeps the tree can do more than calculate | Each function follows the shape of the data: one case per kind | Nothing changes, so parts can be shared | Test a symbolic result with a numerical one]]
+=== finish-the-calculator
+[[deep Test a program that talks]]
+How do you test a program that reads from `cin` and writes to `cout`? By *not* using them directly. Every stream can be a parameter:
+
+[[code]]
+void talk(std::istream& in, std::ostream& out);
+
+int main() { talk(std::cin, std::cout); }
+
+// in the test:
+std::istringstream in("r = 2\nr * 3\n");
+std::ostringstream out;
+talk(in, out);
+assert(out.str() == "> 2\n> 6\n> bye\n");
+[[/code]]
+
+Make the edges of your program replaceable, and everything can be tested. The same applies to the clock, to random numbers and to the network.
+
+For larger projects, take a framework: **Catch2**, **GoogleTest** or **doctest**. A test then reads `CHECK(Parser("2+3*4", m).run() == 14);`. And let the sanitizers run with it: `-fsanitize=address,undefined`.
+[[/deep]]
+
+[[deep The tools of a C++ project]]
+| Task | Tool
+| build | CMake, often with Ninja
+| libraries from others | vcpkg, Conan, or CMake's FetchContent
+| formatting | clang-format
+| finds suspicious places | clang-tidy, and all warnings with `-Wall -Wextra`
+| finds memory errors | AddressSanitizer, UBSan, ThreadSanitizer, Valgrind
+| finds the slow place | perf, Instruments, VTune
+| debugging | gdb, lldb, or your editor
+| tries out random input | libFuzzer
+
+With **fuzzing**, a program generates millions of inputs and watches which ones reach new places in the code. For a parser like ours, it's the ideal test: one function that gets a text and mustn't crash, whatever it is. Google's OSS-Fuzz has found over ten thousand security holes in free software in this way.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A program that can be tested]]
+Write `void talk(std::istream& in, std::ostream& out)`: for each line, a command. `add N` adds to the sum, `show` prints the sum, `quit` ends. Anything else, and `add` without a number, prints `?`. Each output is on a line of its own. It also ends if the input ends.
+[[start]]
+#include <iostream>
+#include <sstream>
+#include <string>
+
+void talk(std::istream& in, std::ostream& out) {
+}
+[[tests]]
+do: auto run = [](const std::string& s) { std::istringstream in(s); std::ostringstream out; talk(in, out); return out.str(); };
+run("add 2\nadd 3\nshow\n") == "5\n"
+run("show\nquit\nshow\n") == "0\n"
+run("add x\nhello\nadd 1\nshow") == "?\n?\n1\n"
+run("") == ""
+[[sol]]
+#include <iostream>
+#include <sstream>
+#include <string>
+
+void talk(std::istream& in, std::ostream& out) {
+    int sum = 0, n;
+    std::string line, word;
+    while (std::getline(in, line)) {
+        std::istringstream words(line);
+        words >> word;
+        if (word == "add" && words >> n) sum += n;
+        else if (word == "show") out << sum << "\n";
+        else if (word == "quit") return;
+        else out << "?\n";
+    }
+}
+---
+`std::istream` is a base class of `cin`, of files and of `istringstream`: inheritance where it really fits. First read the whole line, and then take it apart: so a mistake in one line never disturbs the next one.
+[[/try]]
+[[/deep]]
+=== ray-tracer | A picture out of nothing | A ray tracer, from the first point to the mirror | 0 | screen | after:finish-the-calculator
+As a second project, something for the eyes: a program that calculates a picture with light, shadow and reflection. Films by Pixar are made like this in principle, and here it fits into about 100 lines. Operators, `optional`, classes and a bit of geometry, everything together.
+
+[[goals: Use your own vector type for geometry | Find the point where a ray hits a sphere | Combine light, shadow and reflection]]
+
+## The idea
+In reality, light flies from the lamp onto things, and some of it into the eye. Nearly all of it misses the eye, so calculating that would be a waste. We turn it around: from the eye, we send one **ray** through each point of the picture, and ask: what does it hit first, and how bright is it there?
+
+A ray is a starting point and a direction: P(t) = O + t · D. A sphere with the centre C and the radius r consists of all points with |P − C|² = r². Put one into the other, and you get a quadratic equation for t:
+
+t² + 2t · (D · (O − C)) + |O − C|² − r² = 0 (if D has the length 1)
+
+No solution: missed. Two solutions: in at the front and out at the back. We need the smallest positive t.
+
+[[run A sphere with light]]
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <optional>
+#include <string>
+
+struct Vec { double x = 0, y = 0, z = 0; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec unit(Vec a) { return 1 / std::sqrt(dot(a, a)) * a; }
+
+struct Ray { Vec from, to; };
+struct Sphere {
+    Vec centre;
+    double r;
+    std::optional<double> hit(const Ray& ray) const {
+        Vec v = ray.from - centre;
+        double b = dot(ray.to, v), d = b * b - dot(v, v) + r * r;
+        if (d < 0) return std::nullopt;
+        double t = -b - std::sqrt(d);
+        if (t > 1e-6) return t;
+        return std::nullopt;
+    }
+};
+
+int main() {
+    const std::string shades = " .:-=+*#%@";
+    Sphere ball{{0, 0, 5}, 1.6};
+    Vec light = unit({-1, 1, -1});
+    for (int row = 0; row < 22; row++) {
+        for (int col = 0; col < 60; col++) {
+            Ray ray{{0, 0, 0}, unit({(col - 30) / 45.0, (11 - row) / 22.0, 1})};
+            char c = ' ';
+            if (auto t = ball.hit(ray)) {
+                Vec p = ray.from + *t * ray.to;
+                Vec normal = unit(p - ball.centre);
+                double bright = std::max(0.0, dot(normal, light));
+                c = shades[1 + static_cast<int>(bright * 8.99)];
+            }
+            std::cout << c;
+        }
+        std::cout << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+The brightness comes from **Lambert's law** of 1760: a surface facing the light gets most of it, and one at an angle gets less, by the cosine of the angle. And the scalar product of two vectors of length 1 *is* the cosine. So `dot(normal, light)` is the whole physics of light here.
+
+[[check: Why `max(0, …)`? || Against rounding errors | *If the surface faces away from the light, the cosine is negative, and it's simply dark there | So that the index fits || Negative light doesn't exist.]]
+
+## Several things, shadows and mirrors
+Three additions make a toy into a picture:
+
+- **Several things**: take the hit with the smallest t.
+- **Shadow**: from the point that was hit, send another ray *to the light*. If it hits something on the way, the point is in the shadow.
+- **Reflection**: send a ray in the mirrored direction, and ask the same function which brightness it finds. Recursion!
+
+[[run The scene]]
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <vector>
+
+struct Vec { double x = 0, y = 0, z = 0; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec unit(Vec a) { return 1 / std::sqrt(dot(a, a)) * a; }
+
+struct Ray { Vec from, to; };
+struct Hit { double t; Vec normal; double colour, mirror; };
+struct Sphere { Vec centre; double r, colour, mirror; };
+
+class Scene {
+public:
+    void add(Sphere s) { spheres_.push_back(s); }
+
+    double brightness(const Ray& ray, int bounces = 4) const {
+        auto h = first_hit(ray);
+        if (!h) return 0.15 + 0.35 * std::max(0.0, ray.to.y);              // the sky
+        Vec p = ray.from + h->t * ray.to;
+        bool shadow = first_hit({p, light_}).has_value();
+        double own = h->colour * (0.12 + (shadow ? 0 : 0.88 * std::max(0.0, dot(h->normal, light_))));
+        if (h->mirror == 0 || bounces == 0) return own;
+        Ray mirrored{p, ray.to - 2 * dot(ray.to, h->normal) * h->normal};
+        return (1 - h->mirror) * own + h->mirror * brightness(mirrored, bounces - 1);
+    }
+
+private:
+    std::optional<Hit> first_hit(const Ray& ray) const {
+        std::optional<Hit> best;
+        for (const auto& s : spheres_) {
+            Vec v = ray.from - s.centre;
+            double b = dot(ray.to, v), d = b * b - dot(v, v) + s.r * s.r;
+            if (d < 0) continue;
+            double t = -b - std::sqrt(d);
+            if (t > 1e-6 && (!best || t < best->t)) best = Hit{t, unit(ray.from + t * ray.to - s.centre), s.colour, s.mirror};
+        }
+        if (ray.to.y < 0) {                                                // the floor, a chessboard at y = -1
+            double t = (-1 - ray.from.y) / ray.to.y;
+            if (t > 1e-6 && t < 40 && (!best || t < best->t)) {
+                Vec p = ray.from + t * ray.to;
+                bool light_tile = (static_cast<int>(std::floor(p.x)) + static_cast<int>(std::floor(p.z))) % 2 == 0;
+                best = Hit{t, {0, 1, 0}, light_tile ? 0.95 : 0.35, 0};
+            }
+        }
+        return best;
+    }
+    std::vector<Sphere> spheres_;
+    Vec light_ = unit({-1, 1.4, -1});
+};
+
+int main() {
+    const std::string shades = " .:-=+*#%@";
+    Scene scene;
+    scene.add({{-1.3, 0, 5}, 1, 1, 0});
+    scene.add({{1.2, 0.2, 6}, 1.2, 0.9, 0.75});
+    for (int row = 0; row < 30; row++) {
+        std::string line;
+        for (int col = 0; col < 78; col++) {
+            Ray ray{{0, 0.6, 0}, unit({(col - 39) / 50.0, (11 - row) / 25.0, 1})};
+            double b = std::clamp(scene.brightness(ray), 0.0, 0.999);
+            line += shades[static_cast<int>(b * shades.size())];
+        }
+        std::cout << line << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+The left ball throws a shadow on the floor, and in the right one the chessboard is reflected. Nobody has programmed “reflection of the floor”. It simply follows, because each ray asks the whole scene.
+
+The `1e-6` is important: due to rounding, the point p may lie a tiny bit *inside* the sphere. Without this minimum distance, the surface would throw a shadow onto itself, and the picture would have dark freckles (“shadow acne”, as it's really called).
+
+[[deep From characters to a real image]]
+On your own computer, write the picture to a file. The simplest format is **PPM**: a header and then three numbers from 0 to 255 per point. Colours are then a `Vec` with red, green and blue.
+
+[[code]]
+std::ofstream out("scene.ppm");
+out << "P3\n" << width << " " << height << "\n255\n";
+for (…) out << red << " " << green << " " << blue << "\n";
+[[/code]]
+
+With 1,920 × 1,080 points there are two million rays, and every one of them is independent of the others: ideal for threads. Divide the lines up between `jthread`s, and on 8 cores it's nearly 8 times as fast.
+[[/deep]]
+
+[[deep How do the professionals do it?]]
+- **Soft shadows, matt reflections, light that bounces off walls**: don't send one ray per point, but hundreds in random directions, and take the mean (*path tracing*, a Monte Carlo method). With few rays, the picture is noisy, and the error falls only with 1/√n.
+- **Millions of triangles instead of two spheres**: testing each ray against each triangle would take forever. So put them into a tree of boxes (*bounding volume hierarchy*): if the ray misses the box, it misses everything in it. That turns n into log n.
+- **Graphics cards** have had their own circuits for exactly this test since 2018.
+[[/deep]]
+
+## Exercises
+[[try Core | Reflect]]
+Write `Vec reflect(Vec d, Vec n)` (n has length 1), and `std::optional<double> hit_plane(Vec from, Vec to, Vec point, Vec n)`: t for the hit with a plane through `point` with the normal n. Parallel (|D · n| < 1e-9) or behind the start (t ≤ 1e-6): no hit.
+[[start]]
+#include <cmath>
+#include <optional>
+
+struct Vec { double x = 0, y = 0, z = 0; bool operator==(const Vec&) const = default; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+Vec reflect(Vec d, Vec n) {
+    return d;
+}
+
+std::optional<double> hit_plane(Vec from, Vec to, Vec point, Vec n) {
+    return std::nullopt;
+}
+[[tests]]
+reflect(Vec{1, -1, 0}, Vec{0, 1, 0}) == Vec{1, 1, 0}
+reflect(Vec{0, 0, 1}, Vec{0, 0, -1}) == Vec{0, 0, -1}
+hit_plane(Vec{0, 2, 0}, Vec{0, -1, 0}, Vec{0, 0, 0}, Vec{0, 1, 0}).value_or(-1) == 2.0
+hit_plane(Vec{0, 2, 0}, Vec{0, -0.5, 1}, Vec{5, -1, 5}, Vec{0, 1, 0}).value_or(-1) == 6.0
+!hit_plane(Vec{0, 2, 0}, Vec{0, 1, 0}, Vec{0, 0, 0}, Vec{0, 1, 0}).has_value()
+!hit_plane(Vec{0, 2, 0}, Vec{1, 0, 0}, Vec{0, 0, 0}, Vec{0, 1, 0}).has_value()
+[[sol]]
+#include <cmath>
+#include <optional>
+
+struct Vec { double x = 0, y = 0, z = 0; bool operator==(const Vec&) const = default; };
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(double k, Vec a) { return {k * a.x, k * a.y, k * a.z}; }
+double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+Vec reflect(Vec d, Vec n) {
+    return d - 2 * dot(d, n) * n;
+}
+
+std::optional<double> hit_plane(Vec from, Vec to, Vec point, Vec n) {
+    double down = dot(to, n);
+    if (std::abs(down) < 1e-9) return std::nullopt;
+    double t = dot(point - from, n) / down;
+    if (t <= 1e-6) return std::nullopt;
+    return t;
+}
+---
+For the plane: (O + tD − P) · n = 0, solved for t. And for the reflection: `dot(d, n)` is the part of d that goes into the surface. Take it away once, and the ray glides along the surface. Take it away twice, and it bounces off.
+[[/try]]
+
+[[ex Challenge]]Your picture has jagged edges (“staircases”). How could you smooth them, and what does it cost?[[sol]]Send several rays per point, slightly shifted within the point (a grid of 2 × 2 or 4 × 4, or random), and take the mean. Points on an edge thus get values in between. It's called *anti-aliasing*, and costs 4 or 16 times as much. Cleverer: first send a single ray everywhere, and only where neighbouring points differ greatly, send more.[[/ex]]
+
+[[read: Peter Shirley: *Ray Tracing in One Weekend*, free online, in C++, with colours, glass and blur]]
+
+[[sum: Send rays from the eye, not from the lamp | Ray and sphere: a quadratic equation | Shadow and reflection are just more rays | optional says elegantly “perhaps hit nothing”]]
+=== checkpoint-7
+What can you do with a tree that our first calculator couldn't? || Add | *Evaluate the same formula for many values, print, simplify or derive it | Read names | Handle brackets || The first one forgets the formula while calculating.
+Why may subtrees be shared between several formulas? || To save time | *They're const, so nobody can change them under your feet | shared_ptr copies them | They may not || What never changes can be shared safely.
+In precedence climbing, `10 - 4 - 3` is right because || the numbers are small | *the right side may only contain stronger operators | minus is special | of the brackets || So the second minus stays for the outer loop.
+How do you check a symbolic derivative? || By reading it | *By comparing it with the difference quotient at a few places | It can't be checked | By deriving twice || Two independent ways, one result.
+Why does a ray tracer send its rays from the eye? || Light does that, too | *Nearly all the light from the lamp never reaches the eye | It looks better | Because of the shadows || Only the useful rays are calculated.
+How does a function that reads from a stream become testable? || With a mouse | *It takes `std::istream&` as a parameter, and the test hands over an istringstream | Not at all | With global variables || Make the edges replaceable.
+What's fuzzing? || Blurring pictures | *Trying out masses of generated inputs, to find crashes | A kind of sorting | Formatting code || Ideal for parsers.

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Numbers without a limit, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="A complete class, from the plan to the test.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/big-numbers.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="big-numbers">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-class-cpp" class=""></i><i data-stop="constructors" class=""></i><i data-stop="raii" class=""></i><i data-stop="operators-cpp" class=""></i><i data-stop="big-numbers" class="now opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/operators-cpp.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-2.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: Classes<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Numbers without a limit</h1>
+<p class="lead"><code>long long</code> ends at about 9 · 10¹⁸. Python just goes on calculating. In this lesson you build a type <code>Big</code> that can do that as well. It's the best exercise for everything in this chapter: an invariant, constructors, operators, and tests.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Plan a class from its invariant</li><li>Implement operators with algorithms from school</li><li>Test a number type with its laws</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-plan">The plan</a></li><li><a href="#does-it-obey-the-laws">Does it obey the laws?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="widget"><h3>First a picture: the Mandelbrot set</h3><div class="py" data-key="big-numbers-1"><script type="application/json">{"code": "#include <iostream>\n\nstruct C { double re = 0, im = 0; };\nC operator+(C a, C b) { return {a.re + b.re, a.im + b.im}; }\nC operator*(C a, C b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }\n\nint main() {\n    for (double y = 1.2; y >= -1.2; y -= 0.12) {\n        for (double x = -2.1; x <= 0.7; x += 0.045) {\n            C z, c{x, y};\n            int n = 0;\n            while (n < 60 && z.re * z.re + z.im * z.im <= 4) { z = z * z + c; n++; }\n            std::cout << \" .:-=+*#%@\"[n == 60 ? 9 : n / 3 % 9];\n        }\n        std::cout << \"\\n\";\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;iostream&gt;
+
+struct C { double re = 0, im = 0; };
+C operator+(C a, C b) { return {a.re + b.re, a.im + b.im}; }
+C operator*(C a, C b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+
+int main() {
+    for (double y = 1.2; y &gt;= -1.2; y -= 0.12) {
+        for (double x = -2.1; x &lt;= 0.7; x += 0.045) {
+            C z, c{x, y};
+            int n = 0;
+            while (n &lt; 60 &amp;&amp; z.re * z.re + z.im * z.im &lt;= 4) { z = z * z + c; n++; }
+            std::cout &lt;&lt; &quot; .:-=+*#%@&quot;[n == 60 ? 9 : n / 3 % 9];
+        }
+        std::cout &lt;&lt; &quot;\n&quot;;
+    }
+    return 0;
+}</pre></noscript></div></div>
+<h2 id="the-plan">The plan</h2>
+<p>How do we store a number with any number of digits? As a vector of digits. But instead of digits from 0 to 9 we take “digits” from 0 to 999,999,999: nine decimal places in one <code>uint32_t</code>. That saves memory, and is about 80 times as fast for multiplying, because 81 small products become a single one.</p>
+<p>The <b>invariant</b>:</p>
+<ol class="steps"><li>The digits are in the vector from the lowest to the highest (so adding at the end is easy).</li><li>Each digit is smaller than 1,000,000,000.</li><li>There are no zeros at the top. The number 0 is an <i>empty</i> vector.</li></ol>
+<p>Thanks to (3), every number has exactly one form, and <code>==</code> may simply compare the vectors.</p>
+<div class="widget"><h3>Add and multiply, as in school</h3><div class="py" data-key="big-numbers-2"><script type="application/json">{"code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nclass Big {\npublic:\n    Big(std::uint64_t n = 0) {\n        for (; n > 0; n /= base) d_.push_back(n % base);\n    }\n\n    Big& operator+=(const Big& o) {\n        d_.resize(std::max(d_.size(), o.d_.size()));\n        std::uint64_t carry = 0;\n        for (std::size_t i = 0; i < d_.size(); i++) {\n            std::uint64_t s = carry + d_[i] + (i < o.d_.size() ? o.d_[i] : 0);\n            d_[i] = s % base;\n            carry = s / base;\n        }\n        if (carry > 0) d_.push_back(carry);\n        return *this;\n    }\n\n    friend Big operator*(const Big& a, const Big& b) {\n        Big r;\n        r.d_.resize(a.d_.size() + b.d_.size());\n        for (std::size_t i = 0; i < a.d_.size(); i++) {\n            std::uint64_t carry = 0;\n            for (std::size_t j = 0; j < b.d_.size() || carry > 0; j++) {\n                std::uint64_t s = r.d_[i + j] + carry;\n                if (j < b.d_.size()) s += std::uint64_t{a.d_[i]} * b.d_[j];\n                r.d_[i + j] = s % base;\n                carry = s / base;\n            }\n        }\n        while (!r.d_.empty() && r.d_.back() == 0) r.d_.pop_back();\n        return r;\n    }\n\n    friend Big operator+(Big a, const Big& b) { return a += b; }\n    bool operator==(const Big&) const = default;\n\n    std::string text() const {\n        if (d_.empty()) return \"0\";\n        std::string s = std::to_string(d_.back());\n        for (std::size_t i = d_.size() - 1; i-- > 0;) {\n            std::string part = std::to_string(d_[i]);\n            s += std::string(9 - part.size(), '0') + part;\n        }\n        return s;\n    }\n\nprivate:\n    static constexpr std::uint32_t base = 1'000'000'000;\n    std::vector<std::uint32_t> d_;\n};\n\nint main() {\n    Big f = 1;\n    for (int k = 2; k <= 50; k++) f = f * k;\n    std::cout << \"50! = \" << f.text() << \"\\n\";\n\n    Big a = 0, b = 1;\n    for (int i = 0; i < 300; i++) { Big c = a + b; a = b; b = c; }\n    std::cout << \"F(300) = \" << a.text() << \"\\n\";\n    return 0;\n}"}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+class Big {
+public:
+    Big(std::uint64_t n = 0) {
+        for (; n &gt; 0; n /= base) d_.push_back(n % base);
+    }
+
+    Big&amp; operator+=(const Big&amp; o) {
+        d_.resize(std::max(d_.size(), o.d_.size()));
+        std::uint64_t carry = 0;
+        for (std::size_t i = 0; i &lt; d_.size(); i++) {
+            std::uint64_t s = carry + d_[i] + (i &lt; o.d_.size() ? o.d_[i] : 0);
+            d_[i] = s % base;
+            carry = s / base;
+        }
+        if (carry &gt; 0) d_.push_back(carry);
+        return *this;
+    }
+
+    friend Big operator*(const Big&amp; a, const Big&amp; b) {
+        Big r;
+        r.d_.resize(a.d_.size() + b.d_.size());
+        for (std::size_t i = 0; i &lt; a.d_.size(); i++) {
+            std::uint64_t carry = 0;
+            for (std::size_t j = 0; j &lt; b.d_.size() || carry &gt; 0; j++) {
+                std::uint64_t s = r.d_[i + j] + carry;
+                if (j &lt; b.d_.size()) s += std::uint64_t{a.d_[i]} * b.d_[j];
+                r.d_[i + j] = s % base;
+                carry = s / base;
+            }
+        }
+        while (!r.d_.empty() &amp;&amp; r.d_.back() == 0) r.d_.pop_back();
+        return r;
+    }
+
+    friend Big operator+(Big a, const Big&amp; b) { return a += b; }
+    bool operator==(const Big&amp;) const = default;
+
+    std::string text() const {
+        if (d_.empty()) return &quot;0&quot;;
+        std::string s = std::to_string(d_.back());
+        for (std::size_t i = d_.size() - 1; i-- &gt; 0;) {
+            std::string part = std::to_string(d_[i]);
+            s += std::string(9 - part.size(), &#x27;0&#x27;) + part;
+        }
+        return s;
+    }
+
+private:
+    static constexpr std::uint32_t base = 1&#x27;000&#x27;000&#x27;000;
+    std::vector&lt;std::uint32_t&gt; d_;
+};
+
+int main() {
+    Big f = 1;
+    for (int k = 2; k &lt;= 50; k++) f = f * k;
+    std::cout &lt;&lt; &quot;50! = &quot; &lt;&lt; f.text() &lt;&lt; &quot;\n&quot;;
+
+    Big a = 0, b = 1;
+    for (int i = 0; i &lt; 300; i++) { Big c = a + b; a = b; b = c; }
+    std::cout &lt;&lt; &quot;F(300) = &quot; &lt;&lt; a.text() &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>Look at three places where many would stumble:</p>
+<ul><li><b>Does it overflow?</b> The largest intermediate result is (10⁹ − 1)² + 2 · 10⁹, so about 10¹⁸. That fits into 64 bits. With a base of 10¹⁰ it would no longer fit. That's the reason for the nine.</li><li><b><code>text()</code></b> has to fill up each digit except the top one with zeros: 1 · 10⁹ + 5 is “1000000005”, and not “15”.</li><li><b>The loop backwards</b> with <code>i-- &gt; 0</code>: since <code>i</code> has no sign, <code>i &gt;= 0</code> would always be true.</li></ul>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why are the digits stored from the lowest to the highest?</p><div class="opts"><button type="button">Because the computer does so</button><button type="button">With a carry, the number grows at the top, and push_back at the end is cheap</button><button type="button">For the output</button></div><p class="why" aria-live="polite" hidden>At the front, every carry would have to move everything.</p></div>
+<h2 id="does-it-obey-the-laws">Does it obey the laws?</h2>
+<p>How do you test a number type? Single examples aren't enough. But numbers have <b>laws</b>, and they must hold for <i>all</i> values. And for small ones we can compare with <code>long long</code>:</p>
+<div class="widget"><h3>Laws instead of examples</h3><div class="py" data-key="big-numbers-3"><script type="application/json">{"code": "#include <iostream>\n#include <random>\n#include \"big.hpp\"\n\nint main() {\n    std::mt19937_64 rng(1);\n    auto number = [&] {                         // small, medium, large, and values near the border\n        Big x = rng() >> (rng() % 64);\n        while (rng() % 3 == 0) x = x * Big(rng()) + Big(999'999'999);\n        return x;\n    };\n    int tests = 0;\n    for (int i = 0; i < 3000; i++) {\n        Big a = number(), b = number(), c = number();\n        bool ok = a + b == b + a && a * b == b * a && (a + b) + c == a + (b + c) &&\n                  (a * b) * c == a * (b * c) && a * (b + c) == a * b + a * c && a * 0 == 0 && a * 1 == a;\n        std::uint64_t x = rng() >> 33, y = rng() >> 33;\n        ok = ok && Big(x) * Big(y) == Big(x * y) && Big(x) + Big(y) == Big(x + y);\n        if (!ok) { std::cout << \"a law is broken\\n\"; return 1; }\n        tests++;\n    }\n    std::cout << tests << \" rounds, all laws hold\\n\";\n    return 0;\n}", "files": {"big.hpp": "#pragma once\n#include <algorithm>\n#include <cstdint>\n#include <string>\n#include <vector>\nclass Big {\npublic:\n    Big(std::uint64_t n = 0) { for (; n > 0; n /= base) d_.push_back(n % base); }\n    Big& operator+=(const Big& o) {\n        d_.resize(std::max(d_.size(), o.d_.size())); std::uint64_t carry = 0;\n        for (std::size_t i = 0; i < d_.size(); i++) { std::uint64_t s = carry + d_[i] + (i < o.d_.size() ? o.d_[i] : 0); d_[i] = s % base; carry = s / base; }\n        if (carry > 0) d_.push_back(carry);\n        return *this;\n    }\n    friend Big operator*(const Big& a, const Big& b) {\n        Big r; r.d_.resize(a.d_.size() + b.d_.size());\n        for (std::size_t i = 0; i < a.d_.size(); i++) { std::uint64_t carry = 0;\n            for (std::size_t j = 0; j < b.d_.size() || carry > 0; j++) { std::uint64_t s = r.d_[i + j] + carry; if (j < b.d_.size()) s += std::uint64_t{a.d_[i]} * b.d_[j]; r.d_[i + j] = s % base; carry = s / base; } }\n        while (!r.d_.empty() && r.d_.back() == 0) r.d_.pop_back();\n        return r;\n    }\n    friend Big operator+(Big a, const Big& b) { return a += b; }\n    bool operator==(const Big&) const = default;\nprivate:\n    static constexpr std::uint32_t base = 1'000'000'000;\n    std::vector<std::uint32_t> d_;\n};\n"}}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;random&gt;
+#include &quot;big.hpp&quot;
+
+int main() {
+    std::mt19937_64 rng(1);
+    auto number = [&amp;] {                         // small, medium, large, and values near the border
+        Big x = rng() &gt;&gt; (rng() % 64);
+        while (rng() % 3 == 0) x = x * Big(rng()) + Big(999&#x27;999&#x27;999);
+        return x;
+    };
+    int tests = 0;
+    for (int i = 0; i &lt; 3000; i++) {
+        Big a = number(), b = number(), c = number();
+        bool ok = a + b == b + a &amp;&amp; a * b == b * a &amp;&amp; (a + b) + c == a + (b + c) &amp;&amp;
+                  (a * b) * c == a * (b * c) &amp;&amp; a * (b + c) == a * b + a * c &amp;&amp; a * 0 == 0 &amp;&amp; a * 1 == a;
+        std::uint64_t x = rng() &gt;&gt; 33, y = rng() &gt;&gt; 33;
+        ok = ok &amp;&amp; Big(x) * Big(y) == Big(x * y) &amp;&amp; Big(x) + Big(y) == Big(x + y);
+        if (!ok) { std::cout &lt;&lt; &quot;a law is broken\n&quot;; return 1; }
+        tests++;
+    }
+    std::cout &lt;&lt; tests &lt;&lt; &quot; rounds, all laws hold\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<details class="deep"><summary><span><em>Go deeper</em> Faster than in school</span></summary><div><p>The school method needs n² steps for two numbers with n digits. In 1960, the 23-year-old student Anatoly Karatsuba found a way with about n^1.58 within a week, after the great mathematician Kolmogorov had claimed in a seminar that n² was the limit. With 10,000 digits that's already many times as fast. (The lesson <i>Multiply faster than at school</i> in the algorithms course shows how.) Python uses it, too, from about 600 digits on. And for millions of digits, libraries such as GMP use the fast Fourier transform.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Dividing is the hard one</span></summary><div><p>Dividing by a <i>small</i> number (one digit in our sense) is easy: from the top, take the remainder along, exactly as you learned in school. Dividing by a long number means <i>guessing</i> each digit of the result, and correcting it. Donald Knuth describes the method carefully in volume 2 of <i>The Art of Computer Programming</i> (“Algorithm D”). It's infamous for mistakes that occur only once in billions of cases. In 1994, a mistake in a table for just such guesses cost Intel 475 million dollars: the Pentium sometimes divided wrongly.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Read, compare, subtract</h3><p>Complete this simpler version with the base 10: a constructor from a text (leading zeros are allowed), <code>&lt;</code>, and <code>-</code> for a ≥ b. Keep the invariant: no zeros at the top.</p><div class="py" data-key="big-numbers-4"><script type="application/json">{"code": "#include <algorithm>\n#include <string>\n#include <vector>\n\nclass Big {\npublic:\n    explicit Big(const std::string& s) {}\n    std::string text() const {\n        if (d_.empty()) return \"0\";\n        std::string s;\n        for (int x : d_) s += char('0' + x);\n        std::ranges::reverse(s);\n        return s;\n    }\n    bool operator<(const Big& o) const { return false; }\n    Big operator-(const Big& o) const { return *this; }\n\nprivate:\n    std::vector<int> d_;   // from the lowest to the highest, no zeros at the top\n};", "tests": "Big(\"0012\").text() == \"12\"\nBig(\"000\").text() == \"0\"\nBig(\"99\") < Big(\"100\")\n!(Big(\"100\") < Big(\"99\"))\nBig(\"123\") < Big(\"124\")\n!(Big(\"5\") < Big(\"5\"))\n(Big(\"1000\") - Big(\"1\")).text() == \"999\"\n(Big(\"100000000000000000000\") - Big(\"99999999999999999999\")).text() == \"1\"\n(Big(\"7\") - Big(\"7\")).text() == \"0\""}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+class Big {
+public:
+    explicit Big(const std::string&amp; s) {}
+    std::string text() const {
+        if (d_.empty()) return &quot;0&quot;;
+        std::string s;
+        for (int x : d_) s += char(&#x27;0&#x27; + x);
+        std::ranges::reverse(s);
+        return s;
+    }
+    bool operator&lt;(const Big&amp; o) const { return false; }
+    Big operator-(const Big&amp; o) const { return *this; }
+
+private:
+    std::vector&lt;int&gt; d_;   // from the lowest to the highest, no zeros at the top
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;algorithm&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+class Big {
+public:
+    explicit Big(const std::string&amp; s) {
+        for (char c : s) d_.push_back(c - '0');
+        std::ranges::reverse(d_);
+        trim();
+    }
+    std::string text() const {
+        if (d_.empty()) return "0";
+        std::string s;
+        for (int x : d_) s += char('0' + x);
+        std::ranges::reverse(s);
+        return s;
+    }
+    bool operator&lt;(const Big&amp; o) const {
+        if (d_.size() != o.d_.size()) return d_.size() &lt; o.d_.size();
+        for (std::size_t i = d_.size(); i-- &gt; 0;) {
+            if (d_[i] != o.d_[i]) return d_[i] &lt; o.d_[i];
+        }
+        return false;
+    }
+    Big operator-(const Big&amp; o) const {
+        Big r = *this;
+        int borrow = 0;
+        for (std::size_t i = 0; i &lt; r.d_.size(); i++) {
+            int x = r.d_[i] - borrow - (i &lt; o.d_.size() ? o.d_[i] : 0);
+            borrow = x &lt; 0;
+            r.d_[i] = x + 10 * borrow;
+        }
+        r.trim();
+        return r;
+    }
+
+private:
+    void trim() {
+        while (!d_.empty() &amp;&amp; d_.back() == 0) d_.pop_back();
+    }
+    std::vector&lt;int&gt; d_;   // from the lowest to the highest, no zeros at the top
+};</pre><p><code>trim</code> restores the invariant, and both places that could break it call it. Without it, <code>1000 - 1</code> would be “0999”, and comparing by the length would go wrong: the mistake would only show much later, somewhere else. That's why it's worth writing the invariant down.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Divide by a small number</h3><p>Write <code>std::string divide(const std::string&amp; number, int by, int&amp; remainder)</code> for a number with any number of digits, and 1 ≤ by ≤ 1,000,000. The result has no leading zeros.</p><div class="py" data-key="big-numbers-5"><script type="application/json">{"code": "#include <string>\n\nstd::string divide(const std::string& number, int by, int& remainder) {\n    return number;\n}", "tests": "do: int r = -1; auto q = divide(\"1000000000000000000000\", 7, r);\nq == \"142857142857142857142\"\nr == 6\ndivide(\"6\", 7, r) == \"0\"\nr == 6\ndivide(\"144\", 12, r) == \"12\"\nr == 0"}</script><noscript><pre>#include &lt;string&gt;
+
+std::string divide(const std::string&amp; number, int by, int&amp; remainder) {
+    return number;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;string&gt;
+
+std::string divide(const std::string&amp; number, int by, int&amp; remainder) {
+    std::string result;
+    long long rest = 0;
+    for (char c : number) {
+        rest = rest * 10 + (c - '0');
+        int digit = rest / by;
+        rest %= by;
+        if (digit &gt; 0 || !result.empty()) result += char('0' + digit);
+    }
+    remainder = rest;
+    return result.empty() ? "0" : result;
+}</pre><p>By the way, this is also how you convert numbers to another base: divide by 2 again and again and collect the remainders, and you have the binary digits.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>First the invariant, then the functions</li><li>Every operation restores it, best with one small private function</li><li>Check that intermediate results fit</li><li>Laws such as a · (b + c) = a · b + a · c are wonderful tests</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/operators-cpp.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Operators of your own</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-2.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

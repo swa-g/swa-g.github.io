@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Write your own vector, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="Memory and lifetimes, separated.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/your-own-vector.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="your-own-vector">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="copying" class=""></i><i data-stop="moving" class=""></i><i data-stop="smart-pointers" class=""></i><i data-stop="your-own-vector" class="now opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/smart-pointers.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-3.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 3: Who owns what?<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Write your own vector</h1>
+<p class="lead">You use <code>std::vector</code> every day. Now you build one. Not because you'd need one of your own, but because everything from this chapter comes together here: ownership, copying, moving, and the question of what an object really is.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Separate memory from objects</li><li>Implement the five special functions</li><li>Explain what the real vector does better</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#memory-isn-t-yet-an-object">Memory isn't yet an object</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="memory-isn-t-yet-an-object">Memory isn't yet an object</h2>
+<p><code>new int[100]</code> does two things: get memory, and make 100 objects in it. For a vector with the capacity 100 and 3 items, that would be wrong: there shouldn't be any objects in places 3 to 99. Perhaps the type doesn't even have a constructor without arguments.</p>
+<p>So separate the two. <code>std::allocator</code> gets raw memory, <code>std::construct_at</code> makes an object in a given place, and <code>std::destroy_at</code> ends its life without freeing the memory:</p>
+<div class="widget"><h3>Four separate steps</h3><div class="py" data-key="your-own-vector-1"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <string>\n\nint main() {\n    std::allocator<std::string> a;\n    std::string* room = a.allocate(3);                  // raw memory for 3, no objects yet\n    std::construct_at(room, \"first\");                   // now there's one\n    std::construct_at(room + 1, 5, '*');\n    std::cout << room[0] << \" \" << room[1] << \"\\n\";\n    std::destroy_at(room + 1);                          // its life ends, the memory stays\n    std::destroy_at(room);\n    a.deallocate(room, 3);                              // and now the memory goes, too\n    return 0;\n}", "steps": "2c88c890cb8259a1"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+
+int main() {
+    std::allocator&lt;std::string&gt; a;
+    std::string* room = a.allocate(3);                  // raw memory for 3, no objects yet
+    std::construct_at(room, &quot;first&quot;);                   // now there&#x27;s one
+    std::construct_at(room + 1, 5, &#x27;*&#x27;);
+    std::cout &lt;&lt; room[0] &lt;&lt; &quot; &quot; &lt;&lt; room[1] &lt;&lt; &quot;\n&quot;;
+    std::destroy_at(room + 1);                          // its life ends, the memory stays
+    std::destroy_at(room);
+    a.deallocate(room, 3);                              // and now the memory goes, too
+    return 0;
+}</pre></noscript></div></div>
+<div class="widget"><h3>The vector</h3><div class="py" data-key="your-own-vector-2"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <string>\n#include <utility>\n\ntemplate <typename T>\nclass Vec {\npublic:\n    Vec() = default;\n    ~Vec() {\n        std::destroy_n(data_, size_);\n        if (data_) a_.deallocate(data_, room_);\n    }\n    Vec(const Vec& o) : data_(o.size_ ? a_.allocate(o.size_) : nullptr), size_(o.size_), room_(o.size_) {\n        std::uninitialized_copy_n(o.data_, o.size_, data_);\n    }\n    Vec(Vec&& o) noexcept { swap(o); }\n    Vec& operator=(Vec o) noexcept { swap(o); return *this; }      // for copying and moving\n    void swap(Vec& o) noexcept {\n        std::swap(data_, o.data_);\n        std::swap(size_, o.size_);\n        std::swap(room_, o.room_);\n    }\n\n    template <typename... Args>\n    T& emplace_back(Args&&... args) {\n        if (size_ == room_) grow(room_ ? 2 * room_ : 4);\n        return *std::construct_at(data_ + size_++, std::forward<Args>(args)...);\n    }\n    void push_back(T x) { emplace_back(std::move(x)); }\n    void pop_back() { std::destroy_at(data_ + --size_); }\n\n    T& operator[](std::size_t i) { return data_[i]; }\n    const T& operator[](std::size_t i) const { return data_[i]; }\n    std::size_t size() const { return size_; }\n    std::size_t capacity() const { return room_; }\n    T* begin() { return data_; }\n    T* end() { return data_ + size_; }\n    const T* begin() const { return data_; }\n    const T* end() const { return data_ + size_; }\n\nprivate:\n    void grow(std::size_t n) {\n        T* bigger = a_.allocate(n);\n        std::uninitialized_move_n(data_, size_, bigger);\n        std::destroy_n(data_, size_);\n        if (data_) a_.deallocate(data_, room_);\n        data_ = bigger;\n        room_ = n;\n    }\n    std::allocator<T> a_;\n    T* data_ = nullptr;\n    std::size_t size_ = 0, room_ = 0;\n};\n\nint main() {\n    Vec<std::string> v;\n    for (std::string w : {\"a\", \"vector\", \"of\", \"my\", \"own\"}) v.push_back(w);\n    Vec<std::string> copy = v;\n    v[1] = \"VECTOR\";\n    for (const auto& s : v) std::cout << s << \" \";\n    std::cout << \"| \" << copy[1] << \" | \" << v.size() << \" of \" << v.capacity() << \"\\n\";\n    Vec<std::string> moved = std::move(v);\n    std::cout << moved.size() << \" \" << v.size() << \"\\n\";\n    return 0;\n}", "steps": "7df595edf83c50dc"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+
+template &lt;typename T&gt;
+class Vec {
+public:
+    Vec() = default;
+    ~Vec() {
+        std::destroy_n(data_, size_);
+        if (data_) a_.deallocate(data_, room_);
+    }
+    Vec(const Vec&amp; o) : data_(o.size_ ? a_.allocate(o.size_) : nullptr), size_(o.size_), room_(o.size_) {
+        std::uninitialized_copy_n(o.data_, o.size_, data_);
+    }
+    Vec(Vec&amp;&amp; o) noexcept { swap(o); }
+    Vec&amp; operator=(Vec o) noexcept { swap(o); return *this; }      // for copying and moving
+    void swap(Vec&amp; o) noexcept {
+        std::swap(data_, o.data_);
+        std::swap(size_, o.size_);
+        std::swap(room_, o.room_);
+    }
+
+    template &lt;typename... Args&gt;
+    T&amp; emplace_back(Args&amp;&amp;... args) {
+        if (size_ == room_) grow(room_ ? 2 * room_ : 4);
+        return *std::construct_at(data_ + size_++, std::forward&lt;Args&gt;(args)...);
+    }
+    void push_back(T x) { emplace_back(std::move(x)); }
+    void pop_back() { std::destroy_at(data_ + --size_); }
+
+    T&amp; operator[](std::size_t i) { return data_[i]; }
+    const T&amp; operator[](std::size_t i) const { return data_[i]; }
+    std::size_t size() const { return size_; }
+    std::size_t capacity() const { return room_; }
+    T* begin() { return data_; }
+    T* end() { return data_ + size_; }
+    const T* begin() const { return data_; }
+    const T* end() const { return data_ + size_; }
+
+private:
+    void grow(std::size_t n) {
+        T* bigger = a_.allocate(n);
+        std::uninitialized_move_n(data_, size_, bigger);
+        std::destroy_n(data_, size_);
+        if (data_) a_.deallocate(data_, room_);
+        data_ = bigger;
+        room_ = n;
+    }
+    std::allocator&lt;T&gt; a_;
+    T* data_ = nullptr;
+    std::size_t size_ = 0, room_ = 0;
+};
+
+int main() {
+    Vec&lt;std::string&gt; v;
+    for (std::string w : {&quot;a&quot;, &quot;vector&quot;, &quot;of&quot;, &quot;my&quot;, &quot;own&quot;}) v.push_back(w);
+    Vec&lt;std::string&gt; copy = v;
+    v[1] = &quot;VECTOR&quot;;
+    for (const auto&amp; s : v) std::cout &lt;&lt; s &lt;&lt; &quot; &quot;;
+    std::cout &lt;&lt; &quot;| &quot; &lt;&lt; copy[1] &lt;&lt; &quot; | &quot; &lt;&lt; v.size() &lt;&lt; &quot; of &quot; &lt;&lt; v.capacity() &lt;&lt; &quot;\n&quot;;
+    Vec&lt;std::string&gt; moved = std::move(v);
+    std::cout &lt;&lt; moved.size() &lt;&lt; &quot; &quot; &lt;&lt; v.size() &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>Around 60 lines, and it works with the range-for, as it has <code>begin</code> and <code>end</code>. Go through the <b>invariant</b> slowly: <i><code>data_</code> points to a block for <code>room_</code> items, of which exactly the first <code>size_</code> are living objects.</i> Every function keeps this sentence true.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does the move constructor consist only of <code>swap(o)</code>?</p><div class="opts"><button type="button">To save typing</button><button type="button">The new, empty vector exchanges everything with the old one, which is then empty</button><button type="button">It copies faster</button></div><p class="why" aria-live="polite" hidden>The members are set to empty before the swap. So afterwards, o owns nothing, and its destructor does nothing.</p></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> What would happen in <code>push_back(const T&amp; x)</code> with <code>v.push_back(v[0])</code>, if the vector has to grow first?</p><div class="opts"><button type="button">Nothing</button><button type="button">x refers to the old block, which has been freed before x is copied</button><button type="button">The item is moved</button></div><p class="why" aria-live="polite" hidden>A real trap. By taking x <i>by value</i>, our version has avoided it. The library solves it differently: it first builds the new item in the new block, and then moves the others.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> What the real one does better</span></summary><div><ul><li><b>Safety in case of exceptions</b>: if the copying of an item fails while growing, the real vector is unchanged afterwards (the <i>strong guarantee</i>). In <code>grow</code>, we'd lose the new block.</li><li><b><code>noexcept</code></b>: it only moves if moving can't fail, and otherwise copies.</li><li><b><code>insert</code>, <code>erase</code>, <code>reserve</code>, <code>resize</code>, <code>assign</code></b>, comparisons, and allocators that you can choose yourself.</li><li><b>Growth</b>: libstdc++ and libc++ double, and Microsoft takes 1.5 times. With less than double, the blocks freed earlier can be used again at some point, as their sum becomes large enough. With a factor of 2, the sum of all earlier blocks (1 + 2 + 4 + … + 2ⁿ⁻¹) is always one too small.</li><li><b>Simple types</b> such as <code>int</code> are moved with a single <code>memcpy</code>, since there's nothing to construct there.</li></ul></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Your own shared_ptr</span></summary><div><p><code>shared_ptr</code> looks like magic, but is a pointer with a counter next to it. Without threads, and without <code>weak_ptr</code>:</p>
+<div class="widget"><h3>Count the owners</h3><div class="py" data-key="your-own-vector-3"><script type="application/json">{"code": "#include <iostream>\n#include <utility>\n\ntemplate <typename T>\nclass Shared {\npublic:\n    explicit Shared(T* p = nullptr) : p_(p), n_(p ? new int(1) : nullptr) {}\n    Shared(const Shared& o) : p_(o.p_), n_(o.n_) { if (n_) ++*n_; }\n    Shared(Shared&& o) noexcept : p_(std::exchange(o.p_, nullptr)), n_(std::exchange(o.n_, nullptr)) {}\n    Shared& operator=(Shared o) noexcept { std::swap(p_, o.p_); std::swap(n_, o.n_); return *this; }\n    ~Shared() {\n        if (n_ && --*n_ == 0) { delete p_; delete n_; }\n    }\n    T& operator*() const { return *p_; }\n    T* operator->() const { return p_; }\n    int owners() const { return n_ ? *n_ : 0; }\n\nprivate:\n    T* p_;\n    int* n_;\n};\n\nstruct Cat { ~Cat() { std::cout << \"the cat goes\\n\"; } int lives = 9; };\n\nint main() {\n    Shared<Cat> a(new Cat);\n    {\n        Shared<Cat> b = a;\n        b->lives--;\n        std::cout << a.owners() << \" owners, \" << a->lives << \" lives\\n\";\n    }\n    std::cout << a.owners() << \" owner\\n\";\n    a = Shared<Cat>();\n    std::cout << \"end\\n\";\n    return 0;\n}", "steps": "c815cae26beacaec"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+template &lt;typename T&gt;
+class Shared {
+public:
+    explicit Shared(T* p = nullptr) : p_(p), n_(p ? new int(1) : nullptr) {}
+    Shared(const Shared&amp; o) : p_(o.p_), n_(o.n_) { if (n_) ++*n_; }
+    Shared(Shared&amp;&amp; o) noexcept : p_(std::exchange(o.p_, nullptr)), n_(std::exchange(o.n_, nullptr)) {}
+    Shared&amp; operator=(Shared o) noexcept { std::swap(p_, o.p_); std::swap(n_, o.n_); return *this; }
+    ~Shared() {
+        if (n_ &amp;&amp; --*n_ == 0) { delete p_; delete n_; }
+    }
+    T&amp; operator*() const { return *p_; }
+    T* operator-&gt;() const { return p_; }
+    int owners() const { return n_ ? *n_ : 0; }
+
+private:
+    T* p_;
+    int* n_;
+};
+
+struct Cat { ~Cat() { std::cout &lt;&lt; &quot;the cat goes\n&quot;; } int lives = 9; };
+
+int main() {
+    Shared&lt;Cat&gt; a(new Cat);
+    {
+        Shared&lt;Cat&gt; b = a;
+        b-&gt;lives--;
+        std::cout &lt;&lt; a.owners() &lt;&lt; &quot; owners, &quot; &lt;&lt; a-&gt;lives &lt;&lt; &quot; lives\n&quot;;
+    }
+    std::cout &lt;&lt; a.owners() &lt;&lt; &quot; owner\n&quot;;
+    a = Shared&lt;Cat&gt;();
+    std::cout &lt;&lt; &quot;end\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>std::exchange(x, y)</code> sets x to y and returns the old value: made for move constructors. The real one counts with <code>std::atomic</code>, since copies may live in different threads, and has a second counter for the <code>weak_ptr</code>s.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Your own unique_ptr</h3><p>Write <code>Unique&lt;T&gt;</code>: a constructor from a bare pointer (explicit, without an argument empty), destructor, moving (constructor and assignment), no copying, <code>&#42;</code>, <code>-&gt;</code>, <code>get()</code>, <code>release()</code> (gives the pointer up, without deleting), and <code>explicit operator bool()</code>.</p><div class="py" data-key="your-own-vector-4"><script type="application/json">{"code": "template <typename T>\nclass Unique {\npublic:\n    explicit Unique(T* p = nullptr) : p_(p) {}\n    T* get() const { return p_; }\n\nprivate:\n    T* p_;\n};", "tests": "do: static int alive = 0; struct Thing { int v; explicit Thing(int x) : v(x) { alive++; } ~Thing() { alive--; } };\ndo: { Unique<Thing> a(new Thing(5)); Unique<Thing> b = std::move(a); if (a || !b || b->v != 5 || (*b).v != 5) alive = 100; }\nalive == 0\ndo: { Unique<Thing> a(new Thing(1)), b(new Thing(2)); a = std::move(b); if (alive != 1 || a->v != 2) alive = 100; }\nalive == 0\ndo: Unique<Thing> c(new Thing(3)); Thing* bare = c.release();\nalive == 1\n!c\ndo: delete bare;\n!std::is_copy_constructible_v<Unique<int>>\nsizeof(Unique<int>) == sizeof(int*)\navoid: unique_ptr"}</script><noscript><pre>template &lt;typename T&gt;
+class Unique {
+public:
+    explicit Unique(T* p = nullptr) : p_(p) {}
+    T* get() const { return p_; }
+
+private:
+    T* p_;
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;utility&gt;
+
+template &lt;typename T&gt;
+class Unique {
+public:
+    explicit Unique(T* p = nullptr) : p_(p) {}
+    ~Unique() { delete p_; }
+    Unique(Unique&amp;&amp; o) noexcept : p_(o.release()) {}
+    Unique&amp; operator=(Unique&amp;&amp; o) noexcept {
+        Unique taken(std::move(o));
+        std::swap(p_, taken.p_);
+        return *this;
+    }
+    T&amp; operator*() const { return *p_; }
+    T* operator-&gt;() const { return p_; }
+    T* get() const { return p_; }
+    T* release() { return std::exchange(p_, nullptr); }
+    explicit operator bool() const { return p_ != nullptr; }
+
+private:
+    T* p_;
+};</pre><p>Copying needn't be forbidden explicitly: as soon as you write a move constructor, the copy functions disappear. <code>delete nullptr</code> is allowed and does nothing. And in the assignment, <code>taken</code> takes the old object along and deletes it at the end, even with <code>a = std::move(a)</code>.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Memory and objects are two things: allocate, construct, destroy, free</li><li>An invariant such as “the first size places are living” carries the whole class</li><li>Copy and swap gives you the assignment for free</li><li>Afterwards: use the real one</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/smart-pointers.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Smart pointers</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-3.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="compile-time">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions-cpp" class=""></i><i data-stop="optional-expected" class=""></i><i data-stop="compile-time" class="now opt"></i><i data-stop="threads-cpp" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/optional-expected.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/threads-cpp.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions-cpp" class=""></i><i data-stop="optional-expected" class=""></i><i data-stop="compile-time" class="now opt"></i><i data-stop="coroutines" class="opt"></i><i data-stop="fast-programs" class="opt"></i><i data-stop="threads-cpp" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/optional-expected.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/coroutines.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 6: When things go wrong, and when they go fast<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Calculate before the program runs</h1>
 <p class="lead">Why calculate something every time if the result is always the same? With <code>constexpr</code> the compiler does it once, while it builds your program.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write constexpr functions</li><li>Check things with static_assert</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write constexpr functions</li><li>Check things with static_assert</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Tables that are ready before the start</a></li><li><a href="#deep-2">Check text while compiling</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <div class="widget"><h3>Done before the start</h3><div class="py" data-key="compile-time-1"><script type="application/json">{"code": "#include <array>\n#include <iostream>\n\nconstexpr int factorial(int n) {\n    return n <= 1 ? 1 : n * factorial(n - 1);\n}\n\nstatic_assert(factorial(5) == 120);\n\nint main() {\n    constexpr int f = factorial(10);\n    std::array<int, factorial(3)> a{};\n    std::cout << f << \" \" << a.size() << \"\\n\";\n    return 0;\n}", "steps": "4fb81eb82db65ae6"}</script><noscript><pre>#include &lt;array&gt;
 #include &lt;iostream&gt;
 
@@ -79,15 +79,102 @@ int main() {}</pre></noscript></div></div></div></details>
     for (int i = 0; i &lt; exponent; i++) result *= base;
     return result;
 }</pre></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Tables that are ready before the start</span></summary><div><p><code>constexpr</code> functions may contain loops, local variables, even <code>std::vector</code> (as long as it's gone again at the end). So you can have whole tables calculated by the compiler:</p>
+<div class="widget"><h3>A table of primes inside the program</h3><div class="py" data-key="compile-time-4"><script type="application/json">{"code": "#include <array>\n#include <iostream>\n\nconstexpr int N = 1000;\n\nconstexpr auto sieve = [] {\n    std::array<bool, N> prime{};\n    for (int i = 2; i < N; i++) prime[i] = true;\n    for (int i = 2; i * i < N; i++) {\n        if (!prime[i]) continue;\n        for (int j = i * i; j < N; j += i) prime[j] = false;\n    }\n    return prime;\n}();\n\nconstexpr int count = [] {\n    int n = 0;\n    for (bool p : sieve) n += p;\n    return n;\n}();\n\nstatic_assert(sieve[997] && !sieve[999]);\nstatic_assert(count == 168);\n\nint main() {\n    std::cout << count << \" primes below \" << N << \", and the program didn't calculate any of it\\n\";\n    return 0;\n}", "steps": "7b5ac4f0c20559be"}</script><noscript><pre>#include &lt;array&gt;
+#include &lt;iostream&gt;
+
+constexpr int N = 1000;
+
+constexpr auto sieve = [] {
+    std::array&lt;bool, N&gt; prime{};
+    for (int i = 2; i &lt; N; i++) prime[i] = true;
+    for (int i = 2; i * i &lt; N; i++) {
+        if (!prime[i]) continue;
+        for (int j = i * i; j &lt; N; j += i) prime[j] = false;
+    }
+    return prime;
+}();
+
+constexpr int count = [] {
+    int n = 0;
+    for (bool p : sieve) n += p;
+    return n;
+}();
+
+static_assert(sieve[997] &amp;&amp; !sieve[999]);
+static_assert(count == 168);
+
+int main() {
+    std::cout &lt;&lt; count &lt;&lt; &quot; primes below &quot; &lt;&lt; N &lt;&lt; &quot;, and the program didn&#x27;t calculate any of it\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>This is how checksum tables, tables for sine values in small devices, or the move tables of chess programs are made. In the past, people wrote a separate program that printed C code.</p>
+<p><b><code>consteval</code></b> is stricter: such a function <i>must</i> run while compiling. <b><code>constinit</code></b> says of a global variable: its initial value is known while compiling.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Check text while compiling</span></summary><div><div class="widget"><h3>A wrong colour is a compile error</h3><div class="py" data-key="compile-time-5"><script type="application/json">{"code": "#include <iostream>\n#include <string_view>\n\nstruct Colour {\n    int r, g, b;\n    consteval Colour(std::string_view s) : r(hex(s, 1)), g(hex(s, 3)), b(hex(s, 5)) {\n        if (s.size() != 7 || s[0] != '#') throw \"a colour looks like #rrggbb\";\n    }\nprivate:\n    static constexpr int digit(char c) {\n        if (c >= '0' && c <= '9') return c - '0';\n        if (c >= 'a' && c <= 'f') return c - 'a' + 10;\n        throw \"not a hexadecimal digit\";\n    }\n    static constexpr int hex(std::string_view s, int i) { return 16 * digit(s[i]) + digit(s[i + 1]); }\n};\n\nint main() {\n    Colour ok(\"#ff8000\");\n    std::cout << ok.r << \" \" << ok.g << \" \" << ok.b << \"\\n\";\n    Colour wrong(\"#ff80g0\");\n    return 0;\n}"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;string_view&gt;
+
+struct Colour {
+    int r, g, b;
+    consteval Colour(std::string_view s) : r(hex(s, 1)), g(hex(s, 3)), b(hex(s, 5)) {
+        if (s.size() != 7 || s[0] != &#x27;#&#x27;) throw &quot;a colour looks like #rrggbb&quot;;
+    }
+private:
+    static constexpr int digit(char c) {
+        if (c &gt;= &#x27;0&#x27; &amp;&amp; c &lt;= &#x27;9&#x27;) return c - &#x27;0&#x27;;
+        if (c &gt;= &#x27;a&#x27; &amp;&amp; c &lt;= &#x27;f&#x27;) return c - &#x27;a&#x27; + 10;
+        throw &quot;not a hexadecimal digit&quot;;
+    }
+    static constexpr int hex(std::string_view s, int i) { return 16 * digit(s[i]) + digit(s[i + 1]); }
+};
+
+int main() {
+    Colour ok(&quot;#ff8000&quot;);
+    std::cout &lt;&lt; ok.r &lt;&lt; &quot; &quot; &lt;&lt; ok.g &lt;&lt; &quot; &quot; &lt;&lt; ok.b &lt;&lt; &quot;\n&quot;;
+    Colour wrong(&quot;#ff80g0&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>A <code>throw</code> that's reached while compiling is a compile error. Delete the line with <code>wrong</code>, and it works. <code>std::format</code> checks its placeholders in just this way: a wrong <code>{:d}</code> for a text doesn't compile.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>A hash for switch</h3><p><code>switch</code> can't do texts, but it can do numbers that are known while compiling. Write <code>constexpr std::uint32_t hash(std::string_view s)</code> by the FNV-1a method: begin with 2166136261, then for each character: XOR with the character (as <code>unsigned char</code>), and multiply by 16777619.</p><div class="py" data-key="compile-time-6"><script type="application/json">{"code": "#include <cstdint>\n#include <string_view>\n\nconstexpr std::uint32_t hash(std::string_view s) {\n    return 0;\n}\n\nint command(std::string_view s) {\n    switch (hash(s)) {\n        case hash(\"start\"): return 1;\n        default: return 0;\n    }\n}", "tests": "hash(\"\") == 2166136261u\nhash(\"a\") == 0xe40c292cu\nhash(\"foobar\") == 0xbf9cf968u\ncommand(\"start\") == 1\ncommand(\"stop\") == 2\ncommand(\"other\") == 0\ndo: static_assert(hash(\"foobar\") == 0xbf9cf968u);"}</script><noscript><pre>#include &lt;cstdint&gt;
+#include &lt;string_view&gt;
+
+constexpr std::uint32_t hash(std::string_view s) {
+    return 0;
+}
+
+int command(std::string_view s) {
+    switch (hash(s)) {
+        case hash(&quot;start&quot;): return 1;
+        default: return 0;
+    }
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;cstdint&gt;
+#include &lt;string_view&gt;
+
+constexpr std::uint32_t hash(std::string_view s) {
+    std::uint32_t h = 2166136261u;
+    for (char c : s) {
+        h ^= static_cast&lt;unsigned char&gt;(c);
+        h *= 16777619u;
+    }
+    return h;
+}
+
+int command(std::string_view s) {
+    switch (hash(s)) {
+        case hash("start"): return 1;
+        case hash("stop"): return 2;
+        default: return 0;
+    }
+}</pre><p>If two <code>case</code> texts had the same hash, the compiler would complain. Only a completely foreign text with the same hash could slip through by chance: where that matters, compare again afterwards.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>constexpr functions can run while compiling</li><li>static_assert tests without running</li><li>Undefined behaviour becomes a compile error there</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/optional-expected.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>No result is a result</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/threads-cpp.html"><span>Several things at once</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/optional-expected.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>No result is a result</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/coroutines.html"><span>Functions that pause</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

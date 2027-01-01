@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From files to a program, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="Headers, the one-definition rule and the linker.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/headers-in-depth.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="headers-in-depth">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="hello-cpp" class=""></i><i data-stop="strings-and-vectors" class=""></i><i data-stop="references" class=""></i><i data-stop="lifetimes" class="opt"></i><i data-stop="functions-in-cpp" class=""></i><i data-stop="headers-in-depth" class="now opt"></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/functions-in-cpp.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-1.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 1: From C to C++<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>From files to a program</h1>
+<p class="lead">As soon as a program has two files, messages turn up that have nothing to do with your code: “undefined reference”, “multiple definition”. Whoever knows how a C++ program is built understands them at once.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Distinguish a declaration from a definition</li><li>Apply the one-definition rule</li><li>Read messages of the linker</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#each-file-on-its-own">Each file on its own</a></li><li><a href="#the-one-definition-rule">The one-definition rule</a></li><li><a href="#reading-the-linker-s-messages">Reading the linker's messages</a></li><li><a href="#hide-what-nobody-needs-to-see">Hide what nobody needs to see</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="each-file-on-its-own">Each file on its own</h2>
+<p>The compiler never sees your program. It sees one <code>.cpp</code> file at a time, with everything that's included copied in: a <b>translation unit</b>. From it comes an object file. What's missing in it stays open, as a note: “here somebody needs <code>area(double)</code>”. In the end, the <b>linker</b> puts all object files together and fills in the notes.</p>
+<p>Two consequences:</p>
+<ul><li>For a <i>call</i>, the compiler only needs the <b>declaration</b>: <code>double area(double r);</code>. So it knows the types.</li><li>The <b>definition</b>, with the body, must exist <i>exactly once</i> in the whole program.</li></ul>
+<div class="widget"><h3>A program from two files</h3><div class="py" data-key="headers-in-depth-1"><script type="application/json">{"code": "#include <iostream>\n#include \"shapes.hpp\"\n\nint main() {\n    Ring r{1, 2};\n    std::cout << r.text() << \" with the area \" << r.area() << \"\\n\";\n    return 0;\n}", "files": {"shapes.hpp": "#pragma once\n#include <string>\n\ninline constexpr double pi = 3.14159265358979;\n\ndouble area(double r);\n\nstruct Ring {\n    double inner, outer;\n    double area() const;\n    std::string text() const { return \"a ring\"; }\n};\n", "shapes.cpp": "#include \"shapes.hpp\"\n\ndouble area(double r) { return pi * r * r; }\n\ndouble Ring::area() const { return ::area(outer) - ::area(inner); }\n"}}</script><noscript><pre>#include &lt;iostream&gt;
+#include &quot;shapes.hpp&quot;
+
+int main() {
+    Ring r{1, 2};
+    std::cout &lt;&lt; r.text() &lt;&lt; &quot; with the area &quot; &lt;&lt; r.area() &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>::area</code> means “the one outside all classes”. Without the <code>::</code>, <code>Ring::area</code> would be found first, and its parameters don't fit.</p>
+<h2 id="the-one-definition-rule">The one-definition rule</h2>
+<div class="scroll"><table><thead><tr><th>What</th><th>How often in the program?</th><th>In the header?</th></tr></thead><tbody><tr><td>ordinary function, global variable</td><td>exactly once</td><td>only the declaration</td></tr><tr><td><code>inline</code> function, <code>inline</code> variable</td><td>once per file, all the same</td><td>yes</td></tr><tr><td>template</td><td>once per file, all the same</td><td>yes, with its body</td></tr><tr><td>class, struct</td><td>once per file, all the same</td><td>yes</td></tr><tr><td>function with its body inside the class</td><td>counts as <code>inline</code></td><td>yes</td></tr></tbody></table></div>
+<p>So <b><code>inline</code></b> today no longer means “insert this function directly” (the compiler decides that by itself), but: “this may occur in several files, and it's the same everywhere”.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> You write <code>int helper() { return 1; }</code> into a header, and include it in two .cpp files. What happens?</p><div class="opts"><button type="button">Nothing, that's fine</button><button type="button">The compiler complains at the include</button><button type="button">Each file compiles, but the linker reports a multiple definition</button></div><p class="why" aria-live="polite" hidden><code>#pragma once</code> only prevents it from being included twice in the <i>same</i> file. Here, <code>inline</code> is missing.</p></div>
+<h2 id="reading-the-linker-s-messages">Reading the linker's messages</h2>
+<div class="scroll"><table><thead><tr><th>Message</th><th>Means</th><th>Usual reason</th></tr></thead><tbody><tr><td>undefined reference to <code>area(double)</code></td><td>declared, used, but defined nowhere</td><td>the .cpp file isn't being linked, or the types of the definition are different</td></tr><tr><td>multiple definition of <code>helper()</code></td><td>defined several times</td><td><code>inline</code> is missing in a header</td></tr><tr><td>undefined reference to <code>vtable for Shape</code></td><td>a virtual function has no body</td><td><code>= 0</code> or the destructor's body forgotten</td></tr><tr><td>undefined reference to <code>main</code></td><td>no main</td><td>wrong file</td></tr></tbody></table></div>
+<h2 id="hide-what-nobody-needs-to-see">Hide what nobody needs to see</h2>
+<p>What's used only in one <code>.cpp</code> file belongs in a <b>namespace without a name</b>. Then it's invisible to the linker, and two files can each have their own <code>helper</code>:</p>
+<pre class="pycode">namespace {
+int helper(int x) { return x * 2; }
+}</pre>
+<p>And for a whole library, a namespace with a name: <code>namespace shop { class Cart { … }; }</code>, used as <code>shop::Cart</code>. Never write <code>using namespace std;</code> into a <i>header</i>: it forces itself on everybody who includes it.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Why compiling C++ takes so long</span></summary><div><p><code>#include &lt;iostream&gt;</code> copies tens of thousands of lines into your file. In every file, again. In a project with 2,000 files, the same lines are read 2,000 times.</p>
+<p>What helps: <b>forward declarations</b> (<code>class Engine;</code> is enough if only pointers or references to it occur in the header), fewer includes in headers, the <b>pimpl idiom</b> (the header contains only <code>std::unique_ptr&lt;Impl&gt;</code>, and everything private is in the .cpp file, so changes there don't trigger a rebuild of others), and tools such as <code>ccache</code>. In the long run, <b>modules</b> (<code>import std;</code>) are meant to solve it: a module is read once and stored in a processed form. Compilers and build tools support them more and more, but most projects still live with headers.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> The order of initialisation</span></summary><div><p>Global variables are initialised before <code>main</code>, in the order of their lines. But between <i>different files</i>, the order isn't defined. If a global variable in <code>a.cpp</code> uses one from <code>b.cpp</code>, it works one day and crashes the next. This is known as the <i>static initialisation order fiasco</i>.</p>
+<p>The remedies: as few global variables as possible; <code>constexpr</code> or <code>constinit</code> (then the value is known while compiling); or a <code>static</code> variable within a function, which is built at the first call.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Divide it up</h3><p>The header <code>counter.hpp</code> is given. Write <code>counter.cpp</code>'s content here: the definitions of <code>Counter::add</code>, <code>Counter::most_common</code> (with equal counts, the word that comes first in the alphabet; an empty text if there's none), and of the free function <code>count_words</code> (words are separated by spaces).</p><div class="py" data-key="headers-in-depth-2"><script type="application/json">{"code": "#include \"counter.hpp\"\n#include <sstream>\n\nvoid Counter::add(const std::string& word) {\n}\n\nstd::string Counter::most_common() const {\n    return \"\";\n}\n\nCounter count_words(const std::string& text) {\n    return {};\n}", "tests": "do: Counter c = count_words(\"the cat and the dog and the bird\");\nc.of(\"the\") == 3\nc.of(\"fish\") == 0\nc.most_common() == \"the\"\ncount_words(\"b a b a\").most_common() == \"a\"\nCounter{}.most_common() == \"\"", "files": {"counter.hpp": "#pragma once\n#include <map>\n#include <string>\n\nclass Counter {\npublic:\n    void add(const std::string& word);\n    std::string most_common() const;\n    int of(const std::string& word) const { auto it = n_.find(word); return it == n_.end() ? 0 : it->second; }\nprivate:\n    std::map<std::string, int> n_;\n};\n\nCounter count_words(const std::string& text);\n"}}</script><noscript><pre>#include &quot;counter.hpp&quot;
+#include &lt;sstream&gt;
+
+void Counter::add(const std::string&amp; word) {
+}
+
+std::string Counter::most_common() const {
+    return &quot;&quot;;
+}
+
+Counter count_words(const std::string&amp; text) {
+    return {};
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "counter.hpp"
+#include &lt;sstream&gt;
+
+void Counter::add(const std::string&amp; word) {
+    n_[word]++;
+}
+
+std::string Counter::most_common() const {
+    std::string best;
+    int most = 0;
+    for (const auto&amp; [word, n] : n_) {
+        if (n &gt; most) {
+            most = n;
+            best = word;
+        }
+    }
+    return best;
+}
+
+Counter count_words(const std::string&amp; text) {
+    Counter c;
+    std::istringstream in(text);
+    std::string word;
+    while (in &gt;&gt; word) c.add(word);
+    return c;
+}</pre><p>A <code>std::istringstream</code> is a text that you can read from as from <code>cin</code>. As the map is sorted, and we only replace with a <i>strictly</i> larger number, the first word in the alphabet wins by itself.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Each .cpp file is compiled on its own, and the linker connects them</li><li>Declarations as often as you like, definitions exactly once</li><li>inline says: may occur in several files</li><li>“Undefined reference” comes from the linker, and so a definition is missing</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/functions-in-cpp.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Functions with more comfort</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-1.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

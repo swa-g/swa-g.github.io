@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A tree instead of a number, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="Formulas that the computer can rearrange.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/calculator-with-a-tree.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="calculator-with-a-tree">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-calculator" class=""></i><i data-stop="build-the-parser" class=""></i><i data-stop="calculator-with-a-tree" class="now opt"></i><i data-stop="finish-the-calculator" class=""></i><i data-stop="ray-tracer" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/build-the-parser.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/finish-the-calculator.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Project: a calculator with a brain<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A tree instead of a number</h1>
+<p class="lead">Our parser calculates while reading. So afterwards, the formula is gone. If it builds a <b>tree</b> instead, you can do anything with it: calculate with many values of x, simplify, print, and even find the derivative. This is how WolframAlpha, SymPy and the machine learning libraries begin.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Represent a formula as a tree of variants</li><li>Write functions by recursion over the tree</li><li>Derive and simplify symbolically</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-tree">The tree</a></li><li><a href="#derive">Derive</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-tree">The tree</h2>
+<p>A formula is a number, or a variable, or an operation with two formulas. So it contains itself, and for this we need a pointer. A <code>shared_ptr&lt;const …&gt;</code> fits well: nothing is ever changed, so parts may be used in several places.</p>
+<div class="widget"><h3>Build, calculate, print</h3><div class="py" data-key="calculator-with-a-tree-1"><script type="application/json">{"code": "#include <cmath>\n#include <iostream>\n#include <memory>\n#include <string>\n#include <variant>\n\nstruct Node;\nusing Formula = std::shared_ptr<const Node>;\n\nstruct Number { double v; };\nstruct Variable {};\nstruct Operation { char sign; Formula a, b; };\nstruct Node { std::variant<Number, Variable, Operation> kind; };\n\nFormula num(double v) { return std::make_shared<Node>(Number{v}); }\nFormula x() { return std::make_shared<Node>(Variable{}); }\nFormula op(char c, Formula a, Formula b) { return std::make_shared<Node>(Operation{c, std::move(a), std::move(b)}); }\n\ndouble value(const Formula& f, double at) {\n    if (auto* n = std::get_if<Number>(&f->kind)) return n->v;\n    if (std::holds_alternative<Variable>(f->kind)) return at;\n    const auto& o = std::get<Operation>(f->kind);\n    double a = value(o.a, at), b = value(o.b, at);\n    switch (o.sign) {\n        case '+': return a + b;\n        case '-': return a - b;\n        case '*': return a * b;\n        case '/': return a / b;\n        default: return std::pow(a, b);\n    }\n}\n\nint strength(char c) { return c == '+' || c == '-' ? 1 : c == '*' || c == '/' ? 2 : 3; }\n\nstd::string text(const Formula& f, int outside = 0) {\n    if (auto* n = std::get_if<Number>(&f->kind)) {\n        std::string s = std::to_string(n->v);\n        s.erase(s.find_last_not_of('0') + 1);\n        if (s.back() == '.') s.pop_back();\n        return n->v < 0 && outside > 0 ? \"(\" + s + \")\" : s;\n    }\n    if (std::holds_alternative<Variable>(f->kind)) return \"x\";\n    const auto& o = std::get<Operation>(f->kind);\n    int p = strength(o.sign);\n    std::string s = text(o.a, o.sign == '^' ? p + 1 : p) + \" \" + o.sign + \" \" + text(o.b, o.sign == '^' ? p : p + 1);\n    return p < outside ? \"(\" + s + \")\" : s;\n}\n\nint main() {\n    Formula f = op('*', op('+', x(), num(1)), op('^', x(), num(2)));\n    std::cout << text(f) << \"\\n\";\n    for (double v : {0.0, 1.0, 2.5}) std::cout << \"x = \" << v << \": \" << value(f, v) << \"\\n\";\n    return 0;\n}", "steps": "b1e89aa8d12f9dd8"}</script><noscript><pre>#include &lt;cmath&gt;
+#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;variant&gt;
+
+struct Node;
+using Formula = std::shared_ptr&lt;const Node&gt;;
+
+struct Number { double v; };
+struct Variable {};
+struct Operation { char sign; Formula a, b; };
+struct Node { std::variant&lt;Number, Variable, Operation&gt; kind; };
+
+Formula num(double v) { return std::make_shared&lt;Node&gt;(Number{v}); }
+Formula x() { return std::make_shared&lt;Node&gt;(Variable{}); }
+Formula op(char c, Formula a, Formula b) { return std::make_shared&lt;Node&gt;(Operation{c, std::move(a), std::move(b)}); }
+
+double value(const Formula&amp; f, double at) {
+    if (auto* n = std::get_if&lt;Number&gt;(&amp;f-&gt;kind)) return n-&gt;v;
+    if (std::holds_alternative&lt;Variable&gt;(f-&gt;kind)) return at;
+    const auto&amp; o = std::get&lt;Operation&gt;(f-&gt;kind);
+    double a = value(o.a, at), b = value(o.b, at);
+    switch (o.sign) {
+        case &#x27;+&#x27;: return a + b;
+        case &#x27;-&#x27;: return a - b;
+        case &#x27;*&#x27;: return a * b;
+        case &#x27;/&#x27;: return a / b;
+        default: return std::pow(a, b);
+    }
+}
+
+int strength(char c) { return c == &#x27;+&#x27; || c == &#x27;-&#x27; ? 1 : c == &#x27;*&#x27; || c == &#x27;/&#x27; ? 2 : 3; }
+
+std::string text(const Formula&amp; f, int outside = 0) {
+    if (auto* n = std::get_if&lt;Number&gt;(&amp;f-&gt;kind)) {
+        std::string s = std::to_string(n-&gt;v);
+        s.erase(s.find_last_not_of(&#x27;0&#x27;) + 1);
+        if (s.back() == &#x27;.&#x27;) s.pop_back();
+        return n-&gt;v &lt; 0 &amp;&amp; outside &gt; 0 ? &quot;(&quot; + s + &quot;)&quot; : s;
+    }
+    if (std::holds_alternative&lt;Variable&gt;(f-&gt;kind)) return &quot;x&quot;;
+    const auto&amp; o = std::get&lt;Operation&gt;(f-&gt;kind);
+    int p = strength(o.sign);
+    std::string s = text(o.a, o.sign == &#x27;^&#x27; ? p + 1 : p) + &quot; &quot; + o.sign + &quot; &quot; + text(o.b, o.sign == &#x27;^&#x27; ? p : p + 1);
+    return p &lt; outside ? &quot;(&quot; + s + &quot;)&quot; : s;
+}
+
+int main() {
+    Formula f = op(&#x27;*&#x27;, op(&#x27;+&#x27;, x(), num(1)), op(&#x27;^&#x27;, x(), num(2)));
+    std::cout &lt;&lt; text(f) &lt;&lt; &quot;\n&quot;;
+    for (double v : {0.0, 1.0, 2.5}) std::cout &lt;&lt; &quot;x = &quot; &lt;&lt; v &lt;&lt; &quot;: &quot; &lt;&lt; value(f, v) &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>text</code> puts brackets only where they're needed. For this, it gets told how strongly the operator <i>outside</i> binds. It's the parser turned upside down.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does <code>text(o.b, p + 1)</code> demand more strength on the right than on the left?</p><div class="opts"><button type="button">A typo</button><button type="button">So that a − (b − c) keeps its brackets, while (a − b) − c doesn't need any</button><button type="button">For the spaces</button></div><p class="why" aria-live="polite" hidden>On the right, an operator of the same strength needs brackets, as we calculate from left to right.</p></div>
+<h2 id="derive">Derive</h2>
+<p>You know the rules from school. Each becomes one line:</p>
+<div class="scroll"><table><thead><tr><th>f</th><th>f′</th></tr></thead><tbody><tr><td>a number</td><td>0</td></tr><tr><td>x</td><td>1</td></tr><tr><td>a + b</td><td>a′ + b′</td></tr><tr><td>a · b</td><td>a′ · b + a · b′</td></tr><tr><td>a / b</td><td>(a′ · b − a · b′) / b²</td></tr><tr><td>aⁿ (n a number)</td><td>n · aⁿ⁻¹ · a′</td></tr></tbody></table></div>
+<div class="widget"><h3>The computer does your homework</h3><div class="py" data-key="calculator-with-a-tree-2"><script type="application/json">{"code": "#include <iostream>\n#include \"formula.hpp\"\n\nFormula derive(const Formula& f) {\n    if (std::holds_alternative<Number>(f->kind)) return num(0);\n    if (std::holds_alternative<Variable>(f->kind)) return num(1);\n    const auto& [sign, a, b] = std::get<Operation>(f->kind);\n    switch (sign) {\n        case '+':\n        case '-': return op(sign, derive(a), derive(b));\n        case '*': return op('+', op('*', derive(a), b), op('*', a, derive(b)));\n        case '/': return op('/', op('-', op('*', derive(a), b), op('*', a, derive(b))), op('^', b, num(2)));\n        default: {\n            double n = std::get<Number>(b->kind).v;\n            return op('*', op('*', num(n), op('^', a, num(n - 1))), derive(a));\n        }\n    }\n}\n\nbool is(const Formula& f, double v) { auto* n = std::get_if<Number>(&f->kind); return n && n->v == v; }\n\nFormula simplify(const Formula& f) {\n    auto* o = std::get_if<Operation>(&f->kind);\n    if (!o) return f;\n    Formula a = simplify(o->a), b = simplify(o->b);\n    char c = o->sign;\n    if (std::holds_alternative<Number>(a->kind) && std::holds_alternative<Number>(b->kind)) return num(value(op(c, a, b), 0));\n    if (is(a, 0) && c == '+') return b;\n    if (is(b, 0) && (c == '+' || c == '-')) return a;\n    if (c == '*' && (is(a, 0) || is(b, 0))) return num(0);\n    if (c == '*' && is(a, 1)) return b;\n    if (is(b, 1) && (c == '*' || c == '/' || c == '^')) return a;\n    return op(c, a, b);\n}\n\nint main() {\n    Formula f = op('+', op('*', num(3), op('^', x(), num(2))), op('*', num(5), x()));\n    Formula d = derive(f);\n    std::cout << \"f  = \" << text(f) << \"\\n\";\n    std::cout << \"f' = \" << text(d) << \"\\n\";\n    std::cout << \"   = \" << text(simplify(d)) << \"\\n\";\n\n    double h = 1e-6, at = 2;\n    std::cout << \"check at 2: \" << value(d, at) << \" and \" << (value(f, at + h) - value(f, at - h)) / (2 * h) << \"\\n\";\n    return 0;\n}", "files": {"formula.hpp": "#pragma once\n#include <cmath>\n#include <memory>\n#include <string>\n#include <variant>\nstruct Node;\nusing Formula = std::shared_ptr<const Node>;\nstruct Number { double v; };\nstruct Variable {};\nstruct Operation { char sign; Formula a, b; };\nstruct Node { std::variant<Number, Variable, Operation> kind; };\ninline Formula num(double v) { return std::make_shared<Node>(Number{v}); }\ninline Formula x() { return std::make_shared<Node>(Variable{}); }\ninline Formula op(char c, Formula a, Formula b) { return std::make_shared<Node>(Operation{c, std::move(a), std::move(b)}); }\ninline double value(const Formula& f, double at) {\n    if (auto* n = std::get_if<Number>(&f->kind)) return n->v;\n    if (std::holds_alternative<Variable>(f->kind)) return at;\n    const auto& o = std::get<Operation>(f->kind); double a = value(o.a, at), b = value(o.b, at);\n    switch (o.sign) { case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; default: return std::pow(a, b); }\n}\ninline std::string text(const Formula& f, int outside = 0) {\n    if (auto* n = std::get_if<Number>(&f->kind)) { std::string s = std::to_string(n->v); s.erase(s.find_last_not_of('0') + 1); if (s.back() == '.') s.pop_back(); return n->v < 0 && outside > 0 ? \"(\" + s + \")\" : s; }\n    if (std::holds_alternative<Variable>(f->kind)) return \"x\";\n    const auto& o = std::get<Operation>(f->kind); int p = o.sign == '+' || o.sign == '-' ? 1 : o.sign == '^' ? 3 : 2;\n    std::string s = text(o.a, o.sign == '^' ? p + 1 : p) + \" \" + o.sign + \" \" + text(o.b, o.sign == '^' ? p : p + 1);\n    return p < outside ? \"(\" + s + \")\" : s;\n}\n"}}</script><noscript><pre>#include &lt;iostream&gt;
+#include &quot;formula.hpp&quot;
+
+Formula derive(const Formula&amp; f) {
+    if (std::holds_alternative&lt;Number&gt;(f-&gt;kind)) return num(0);
+    if (std::holds_alternative&lt;Variable&gt;(f-&gt;kind)) return num(1);
+    const auto&amp; [sign, a, b] = std::get&lt;Operation&gt;(f-&gt;kind);
+    switch (sign) {
+        case &#x27;+&#x27;:
+        case &#x27;-&#x27;: return op(sign, derive(a), derive(b));
+        case &#x27;*&#x27;: return op(&#x27;+&#x27;, op(&#x27;*&#x27;, derive(a), b), op(&#x27;*&#x27;, a, derive(b)));
+        case &#x27;/&#x27;: return op(&#x27;/&#x27;, op(&#x27;-&#x27;, op(&#x27;*&#x27;, derive(a), b), op(&#x27;*&#x27;, a, derive(b))), op(&#x27;^&#x27;, b, num(2)));
+        default: {
+            double n = std::get&lt;Number&gt;(b-&gt;kind).v;
+            return op(&#x27;*&#x27;, op(&#x27;*&#x27;, num(n), op(&#x27;^&#x27;, a, num(n - 1))), derive(a));
+        }
+    }
+}
+
+bool is(const Formula&amp; f, double v) { auto* n = std::get_if&lt;Number&gt;(&amp;f-&gt;kind); return n &amp;&amp; n-&gt;v == v; }
+
+Formula simplify(const Formula&amp; f) {
+    auto* o = std::get_if&lt;Operation&gt;(&amp;f-&gt;kind);
+    if (!o) return f;
+    Formula a = simplify(o-&gt;a), b = simplify(o-&gt;b);
+    char c = o-&gt;sign;
+    if (std::holds_alternative&lt;Number&gt;(a-&gt;kind) &amp;&amp; std::holds_alternative&lt;Number&gt;(b-&gt;kind)) return num(value(op(c, a, b), 0));
+    if (is(a, 0) &amp;&amp; c == &#x27;+&#x27;) return b;
+    if (is(b, 0) &amp;&amp; (c == &#x27;+&#x27; || c == &#x27;-&#x27;)) return a;
+    if (c == &#x27;*&#x27; &amp;&amp; (is(a, 0) || is(b, 0))) return num(0);
+    if (c == &#x27;*&#x27; &amp;&amp; is(a, 1)) return b;
+    if (is(b, 1) &amp;&amp; (c == &#x27;*&#x27; || c == &#x27;/&#x27; || c == &#x27;^&#x27;)) return a;
+    return op(c, a, b);
+}
+
+int main() {
+    Formula f = op(&#x27;+&#x27;, op(&#x27;*&#x27;, num(3), op(&#x27;^&#x27;, x(), num(2))), op(&#x27;*&#x27;, num(5), x()));
+    Formula d = derive(f);
+    std::cout &lt;&lt; &quot;f  = &quot; &lt;&lt; text(f) &lt;&lt; &quot;\n&quot;;
+    std::cout &lt;&lt; &quot;f&#x27; = &quot; &lt;&lt; text(d) &lt;&lt; &quot;\n&quot;;
+    std::cout &lt;&lt; &quot;   = &quot; &lt;&lt; text(simplify(d)) &lt;&lt; &quot;\n&quot;;
+
+    double h = 1e-6, at = 2;
+    std::cout &lt;&lt; &quot;check at 2: &quot; &lt;&lt; value(d, at) &lt;&lt; &quot; and &quot; &lt;&lt; (value(f, at + h) - value(f, at - h)) / (2 * h) &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>The derivative is correct, but clumsy, and <code>simplify</code> cleans up after it. The last line is a wonderful test: it compares the rule with the difference quotient, so with a completely different way of calculating.</p>
+<p>Notice the <code>b</code> in <code>op('&#42;', derive(a), b)</code>: the same subtree is used again, without copying. That's what <code>shared_ptr&lt;const Node&gt;</code> makes possible.</p>
+<details class="deep"><summary><span><em>Go deeper</em> That's how neural networks learn</span></summary><div><p>PyTorch builds just such a tree while calculating (a graph, to be exact), and walks through it backwards in order to get the derivatives with respect to <i>all</i> the weights at once (<i>backpropagation</i>). It doesn't calculate a formula for the derivative, but its <i>value</i>. This avoids the main problem of our method: the formulas for derivatives explode. Try <code>derive(derive(derive(f)))</code> for a fraction.</p>
+<p>In C++ there's an even shorter trick, <b>dual numbers</b>: a type with a value <i>and</i> a derivative, for which <code>+</code> and <code>&#42;</code> are defined by the rules above. Put it into any template function, and out comes the derivative as well. You can build it in the exercise below.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> When are two formulas the same?</span></summary><div><p><code>2 &#42; x</code> and <code>x + x</code> are equal, but our tree doesn't know that. In general, it's even <i>provably impossible</i> to decide for any two formulas (with sine, absolute value and so on) whether they're always equal: Daniel Richardson proved this in 1968. So practical systems bring formulas into a <i>normal form</i> (polynomials, for example, sorted by powers), or try out a few random values. If both match in ten places, they're almost certainly equal.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Dual numbers</h3><p>Write a struct <code>Dual</code> with <code>v</code> (value) and <code>d</code> (derivative), and <code>+</code>, <code>-</code>, <code>&#42;</code>, <code>/</code> by the rules for derivatives. Ordinary numbers should be usable directly (derivative 0). Then <code>slope(f, x)</code>: the derivative of any template function at x. Call f with <code>Dual{x, 1}</code>.</p><div class="py" data-key="calculator-with-a-tree-3"><script type="application/json">{"code": "struct Dual {\n    double v = 0, d = 0;\n    Dual(double v, double d = 0) : v(v), d(d) {}\n};\n\ndouble slope(auto f, double x) {\n    return 0;\n}", "tests": "slope([](auto x) { return x * x * x; }, 2) == 12.0\nslope([](auto x) { return 3 * x * x + 5 * x - 7; }, 1) == 11.0\nslope([](auto x) { return 1 / x; }, 2) == -0.25\nslope([](auto x) { auto y = x; for (int i = 0; i < 3; i++) y = y * 2 + 1; return y; }, 5) == 8.0"}</script><noscript><pre>struct Dual {
+    double v = 0, d = 0;
+    Dual(double v, double d = 0) : v(v), d(d) {}
+};
+
+double slope(auto f, double x) {
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">struct Dual {
+    double v = 0, d = 0;
+    Dual(double v, double d = 0) : v(v), d(d) {}
+};
+
+Dual operator+(Dual a, Dual b) { return {a.v + b.v, a.d + b.d}; }
+Dual operator-(Dual a, Dual b) { return {a.v - b.v, a.d - b.d}; }
+Dual operator*(Dual a, Dual b) { return {a.v * b.v, a.d * b.v + a.v * b.d}; }
+Dual operator/(Dual a, Dual b) { return {a.v / b.v, (a.d * b.v - a.v * b.d) / (b.v * b.v)}; }
+
+double slope(auto f, double x) {
+    return f(Dual{x, 1}).d;
+}</pre><p>The last test contains a loop: no formula anywhere, and yet an exact derivative. It's not an approximation like the difference quotient. This is called <i>automatic differentiation</i>, and it's one of the most useful ideas in scientific computing.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>How deep, how large?</h3><p>Write <code>int height(const Formula&amp; f)</code> (a number or x has height 1), and <code>Formula replace(const Formula&amp; f, const Formula&amp; by)</code>, which replaces every x by another formula. What doesn't contain an x should be <i>used again</i>, not copied.</p><div class="py" data-key="calculator-with-a-tree-4"><script type="application/json">{"code": "#include \"formula.hpp\"\n#include <algorithm>\n\nint height(const Formula& f) {\n    return 1;\n}\n\nFormula replace(const Formula& f, const Formula& by) {\n    return f;\n}", "tests": "do: auto fixed = op('+', num(1), num(2)); auto f = op('*', fixed, x()); auto g = replace(f, op('-', x(), num(3)));\nheight(num(5)) == 1\nheight(f) == 3\ndo: const auto& top = std::get<Operation>(g->kind);\ntop.a == fixed\nstd::get<Operation>(top.b->kind).sign == '-'\nreplace(fixed, num(9)) == fixed", "files": {"formula.hpp": "#pragma once\n#include <memory>\n#include <variant>\nstruct Node;\nusing Formula = std::shared_ptr<const Node>;\nstruct Number { double v; };\nstruct Variable {};\nstruct Operation { char sign; Formula a, b; };\nstruct Node { std::variant<Number, Variable, Operation> kind; };\ninline Formula num(double v) { return std::make_shared<Node>(Number{v}); }\ninline Formula x() { return std::make_shared<Node>(Variable{}); }\ninline Formula op(char c, Formula a, Formula b) { return std::make_shared<Node>(Operation{c, std::move(a), std::move(b)}); }\n"}}</script><noscript><pre>#include &quot;formula.hpp&quot;
+#include &lt;algorithm&gt;
+
+int height(const Formula&amp; f) {
+    return 1;
+}
+
+Formula replace(const Formula&amp; f, const Formula&amp; by) {
+    return f;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "formula.hpp"
+#include &lt;algorithm&gt;
+
+int height(const Formula&amp; f) {
+    auto* o = std::get_if&lt;Operation&gt;(&amp;f-&gt;kind);
+    return o ? 1 + std::max(height(o-&gt;a), height(o-&gt;b)) : 1;
+}
+
+Formula replace(const Formula&amp; f, const Formula&amp; by) {
+    if (std::holds_alternative&lt;Variable&gt;(f-&gt;kind)) return by;
+    auto* o = std::get_if&lt;Operation&gt;(&amp;f-&gt;kind);
+    if (!o) return f;
+    Formula a = replace(o-&gt;a, by), b = replace(o-&gt;b, by);
+    return a == o-&gt;a &amp;&amp; b == o-&gt;b ? f : op(o-&gt;sign, a, b);
+}</pre><p><code>==</code> of two <code>shared_ptr</code>s compares the addresses: is it the same node? Only the path from the root to an x is built anew. Git stores your files in exactly this way: a new version shares everything that hasn't changed.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Whoever keeps the tree can do more than calculate</li><li>Each function follows the shape of the data: one case per kind</li><li>Nothing changes, so parts can be shared</li><li>Test a symbolic result with a numerical one</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/build-the-parser.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The parser</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/finish-the-calculator.html"><span>Variables and the finished program</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

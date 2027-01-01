@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="composition-and-variant">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="inheritance-cpp" class=""></i><i data-stop="composition-and-variant" class="now "></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/inheritance-cpp.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="inheritance-cpp" class=""></i><i data-stop="composition-and-variant" class="now "></i><i data-stop="type-erasure" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/inheritance-cpp.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/type-erasure.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 5: Families of classes</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Is inheritance the answer?</h1>
 <p class="lead">Inheritance looks tempting, and it's used too often. There are two simpler tools, and many modern C++ programs need hardly any inheritance at all.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Choose between “is a” and “has a”</li><li>Use std::variant for a fixed set of kinds</li><li>Name the advantages and drawbacks</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#has-a-or-is-a">Has a, or is a?</a></li><li><a href="#variant-one-of-these">variant: one of these</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Choose between “is a” and “has a”</li><li>Use std::variant for a fixed set of kinds</li><li>Name the advantages and drawbacks</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#has-a-or-is-a">Has a, or is a?</a></li><li><a href="#variant-one-of-these">variant: one of these</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">overloaded: visit with lambdas</a></li><li><a href="#deep-2">State machines with variant</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="has-a-or-is-a">Has a, or is a?</h2>
 <p>A car <b>is a</b> vehicle, but it <b>has an</b> engine. If it's “has a”, the engine is a member, not a base class:</p>
 <div class="widget"><h3>Put together</h3><div class="py" data-key="composition-and-variant-1"><script type="application/json">{"code": "#include <iostream>\n#include <string>\n\nclass Engine {\npublic:\n    explicit Engine(int kw) : kw_(kw) {}\n    int power() const { return kw_; }\n\nprivate:\n    int kw_;\n};\n\nclass Car {\npublic:\n    Car(std::string name, int kw) : name_(std::move(name)), engine_(kw) {}\n    void describe() const {\n        std::cout << name_ << \" with \" << engine_.power() << \" kW\\n\";\n    }\n\nprivate:\n    std::string name_;\n    Engine engine_;\n};\n\nint main() {\n    Car c(\"Zippy\", 66);\n    c.describe();\n    return 0;\n}", "steps": "81df4b7b3cd92a66"}</script><noscript><pre>#include &lt;iostream&gt;
@@ -153,15 +153,117 @@ struct Describe {
 std::string describe(const Payment&amp; p) {
     return std::visit(Describe{}, p);
 }</pre></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> overloaded: visit with lambdas</span></summary><div><p>Two lines that nearly every modern project has copied from somewhere:</p>
+<div class="widget"><h3>Handle every case on the spot</h3><div class="py" data-key="composition-and-variant-5"><script type="application/json">{"code": "#include <iostream>\n#include <string>\n#include <variant>\n#include <vector>\n\ntemplate <typename... Fs>\nstruct overloaded : Fs... { using Fs::operator()...; };\n\nstruct Key { char c; };\nstruct Click { int x, y; };\nstruct Quit {};\nusing Event = std::variant<Key, Click, Quit>;\n\nint main() {\n    std::vector<Event> events = {Key{'a'}, Click{3, 4}, Quit{}, Key{'b'}};\n    for (const auto& e : events) {\n        bool go_on = std::visit(overloaded{\n            [](const Key& k) { std::cout << \"key \" << k.c << \"\\n\"; return true; },\n            [](const Click& c) { std::cout << \"click \" << c.x << \",\" << c.y << \"\\n\"; return true; },\n            [](const Quit&) { std::cout << \"bye\\n\"; return false; },\n        }, e);\n        if (!go_on) break;\n    }\n    return 0;\n}", "steps": "2213a4e8030f3627"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;variant&gt;
+#include &lt;vector&gt;
+
+template &lt;typename... Fs&gt;
+struct overloaded : Fs... { using Fs::operator()...; };
+
+struct Key { char c; };
+struct Click { int x, y; };
+struct Quit {};
+using Event = std::variant&lt;Key, Click, Quit&gt;;
+
+int main() {
+    std::vector&lt;Event&gt; events = {Key{&#x27;a&#x27;}, Click{3, 4}, Quit{}, Key{&#x27;b&#x27;}};
+    for (const auto&amp; e : events) {
+        bool go_on = std::visit(overloaded{
+            [](const Key&amp; k) { std::cout &lt;&lt; &quot;key &quot; &lt;&lt; k.c &lt;&lt; &quot;\n&quot;; return true; },
+            [](const Click&amp; c) { std::cout &lt;&lt; &quot;click &quot; &lt;&lt; c.x &lt;&lt; &quot;,&quot; &lt;&lt; c.y &lt;&lt; &quot;\n&quot;; return true; },
+            [](const Quit&amp;) { std::cout &lt;&lt; &quot;bye\n&quot;; return false; },
+        }, e);
+        if (!go_on) break;
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p><code>overloaded</code> is a class derived from <i>all</i> the lambdas at once (remember: each is a class), and <code>using</code> makes all their <code>operator()</code> visible. So you get one object with three overloads. If you forget a case, the compiler complains.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> State machines with variant</span></summary><div><p>A connection is either disconnected, connecting (with a number of attempts) or connected (with an address). With three variables <code>bool connected; int attempts; std::string address;</code>, you can also store nonsense: connected without an address. With a variant, <b>invalid states can't be expressed at all</b>:</p>
+<div class="widget"><h3>Each state carries exactly what it needs</h3><div class="py" data-key="composition-and-variant-6"><script type="application/json">{"code": "#include <iostream>\n#include <string>\n#include <variant>\n\nstruct Off {};\nstruct Trying { int attempt; };\nstruct On { std::string address; };\nusing State = std::variant<Off, Trying, On>;\n\nState step(const State& s, bool success) {\n    if (std::holds_alternative<Off>(s)) return Trying{1};\n    if (auto* t = std::get_if<Trying>(&s)) {\n        if (success) return On{\"10.0.0.7\"};\n        if (t->attempt == 3) return Off{};\n        return Trying{t->attempt + 1};\n    }\n    return s;\n}\n\nint main() {\n    State s;\n    for (bool ok : {false, false, false, true}) {\n        s = step(s, ok);\n        if (auto* t = std::get_if<Trying>(&s)) std::cout << \"attempt \" << t->attempt << \"\\n\";\n        if (auto* o = std::get_if<On>(&s)) std::cout << \"connected to \" << o->address << \"\\n\";\n    }\n    return 0;\n}", "steps": "164081950fe23c76"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;variant&gt;
+
+struct Off {};
+struct Trying { int attempt; };
+struct On { std::string address; };
+using State = std::variant&lt;Off, Trying, On&gt;;
+
+State step(const State&amp; s, bool success) {
+    if (std::holds_alternative&lt;Off&gt;(s)) return Trying{1};
+    if (auto* t = std::get_if&lt;Trying&gt;(&amp;s)) {
+        if (success) return On{&quot;10.0.0.7&quot;};
+        if (t-&gt;attempt == 3) return Off{};
+        return Trying{t-&gt;attempt + 1};
+    }
+    return s;
+}
+
+int main() {
+    State s;
+    for (bool ok : {false, false, false, true}) {
+        s = step(s, ok);
+        if (auto* t = std::get_if&lt;Trying&gt;(&amp;s)) std::cout &lt;&lt; &quot;attempt &quot; &lt;&lt; t-&gt;attempt &lt;&lt; &quot;\n&quot;;
+        if (auto* o = std::get_if&lt;On&gt;(&amp;s)) std::cout &lt;&lt; &quot;connected to &quot; &lt;&lt; o-&gt;address &lt;&lt; &quot;\n&quot;;
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p><code>std::get_if</code> returns a pointer, or <code>nullptr</code> if something else is in it. This is the most important design idea of modern type systems: <i>make illegal states unrepresentable</i>.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>JSON in ten lines</h3><p>JSON is a variant that contains itself. Complete <code>std::string text(const Json&amp; j)</code>: <code>null</code>, <code>true</code>, numbers (whole ones without a point; here only whole ones occur), texts in <code>"</code>, lists as <code>[1,2]</code> and objects as <code>{"a":1}</code>, without spaces.</p><div class="py" data-key="composition-and-variant-7"><script type="application/json">{"code": "#include <map>\n#include <string>\n#include <variant>\n#include <vector>\n\nstruct Json {\n    using List = std::vector<Json>;\n    using Object = std::map<std::string, Json>;\n    std::variant<std::nullptr_t, bool, int, std::string, List, Object> v;\n};\n\nstd::string text(const Json& j) {\n    return \"\";\n}", "tests": "text(Json{nullptr}) == \"null\"\ntext(Json{true}) == \"true\"\ntext(Json{42}) == \"42\"\ntext(Json{std::string(\"hi\")}) == \"\\\"hi\\\"\"\ntext(Json{Json::List{Json{1}, Json{false}}}) == \"[1,false]\"\ntext(Json{Json::List{}}) == \"[]\"\ntext(Json{Json::Object{{\"a\", Json{1}}, {\"b\", Json{Json::List{Json{2}}}}}}) == \"{\\\"a\\\":1,\\\"b\\\":[2]}\""}</script><noscript><pre>#include &lt;map&gt;
+#include &lt;string&gt;
+#include &lt;variant&gt;
+#include &lt;vector&gt;
+
+struct Json {
+    using List = std::vector&lt;Json&gt;;
+    using Object = std::map&lt;std::string, Json&gt;;
+    std::variant&lt;std::nullptr_t, bool, int, std::string, List, Object&gt; v;
+};
+
+std::string text(const Json&amp; j) {
+    return &quot;&quot;;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;map&gt;
+#include &lt;string&gt;
+#include &lt;variant&gt;
+#include &lt;vector&gt;
+
+struct Json {
+    using List = std::vector&lt;Json&gt;;
+    using Object = std::map&lt;std::string, Json&gt;;
+    std::variant&lt;std::nullptr_t, bool, int, std::string, List, Object&gt; v;
+};
+
+std::string text(const Json&amp; j);
+
+struct Writer {
+    std::string operator()(std::nullptr_t) const { return "null"; }
+    std::string operator()(bool b) const { return b ? "true" : "false"; }
+    std::string operator()(int n) const { return std::to_string(n); }
+    std::string operator()(const std::string&amp; s) const { return '"' + s + '"'; }
+    std::string operator()(const Json::List&amp; l) const {
+        std::string s;
+        for (const auto&amp; x : l) s += (s.empty() ? "" : ",") + text(x);
+        return "[" + s + "]";
+    }
+    std::string operator()(const Json::Object&amp; o) const {
+        std::string s;
+        for (const auto&amp; [k, x] : o) s += (s.empty() ? "" : ",") + ('"' + k + "\":") + text(x);
+        return "{" + s + "}";
+    }
+};
+
+std::string text(const Json&amp; j) { return std::visit(Writer{}, j.v); }</pre><p>The shape of the function follows the shape of the data: one case per kind, and recursion exactly where the data contains itself. For real JSON, special characters in the texts would have to be escaped as well.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>“Has a” means a member, “is a” perhaps a base class</li><li>Composition first</li><li>variant holds one of several known types, and visit handles all of them</li><li>New kinds: virtual. New operations: variant</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/inheritance-cpp.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Inheritance and virtual</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/inheritance-cpp.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Inheritance and virtual</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/type-erasure.html"><span>One box for everything that fits</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

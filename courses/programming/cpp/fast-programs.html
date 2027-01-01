@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why is it slow?, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="The cache, allocations, and honest measuring.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/fast-programs.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="fast-programs">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions-cpp" class=""></i><i data-stop="optional-expected" class=""></i><i data-stop="compile-time" class="opt"></i><i data-stop="coroutines" class="opt"></i><i data-stop="fast-programs" class="now opt"></i><i data-stop="threads-cpp" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/coroutines.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/threads-cpp.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: When things go wrong, and when they go fast<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Why is it slow?</h1>
+<p class="lead">You choose C++ because speed matters. But a program isn't fast just because it's written in C++. It's fast if it works <i>with</i> the machine. Three things decide: the algorithm, the cache, and the number of requests for memory.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Arrange data for the cache</li><li>Find and avoid allocations</li><li>Measure without fooling yourself</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-price-list">The price list</a></li><li><a href="#arrange-the-data-by-use">Arrange the data by use</a></li><li><a href="#count-the-allocations">Count the allocations</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-price-list">The price list</h2>
+<div class="scroll"><table><thead><tr><th>Action</th><th>Takes about</th><th>If 1 ns were 1 second</th></tr></thead><tbody><tr><td>add two numbers</td><td>0.3 ns</td><td>a blink</td></tr><tr><td>read from the L1 cache</td><td>1 ns</td><td>1 second</td></tr><tr><td>read from the L2 cache</td><td>4 ns</td><td>4 seconds</td></tr><tr><td>wrongly predicted branch</td><td>5 ns</td><td>5 seconds</td></tr><tr><td><b>read from main memory</b></td><td>80 ns</td><td><b>1½ minutes</b></td></tr><tr><td><code>new</code> and <code>delete</code></td><td>20 to 50 ns</td><td>half a minute</td></tr><tr><td>start a thread</td><td>20,000 ns</td><td>5½ hours</td></tr></tbody></table></div>
+<p>One access to main memory costs as much as more than 200 additions. That's why counting the operations isn't enough. What counts is <i>where the data is</i>. Memory comes in blocks of 64 bytes (a <i>cache line</i>), so the neighbours come along for free.</p>
+<h2 id="arrange-the-data-by-use">Arrange the data by use</h2>
+<p>A thousand particles, and only the positions are needed at the moment:</p>
+<div class="widget"><h3>Count the cache lines</h3><div class="py" data-key="fast-programs-1"><script type="application/json">{"code": "#include <cstdint>\n#include <iostream>\n#include <set>\n#include <string>\n#include <vector>\n\nstruct Particle {                                    // array of structs (AoS)\n    float x, y, z;\n    float speed[3];\n    float mass;\n    std::int32_t colour, kind;\n    char name[28];\n};\nstruct Particles {                                   // struct of arrays (SoA)\n    std::vector<float> x, y, z;\n    std::vector<float> mass;\n};\n\nstd::set<std::uintptr_t> lines;\nfloat read(const float& f) { lines.insert(reinterpret_cast<std::uintptr_t>(&f) / 64); return f; }\n\nint main() {\n    const int n = 1000;\n    std::vector<Particle> a(n);\n    Particles b{std::vector<float>(n), std::vector<float>(n), std::vector<float>(n), std::vector<float>(n)};\n    float sum = 0;\n    for (const auto& p : a) {\n        sum += read(p.x);\n    }\n    std::cout << \"one Particle: \" << sizeof(Particle) << \" bytes\\n\";\n    std::cout << \"array of structs: about \" << (lines.size() + 50) / 100 * 100 << \" cache lines\\n\";\n    lines.clear();\n    for (float x : b.x) { (void)x; }\n    for (int i = 0; i < n; i++) sum += read(b.x[i]);\n    std::cout << \"struct of arrays: fewer than \" << (lines.size() + 9) / 10 * 10 << \" cache lines\\n\";\n    return 0;\n}"}</script><noscript><pre>#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+#include &lt;set&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+struct Particle {                                    // array of structs (AoS)
+    float x, y, z;
+    float speed[3];
+    float mass;
+    std::int32_t colour, kind;
+    char name[28];
+};
+struct Particles {                                   // struct of arrays (SoA)
+    std::vector&lt;float&gt; x, y, z;
+    std::vector&lt;float&gt; mass;
+};
+
+std::set&lt;std::uintptr_t&gt; lines;
+float read(const float&amp; f) { lines.insert(reinterpret_cast&lt;std::uintptr_t&gt;(&amp;f) / 64); return f; }
+
+int main() {
+    const int n = 1000;
+    std::vector&lt;Particle&gt; a(n);
+    Particles b{std::vector&lt;float&gt;(n), std::vector&lt;float&gt;(n), std::vector&lt;float&gt;(n), std::vector&lt;float&gt;(n)};
+    float sum = 0;
+    for (const auto&amp; p : a) {
+        sum += read(p.x);
+    }
+    std::cout &lt;&lt; &quot;one Particle: &quot; &lt;&lt; sizeof(Particle) &lt;&lt; &quot; bytes\n&quot;;
+    std::cout &lt;&lt; &quot;array of structs: about &quot; &lt;&lt; (lines.size() + 50) / 100 * 100 &lt;&lt; &quot; cache lines\n&quot;;
+    lines.clear();
+    for (float x : b.x) { (void)x; }
+    for (int i = 0; i &lt; n; i++) sum += read(b.x[i]);
+    std::cout &lt;&lt; &quot;struct of arrays: fewer than &quot; &lt;&lt; (lines.size() + 9) / 10 * 10 &lt;&lt; &quot; cache lines\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>The same calculation, and only about a sixteenth of the memory traffic: of every line loaded, all 16 numbers are needed, and not just one. In addition, the compiler can process 8 or 16 numbers at once (SIMD) if they lie side by side. Game engines and NumPy arrange their data this way.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> A <code>std::list&lt;int&gt;</code> and a <code>std::vector&lt;int&gt;</code> with a million numbers each are summed up. Both are O(n). Why is the vector often 10 to 50 times as fast?</p><div class="opts"><button type="button">Its loop is shorter</button><button type="button">Its numbers lie side by side, and in the list nearly every step can be an access to main memory</button><button type="button">Lists are badly programmed</button></div><p class="why" aria-live="polite" hidden>The same number of steps, but very different steps.</p></div>
+<h2 id="count-the-allocations">Count the allocations</h2>
+<p>An allocator tells the container where to get memory. You can write your own that counts:</p>
+<div class="widget"><h3>Who asks for memory, and how often?</h3><div class="py" data-key="fast-programs-2"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <string>\n#include <vector>\n\nint requests = 0;\ntemplate <typename T>\nstruct Counting {\n    using value_type = T;\n    Counting() = default;\n    template <typename U> Counting(const Counting<U>&) {}\n    T* allocate(std::size_t n) { requests++; return std::allocator<T>().allocate(n); }\n    void deallocate(T* p, std::size_t n) { std::allocator<T>().deallocate(p, n); }\n    bool operator==(const Counting&) const = default;\n};\ntemplate <typename T> using Vec = std::vector<T, Counting<T>>;\n\nvoid report(const char* what) { std::cout << requests << \"\\t\" << what << \"\\n\"; requests = 0; }\n\nint main() {\n    Vec<int> a;\n    for (int i = 0; i < 1000; i++) a.push_back(i);\n    report(\"push_back, without reserve\");\n\n    Vec<int> b;\n    b.reserve(1000);\n    for (int i = 0; i < 1000; i++) b.push_back(i);\n    report(\"push_back, with reserve\");\n\n    for (int round = 0; round < 100; round++) { Vec<int> tmp(10); tmp[0] = round; }\n    report(\"a new vector in each round\");\n\n    Vec<int> tmp;\n    for (int round = 0; round < 100; round++) { tmp.assign(10, 0); tmp[0] = round; }\n    report(\"the same vector, used again\");\n    return 0;\n}", "steps": "628e6f13ebf0196b"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+int requests = 0;
+template &lt;typename T&gt;
+struct Counting {
+    using value_type = T;
+    Counting() = default;
+    template &lt;typename U&gt; Counting(const Counting&lt;U&gt;&amp;) {}
+    T* allocate(std::size_t n) { requests++; return std::allocator&lt;T&gt;().allocate(n); }
+    void deallocate(T* p, std::size_t n) { std::allocator&lt;T&gt;().deallocate(p, n); }
+    bool operator==(const Counting&amp;) const = default;
+};
+template &lt;typename T&gt; using Vec = std::vector&lt;T, Counting&lt;T&gt;&gt;;
+
+void report(const char* what) { std::cout &lt;&lt; requests &lt;&lt; &quot;\t&quot; &lt;&lt; what &lt;&lt; &quot;\n&quot;; requests = 0; }
+
+int main() {
+    Vec&lt;int&gt; a;
+    for (int i = 0; i &lt; 1000; i++) a.push_back(i);
+    report(&quot;push_back, without reserve&quot;);
+
+    Vec&lt;int&gt; b;
+    b.reserve(1000);
+    for (int i = 0; i &lt; 1000; i++) b.push_back(i);
+    report(&quot;push_back, with reserve&quot;);
+
+    for (int round = 0; round &lt; 100; round++) { Vec&lt;int&gt; tmp(10); tmp[0] = round; }
+    report(&quot;a new vector in each round&quot;);
+
+    Vec&lt;int&gt; tmp;
+    for (int round = 0; round &lt; 100; round++) { tmp.assign(10, 0); tmp[0] = round; }
+    report(&quot;the same vector, used again&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>The last one is the best trick in everyday life: make a vector or string <i>outside</i> the loop, and empty it with <code>clear()</code> in each round. It keeps its memory.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Arenas: pmr</span></summary><div><p>If a lot of small objects are made and all disappear together (for a request, for a picture of a game, while compiling a file), an <b>arena</b> is unbeatable: a large block from which one simply cuts off pieces, and at the end everything is freed at once. The library has this ready-made, in the namespace <code>std::pmr</code>:</p>
+<div class="widget"><h3>Everything from one block</h3><div class="py" data-key="fast-programs-3"><script type="application/json">{"code": "#include <array>\n#include <cstddef>\n#include <iostream>\n#include <list>\n#include <memory_resource>\n\nint main() {\n    std::array<std::byte, 4096> block;\n    std::pmr::monotonic_buffer_resource arena(block.data(), block.size(), std::pmr::null_memory_resource());\n    std::pmr::list<int> l(&arena);\n    for (int i = 0; i < 100; i++) l.push_back(i);\n    auto* p = reinterpret_cast<std::byte*>(&l.front());\n    std::cout << std::boolalpha << \"in the block: \" << (p >= block.data() && p < block.data() + block.size()) << \"\\n\";\n    return 0;\n}", "steps": "d890213dc36958d4"}</script><noscript><pre>#include &lt;array&gt;
+#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;list&gt;
+#include &lt;memory_resource&gt;
+
+int main() {
+    std::array&lt;std::byte, 4096&gt; block;
+    std::pmr::monotonic_buffer_resource arena(block.data(), block.size(), std::pmr::null_memory_resource());
+    std::pmr::list&lt;int&gt; l(&amp;arena);
+    for (int i = 0; i &lt; 100; i++) l.push_back(i);
+    auto* p = reinterpret_cast&lt;std::byte*&gt;(&amp;l.front());
+    std::cout &lt;&lt; std::boolalpha &lt;&lt; &quot;in the block: &quot; &lt;&lt; (p &gt;= block.data() &amp;&amp; p &lt; block.data() + block.size()) &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>A list with 100 nodes, and not a single request to the heap. <code>null_memory_resource</code> means: if the block isn't enough, throw <code>bad_alloc</code> instead of getting more in secret.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Measure, but honestly</span></summary><div><ol class="steps"><li><b>With optimisation</b> (<code>-O2</code>). Without it, you measure something that nobody will ever use. Vectors are then often ten times as slow.</li><li><b>Look at the whole first</b>, with a <i>profiler</i>: <code>perf record ./prog</code> and <code>perf report</code> on Linux, Instruments on a Mac. Your guess about the slowest place is wrong more often than right.</li><li><b>Small measurements lie.</b> If the result isn't used, the compiler deletes the whole calculation: 0 nanoseconds! Libraries such as Google Benchmark prevent this with <code>DoNotOptimize</code>.</li><li><b>Several times, and take the minimum or the median.</b> The operating system always interferes.</li><li><b>With real data.</b> Sorted test data makes the branch prediction look good, and small test data fits into the cache.</li></ol>
+<p>And Amdahl's law: if a part takes 10 percent of the time, you can gain at most 10 percent there, even if you make it infinitely fast.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Branches that can be predicted</span></summary><div><p>The processor starts on the next instructions before it knows how an <code>if</code> turns out. It guesses, and it's right about 95 percent of the time. If it's wrong, it throws the work away: 15 to 20 cycles are lost. With random data and a 50:50 condition, this can dominate a loop.</p>
+<p>One of the most famous questions on Stack Overflow is called “Why is processing a sorted array faster than processing an unsorted array?”. The same loop <code>if (x &gt;= 128) sum += x;</code> was six times as fast with sorted data, because the branch is then predictable: first always no, then always yes. Without a branch (<code>sum += x &#42; (x &gt;= 128);</code>) it doesn't matter. Today's compilers often do this by themselves.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Remove without allocating</h3><p>Write <code>void squeeze(std::string&amp; s)</code>, which turns several spaces in a row into one, and removes the spaces at the beginning and at the end. In place, in a single pass, and without a second string. (Two positions: one reads, one writes.)</p><div class="py" data-key="fast-programs-4"><script type="application/json">{"code": "#include <string>\n\nvoid squeeze(std::string& s) {\n}", "tests": "do: std::string s = \"   the   quick  fox   and a few more words \"; const char* p = s.data(); squeeze(s);\ns == \"the quick fox and a few more words\"\ns.data() == p\ndo: s = \"     \"; squeeze(s);\ns == \"\"\ndo: s = \"one\"; squeeze(s);\ns == \"one\""}</script><noscript><pre>#include &lt;string&gt;
+
+void squeeze(std::string&amp; s) {
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;string&gt;
+
+void squeeze(std::string&amp; s) {
+    std::size_t w = 0;
+    for (std::size_t r = 0; r &lt; s.size(); r++) {
+        if (s[r] != ' ' || (w &gt; 0 &amp;&amp; s[w - 1] != ' ')) s[w++] = s[r];
+    }
+    if (w &gt; 0 &amp;&amp; s[w - 1] == ' ') w--;
+    s.resize(w);
+}</pre><p>A space is only written if something is already there and it doesn't end with a space. Since w ≤ r always holds, nothing unread is overwritten. Making a string smaller never costs an allocation.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>A program spends 80 percent of its time reading files and 20 percent calculating. a) You make the calculation ten times as fast. How much faster is the whole? b) And if you make reading twice as fast?<details><summary>Show solution</summary><div>a) 0.8 + 0.2/10 = 0.82 of the time, so a factor of 1.22. b) 0.8/2 + 0.2 = 0.6, so a factor of 1.67. The smaller improvement in the right place wins. That's Amdahl's law: speed-up = 1 / ((1 − p) + p/s).</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Ulrich Drepper: <i>What Every Programmer Should Know About Memory</i></li><li>Mike Acton: <i>Data-Oriented Design and C++</i>, a talk at CppCon 2014</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Memory access dominates, so put together what's used together</li><li>reserve, and use buffers again</li><li>Measure with -O2, with a profiler, and with real data</li><li>The largest part decides, not the most interesting one</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/coroutines.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Functions that pause</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/threads-cpp.html"><span>Several things at once</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

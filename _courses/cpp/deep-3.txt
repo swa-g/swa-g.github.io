@@ -1,0 +1,588 @@
+=== copying
+[[deep Shallow, deep, or shared?]]
+For a class that holds something by a pointer, there are four sensible answers to “what does copying mean?”:
+
+| Meaning | Example | In memory
+| **deep**: everything is duplicated | `vector`, `string` | two blocks
+| **shared**: both look at the same thing | `shared_ptr` | one block, one counter
+| **forbidden** | `unique_ptr`, `ofstream`, `mutex` | one owner
+| **just a view** | `string_view`, `span`, `T*` | nobody owns anything
+
+So the shallow copy isn't *wrong* in itself. It's wrong if both believe they're the owner. Decide for one of the four, and write it above the class.
+
+There's a fifth, clever one: **copy on write**. The copy shares the block for the time being, and only the first change makes a real copy. Qt's classes do this, and every operating system does it with the memory of processes. `std::string` used to do it as well, and it was given up, because the counting slowed programs with several threads down.
+[[/deep]]
+
+[[deep Hidden copies]]
+Copies cost time, and they're easy to overlook. Four places where you should look twice:
+
+[[run Count them]]
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+int copies = 0;
+struct Doc {
+    std::string text = "x";
+    Doc() = default;
+    Doc(const Doc& o) : text(o.text) { copies++; }
+    Doc(Doc&& o) noexcept : text(std::move(o.text)) {}
+    Doc& operator=(const Doc&) = default;
+};
+
+void report(const char* what) { std::cout << copies << "  " << what << "\n"; copies = 0; }
+
+int main() {
+    std::vector<Doc> v(3);
+    for (auto d : v) (void)d;
+    report("for (auto d : v)");
+    for (const auto& d : v) (void)d;
+    report("for (const auto& d : v)");
+
+    std::map<int, Doc> m;
+    m[1]; m[2];
+    for (const std::pair<int, Doc>& p : m) (void)p;
+    report("the wrong pair: the key is const int");
+    for (const auto& [k, d] : m) { (void)k; (void)d; }
+    report("auto gets it right");
+
+    auto keep = [v] { return v.size(); };
+    (void)keep();
+    report("a lambda with [v]");
+    return 0;
+}
+[[/run]]
+
+The third case is especially mean. A map contains pairs of the type `pair<const int, Doc>`. If you write the type slightly wrong, each pair is converted, and a copy is made, in spite of the `&`. With `auto&`, this can't happen.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A text that counts its changes]]
+Write a class `Tracked` with a text and a counter: `Tracked(std::string)`, `set(std::string)` (changes the text, +1), `text()`, `changes()`. A *copy* gets the same text, but begins again with 0 changes. And an assignment `a = b` takes over the text and counts as *one* change of a (nothing happens with `a = a`).
+[[start]]
+#include <string>
+
+class Tracked {
+public:
+    explicit Tracked(std::string t) : text_(std::move(t)) {}
+    void set(std::string t) { text_ = std::move(t); n_++; }
+    const std::string& text() const { return text_; }
+    int changes() const { return n_; }
+
+private:
+    std::string text_;
+    int n_ = 0;
+};
+[[tests]]
+do: Tracked a("one"); a.set("two"); a.set("three"); Tracked b = a;
+b.text() == "three"
+b.changes() == 0
+do: b.set("four"); a = b;
+a.text() == "four"
+a.changes() == 3
+do: Tracked& same = a; a = same;
+a.changes() == 3
+[[sol]]
+#include <string>
+
+class Tracked {
+public:
+    explicit Tracked(std::string t) : text_(std::move(t)) {}
+    Tracked(const Tracked& o) : text_(o.text_) {}
+    Tracked& operator=(const Tracked& o) {
+        if (this != &o) set(o.text_);
+        return *this;
+    }
+    void set(std::string t) { text_ = std::move(t); n_++; }
+    const std::string& text() const { return text_; }
+    int changes() const { return n_; }
+
+private:
+    std::string text_;
+    int n_ = 0;
+};
+---
+A rare case in which copying has a meaning of its own, so you have to write it. `this != &o` compares the *addresses*: is it the same object? No destructor is needed here, as `std::string` takes care of itself.
+[[/try]]
+[[/deep]]
+=== moving
+[[deep lvalues, rvalues, and what && really means]]
+Every expression in C++ has a type and a **value category**. Simplified:
+
+- An **lvalue** has a name or an address, and is still there afterwards: `x`, `v[0]`, `*p`.
+- An **rvalue** is about to disappear: `x + 1`, `f()` (by value), `std::move(x)`.
+
+`T&` only binds to lvalues, `T&&` only to rvalues, and `const T&` to both. From this, the compiler chooses the overload:
+
+[[run Who is called?]]
+#include <iostream>
+#include <string>
+#include <utility>
+
+void take(const std::string&) { std::cout << "I look, or copy\n"; }
+void take(std::string&&) { std::cout << "I may plunder\n"; }
+
+void pass_on(std::string&& s) {
+    take(s);
+    take(std::move(s));
+}
+
+int main() {
+    std::string a = "x";
+    take(a);
+    take(a + "y");
+    take(std::move(a));
+    std::cout << "--\n";
+    pass_on("z");
+    return 0;
+}
+[[/run]]
+
+The last two lines are a famous puzzle: in `pass_on`, s *is* an rvalue reference, but the expression `s` has a name, so it's an lvalue. This is on purpose: s could be used again later. Whatever has a name must be given up *explicitly*.
+
+And `std::move(x)` is, at the end of the day, just `static_cast<T&&>(x)`. It doesn't generate a single machine instruction.
+[[/deep]]
+
+[[deep Why noexcept matters so much]]
+A vector grows and has to bring its items into the new block. Moving would be fast. But if an exception occurred in the middle, half of the items would be in the old block and half in the new one, and there'd be no way back. So the vector only moves if the move constructor promises with **`noexcept`** never to throw. Otherwise it copies, to be on the safe side:
+
+[[run One word, a big difference]]
+#include <iostream>
+#include <vector>
+
+int copies, moves;
+
+template <bool Promise>
+struct Item {
+    Item() = default;
+    Item(const Item&) { copies++; }
+    Item(Item&&) noexcept(Promise) { moves++; }
+};
+
+template <typename T>
+void grow() {
+    copies = moves = 0;
+    std::vector<T> v;
+    for (int i = 0; i < 1000; i++) v.emplace_back();
+    std::cout << copies << " copies, " << moves << " moves\n";
+}
+
+int main() {
+    grow<Item<false>>();
+    grow<Item<true>>();
+    return 0;
+}
+[[/run]]
+
+Therefore: always mark move functions with `noexcept`. If you follow the rule of zero, the compiler does it for you.
+[[/deep]]
+
+[[deep Passing on perfectly]]
+`make_unique<Person>("Ana", 30)` has to pass any arguments on to the constructor of `Person`, and exactly as they came: rvalues as rvalues, and lvalues as lvalues. For this, templates have a special rule: with `T&& x`, where T is being *deduced*, x binds to **everything** (a *forwarding reference*), and `std::forward<T>(x)` restores what it was.
+
+[[run Like make_unique]]
+#include <iostream>
+#include <memory>
+#include <string>
+#include <utility>
+
+struct Person {
+    Person(const std::string& n, int) : name(n) { std::cout << "copied\n"; }
+    Person(std::string&& n, int) : name(std::move(n)) { std::cout << "moved\n"; }
+    std::string name;
+};
+
+template <typename T, typename... Args>
+std::unique_ptr<T> make(Args&&... args) {
+    return std::unique_ptr<T>(new T(std::forward<Args>(args)...));
+}
+
+int main() {
+    std::string n = "Ana";
+    auto a = make<Person>(n, 1);
+    auto b = make<Person>(std::move(n), 2);
+    std::cout << a->name << " " << b->name << "\n";
+    return 0;
+}
+[[/run]]
+
+`v.emplace_back(…)` works the same way: it builds the item directly in its place in the vector. Remember: `std::move` for a concrete type, `std::forward<T>` only for `T&&` in a template.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Take the largest out]]
+Write `std::string extract_longest(std::vector<std::string>& v)`, which removes the longest text (in case of a tie, the first one) from the vector and returns it, without copying any text. The order of the others may change. v isn't empty.
+[[start]]
+#include <string>
+#include <vector>
+
+std::string extract_longest(std::vector<std::string>& v) {
+    return v[0];
+}
+[[tests]]
+do: std::vector<std::string> v = {"kiwi", std::string(100, 'x'), "fig", "plum"}; const char* where = v[1].data(); auto s = extract_longest(v);
+s.size() == 100
+s.data() == where
+v.size() == 3
+extract_longest(v) == "kiwi"
+v.size() == 2
+[[sol]]
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+std::string extract_longest(std::vector<std::string>& v) {
+    auto it = std::ranges::max_element(v, {}, &std::string::size);
+    std::string result = std::move(*it);
+    if (it != v.end() - 1) *it = std::move(v.back());
+    v.pop_back();
+    return result;
+}
+---
+“Swap with the last one and shorten” removes an item in O(1) instead of O(n), if the order doesn't matter. The `if` prevents moving an item into itself. In the test, `data()` is the address of the letters: if it's the same as before, nothing has been copied.
+[[/try]]
+[[/deep]]
+=== smart-pointers
+[[deep What they cost]]
+| | `unique_ptr<T>` | `shared_ptr<T>`
+| Size | like a bare pointer | two pointers
+| Access `*p` | like a bare pointer | like a bare pointer
+| Copying | not possible | count up, safely across threads: 10 to 50 times as slow as copying a pointer
+| Extra memory | none | a block with the counters
+
+So `unique_ptr` is free, and `shared_ptr` isn't. Two pieces of advice follow from this. Pass a `shared_ptr` on by `const&` or, better still, pass just the object (`T&`), if the function doesn't want to *share*. And `std::make_shared<T>()` puts the object and the counters into a single block: one request instead of two.
+
+And never make two `shared_ptr`s from the same bare pointer: `shared_ptr<T> a(p), b(p);` creates two independent counters, and the object is deleted twice.
+[[/deep]]
+
+[[deep Who owns what? The signature tells]]
+In modern C++ you read from a function's types how it deals with ownership:
+
+| Signature | Says
+| `void f(const Widget& w)` | I only look
+| `void f(Widget* w)` | I look, and perhaps there is none (`nullptr`)
+| `void f(std::unique_ptr<Widget> w)` | I take it, and you no longer have it
+| `void f(std::shared_ptr<Widget> w)` | I'm going to keep a share
+| `std::unique_ptr<Widget> f()` | I make one, and it's yours
+
+A bare pointer in new code thus means: “I own nothing.” It's no longer something to be afraid of.
+[[/deep]]
+
+[[deep Trees and lists with unique_ptr]]
+[[run A search tree without a single delete]]
+#include <iostream>
+#include <memory>
+#include <string>
+
+class Tree {
+public:
+    bool insert(int x) {
+        auto* place = &root_;
+        while (*place) {
+            if (x == (*place)->value) return false;
+            place = x < (*place)->value ? &(*place)->left : &(*place)->right;
+        }
+        *place = std::make_unique<Node>(x);
+        return true;
+    }
+    int height() const { return height(root_.get()); }
+    void print() const { print(root_.get()); std::cout << "\n"; }
+
+private:
+    struct Node {
+        explicit Node(int v) : value(v) {}
+        int value;
+        std::unique_ptr<Node> left, right;
+    };
+    static int height(const Node* n) { return n ? 1 + std::max(height(n->left.get()), height(n->right.get())) : 0; }
+    static void print(const Node* n) {
+        if (!n) return;
+        print(n->left.get());
+        std::cout << n->value << " ";
+        print(n->right.get());
+    }
+    std::unique_ptr<Node> root_;
+};
+
+int main() {
+    Tree t;
+    for (int x : {50, 30, 70, 20, 40, 60, 80, 30}) t.insert(x);
+    t.print();
+    std::cout << "height " << t.height() << "\n";
+    return 0;
+}
+[[/run]]
+
+`place` is a pointer to the *owner*: to `root_`, or to some `left` or `right`. So there's no special case for the empty tree. Owners are the `unique_ptr`s, and the functions that only look use `Node*`.
+
+One trap remains: if the tree degenerates into a list with a million nodes, destroying it recurses a million levels deep, and the stack overflows. For long lists, write a destructor that removes the nodes in a loop.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Reverse the list]]
+Write `void reverse(std::unique_ptr<Node>& head)`, which turns a linked list around, without making new nodes or copying values.
+[[start]]
+#include <memory>
+#include <vector>
+
+struct Node {
+    int value;
+    std::unique_ptr<Node> next;
+};
+
+void reverse(std::unique_ptr<Node>& head) {
+}
+[[tests]]
+do: auto list = [](std::vector<int> v) { std::unique_ptr<Node> h; for (auto it = v.rbegin(); it != v.rend(); ++it) h = std::make_unique<Node>(Node{*it, std::move(h)}); return h; };
+do: auto values = [](const std::unique_ptr<Node>& h) { std::vector<int> v; for (Node* n = h.get(); n; n = n->next.get()) v.push_back(n->value); return v; };
+do: auto h = list({1, 2, 3, 4}); Node* first = h.get(); reverse(h);
+values(h) == std::vector{4, 3, 2, 1}
+h->next->next->next.get() == first
+do: std::unique_ptr<Node> none; reverse(none);
+!none
+avoid: make_unique
+avoid: new
+[[sol]]
+#include <memory>
+#include <utility>
+#include <vector>
+
+struct Node {
+    int value;
+    std::unique_ptr<Node> next;
+};
+
+void reverse(std::unique_ptr<Node>& head) {
+    std::unique_ptr<Node> done;
+    while (head) {
+        auto rest = std::move(head->next);
+        head->next = std::move(done);
+        done = std::move(head);
+        head = std::move(rest);
+    }
+    head = std::move(done);
+}
+---
+Four moves per node, and at each moment every node has exactly one owner. Compare with the version in C: the same steps, but here the types make sure that nothing gets lost.
+[[/try]]
+[[/deep]]
+=== your-own-vector | Write your own vector | Memory and lifetimes, separated | 0 | memory | after:smart-pointers
+You use `std::vector` every day. Now you build one. Not because you'd need one of your own, but because everything from this chapter comes together here: ownership, copying, moving, and the question of what an object really is.
+
+[[goals: Separate memory from objects | Implement the five special functions | Explain what the real vector does better]]
+
+## Memory isn't yet an object
+`new int[100]` does two things: get memory, and make 100 objects in it. For a vector with the capacity 100 and 3 items, that would be wrong: there shouldn't be any objects in places 3 to 99. Perhaps the type doesn't even have a constructor without arguments.
+
+So separate the two. `std::allocator` gets raw memory, `std::construct_at` makes an object in a given place, and `std::destroy_at` ends its life without freeing the memory:
+
+[[run Four separate steps]]
+#include <iostream>
+#include <memory>
+#include <string>
+
+int main() {
+    std::allocator<std::string> a;
+    std::string* room = a.allocate(3);                  // raw memory for 3, no objects yet
+    std::construct_at(room, "first");                   // now there's one
+    std::construct_at(room + 1, 5, '*');
+    std::cout << room[0] << " " << room[1] << "\n";
+    std::destroy_at(room + 1);                          // its life ends, the memory stays
+    std::destroy_at(room);
+    a.deallocate(room, 3);                              // and now the memory goes, too
+    return 0;
+}
+[[/run]]
+
+[[run The vector]]
+#include <iostream>
+#include <memory>
+#include <string>
+#include <utility>
+
+template <typename T>
+class Vec {
+public:
+    Vec() = default;
+    ~Vec() {
+        std::destroy_n(data_, size_);
+        if (data_) a_.deallocate(data_, room_);
+    }
+    Vec(const Vec& o) : data_(o.size_ ? a_.allocate(o.size_) : nullptr), size_(o.size_), room_(o.size_) {
+        std::uninitialized_copy_n(o.data_, o.size_, data_);
+    }
+    Vec(Vec&& o) noexcept { swap(o); }
+    Vec& operator=(Vec o) noexcept { swap(o); return *this; }      // for copying and moving
+    void swap(Vec& o) noexcept {
+        std::swap(data_, o.data_);
+        std::swap(size_, o.size_);
+        std::swap(room_, o.room_);
+    }
+
+    template <typename... Args>
+    T& emplace_back(Args&&... args) {
+        if (size_ == room_) grow(room_ ? 2 * room_ : 4);
+        return *std::construct_at(data_ + size_++, std::forward<Args>(args)...);
+    }
+    void push_back(T x) { emplace_back(std::move(x)); }
+    void pop_back() { std::destroy_at(data_ + --size_); }
+
+    T& operator[](std::size_t i) { return data_[i]; }
+    const T& operator[](std::size_t i) const { return data_[i]; }
+    std::size_t size() const { return size_; }
+    std::size_t capacity() const { return room_; }
+    T* begin() { return data_; }
+    T* end() { return data_ + size_; }
+    const T* begin() const { return data_; }
+    const T* end() const { return data_ + size_; }
+
+private:
+    void grow(std::size_t n) {
+        T* bigger = a_.allocate(n);
+        std::uninitialized_move_n(data_, size_, bigger);
+        std::destroy_n(data_, size_);
+        if (data_) a_.deallocate(data_, room_);
+        data_ = bigger;
+        room_ = n;
+    }
+    std::allocator<T> a_;
+    T* data_ = nullptr;
+    std::size_t size_ = 0, room_ = 0;
+};
+
+int main() {
+    Vec<std::string> v;
+    for (std::string w : {"a", "vector", "of", "my", "own"}) v.push_back(w);
+    Vec<std::string> copy = v;
+    v[1] = "VECTOR";
+    for (const auto& s : v) std::cout << s << " ";
+    std::cout << "| " << copy[1] << " | " << v.size() << " of " << v.capacity() << "\n";
+    Vec<std::string> moved = std::move(v);
+    std::cout << moved.size() << " " << v.size() << "\n";
+    return 0;
+}
+[[/run]]
+
+Around 60 lines, and it works with the range-for, as it has `begin` and `end`. Go through the **invariant** slowly: *`data_` points to a block for `room_` items, of which exactly the first `size_` are living objects.* Every function keeps this sentence true.
+
+[[check: Why does the move constructor consist only of `swap(o)`? || To save typing | *The new, empty vector exchanges everything with the old one, which is then empty | It copies faster || The members are set to empty before the swap. So afterwards, o owns nothing, and its destructor does nothing.]]
+
+[[check: What would happen in `push_back(const T& x)` with `v.push_back(v[0])`, if the vector has to grow first? || Nothing | *x refers to the old block, which has been freed before x is copied | The item is moved || A real trap. By taking x *by value*, our version has avoided it. The library solves it differently: it first builds the new item in the new block, and then moves the others.]]
+
+[[deep What the real one does better]]
+- **Safety in case of exceptions**: if the copying of an item fails while growing, the real vector is unchanged afterwards (the *strong guarantee*). In `grow`, we'd lose the new block.
+- **`noexcept`**: it only moves if moving can't fail, and otherwise copies.
+- **`insert`, `erase`, `reserve`, `resize`, `assign`**, comparisons, and allocators that you can choose yourself.
+- **Growth**: libstdc++ and libc++ double, and Microsoft takes 1.5 times. With less than double, the blocks freed earlier can be used again at some point, as their sum becomes large enough. With a factor of 2, the sum of all earlier blocks (1 + 2 + 4 + … + 2ⁿ⁻¹) is always one too small.
+- **Simple types** such as `int` are moved with a single `memcpy`, since there's nothing to construct there.
+[[/deep]]
+
+[[deep Your own shared_ptr]]
+`shared_ptr` looks like magic, but is a pointer with a counter next to it. Without threads, and without `weak_ptr`:
+
+[[run Count the owners]]
+#include <iostream>
+#include <utility>
+
+template <typename T>
+class Shared {
+public:
+    explicit Shared(T* p = nullptr) : p_(p), n_(p ? new int(1) : nullptr) {}
+    Shared(const Shared& o) : p_(o.p_), n_(o.n_) { if (n_) ++*n_; }
+    Shared(Shared&& o) noexcept : p_(std::exchange(o.p_, nullptr)), n_(std::exchange(o.n_, nullptr)) {}
+    Shared& operator=(Shared o) noexcept { std::swap(p_, o.p_); std::swap(n_, o.n_); return *this; }
+    ~Shared() {
+        if (n_ && --*n_ == 0) { delete p_; delete n_; }
+    }
+    T& operator*() const { return *p_; }
+    T* operator->() const { return p_; }
+    int owners() const { return n_ ? *n_ : 0; }
+
+private:
+    T* p_;
+    int* n_;
+};
+
+struct Cat { ~Cat() { std::cout << "the cat goes\n"; } int lives = 9; };
+
+int main() {
+    Shared<Cat> a(new Cat);
+    {
+        Shared<Cat> b = a;
+        b->lives--;
+        std::cout << a.owners() << " owners, " << a->lives << " lives\n";
+    }
+    std::cout << a.owners() << " owner\n";
+    a = Shared<Cat>();
+    std::cout << "end\n";
+    return 0;
+}
+[[/run]]
+
+`std::exchange(x, y)` sets x to y and returns the old value: made for move constructors. The real one counts with `std::atomic`, since copies may live in different threads, and has a second counter for the `weak_ptr`s.
+[[/deep]]
+
+## Exercises
+[[try Core | Your own unique_ptr]]
+Write `Unique<T>`: a constructor from a bare pointer (explicit, without an argument empty), destructor, moving (constructor and assignment), no copying, `*`, `->`, `get()`, `release()` (gives the pointer up, without deleting), and `explicit operator bool()`.
+[[start]]
+template <typename T>
+class Unique {
+public:
+    explicit Unique(T* p = nullptr) : p_(p) {}
+    T* get() const { return p_; }
+
+private:
+    T* p_;
+};
+[[tests]]
+do: static int alive = 0; struct Thing { int v; explicit Thing(int x) : v(x) { alive++; } ~Thing() { alive--; } };
+do: { Unique<Thing> a(new Thing(5)); Unique<Thing> b = std::move(a); if (a || !b || b->v != 5 || (*b).v != 5) alive = 100; }
+alive == 0
+do: { Unique<Thing> a(new Thing(1)), b(new Thing(2)); a = std::move(b); if (alive != 1 || a->v != 2) alive = 100; }
+alive == 0
+do: Unique<Thing> c(new Thing(3)); Thing* bare = c.release();
+alive == 1
+!c
+do: delete bare;
+!std::is_copy_constructible_v<Unique<int>>
+sizeof(Unique<int>) == sizeof(int*)
+avoid: unique_ptr
+[[sol]]
+#include <utility>
+
+template <typename T>
+class Unique {
+public:
+    explicit Unique(T* p = nullptr) : p_(p) {}
+    ~Unique() { delete p_; }
+    Unique(Unique&& o) noexcept : p_(o.release()) {}
+    Unique& operator=(Unique&& o) noexcept {
+        Unique taken(std::move(o));
+        std::swap(p_, taken.p_);
+        return *this;
+    }
+    T& operator*() const { return *p_; }
+    T* operator->() const { return p_; }
+    T* get() const { return p_; }
+    T* release() { return std::exchange(p_, nullptr); }
+    explicit operator bool() const { return p_ != nullptr; }
+
+private:
+    T* p_;
+};
+---
+Copying needn't be forbidden explicitly: as soon as you write a move constructor, the copy functions disappear. `delete nullptr` is allowed and does nothing. And in the assignment, `taken` takes the old object along and deletes it at the end, even with `a = std::move(a)`.
+[[/try]]
+
+[[sum: Memory and objects are two things: allocate, construct, destroy, free | An invariant such as “the first size places are living” carries the whole class | Copy and swap gives you the assignment for free | Afterwards: use the real one]]
+=== checkpoint-3
+Why does a vector sometimes copy when growing, although the type can be moved? || It's too large | *The move constructor isn't marked noexcept | It's a bug | By chance || With an exception in the middle, there'd be no way back.
+`void f(std::string&& s) { g(s); }`. As what does g get the text? || As an rvalue, it's plundered | *As an lvalue, as s has a name | As a copy | As a pointer || Only `g(std::move(s))` gives it up.
+Which machine instructions does `std::move(x)` create? || It copies x | It empties x | *None at all | A call || It's only a cast. The work is done by the move constructor.
+What does `void f(std::unique_ptr<W> w)` say to the caller? || I only look | *You hand it over, and no longer have it | We share it | It may be empty || The types document the ownership.
+What does a bare pointer `W*` mean as a parameter in modern code? || Please delete it | *I only look, and perhaps there is none | An array | A mistake || Owners are smart pointers.
+What's in the unused part of a vector's memory? || Objects with the value 0 | *Raw memory without objects | Copies | The index || Memory and objects are separate there.
+Two `shared_ptr`s are made from the same bare pointer. What happens? || They share it | *Two counters, and it's deleted twice | An error while compiling | Nothing || Copy the shared_ptr instead.

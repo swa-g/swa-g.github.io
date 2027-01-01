@@ -1,0 +1,708 @@
+=== hello-cpp
+[[deep Why C++ is the way it is]]
+Bjarne Stroustrup wanted the order and the classes of the language Simula, at the speed of C. From this came a principle that explains nearly every strange corner of the language, the **zero-overhead principle**:
+
+1. What you don't use, you don't pay for.
+2. What you do use, you couldn't write better by hand.
+
+So there's no garbage collector (you'd pay for it even if you didn't need it), no check at `v[i]` (but one at `v.at(i)`), and virtual functions only where you write `virtual`. The second point is the more astonishing one: `std::sort` is usually *faster* than a sort written in C with `qsort`, because the compiler can insert the comparison directly.
+
+And there's a second principle: old code must keep working. That's why there are often three ways to do something, and the newest is usually the best. This course shows you the newest, and mentions the old ones, because you'll meet them.
+[[/deep]]
+
+[[deep What does `<<` really do?]]
+In C, `<<` shifts bits. For streams, the library has given it another meaning. `std::cout << 5 << "\n"` is, without the decoration, two nested function calls:
+
+[[run Without the decoration]]
+#include <iostream>
+
+int main() {
+    std::cout << 5 << "\n";
+    operator<<(std::cout.operator<<(5), "\n");
+    std::cout << (1 << 4) << "\n";
+    return 0;
+}
+[[/run]]
+
+Each call returns the stream, so that the next one can go on with it. And because `<<` keeps its old precedence, `std::cout << a == b` doesn't do what you'd hope: it's read as `(std::cout << a) == b`. So put comparisons in brackets.
+
+**`"\n"` or `std::endl`?** `std::endl` prints a line end *and* empties the buffer at once. In a loop with 100,000 lines, that means 100,000 calls of the operating system instead of a few hundred. Use `"\n"`, and `std::endl` only if the line has to be visible immediately.
+[[/deep]]
+
+[[deep A stream has a state]]
+If reading fails, the stream goes into an error state and *stays* there. Every further attempt fails at once, without waiting. That's the reason for the famous endless loop of beginners. Three steps get you out again:
+
+[[run Ask until it fits | input]]
+#include <iostream>
+#include <limits>
+
+int main() {
+    int n;
+    std::cout << "A whole number: ";
+    while (!(std::cin >> n)) {
+        if (std::cin.eof()) return 1;
+        std::cin.clear();
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        std::cout << "That wasn't one. Again: ";
+    }
+    std::cout << "Thank you for the " << n << "\n";
+    return 0;
+}
+[[/run]]
+
+`clear()` takes the error state away, and `ignore(…, '\n')` throws the rest of the line away. Without this second step, the same wrong letters would still be there. Enter `abc` first, and then a number.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A receipt]]
+Read pairs of a name (one word) and a price until the input ends. Print each line with the name on the left in 10 places, and the price on the right in 8 places with two decimals. At the end comes the line `total` in the same form. (`std::left` and `std::right` switch the side for `std::setw`.)
+[[start]]
+#include <iomanip>
+#include <iostream>
+#include <string>
+
+int main() {
+
+    return 0;
+}
+[[tests]]
+in: tea 2.5 | cake 13 -> tea           2.50\ncake         13.00\ntotal        15.50
+in: -> total         0.00
+[[sol]]
+#include <iomanip>
+#include <iostream>
+#include <string>
+
+void line(const std::string& name, double price) {
+    std::cout << std::left << std::setw(10) << name << std::right << std::setw(8) << price << "\n";
+}
+
+int main() {
+    std::cout << std::fixed << std::setprecision(2);
+    std::string name;
+    double price, total = 0;
+    while (std::cin >> name >> price) {
+        line(name, price);
+        total += price;
+    }
+    line("total", total);
+    return 0;
+}
+---
+`fixed`, `setprecision` and `left` stay switched on until something else comes. Only `setw` applies to the next output alone.
+[[/try]]
+[[/deep]]
+=== strings-and-vectors
+[[deep What's inside a string]]
+A `std::string` itself is small: a pointer to the characters, the length, and the capacity. But a request for memory for every “Ana” would be a waste. So all the libraries use a trick, the **small string optimisation**: short texts lie *directly in the object*, where otherwise the pointer and the capacity would be.
+
+[[run Where do the letters live?]]
+#include <iostream>
+#include <string>
+
+bool inside(const std::string& s) {
+    const char* object = reinterpret_cast<const char*>(&s);
+    return s.data() >= object && s.data() < object + sizeof(s);
+}
+
+int main() {
+    std::cout << "a string object has " << sizeof(std::string) << " bytes\n";
+    std::string s;
+    for (int n = 0; n < 40; n++) {
+        bool before = inside(s);
+        s += 'x';
+        if (before && !inside(s)) std::cout << "from " << s.size() << " characters on, it lives on the heap\n";
+    }
+    return 0;
+}
+[[/run]]
+
+The numbers depend on the library. On a PC with 64 bits, the limit is at 15 or 22 characters, here in the browser with 32 bits at fewer. What you should take with you: short strings are really cheap, and the length of a text isn't the size of the object.
+[[/deep]]
+
+[[deep size() has no sign, and that bites]]
+`v.size()` returns a `std::size_t`, a type *without* a sign. In calculations, this leads to one of the most common mistakes of all:
+
+[[run Three surprises]]
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v;
+    std::cout << std::boolalpha << (v.size() - 1 > 1'000'000) << "\n";
+    std::cout << (-1 < static_cast<int>(v.size())) << "\n";
+    for (int i = 0; i < std::ssize(v) - 1; i++) std::cout << "never\n";
+    std::cout << "done\n";
+    return 0;
+}
+[[/run]]
+
+0 − 1 without a sign is the largest number there is. A loop `for (size_t i = 0; i < v.size() - 1; i++)` therefore runs off the end of the world with an empty vector. And `-1 < v.size()` is false, as the −1 is converted to a huge number as well.
+
+The remedies: `std::ssize(v)` (C++20) returns the length *with* a sign. Write `i + 1 < v.size()` instead of `i < v.size() - 1`. Or best of all, don't use an index: with range-for, none of this can happen.
+[[/deep]]
+
+[[deep What push_back may destroy]]
+When a vector grows, everything moves to a new block. Every pointer, reference and iterator to the old items then points to freed memory:
+
+[[run Everything has moved]]
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {1, 2, 3};
+    int& first = v[0];
+    const int* old = &first;
+    for (int i = 0; i < 10; i++) v.push_back(i);
+    std::cout << (old == &v[0] ? "still there" : "moved: first now refers to freed memory") << "\n";
+    return 0;
+}
+[[/run]]
+
+Remember the rules: `push_back` and `insert` may make *everything* invalid (unless `reserve` has made enough room). `erase` makes everything from the deleted place on invalid. An *index* always stays valid, so in case of doubt, remember the index and not the address.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Replace everywhere]]
+Write `std::string replace_all(std::string s, const std::string& from, const std::string& to)`. What has been inserted isn't searched again. An empty `from` changes nothing.
+[[start]]
+#include <string>
+
+std::string replace_all(std::string s, const std::string& from, const std::string& to) {
+    return s;
+}
+[[tests]]
+replace_all("one fish two fish", "fish", "cat") == "one cat two cat"
+replace_all("aaa", "a", "aa") == "aaaaaa"
+replace_all("aaa", "aa", "b") == "ba"
+replace_all("abc", "", "x") == "abc"
+replace_all("abc", "abc", "") == ""
+[[sol]]
+#include <string>
+
+std::string replace_all(std::string s, const std::string& from, const std::string& to) {
+    if (from.empty()) return s;
+    std::string result;
+    std::size_t at = 0;
+    while (true) {
+        std::size_t found = s.find(from, at);
+        if (found == std::string::npos) break;
+        result.append(s, at, found - at);
+        result += to;
+        at = found + from.size();
+    }
+    result.append(s, at);
+    return result;
+}
+---
+One could also use `s.replace(…)` within the text. But each replacement then moves the whole rest, so with n places it costs O(n²). Building up a new text goes through everything only once.
+[[/try]]
+
+[[try Challenge | Spiral]]
+Write `std::vector<int> spiral(const std::vector<std::vector<int>>& m)`: the numbers of a grid from the outside in, clockwise from the top left. The grid may be a rectangle, and it may be empty.
+[[start]]
+#include <vector>
+
+std::vector<int> spiral(const std::vector<std::vector<int>>& m) {
+    return {};
+}
+[[tests]]
+spiral({{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}) == std::vector{1, 2, 3, 6, 9, 8, 7, 4, 5}
+spiral({{1, 2, 3, 4}, {5, 6, 7, 8}}) == std::vector{1, 2, 3, 4, 8, 7, 6, 5}
+spiral({{1}, {2}, {3}}) == std::vector{1, 2, 3}
+spiral({{7}}) == std::vector{7}
+spiral({}).empty()
+[[sol]]
+#include <vector>
+
+std::vector<int> spiral(const std::vector<std::vector<int>>& m) {
+    std::vector<int> out;
+    if (m.empty()) return out;
+    int top = 0, bottom = std::ssize(m) - 1, left = 0, right = std::ssize(m[0]) - 1;
+    while (top <= bottom && left <= right) {
+        for (int c = left; c <= right; c++) out.push_back(m[top][c]);
+        top++;
+        for (int r = top; r <= bottom; r++) out.push_back(m[r][right]);
+        right--;
+        if (top <= bottom) {
+            for (int c = right; c >= left; c--) out.push_back(m[bottom][c]);
+            bottom--;
+        }
+        if (left <= right) {
+            for (int r = bottom; r >= top; r--) out.push_back(m[r][left]);
+            left++;
+        }
+    }
+    return out;
+}
+---
+Four walls that move inwards. After each side, its wall is moved. The two `if`s are needed if only one row or one column is left: otherwise it would be read a second time, backwards.
+[[/try]]
+[[/deep]]
+=== references
+[[deep What a reference is for the machine]]
+Inside, a reference is usually an address, just like a pointer. But often the compiler doesn't need even this: for `int& r = x;` it simply notes that r is another name for x, and not a single byte is used.
+
+What distinguishes a reference is not the machine, but the *promises*: it's always bound to something (from the beginning), and always to the same thing. `r = y;` doesn't bind r anew. It puts the value of y into x. Therefore a reference can't be empty, and the reader needn't think about it.
+
+| | reference | pointer
+| Can be empty | no | yes, `nullptr`
+| Can change its target | no | yes
+| Access | like the thing itself | `*p`, `p->x`
+| In a vector | not possible | possible
+| Good for | parameters, range-for | “perhaps nothing”, changing targets
+[[/deep]]
+
+[[deep By value, by reference, by const reference: a table for the decision]]
+| You want to … | Write
+| only read, and it's small (int, double, a pointer, two numbers) | `T x`
+| only read, and it may be large (string, vector, your classes) | `const T& x`
+| change the original | `T& x`
+| keep a copy of your own | `T x`, and then `std::move(x)` into place
+| perhaps not have one | `const T* x`, and `nullptr` for “none”
+
+What's “small”? As a rule of thumb: up to two or three machine words, so 16 to 24 bytes. An `int` by `const int&` isn't wrong, but usually *slower*: the value has to be fetched through an address, and the compiler can't be sure whether somebody else is changing it in the meantime.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Put in order]]
+Write `void order(int& a, int& b, int& c)`, which swaps the values so that a ≤ b ≤ c holds afterwards. Use a helper function with two parameters.
+[[start]]
+void order(int& a, int& b, int& c) {
+}
+[[tests]]
+do: int a = 3, b = 1, c = 2; order(a, b, c);
+a == 1
+b == 2
+c == 3
+do: a = 9, b = 9, c = 1; order(a, b, c);
+a == 1
+b == 9
+c == 9
+do: a = 3, b = 2, c = 1; order(a, b, c);
+a == 1
+b == 2
+c == 3
+[[sol]]
+#include <utility>
+
+void order(int& a, int& b) {
+    if (b < a) std::swap(a, b);
+}
+
+void order(int& a, int& b, int& c) {
+    order(a, b);
+    order(b, c);
+    order(a, b);
+}
+---
+The first two calls bring the largest to the end, and the third puts the rest in order. That's bubble sort with three items. Both functions may have the same name, as they have a different number of parameters.
+[[/try]]
+[[/deep]]
+=== lifetimes | How long does it live? | Lifetimes, string_view and span | 0 | clock | after:references
+Every object is born and dies, at places that you can read off the program. A reference or a view that lives longer than what it points to is the most frequent serious mistake in C++. So let's practise seeing it.
+
+[[goals: Say when an object is destroyed | Use string_view and span safely | Recognise the typical dangling traps]]
+
+## Four kinds of lifetimes
+| Kind | Born | Dies
+| local variable | at its line | at the end of its block
+| temporary value, as in `a + b` | during the calculation | at the end of the whole statement
+| on the heap | `make_unique`, `push_back` … | when its owner dies
+| `static` and global | before main, or the first time the line is reached | after main
+
+[[run Watch them]]
+#include <iostream>
+#include <string>
+
+struct Noisy {
+    std::string name;
+    explicit Noisy(std::string n) : name(std::move(n)) { std::cout << "+" << name << " "; }
+    ~Noisy() { std::cout << "-" << name << " "; }
+};
+
+int length(const Noisy& n) { return n.name.size(); }
+
+int main() {
+    Noisy a("a");
+    int n = length(Noisy("temp"));
+    std::cout << "| after the statement | ";
+    const Noisy& held = Noisy("held");
+    {
+        Noisy b("b");
+    }
+    std::cout << "| end " << n << held.name.size() << " | ";
+    return 0;
+}
+[[/run]]
+
+`temp` lives until the semicolon. But `held` lives longer: if you bind a temporary directly to a `const` reference, its life is extended to that of the reference. This only works *directly*, and not by way of a function that passes the reference on.
+
+## Views: looking without owning
+A function that only reads a text has a problem with `const std::string&`: called with `"Hello"`, it has to build a string first. A **`std::string_view`** is just a pointer and a length. It fits everything that's a text, and copies nothing. For rows of anything, `std::span<T>` does the same.
+
+[[run Cut without copying]]
+#include <iostream>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+std::string_view first_word(std::string_view s) {
+    s.remove_prefix(std::min(s.find_first_not_of(' '), s.size()));
+    return s.substr(0, s.find(' '));
+}
+
+double mean(std::span<const double> v) {
+    double sum = 0;
+    for (double x : v) sum += x;
+    return v.empty() ? 0 : sum / v.size();
+}
+
+int main() {
+    std::string s = "  quick brown fox";
+    std::cout << "[" << first_word(s) << "][" << first_word("just text") << "]\n";
+
+    std::vector<double> v = {1, 2, 3, 10};
+    double a[] = {4, 6};
+    std::cout << mean(v) << " " << mean(a) << " " << mean(std::span(v).first(3)) << "\n";
+    return 0;
+}
+[[/run]]
+
+`substr` of a string makes a new text. `substr` of a view just makes a new pair of pointer and length, in no time. So parsers work with views nowadays.
+
+**The rule:** take views as *parameters*. Don't return them if they point to something local, and don't keep them in a class unless you know exactly who owns the text.
+
+## The five classic traps
+[[run One of them | error]]
+#include <iostream>
+#include <string>
+#include <vector>
+
+const std::string& longer(const std::string& a, const std::string& b) {
+    return a.size() > b.size() ? a : b;
+}
+
+int main() {
+    std::vector<std::string> names = {"a fairly long name, far too long for the object"};
+    const std::string& n = names[0];
+    names.clear();
+    names.shrink_to_fit();
+    std::cout << longer(n, "x") << "\n";
+    return 0;
+}
+[[/run]]
+
+1. **Returning a reference to a local**: `const std::string& f() { std::string s; return s; }`.
+2. **A view of a temporary**: `std::string_view v = a + b;`. The sum dies at the semicolon.
+3. **A reference into a container that grows or shrinks**, as here.
+4. **A lambda with `[&]` that outlives the function**, for example as a callback.
+5. **`for (char c : make_person().name())`**: the person is temporary. (Since C++23, she lives until the end of the loop.)
+
+[[check: `std::string_view v = std::string("abc");` and then `std::cout << v;`. What's wrong? || Nothing | *The string dies at the semicolon, and v points to freed memory | A view can't be printed || The view owns nothing, so nothing keeps the text alive.]]
+
+[[deep How tools find this]]
+Your compiler warns about the simplest cases (`-Wall -Wextra`, in clang also `-Wdangling`). `-fsanitize=address` finds nearly everything else, while running. But couldn't the *compiler* prove that no reference lives too long? The language Rust is built around exactly this idea: every reference has a lifetime in its type, and what can't be proven doesn't compile. Many of the rules you learn here by heart are checked by the machine there.
+[[/deep]]
+
+[[deep static inside a function]]
+[[run Made once, at the first call]]
+#include <iostream>
+#include <map>
+#include <string>
+
+const std::map<std::string, int>& table() {
+    static const std::map<std::string, int> t = [] {
+        std::cout << "(building the table) ";
+        return std::map<std::string, int>{{"one", 1}, {"two", 2}};
+    }();
+    return t;
+}
+
+int main() {
+    std::cout << table().at("one") << " " << table().at("two") << "\n";
+    return 0;
+}
+[[/run]]
+
+The table is made when it's needed for the first time, and lives until the end of the program. So returning a reference to it is fine. Even with several threads, it's guaranteed to be built only once. The `[] { … }()` is a lambda that's called immediately: a good way of calculating a `const` value in several steps.
+[[/deep]]
+
+## Exercises
+[[try Core | Split, without copying]]
+Write `std::vector<std::string_view> split(std::string_view s, char at)`. Two separators in a row give an empty part, and an empty text gives one empty part.
+[[start]]
+#include <string_view>
+#include <vector>
+
+std::vector<std::string_view> split(std::string_view s, char at) {
+    return {s};
+}
+[[tests]]
+do: std::string text = "a;bc;;d"; auto p = split(text, ';');
+p == std::vector<std::string_view>{"a", "bc", "", "d"}
+p[1].data() == text.data() + 2
+split("", ';').size() == 1
+split(";", ';').size() == 2
+split("abc", ';') == std::vector<std::string_view>{"abc"}
+[[sol]]
+#include <string_view>
+#include <vector>
+
+std::vector<std::string_view> split(std::string_view s, char at) {
+    std::vector<std::string_view> parts;
+    while (true) {
+        std::size_t i = s.find(at);
+        parts.push_back(s.substr(0, i));
+        if (i == std::string_view::npos) return parts;
+        s.remove_prefix(i + 1);
+    }
+}
+---
+`substr(0, npos)` gives everything up to the end, so the last part needs no special case. The second test checks that nothing was copied: the part lies within the original text. So `text` must live at least as long as `p`.
+[[/try]]
+
+[[ex Core]]Which of these are safe? a) `const std::string& f(const std::vector<std::string>& v) { return v[0]; }` b) `std::string_view f(std::string s) { return s; }` c) `std::string f() { std::string s = "x"; return s; }` d) `auto f(int n) { return [&] { return n; }; }`[[sol]]a) Safe, as long as the vector lives, and isn't empty. But called with a temporary vector, as in `const auto& x = f({"a"});`, it dangles. b) Not safe: s is a parameter by value, and dies at the end of the function. c) Safe: the text is moved out, or even built directly in place. d) Not safe: the lambda holds a reference to the parameter n, which is gone. `[n]` or `[=]` would be right.[[/ex]]
+
+[[sum: Local things die at the end of the block, temporary ones at the semicolon | string_view and span look, and own nothing | Take views as parameters, and be careful with returning or storing them | A container that grows makes references into it invalid]]
+=== functions-in-cpp
+[[deep How the compiler chooses an overload]]
+Several functions have the same name. Which one is meant? The compiler collects the candidates and gives marks for each argument: (1) exact match, (2) promotion (`char` → `int`, `float` → `double`), (3) conversion (`int` → `double`, `double` → `int`), (4) conversion through one of your constructors. The one that's nowhere worse and at least once better wins. If there's none, the call is *ambiguous*, and it doesn't compile.
+
+[[run Who feels addressed?]]
+#include <iostream>
+#include <string>
+
+void f(int) { std::cout << "int\n"; }
+void f(double) { std::cout << "double\n"; }
+void f(bool) { std::cout << "bool\n"; }
+void f(const std::string&) { std::cout << "string\n"; }
+
+int main() {
+    f('a');
+    f(2.5f);
+    f("text");
+    f(std::string("text"));
+    return 0;
+}
+[[/run]]
+
+The third line is a famous surprise: `"text"` is an array of characters, so an address. An address can be converted to `bool` with a built-in conversion (mark 3), and to a string only with a constructor (mark 4). So `bool` wins! The remedy: an overload for `const char*` or `std::string_view`.
+[[/deep]]
+
+[[deep What the linker sees: mangled names]]
+The linker knows nothing about overloads. To it, every function needs a unique name. So the compiler packs the types of the parameters into the name:
+
+| In C++ | For the linker
+| `int area(int, int)` | `_Z4areaii`
+| `double area(double)` | `_Z4aread`
+| `void Account::deposit(double)` | `_ZN7Account7depositEd`
+
+If you see such names in an error message, `c++filt` translates them back. And if you want to call a C function, whose name isn't packed, you have to say so: `extern "C" int puts(const char*);`. That's also how Python libraries such as NumPy call C++ code: through functions with C names.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Divide with everything]]
+Write `divide(int a, int b)`, which returns a struct `Division` with `quotient` and `remainder`, but mathematically clean: the remainder is always from 0 to |b| − 1, also for negative a. b isn't 0.
+[[start]]
+struct Division {
+    int quotient, remainder;
+};
+
+Division divide(int a, int b) {
+    return {a / b, a % b};
+}
+[[tests]]
+do: auto [q, r] = divide(17, 5);
+q == 3
+r == 2
+divide(-17, 5).quotient == -4
+divide(-17, 5).remainder == 3
+divide(17, -5).remainder == 2
+divide(-17, -5).quotient == 4
+divide(-15, 5).remainder == 0
+[[sol]]
+struct Division {
+    int quotient, remainder;
+};
+
+Division divide(int a, int b) {
+    int q = a / b, r = a % b;
+    if (r < 0) {
+        r += b > 0 ? b : -b;
+        q += b > 0 ? -1 : 1;
+    }
+    return {q, r};
+}
+---
+C++ rounds the quotient towards 0, so the remainder gets the sign of a. Python rounds down. This version is *Euclidean*. In every case, a = q · b + r must hold: check it with −17 = −4 · 5 + 3.
+[[/try]]
+[[/deep]]
+=== headers-in-depth | From files to a program | Headers, the one-definition rule and the linker | 0 | layers | after:functions-in-cpp
+As soon as a program has two files, messages turn up that have nothing to do with your code: “undefined reference”, “multiple definition”. Whoever knows how a C++ program is built understands them at once.
+
+[[goals: Distinguish a declaration from a definition | Apply the one-definition rule | Read messages of the linker]]
+
+## Each file on its own
+The compiler never sees your program. It sees one `.cpp` file at a time, with everything that's included copied in: a **translation unit**. From it comes an object file. What's missing in it stays open, as a note: “here somebody needs `area(double)`”. In the end, the **linker** puts all object files together and fills in the notes.
+
+Two consequences:
+
+- For a *call*, the compiler only needs the **declaration**: `double area(double r);`. So it knows the types.
+- The **definition**, with the body, must exist *exactly once* in the whole program.
+
+[[run A program from two files]]
+[[file shapes.hpp]]
+#pragma once
+#include <string>
+
+inline constexpr double pi = 3.14159265358979;
+
+double area(double r);
+
+struct Ring {
+    double inner, outer;
+    double area() const;
+    std::string text() const { return "a ring"; }
+};
+[[file shapes.cpp]]
+#include "shapes.hpp"
+
+double area(double r) { return pi * r * r; }
+
+double Ring::area() const { return ::area(outer) - ::area(inner); }
+[[start]]
+#include <iostream>
+#include "shapes.hpp"
+
+int main() {
+    Ring r{1, 2};
+    std::cout << r.text() << " with the area " << r.area() << "\n";
+    return 0;
+}
+[[/run]]
+
+`::area` means “the one outside all classes”. Without the `::`, `Ring::area` would be found first, and its parameters don't fit.
+
+## The one-definition rule
+| What | How often in the program? | In the header?
+| ordinary function, global variable | exactly once | only the declaration
+| `inline` function, `inline` variable | once per file, all the same | yes
+| template | once per file, all the same | yes, with its body
+| class, struct | once per file, all the same | yes
+| function with its body inside the class | counts as `inline` | yes
+
+So **`inline`** today no longer means “insert this function directly” (the compiler decides that by itself), but: “this may occur in several files, and it's the same everywhere”.
+
+[[check: You write `int helper() { return 1; }` into a header, and include it in two .cpp files. What happens? || Nothing, that's fine | The compiler complains at the include | *Each file compiles, but the linker reports a multiple definition || `#pragma once` only prevents it from being included twice in the *same* file. Here, `inline` is missing.]]
+
+## Reading the linker's messages
+| Message | Means | Usual reason
+| undefined reference to `area(double)` | declared, used, but defined nowhere | the .cpp file isn't being linked, or the types of the definition are different
+| multiple definition of `helper()` | defined several times | `inline` is missing in a header
+| undefined reference to `vtable for Shape` | a virtual function has no body | `= 0` or the destructor's body forgotten
+| undefined reference to `main` | no main | wrong file
+
+## Hide what nobody needs to see
+What's used only in one `.cpp` file belongs in a **namespace without a name**. Then it's invisible to the linker, and two files can each have their own `helper`:
+
+[[code]]
+namespace {
+int helper(int x) { return x * 2; }
+}
+[[/code]]
+
+And for a whole library, a namespace with a name: `namespace shop { class Cart { … }; }`, used as `shop::Cart`. Never write `using namespace std;` into a *header*: it forces itself on everybody who includes it.
+
+[[deep Why compiling C++ takes so long]]
+`#include <iostream>` copies tens of thousands of lines into your file. In every file, again. In a project with 2,000 files, the same lines are read 2,000 times.
+
+What helps: **forward declarations** (`class Engine;` is enough if only pointers or references to it occur in the header), fewer includes in headers, the **pimpl idiom** (the header contains only `std::unique_ptr<Impl>`, and everything private is in the .cpp file, so changes there don't trigger a rebuild of others), and tools such as `ccache`. In the long run, **modules** (`import std;`) are meant to solve it: a module is read once and stored in a processed form. Compilers and build tools support them more and more, but most projects still live with headers.
+[[/deep]]
+
+[[deep The order of initialisation]]
+Global variables are initialised before `main`, in the order of their lines. But between *different files*, the order isn't defined. If a global variable in `a.cpp` uses one from `b.cpp`, it works one day and crashes the next. This is known as the *static initialisation order fiasco*.
+
+The remedies: as few global variables as possible; `constexpr` or `constinit` (then the value is known while compiling); or a `static` variable within a function, which is built at the first call.
+[[/deep]]
+
+## Exercises
+[[try Core | Divide it up]]
+The header `counter.hpp` is given. Write `counter.cpp`'s content here: the definitions of `Counter::add`, `Counter::most_common` (with equal counts, the word that comes first in the alphabet; an empty text if there's none), and of the free function `count_words` (words are separated by spaces).
+[[file counter.hpp]]
+#pragma once
+#include <map>
+#include <string>
+
+class Counter {
+public:
+    void add(const std::string& word);
+    std::string most_common() const;
+    int of(const std::string& word) const { auto it = n_.find(word); return it == n_.end() ? 0 : it->second; }
+private:
+    std::map<std::string, int> n_;
+};
+
+Counter count_words(const std::string& text);
+[[start]]
+#include "counter.hpp"
+#include <sstream>
+
+void Counter::add(const std::string& word) {
+}
+
+std::string Counter::most_common() const {
+    return "";
+}
+
+Counter count_words(const std::string& text) {
+    return {};
+}
+[[tests]]
+do: Counter c = count_words("the cat and the dog and the bird");
+c.of("the") == 3
+c.of("fish") == 0
+c.most_common() == "the"
+count_words("b a b a").most_common() == "a"
+Counter{}.most_common() == ""
+[[sol]]
+#include "counter.hpp"
+#include <sstream>
+
+void Counter::add(const std::string& word) {
+    n_[word]++;
+}
+
+std::string Counter::most_common() const {
+    std::string best;
+    int most = 0;
+    for (const auto& [word, n] : n_) {
+        if (n > most) {
+            most = n;
+            best = word;
+        }
+    }
+    return best;
+}
+
+Counter count_words(const std::string& text) {
+    Counter c;
+    std::istringstream in(text);
+    std::string word;
+    while (in >> word) c.add(word);
+    return c;
+}
+---
+A `std::istringstream` is a text that you can read from as from `cin`. As the map is sorted, and we only replace with a *strictly* larger number, the first word in the alphabet wins by itself.
+[[/try]]
+
+[[sum: Each .cpp file is compiled on its own, and the linker connects them | Declarations as often as you like, definitions exactly once | inline says: may occur in several files | “Undefined reference” comes from the linker, and so a definition is missing]]
+=== checkpoint-1
+Which principle explains why `v[i]` doesn't check the index? || Tradition | *You don't pay for what you don't use | It's forbidden | Saving memory || And whoever wants the check writes `v.at(i)`.
+A vector is empty. What's `v.size() - 1`? || −1 | 0 | *A huge number | An error || size() has no sign. `std::ssize(v)` has one.
+`std::string_view v = a + b;` (both strings). What's the problem? || A view can't be made from it | *The sum is temporary, and dies at the semicolon | It copies too much | None || The view points to freed memory.
+What may a reference into a vector not survive? || Reading | *A push_back | A function call | A loop || The vector may move to a new block.
+“undefined reference to area(double)”. Who reports this? || The compiler | *The linker | The running program | The preprocessor || It's declared, but the definition is missing.
+What does `inline` mean for a function in a header today? || It's always inserted directly | *It may be defined in several files | It's faster | It's private || All definitions must be the same.
+`f("text")` with the overloads `f(bool)` and `f(std::string)` calls || the string version | *the bool version | both | none || A built-in conversion beats one through a constructor.

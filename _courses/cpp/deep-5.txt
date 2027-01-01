@@ -1,0 +1,560 @@
+=== inheritance-cpp
+[[deep The vtable, built by hand]]
+What does the compiler do with `virtual`? It makes one table with addresses of functions per class, the **vtable**, and puts a pointer to it into each object. You can build this yourself with the means of C:
+
+[[run virtual without virtual]]
+#include <iostream>
+
+struct Shape;
+struct Table {
+    double (*area)(const Shape*);
+    const char* (*name)(const Shape*);
+};
+struct Shape { const Table* table; };
+
+struct Circle { Shape base; double r; };
+struct Square { Shape base; double a; };
+
+double circle_area(const Shape* s) { auto c = reinterpret_cast<const Circle*>(s); return 3.14159 * c->r * c->r; }
+double square_area(const Shape* s) { auto q = reinterpret_cast<const Square*>(s); return q->a * q->a; }
+const Table circle_table = {circle_area, [](const Shape*) { return "circle"; }};
+const Table square_table = {square_area, [](const Shape*) { return "square"; }};
+
+struct Real { virtual double area() const = 0; virtual ~Real() = default; };
+
+int main() {
+    Circle c{{&circle_table}, 1};
+    Square q{{&square_table}, 2};
+    for (const Shape* s : {&c.base, &q.base}) {
+        std::cout << s->table->name(s) << " " << s->table->area(s) << "\n";
+    }
+    std::cout << "an object with virtual functions has at least " << sizeof(Real) / sizeof(void*) << " pointer inside\n";
+    return 0;
+}
+[[/run]]
+
+`s->table->area(s)`: follow a pointer, read an address, jump there. That's a virtual call. It takes about 1 to 3 nanoseconds, and above all, the compiler can't insert the function directly, as it doesn't know which one it will be. In a loop over millions of tiny objects you notice it, and almost nowhere else.
+
+And now slicing becomes clear as well: `Animal copy = dog;` makes an *Animal*, with the table of Animal.
+[[/deep]]
+
+[[deep Liskov: when is a square a rectangle?]]
+In mathematics, every square is a rectangle. In a program, `class Square : public Rectangle` is a famous mistake:
+
+[[run It looked so logical]]
+#include <iostream>
+
+class Rectangle {
+public:
+    virtual ~Rectangle() = default;
+    virtual void set_width(int w) { w_ = w; }
+    virtual void set_height(int h) { h_ = h; }
+    int area() const { return w_ * h_; }
+protected:
+    int w_ = 0, h_ = 0;
+};
+
+class Square : public Rectangle {
+public:
+    void set_width(int w) override { w_ = h_ = w; }
+    void set_height(int h) override { w_ = h_ = h; }
+};
+
+void stretch(Rectangle& r) {
+    r.set_width(5);
+    r.set_height(4);
+    std::cout << "expected 20, got " << r.area() << "\n";
+}
+
+int main() {
+    Rectangle r;
+    Square s;
+    stretch(r);
+    stretch(s);
+    return 0;
+}
+[[/run]]
+
+`stretch` relies on width and height being independent. Square breaks this expectation. Barbara Liskov made it a rule in 1987: **everything that holds for the base class has to hold for the derived one, too.** It's not about the meaning of the words, but about the *behaviour* that callers may rely on. (If the objects couldn't be changed, a square would be a perfectly fine rectangle.)
+[[/deep]]
+
+[[deep Non-virtual interface]]
+A pattern used in the library itself: the public function is *not* virtual, and calls a private virtual one. So the base class keeps control of what always has to happen before and after:
+
+[[run The base class keeps the frame]]
+#include <iostream>
+#include <stdexcept>
+
+class Export {
+public:
+    virtual ~Export() = default;
+    void save(const std::string& data) {
+        if (data.empty()) throw std::invalid_argument("nothing to save");
+        std::cout << "<" ;
+        write(data);
+        std::cout << ">\n";
+    }
+private:
+    virtual void write(const std::string& data) = 0;
+};
+
+class Loud : public Export {
+    void write(const std::string& d) override { for (char c : d) std::cout << static_cast<char>(std::toupper(c)); }
+};
+
+int main() {
+    Loud l;
+    l.save("hello");
+    return 0;
+}
+[[/run]]
+
+A derived class can *replace* a private virtual function without being able to *call* it. No derived class can forget the check.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Accounts with rules]]
+Write an abstract class `Account` with `bool withdraw(double x)` (not virtual) and `double balance()`. `withdraw` refuses amounts ≤ 0, otherwise it asks the private virtual function `double limit() const` how far the balance may go down, and withdraws if it's enough. Derive `Basic` (limit 0) and `Credit(double start, double credit)` (limit −credit). `Basic(double start)`.
+[[start]]
+#include <type_traits>
+
+class Account {
+public:
+    explicit Account(double start) : balance_(start) {}
+    virtual ~Account() = default;
+    double balance() const { return balance_; }
+
+private:
+    double balance_;
+};
+[[tests]]
+do: Basic b(100); Credit c(100, 50); Account& x = b; Account& y = c;
+!x.withdraw(101)
+x.withdraw(100)
+x.balance() == 0.0
+!x.withdraw(-5)
+y.withdraw(150)
+y.balance() == -50.0
+!y.withdraw(1)
+std::is_abstract_v<Account>
+uses: override
+[[sol]]
+#include <type_traits>
+
+class Account {
+public:
+    explicit Account(double start) : balance_(start) {}
+    virtual ~Account() = default;
+    double balance() const { return balance_; }
+    bool withdraw(double x) {
+        if (x <= 0 || balance_ - x < limit()) return false;
+        balance_ -= x;
+        return true;
+    }
+
+private:
+    virtual double limit() const = 0;
+    double balance_;
+};
+
+class Basic : public Account {
+public:
+    explicit Basic(double start) : Account(start) {}
+private:
+    double limit() const override { return 0; }
+};
+
+class Credit : public Account {
+public:
+    Credit(double start, double credit) : Account(start), credit_(credit) {}
+private:
+    double limit() const override { return -credit_; }
+    double credit_;
+};
+---
+The variable part is a single number, so the derived classes consist of nearly nothing. Honestly: then one class with a member `limit_` would be even better. Before every inheritance, ask yourself whether the difference is *behaviour* or just a *value*.
+[[/try]]
+[[/deep]]
+=== composition-and-variant
+[[deep overloaded: visit with lambdas]]
+Two lines that nearly every modern project has copied from somewhere:
+
+[[run Handle every case on the spot]]
+#include <iostream>
+#include <string>
+#include <variant>
+#include <vector>
+
+template <typename... Fs>
+struct overloaded : Fs... { using Fs::operator()...; };
+
+struct Key { char c; };
+struct Click { int x, y; };
+struct Quit {};
+using Event = std::variant<Key, Click, Quit>;
+
+int main() {
+    std::vector<Event> events = {Key{'a'}, Click{3, 4}, Quit{}, Key{'b'}};
+    for (const auto& e : events) {
+        bool go_on = std::visit(overloaded{
+            [](const Key& k) { std::cout << "key " << k.c << "\n"; return true; },
+            [](const Click& c) { std::cout << "click " << c.x << "," << c.y << "\n"; return true; },
+            [](const Quit&) { std::cout << "bye\n"; return false; },
+        }, e);
+        if (!go_on) break;
+    }
+    return 0;
+}
+[[/run]]
+
+`overloaded` is a class derived from *all* the lambdas at once (remember: each is a class), and `using` makes all their `operator()` visible. So you get one object with three overloads. If you forget a case, the compiler complains.
+[[/deep]]
+
+[[deep State machines with variant]]
+A connection is either disconnected, connecting (with a number of attempts) or connected (with an address). With three variables `bool connected; int attempts; std::string address;`, you can also store nonsense: connected without an address. With a variant, **invalid states can't be expressed at all**:
+
+[[run Each state carries exactly what it needs]]
+#include <iostream>
+#include <string>
+#include <variant>
+
+struct Off {};
+struct Trying { int attempt; };
+struct On { std::string address; };
+using State = std::variant<Off, Trying, On>;
+
+State step(const State& s, bool success) {
+    if (std::holds_alternative<Off>(s)) return Trying{1};
+    if (auto* t = std::get_if<Trying>(&s)) {
+        if (success) return On{"10.0.0.7"};
+        if (t->attempt == 3) return Off{};
+        return Trying{t->attempt + 1};
+    }
+    return s;
+}
+
+int main() {
+    State s;
+    for (bool ok : {false, false, false, true}) {
+        s = step(s, ok);
+        if (auto* t = std::get_if<Trying>(&s)) std::cout << "attempt " << t->attempt << "\n";
+        if (auto* o = std::get_if<On>(&s)) std::cout << "connected to " << o->address << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+`std::get_if` returns a pointer, or `nullptr` if something else is in it. This is the most important design idea of modern type systems: *make illegal states unrepresentable*.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | JSON in ten lines]]
+JSON is a variant that contains itself. Complete `std::string text(const Json& j)`: `null`, `true`, numbers (whole ones without a point; here only whole ones occur), texts in `"`, lists as `[1,2]` and objects as `{"a":1}`, without spaces.
+[[start]]
+#include <map>
+#include <string>
+#include <variant>
+#include <vector>
+
+struct Json {
+    using List = std::vector<Json>;
+    using Object = std::map<std::string, Json>;
+    std::variant<std::nullptr_t, bool, int, std::string, List, Object> v;
+};
+
+std::string text(const Json& j) {
+    return "";
+}
+[[tests]]
+text(Json{nullptr}) == "null"
+text(Json{true}) == "true"
+text(Json{42}) == "42"
+text(Json{std::string("hi")}) == "\"hi\""
+text(Json{Json::List{Json{1}, Json{false}}}) == "[1,false]"
+text(Json{Json::List{}}) == "[]"
+text(Json{Json::Object{{"a", Json{1}}, {"b", Json{Json::List{Json{2}}}}}}) == "{\"a\":1,\"b\":[2]}"
+[[sol]]
+#include <map>
+#include <string>
+#include <variant>
+#include <vector>
+
+struct Json {
+    using List = std::vector<Json>;
+    using Object = std::map<std::string, Json>;
+    std::variant<std::nullptr_t, bool, int, std::string, List, Object> v;
+};
+
+std::string text(const Json& j);
+
+struct Writer {
+    std::string operator()(std::nullptr_t) const { return "null"; }
+    std::string operator()(bool b) const { return b ? "true" : "false"; }
+    std::string operator()(int n) const { return std::to_string(n); }
+    std::string operator()(const std::string& s) const { return '"' + s + '"'; }
+    std::string operator()(const Json::List& l) const {
+        std::string s;
+        for (const auto& x : l) s += (s.empty() ? "" : ",") + text(x);
+        return "[" + s + "]";
+    }
+    std::string operator()(const Json::Object& o) const {
+        std::string s;
+        for (const auto& [k, x] : o) s += (s.empty() ? "" : ",") + ('"' + k + "\":") + text(x);
+        return "{" + s + "}";
+    }
+};
+
+std::string text(const Json& j) { return std::visit(Writer{}, j.v); }
+---
+The shape of the function follows the shape of the data: one case per kind, and recursion exactly where the data contains itself. For real JSON, special characters in the texts would have to be escaped as well.
+[[/try]]
+[[/deep]]
+=== type-erasure | One box for everything that fits | std::function from the inside, and type erasure | 0 | box | after:composition-and-variant
+Inheritance demands that all types have the same base class. A variant demands that you know all types in advance. There's a third way, which needs neither: **type erasure**. `std::function` and `std::any` work like this, and it's perhaps the most elegant trick in C++.
+
+[[goals: Use std::function, and know what it costs | Build type erasure yourself | Choose between the three ways]]
+
+## std::function: anything that can be called
+[[run Buttons]]
+#include <functional>
+#include <iostream>
+#include <map>
+#include <string>
+
+int triple(int x) { return 3 * x; }
+struct Add { int n; int operator()(int x) const { return x + n; } };
+
+int main() {
+    std::map<std::string, std::function<int(int)>> f;
+    f["triple"] = triple;
+    f["add 5"] = Add{5};
+    int k = 10;
+    f["times k"] = [k](int x) { return x * k; };
+    for (const auto& [name, g] : f) std::cout << name << ": " << g(7) << "\n";
+    f["nothing"];
+    std::cout << (f["nothing"] ? "full" : "empty") << "\n";
+    return 0;
+}
+[[/run]]
+
+An ordinary function, an object and a lambda have three completely different types, and yet they're in the same map. How can that be?
+
+## Built by yourself
+The trick has three parts: (1) a hidden interface with a virtual function, (2) a *template* that derives a fitting class from it for every type, and (3) a shell that owns a pointer to it.
+
+[[run Your own Function]]
+#include <iostream>
+#include <memory>
+#include <utility>
+
+class Function {                                     // for int(int)
+    struct Base {                                    // (1) what we need
+        virtual ~Base() = default;
+        virtual int call(int) const = 0;
+        virtual std::unique_ptr<Base> clone() const = 0;
+    };
+    template <typename F>
+    struct Holder : Base {                           // (2) one class for each F
+        explicit Holder(F f) : f_(std::move(f)) {}
+        int call(int x) const override { return f_(x); }
+        std::unique_ptr<Base> clone() const override { return std::make_unique<Holder>(f_); }
+        F f_;
+    };
+    std::unique_ptr<Base> p_;                        // (3) the shell
+
+public:
+    template <typename F>
+    Function(F f) : p_(std::make_unique<Holder<F>>(std::move(f))) {}
+    Function(const Function& o) : p_(o.p_->clone()) {}
+    int operator()(int x) const { return p_->call(x); }
+};
+
+int main() {
+    int n = 5;
+    Function f = [n](int x) { return x + n; };
+    Function g = f;
+    Function h = +[](int x) { return x * x; };
+    std::cout << f(1) << g(2) << h(3) << "\n";
+    return 0;
+}
+[[/run]]
+
+From the outside, there's one single type, `Function`, which can be copied like an int. Which type is inside was known only for a moment: in the constructor. After that, it's “erased”, and only the virtual table still knows it.
+
+`clone` is necessary because a `Base` doesn't know how large it really is. Only the `Holder` can copy itself. This pattern is called a *virtual constructor*.
+
+[[check: Why doesn't the lambda have to be derived from anything? || Because lambdas are special | *Because the template writes the derived class for it, as a shell around it | Because of the cast || The inheritance is there, but hidden inside. Users never see it.]]
+
+## Draw everything
+The same trick works for any interface. Here for “everything for which there's a function `draw(x)`”, even for `int` and for types from other libraries:
+
+[[run Things that can be drawn]]
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+class Drawable {
+    struct Base { virtual ~Base() = default; virtual void go() const = 0; };
+    template <typename T>
+    struct Holder : Base {
+        explicit Holder(T x) : x_(std::move(x)) {}
+        void go() const override { draw(x_); }
+        T x_;
+    };
+    std::shared_ptr<const Base> p_;
+
+public:
+    template <typename T>
+    Drawable(T x) : p_(std::make_shared<Holder<T>>(std::move(x))) {}
+    friend void draw(const Drawable& d) { d.p_->go(); }
+};
+
+struct Circle { double r; };
+void draw(const Circle& c) { std::cout << "circle " << c.r << "\n"; }
+struct Text { std::string s; };
+void draw(const Text& t) { std::cout << "text " << t.s << "\n"; }
+void draw(const std::vector<Drawable>& all) {
+    std::cout << "(\n";
+    for (const auto& d : all) draw(d);
+    std::cout << ")\n";
+}
+
+int main() {
+    std::vector<Drawable> picture = {Circle{1}, Text{"hello"}};
+    picture.push_back(Circle{2});
+    std::vector<Drawable> album = {Text{"album"}, picture};
+    draw(album);
+    return 0;
+}
+[[/run]]
+
+A picture can contain a picture, although nobody has planned it. And since what's inside never changes (`const`), a `shared_ptr` is enough, and copies are cheap.
+
+| | inheritance | variant | type erasure
+| New kinds | derive a class | change the variant | just write a function
+| Works with types of others | no | yes | yes
+| Values (can be copied, no `unique_ptr`) | no | yes | yes
+| Cost | heap, virtual call | nothing extra | mostly heap, virtual call
+
+[[deep What std::function costs]]
+As with strings, small things are stored directly in the object: a lambda with one or two captured ints needs no heap. With more, a request for memory is added. And each call goes through a pointer, and can't be inserted directly.
+
+So: for **storing** and for interfaces between modules, `std::function`. For **parameters** that are called at once (as in `sort`), a template: `void each(auto f)`. C++23 adds `std::move_only_function`, which can also hold lambdas with a `unique_ptr`.
+[[/deep]]
+
+[[deep Observers: tell everyone who wants to know]]
+With `std::function`, one of the best-known design patterns shrinks to a few lines:
+
+[[run Something has changed]]
+#include <functional>
+#include <iostream>
+#include <map>
+#include <utility>
+
+template <typename T>
+class Observed {
+public:
+    explicit Observed(T x) : x_(std::move(x)) {}
+    int watch(std::function<void(const T&)> f) { who_[next_] = std::move(f); return next_++; }
+    void forget(int id) { who_.erase(id); }
+    void set(T x) {
+        if (x == x_) return;
+        x_ = std::move(x);
+        for (const auto& [id, f] : who_) f(x_);
+    }
+private:
+    T x_;
+    std::map<int, std::function<void(const T&)>> who_;
+    int next_ = 0;
+};
+
+int main() {
+    Observed<int> temperature(20);
+    int log = temperature.watch([](int t) { std::cout << "log " << t << "; "; });
+    temperature.watch([](int t) { if (t > 30) std::cout << "too hot!"; });
+    temperature.set(25);
+    temperature.set(35);
+    temperature.forget(log);
+    temperature.set(40);
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+The trap with observers: if the watching object dies before the watched one, a call goes into nowhere. So `watch` should better return an RAII object that logs off by itself in its destructor.
+[[/deep]]
+
+## Exercises
+[[try Core | Undo]]
+Write a class `History` with `void run(std::function<void()> f, std::function<void()> undo)`, which executes f and remembers undo, `bool undo()` and `bool redo()` (false if there's nothing). A new `run` after an `undo` deletes what could have been redone.
+[[start]]
+#include <functional>
+#include <utility>
+#include <vector>
+
+class History {
+public:
+    void run(std::function<void()> f, std::function<void()> undo) {}
+    bool undo() { return false; }
+    bool redo() { return false; }
+};
+[[tests]]
+do: std::string s; History h; auto type = [&](char c) { h.run([&s, c] { s += c; }, [&s] { s.pop_back(); }); };
+do: type('a'); type('b'); type('c');
+s == "abc"
+h.undo() && h.undo()
+s == "a"
+h.redo()
+s == "ab"
+do: type('x');
+s == "abx"
+!h.redo()
+h.undo() && h.undo() && h.undo()
+!h.undo()
+s == ""
+[[sol]]
+#include <functional>
+#include <utility>
+#include <vector>
+
+class History {
+public:
+    void run(std::function<void()> f, std::function<void()> undo) {
+        f();
+        steps_.resize(at_);
+        steps_.push_back({std::move(f), std::move(undo)});
+        at_++;
+    }
+    bool undo() {
+        if (at_ == 0) return false;
+        steps_[--at_].undo();
+        return true;
+    }
+    bool redo() {
+        if (at_ == steps_.size()) return false;
+        steps_[at_++].redo();
+        return true;
+    }
+
+private:
+    struct Step { std::function<void()> redo, undo; };
+    std::vector<Step> steps_;
+    std::size_t at_ = 0;
+};
+---
+One vector and one position: everything before `at_` has been done, everything after it can be redone. Every editor does it like this (the *command* pattern). Invariant: 0 ≤ at ≤ number of steps.
+[[/try]]
+
+[[ex Core]]What would you choose: inheritance, variant, or type erasure? a) The instructions of a small virtual machine, about 20, fixed. b) Plug-ins for a music program, written by others, loaded as files. c) A list of callbacks. d) The pieces of a chess game.[[sol]]a) variant: the set is fixed, fast, and the compiler checks that no case is missing. b) Inheritance, so a class with virtual functions: a fixed interface that others implement, even in separately compiled files. c) Type erasure, so std::function. d) None of them: an `enum` and a table are enough, as the pieces differ in data (how they move) rather than in code. Programmers love class hierarchies for chess pieces, and chess programs never use them.[[/ex]]
+
+[[read: Sean Parent: *Inheritance Is The Base Class of Evil*, a talk of 24 minutes, on YouTube | Klaus Iglberger: *C++ Software Design*]]
+
+[[sum: std::function holds everything that can be called like this | Hidden interface, a template that derives, and a shell around it | No type has to know anything about it | Store with std::function, pass on with a template]]
+=== checkpoint-5
+What's in an object with virtual functions, besides its data? || Copies of the functions | *A pointer to the table of its class | Nothing | The name of the class || One table per class, one pointer per object.
+Why is `class Square : public Rectangle` a problem if both sides can be set? || Squares are smaller | *Code that relies on independent sides breaks | It doesn't compile | It's slow || Liskov: the behaviour has to fit, not the word.
+What's the advantage of a private virtual function that's called by a public non-virtual one? || Speed | *The base class controls what always happens before and after | Less memory | It can't be replaced || No derived class can forget the check.
+What can a `std::variant<Off, Trying, On>` do better than three variables? || It's shorter | *It can't hold a contradictory state | It's public | It can be copied || Illegal states can't be expressed.
+How does `std::function` hold types that have nothing in common? || By macros | *A template derives a hidden class from a hidden base for each | They must have the same base | It copies the source code || Type erasure.
+For a parameter that's called at once, as in sort, what's best? || std::function | *A template parameter | A virtual class | A variant || Then the compiler can insert the function directly.

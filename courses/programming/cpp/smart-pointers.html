@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="smart-pointers">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="copying" class=""></i><i data-stop="moving" class=""></i><i data-stop="smart-pointers" class="now "></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/moving.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-3.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="copying" class=""></i><i data-stop="moving" class=""></i><i data-stop="smart-pointers" class="now "></i><i data-stop="your-own-vector" class="opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/moving.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/your-own-vector.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 3: Who owns what?</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Smart pointers</h1>
 <p class="lead">Sometimes an object must live on the heap: because it's large, because it should outlive its block, or because there are several kinds of it. For this C++ has pointers that delete their target by themselves. And their type says <b>who owns it</b>.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use unique_ptr and make_unique</li><li>Know when shared_ptr is right</li><li>Use bare pointers only for looking</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#unique-ptr-one-owner">unique_ptr: one owner</a></li><li><a href="#shared-ptr-several-owners">shared_ptr: several owners</a></li><li><a href="#which-one">Which one?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use unique_ptr and make_unique</li><li>Know when shared_ptr is right</li><li>Use bare pointers only for looking</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#unique-ptr-one-owner">unique_ptr: one owner</a></li><li><a href="#shared-ptr-several-owners">shared_ptr: several owners</a></li><li><a href="#which-one">Which one?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">What they cost</a></li><li><a href="#deep-2">Who owns what? The signature tells</a></li><li><a href="#deep-3">Trees and lists with unique_ptr</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="unique-ptr-one-owner">unique_ptr: one owner</h2>
 <div class="widget"><h3>It deletes by itself</h3><div class="py" data-key="smart-pointers-1"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n\nstruct Robot {\n    int id;\n    explicit Robot(int i) : id(i) { std::cout << \"robot \" << id << \" built\\n\"; }\n    ~Robot() { std::cout << \"robot \" << id << \" scrapped\\n\"; }\n};\n\nint main() {\n    auto a = std::make_unique<Robot>(1);\n    std::cout << a->id << \"\\n\";\n    auto b = std::move(a);\n    std::cout << (a == nullptr) << (b == nullptr) << \"\\n\";\n    return 0;\n}", "steps": "e584125368084bb1"}</script><noscript><pre>#include &lt;iostream&gt;
 #include &lt;memory&gt;
@@ -171,16 +171,94 @@ int sum(const Node* p) {
     }
     return total;
 }</pre><p><code>sum</code> only looks, so it gets a bare pointer. <code>get()</code> gives the address without giving up the ownership. When <code>list</code> goes, one node deletes the next.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> What they cost</span></summary><div><div class="scroll"><table><thead><tr><th></th><th><code>unique_ptr&lt;T&gt;</code></th><th><code>shared_ptr&lt;T&gt;</code></th></tr></thead><tbody><tr><td>Size</td><td>like a bare pointer</td><td>two pointers</td></tr><tr><td>Access <code>&#42;p</code></td><td>like a bare pointer</td><td>like a bare pointer</td></tr><tr><td>Copying</td><td>not possible</td><td>count up, safely across threads: 10 to 50 times as slow as copying a pointer</td></tr><tr><td>Extra memory</td><td>none</td><td>a block with the counters</td></tr></tbody></table></div>
+<p>So <code>unique_ptr</code> is free, and <code>shared_ptr</code> isn't. Two pieces of advice follow from this. Pass a <code>shared_ptr</code> on by <code>const&amp;</code> or, better still, pass just the object (<code>T&amp;</code>), if the function doesn't want to <i>share</i>. And <code>std::make_shared&lt;T&gt;()</code> puts the object and the counters into a single block: one request instead of two.</p>
+<p>And never make two <code>shared_ptr</code>s from the same bare pointer: <code>shared_ptr&lt;T&gt; a(p), b(p);</code> creates two independent counters, and the object is deleted twice.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Who owns what? The signature tells</span></summary><div><p>In modern C++ you read from a function's types how it deals with ownership:</p>
+<div class="scroll"><table><thead><tr><th>Signature</th><th>Says</th></tr></thead><tbody><tr><td><code>void f(const Widget&amp; w)</code></td><td>I only look</td></tr><tr><td><code>void f(Widget&#42; w)</code></td><td>I look, and perhaps there is none (<code>nullptr</code>)</td></tr><tr><td><code>void f(std::unique_ptr&lt;Widget&gt; w)</code></td><td>I take it, and you no longer have it</td></tr><tr><td><code>void f(std::shared_ptr&lt;Widget&gt; w)</code></td><td>I'm going to keep a share</td></tr><tr><td><code>std::unique_ptr&lt;Widget&gt; f()</code></td><td>I make one, and it's yours</td></tr></tbody></table></div>
+<p>A bare pointer in new code thus means: “I own nothing.” It's no longer something to be afraid of.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Trees and lists with unique_ptr</span></summary><div><div class="widget"><h3>A search tree without a single delete</h3><div class="py" data-key="smart-pointers-7"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <string>\n\nclass Tree {\npublic:\n    bool insert(int x) {\n        auto* place = &root_;\n        while (*place) {\n            if (x == (*place)->value) return false;\n            place = x < (*place)->value ? &(*place)->left : &(*place)->right;\n        }\n        *place = std::make_unique<Node>(x);\n        return true;\n    }\n    int height() const { return height(root_.get()); }\n    void print() const { print(root_.get()); std::cout << \"\\n\"; }\n\nprivate:\n    struct Node {\n        explicit Node(int v) : value(v) {}\n        int value;\n        std::unique_ptr<Node> left, right;\n    };\n    static int height(const Node* n) { return n ? 1 + std::max(height(n->left.get()), height(n->right.get())) : 0; }\n    static void print(const Node* n) {\n        if (!n) return;\n        print(n->left.get());\n        std::cout << n->value << \" \";\n        print(n->right.get());\n    }\n    std::unique_ptr<Node> root_;\n};\n\nint main() {\n    Tree t;\n    for (int x : {50, 30, 70, 20, 40, 60, 80, 30}) t.insert(x);\n    t.print();\n    std::cout << \"height \" << t.height() << \"\\n\";\n    return 0;\n}", "steps": "0b419bd02091f8d5"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+
+class Tree {
+public:
+    bool insert(int x) {
+        auto* place = &amp;root_;
+        while (*place) {
+            if (x == (*place)-&gt;value) return false;
+            place = x &lt; (*place)-&gt;value ? &amp;(*place)-&gt;left : &amp;(*place)-&gt;right;
+        }
+        *place = std::make_unique&lt;Node&gt;(x);
+        return true;
+    }
+    int height() const { return height(root_.get()); }
+    void print() const { print(root_.get()); std::cout &lt;&lt; &quot;\n&quot;; }
+
+private:
+    struct Node {
+        explicit Node(int v) : value(v) {}
+        int value;
+        std::unique_ptr&lt;Node&gt; left, right;
+    };
+    static int height(const Node* n) { return n ? 1 + std::max(height(n-&gt;left.get()), height(n-&gt;right.get())) : 0; }
+    static void print(const Node* n) {
+        if (!n) return;
+        print(n-&gt;left.get());
+        std::cout &lt;&lt; n-&gt;value &lt;&lt; &quot; &quot;;
+        print(n-&gt;right.get());
+    }
+    std::unique_ptr&lt;Node&gt; root_;
+};
+
+int main() {
+    Tree t;
+    for (int x : {50, 30, 70, 20, 40, 60, 80, 30}) t.insert(x);
+    t.print();
+    std::cout &lt;&lt; &quot;height &quot; &lt;&lt; t.height() &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>place</code> is a pointer to the <i>owner</i>: to <code>root_</code>, or to some <code>left</code> or <code>right</code>. So there's no special case for the empty tree. Owners are the <code>unique_ptr</code>s, and the functions that only look use <code>Node&#42;</code>.</p>
+<p>One trap remains: if the tree degenerates into a list with a million nodes, destroying it recurses a million levels deep, and the stack overflows. For long lists, write a destructor that removes the nodes in a loop.</p></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Reverse the list</h3><p>Write <code>void reverse(std::unique_ptr&lt;Node&gt;&amp; head)</code>, which turns a linked list around, without making new nodes or copying values.</p><div class="py" data-key="smart-pointers-8"><script type="application/json">{"code": "#include <memory>\n#include <vector>\n\nstruct Node {\n    int value;\n    std::unique_ptr<Node> next;\n};\n\nvoid reverse(std::unique_ptr<Node>& head) {\n}", "tests": "do: auto list = [](std::vector<int> v) { std::unique_ptr<Node> h; for (auto it = v.rbegin(); it != v.rend(); ++it) h = std::make_unique<Node>(Node{*it, std::move(h)}); return h; };\ndo: auto values = [](const std::unique_ptr<Node>& h) { std::vector<int> v; for (Node* n = h.get(); n; n = n->next.get()) v.push_back(n->value); return v; };\ndo: auto h = list({1, 2, 3, 4}); Node* first = h.get(); reverse(h);\nvalues(h) == std::vector{4, 3, 2, 1}\nh->next->next->next.get() == first\ndo: std::unique_ptr<Node> none; reverse(none);\n!none\navoid: make_unique\navoid: new"}</script><noscript><pre>#include &lt;memory&gt;
+#include &lt;vector&gt;
+
+struct Node {
+    int value;
+    std::unique_ptr&lt;Node&gt; next;
+};
+
+void reverse(std::unique_ptr&lt;Node&gt;&amp; head) {
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;memory&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+struct Node {
+    int value;
+    std::unique_ptr&lt;Node&gt; next;
+};
+
+void reverse(std::unique_ptr&lt;Node&gt;&amp; head) {
+    std::unique_ptr&lt;Node&gt; done;
+    while (head) {
+        auto rest = std::move(head-&gt;next);
+        head-&gt;next = std::move(done);
+        done = std::move(head);
+        head = std::move(rest);
+    }
+    head = std::move(done);
+}</pre><p>Four moves per node, and at each moment every node has exactly one owner. Compare with the version in C: the same steps, but here the types make sure that nothing gets lost.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>unique_ptr: one owner, can be moved, costs nothing</li><li>shared_ptr: counted, for truly shared things</li><li>make_unique and make_shared instead of new</li><li>Bare pointers and references only look</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/moving.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Moving</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-3.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/moving.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Moving</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/your-own-vector.html"><span>Write your own vector</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/course-widgets-3.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/course-widgets-3.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

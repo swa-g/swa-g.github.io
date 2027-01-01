@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="build-the-parser">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-calculator" class=""></i><i data-stop="build-the-parser" class="now "></i><i data-stop="finish-the-calculator" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/plan-the-calculator.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/finish-the-calculator.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-calculator" class=""></i><i data-stop="build-the-parser" class="now "></i><i data-stop="calculator-with-a-tree" class="opt"></i><i data-stop="finish-the-calculator" class=""></i><i data-stop="ray-tracer" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/plan-the-calculator.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/calculator-with-a-tree.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 7: Project: a calculator with a brain</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>The parser</h1>
 <p class="lead">Now the heart of it. How does a program know that in <code>2 + 3 &#42; 4</code> the multiplication comes first? With rules that call each other. The method is called <b>recursive descent</b>, and it fits on one page.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read a grammar</li><li>Turn each rule into a function</li><li>Explain how the order of calls makes the precedence</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-rules">The rules</a></li><li><a href="#each-rule-becomes-a-function">Each rule becomes a function</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read a grammar</li><li>Turn each rule into a function</li><li>Explain how the order of calls makes the precedence</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-rules">The rules</a></li><li><a href="#each-rule-becomes-a-function">Each rule becomes a function</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Another way: precedence as a number</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="the-rules">The rules</h2>
 <pre class="pycode plain">sum      =  product  { (+ or -) product }
 product  =  factor   { (* or /) factor }
@@ -223,15 +223,70 @@ private:
     std::vector&lt;Token&gt; tokens_;
     std::size_t at_ = 0;
 };</pre><p>One rule more, one function more. On the right of <code>^</code> comes a factor, and it can contain the next <code>^</code>. That's how “from right to left” comes about.</p></div></details></div></div></details>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Another way: precedence as a number</span></summary><div><p>With 15 levels of precedence, as in C++, you'd need 15 functions that call each other. <b>Precedence climbing</b> (Vaughan Pratt, 1973) makes do with one: each operator has a number, and the function gets the minimum strength that it may take:</p>
+<div class="widget"><h3>One function for all levels</h3><div class="py" data-key="build-the-parser-3"><script type="application/json">{"code": "#include <cmath>\n#include <iostream>\n#include <map>\n#include <string>\n\nstruct Op { int strength; bool right; double (*f)(double, double); };\nconst std::map<char, Op> ops = {\n    {'+', {1, false, [](double a, double b) { return a + b; }}}, {'-', {1, false, [](double a, double b) { return a - b; }}},\n    {'*', {2, false, [](double a, double b) { return a * b; }}}, {'/', {2, false, [](double a, double b) { return a / b; }}},\n    {'^', {3, true, [](double a, double b) { return std::pow(a, b); }}},\n};\n\nclass Parser {\npublic:\n    explicit Parser(std::string s) : s_(std::move(s)) {}\n    double expression(int least = 1) {\n        double left = atom();\n        while (true) {\n            auto it = ops.find(peek());\n            if (it == ops.end() || it->second.strength < least) return left;\n            at_++;\n            const Op& op = it->second;\n            left = op.f(left, expression(op.right ? op.strength : op.strength + 1));\n        }\n    }\n\nprivate:\n    char peek() {\n        while (at_ < s_.size() && s_[at_] == ' ') at_++;\n        return at_ < s_.size() ? s_[at_] : '\\0';\n    }\n    double atom() {\n        if (peek() == '(') {\n            at_++;\n            double v = expression();\n            peek();\n            at_++;\n            return v;\n        }\n        std::size_t used = 0;\n        double v = std::stod(s_.substr(at_), &used);\n        at_ += used;\n        return v;\n    }\n    std::string s_;\n    std::size_t at_ = 0;\n};\n\nint main() {\n    for (std::string s : {\"2 + 3 * 4\", \"10 - 4 - 3\", \"2 ^ 3 ^ 2\", \"2 * (1 + 2) ^ 2 - 1\"}) std::cout << s << \" = \" << Parser(s).expression() << \"\\n\";\n    return 0;\n}"}</script><noscript><pre>#include &lt;cmath&gt;
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;string&gt;
+
+struct Op { int strength; bool right; double (*f)(double, double); };
+const std::map&lt;char, Op&gt; ops = {
+    {&#x27;+&#x27;, {1, false, [](double a, double b) { return a + b; }}}, {&#x27;-&#x27;, {1, false, [](double a, double b) { return a - b; }}},
+    {&#x27;*&#x27;, {2, false, [](double a, double b) { return a * b; }}}, {&#x27;/&#x27;, {2, false, [](double a, double b) { return a / b; }}},
+    {&#x27;^&#x27;, {3, true, [](double a, double b) { return std::pow(a, b); }}},
+};
+
+class Parser {
+public:
+    explicit Parser(std::string s) : s_(std::move(s)) {}
+    double expression(int least = 1) {
+        double left = atom();
+        while (true) {
+            auto it = ops.find(peek());
+            if (it == ops.end() || it-&gt;second.strength &lt; least) return left;
+            at_++;
+            const Op&amp; op = it-&gt;second;
+            left = op.f(left, expression(op.right ? op.strength : op.strength + 1));
+        }
+    }
+
+private:
+    char peek() {
+        while (at_ &lt; s_.size() &amp;&amp; s_[at_] == &#x27; &#x27;) at_++;
+        return at_ &lt; s_.size() ? s_[at_] : &#x27;\0&#x27;;
+    }
+    double atom() {
+        if (peek() == &#x27;(&#x27;) {
+            at_++;
+            double v = expression();
+            peek();
+            at_++;
+            return v;
+        }
+        std::size_t used = 0;
+        double v = std::stod(s_.substr(at_), &amp;used);
+        at_ += used;
+        return v;
+    }
+    std::string s_;
+    std::size_t at_ = 0;
+};
+
+int main() {
+    for (std::string s : {&quot;2 + 3 * 4&quot;, &quot;10 - 4 - 3&quot;, &quot;2 ^ 3 ^ 2&quot;, &quot;2 * (1 + 2) ^ 2 - 1&quot;}) std::cout &lt;&lt; s &lt;&lt; &quot; = &quot; &lt;&lt; Parser(s).expression() &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>The decisive spot is <code>strength + 1</code>: for operators that work from left to right, the right side may only contain <i>stronger</i> ones. So in <code>10 - 4 - 3</code>, the second minus isn't taken by the inner call, but stays for the loop. A new operator is now one line in a table. Python's own parser, clang and many others use this for expressions.</p></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>A grammar says what consists of what</li><li>Each rule becomes a function, and brackets become recursion</li><li>What's called deeper binds more strongly</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/plan-the-calculator.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Plan and tokens</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/finish-the-calculator.html"><span>Variables and the finished program</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/plan-the-calculator.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Plan and tokens</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/calculator-with-a-tree.html"><span>A tree instead of a number</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

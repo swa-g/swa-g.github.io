@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Functions that pause, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="Coroutines and generators.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/coroutines.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
+</head>
+<body data-course="cpp" data-stop="coroutines">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions-cpp" class=""></i><i data-stop="optional-expected" class=""></i><i data-stop="compile-time" class="opt"></i><i data-stop="coroutines" class="now opt"></i><i data-stop="fast-programs" class="opt"></i><i data-stop="threads-cpp" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/compile-time.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/fast-programs.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: When things go wrong, and when they go fast<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Functions that pause</h1>
+<p class="lead">A normal function starts, works and ends. A <b>coroutine</b> can <i>pause</i> in the middle, hand over a value, and continue later in exactly the same place, with all its local variables. In Python you know it as <code>yield</code>. C++ has had it since 2020, and here you look behind the scenes.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain what happens when a function pauses</li><li>Write a generator with co_yield</li><li>Walk through trees without a stack of your own</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#what-you-want-to-write">What you want to write</a></li><li><a href="#what-the-compiler-makes-of-it">What the compiler makes of it</a></li><li><a href="#the-most-beautiful-use-trees">The most beautiful use: trees</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="what-you-want-to-write">What you want to write</h2>
+<pre class="pycode">Generator&lt;int&gt; countdown(int n) {
+    while (n &gt; 0) co_yield n--;
+}
+
+for (int x : countdown(3)) std::cout &lt;&lt; x;    // 321</pre>
+<p>Since C++23, <code>std::generator</code> is in the library for this. Not all compilers have it yet (the one in your browser doesn't either), so we build it ourselves. This shows what the compiler does.</p>
+<h2 id="what-the-compiler-makes-of-it">What the compiler makes of it</h2>
+<p>As soon as <code>co_yield</code>, <code>co_await</code> or <code>co_return</code> occurs in a function, it's a coroutine. Its local variables then no longer live on the stack, but in an object on the heap, the <b>coroutine frame</b>, together with a note of where it paused. The caller gets a <i>handle</i> to it, with which he can say <code>resume()</code>.</p>
+<p>How it behaves is decided by a helper class named <code>promise_type</code>:</p>
+<div class="widget"><h3>Your own generator</h3><div class="py" data-key="coroutines-1"><script type="application/json">{"code": "#include <coroutine>\n#include <exception>\n#include <iostream>\n#include <utility>\n\ntemplate <typename T>\nclass Generator {\npublic:\n    struct promise_type {\n        T value;\n        Generator get_return_object() { return Generator(Handle::from_promise(*this)); }\n        std::suspend_always initial_suspend() { return {}; }              // don't start yet\n        std::suspend_always final_suspend() noexcept { return {}; }       // stay, so that done() can be asked\n        std::suspend_always yield_value(T x) { value = std::move(x); return {}; }   // co_yield x\n        void return_void() {}\n        void unhandled_exception() { throw; }\n    };\n    using Handle = std::coroutine_handle<promise_type>;\n\n    explicit Generator(Handle h) : h_(h) {}\n    Generator(Generator&& o) noexcept : h_(std::exchange(o.h_, {})) {}\n    ~Generator() { if (h_) h_.destroy(); }\n\n    struct End {};\n    struct Iterator {\n        Handle h;\n        T& operator*() const { return h.promise().value; }\n        Iterator& operator++() { h.resume(); return *this; }\n        bool operator!=(End) const { return !h.done(); }\n    };\n    Iterator begin() { h_.resume(); return {h_}; }\n    End end() { return {}; }\n\nprivate:\n    Handle h_;\n};\n\nGenerator<long long> fibonacci() {\n    long long a = 0, b = 1;\n    while (true) {\n        co_yield a;\n        a = std::exchange(b, a + b);\n    }\n}\n\nGenerator<int> countdown(int n) {\n    std::cout << \"(go) \";\n    while (n > 0) co_yield n--;\n    std::cout << \"(end)\\n\";\n}\n\nint main() {\n    for (int x : countdown(3)) std::cout << x << \" \";\n    for (long long f : fibonacci()) {\n        if (f > 1000) break;\n        std::cout << f << \" \";\n    }\n    std::cout << \"\\n\";\n    return 0;\n}", "steps": "d6d8f3e556ef98b9"}</script><noscript><pre>#include &lt;coroutine&gt;
+#include &lt;exception&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+template &lt;typename T&gt;
+class Generator {
+public:
+    struct promise_type {
+        T value;
+        Generator get_return_object() { return Generator(Handle::from_promise(*this)); }
+        std::suspend_always initial_suspend() { return {}; }              // don&#x27;t start yet
+        std::suspend_always final_suspend() noexcept { return {}; }       // stay, so that done() can be asked
+        std::suspend_always yield_value(T x) { value = std::move(x); return {}; }   // co_yield x
+        void return_void() {}
+        void unhandled_exception() { throw; }
+    };
+    using Handle = std::coroutine_handle&lt;promise_type&gt;;
+
+    explicit Generator(Handle h) : h_(h) {}
+    Generator(Generator&amp;&amp; o) noexcept : h_(std::exchange(o.h_, {})) {}
+    ~Generator() { if (h_) h_.destroy(); }
+
+    struct End {};
+    struct Iterator {
+        Handle h;
+        T&amp; operator*() const { return h.promise().value; }
+        Iterator&amp; operator++() { h.resume(); return *this; }
+        bool operator!=(End) const { return !h.done(); }
+    };
+    Iterator begin() { h_.resume(); return {h_}; }
+    End end() { return {}; }
+
+private:
+    Handle h_;
+};
+
+Generator&lt;long long&gt; fibonacci() {
+    long long a = 0, b = 1;
+    while (true) {
+        co_yield a;
+        a = std::exchange(b, a + b);
+    }
+}
+
+Generator&lt;int&gt; countdown(int n) {
+    std::cout &lt;&lt; &quot;(go) &quot;;
+    while (n &gt; 0) co_yield n--;
+    std::cout &lt;&lt; &quot;(end)\n&quot;;
+}
+
+int main() {
+    for (int x : countdown(3)) std::cout &lt;&lt; x &lt;&lt; &quot; &quot;;
+    for (long long f : fibonacci()) {
+        if (f &gt; 1000) break;
+        std::cout &lt;&lt; f &lt;&lt; &quot; &quot;;
+    }
+    std::cout &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>fibonacci</code> is an endless loop, and yet everything ends: after the <code>break</code>, the destructor of the generator destroys the frame, with all the local variables in it. RAII again.</p>
+<p>The <code>promise_type</code> is boilerplate that you write once in your life, or take from a library. What matters is what's above it: <code>co_yield</code> turns the matter around. The function that <i>makes</i> the values can be written as if it were simply printing them.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Where do <code>a</code> and <code>b</code> of fibonacci live between two values?</p><div class="opts"><button type="button">On the stack</button><button type="button">In the coroutine frame on the heap</button><button type="button">In global variables</button><button type="button">In registers</button></div><p class="why" aria-live="polite" hidden>The stack is used by others in the meantime.</p></div>
+<h2 id="the-most-beautiful-use-trees">The most beautiful use: trees</h2>
+<p>In the lesson on iterators, we said that walking through a tree with <code>++</code> is hard. With a coroutine it's simply the recursion that you already know:</p>
+<div class="widget"><h3>Two trees, side by side</h3><div class="py" data-key="coroutines-2"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include \"generator.hpp\"\n\nstruct Node {\n    int value;\n    std::unique_ptr<Node> left, right;\n};\nusing Tree = std::unique_ptr<Node>;\n\nvoid insert(Tree& t, int x) {\n    if (!t) t = std::make_unique<Node>(Node{x, nullptr, nullptr});\n    else insert(x < t->value ? t->left : t->right, x);\n}\n\nGenerator<int> in_order(const Tree& t) {\n    if (!t) co_return;\n    for (int x : in_order(t->left)) co_yield x;\n    co_yield t->value;\n    for (int x : in_order(t->right)) co_yield x;\n}\n\nbool same_content(const Tree& a, const Tree& b) {\n    auto x = in_order(a), y = in_order(b);\n    auto i = x.begin();\n    auto j = y.begin();\n    for (; i != x.end() && j != y.end(); ++i, ++j) {\n        if (*i != *j) return false;\n    }\n    return !(i != x.end()) && !(j != y.end());\n}\n\nint main() {\n    Tree a, b, c;\n    for (int x : {4, 2, 6, 1, 3}) insert(a, x);\n    for (int x : {1, 2, 3, 4, 6}) insert(b, x);\n    for (int x : {1, 2, 3, 5, 6}) insert(c, x);\n    for (int x : in_order(a)) std::cout << x << \" \";\n    std::cout << \"| \" << same_content(a, b) << same_content(a, c) << \"\\n\";\n    return 0;\n}", "files": {"generator.hpp": "#pragma once\n#include <coroutine>\n#include <utility>\ntemplate <typename T>\nclass Generator {\npublic:\n    struct promise_type {\n        T value;\n        Generator get_return_object() { return Generator(Handle::from_promise(*this)); }\n        std::suspend_always initial_suspend() { return {}; }\n        std::suspend_always final_suspend() noexcept { return {}; }\n        std::suspend_always yield_value(T x) { value = std::move(x); return {}; }\n        void return_void() {}\n        void unhandled_exception() { throw; }\n    };\n    using Handle = std::coroutine_handle<promise_type>;\n    explicit Generator(Handle h) : h_(h) {}\n    Generator(Generator&& o) noexcept : h_(std::exchange(o.h_, {})) {}\n    ~Generator() { if (h_) h_.destroy(); }\n    struct End {};\n    struct Iterator { Handle h; T& operator*() const { return h.promise().value; } Iterator& operator++() { h.resume(); return *this; } bool operator!=(End) const { return !h.done(); } };\n    Iterator begin() { h_.resume(); return {h_}; }\n    End end() { return {}; }\nprivate:\n    Handle h_;\n};\n"}, "steps": "0b8803199fb9979f"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &quot;generator.hpp&quot;
+
+struct Node {
+    int value;
+    std::unique_ptr&lt;Node&gt; left, right;
+};
+using Tree = std::unique_ptr&lt;Node&gt;;
+
+void insert(Tree&amp; t, int x) {
+    if (!t) t = std::make_unique&lt;Node&gt;(Node{x, nullptr, nullptr});
+    else insert(x &lt; t-&gt;value ? t-&gt;left : t-&gt;right, x);
+}
+
+Generator&lt;int&gt; in_order(const Tree&amp; t) {
+    if (!t) co_return;
+    for (int x : in_order(t-&gt;left)) co_yield x;
+    co_yield t-&gt;value;
+    for (int x : in_order(t-&gt;right)) co_yield x;
+}
+
+bool same_content(const Tree&amp; a, const Tree&amp; b) {
+    auto x = in_order(a), y = in_order(b);
+    auto i = x.begin();
+    auto j = y.begin();
+    for (; i != x.end() &amp;&amp; j != y.end(); ++i, ++j) {
+        if (*i != *j) return false;
+    }
+    return !(i != x.end()) &amp;&amp; !(j != y.end());
+}
+
+int main() {
+    Tree a, b, c;
+    for (int x : {4, 2, 6, 1, 3}) insert(a, x);
+    for (int x : {1, 2, 3, 4, 6}) insert(b, x);
+    for (int x : {1, 2, 3, 5, 6}) insert(c, x);
+    for (int x : in_order(a)) std::cout &lt;&lt; x &lt;&lt; &quot; &quot;;
+    std::cout &lt;&lt; &quot;| &quot; &lt;&lt; same_content(a, b) &lt;&lt; same_content(a, c) &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>same_content</code> compares two trees of completely different shapes, without first writing them into lists, and stops at the first difference. With ordinary recursion this isn't possible, because you can't pause two recursions at the same time.</p>
+<p>(The cost: each value is passed up through all levels, so O(n · height) in total. The real <code>std::generator</code> solves this with <code>co_yield std::ranges::elements_of(…)</code>.)</p>
+<details class="deep"><summary><span><em>Go deeper</em> co_await: waiting without blocking</span></summary><div><p>The second use is even more important. A server with 10,000 connections mostly waits. A thread for each would cost gigabytes for the stacks alone. A coroutine costs a few hundred bytes:</p>
+<pre class="pycode">Task&lt;void&gt; serve(Socket s) {
+    while (true) {
+        std::string line = co_await s.read_line();   // pauses here, and others continue
+        co_await s.write("You said: " + line);
+    }
+}</pre>
+<p>At <code>co_await</code>, the coroutine pauses, and the <i>event loop</i> continues with another one, until the operating system reports that the data is there. It's the same principle as <code>async</code> and <code>await</code> in Python and JavaScript. The C++ library only offers the building blocks. Loops and network come from libraries such as Boost.Asio.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> A dangerous trap</span></summary><div><p>A coroutine pauses <i>before its first line</i>. Parameters by value are copied into the frame, but references stay references:</p>
+<pre class="pycode">Generator&lt;char&gt; letters(const std::string&amp; s) { for (char c : s) co_yield c; }
+
+auto g = letters(std::string("abc"));     // the text dies at the semicolon
+for (char c : g) …                        // and s dangles</pre>
+<p>So for coroutines, the rule is turned around: take parameters <b>by value</b>, unless you're sure that the object lives long enough.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>A pipeline of generators</h3><p>Given is <code>Generator&lt;T&gt;</code> from above. Write <code>Generator&lt;int&gt; numbers(int from)</code> (endless), and <code>Generator&lt;int&gt; sift(Generator&lt;int&gt; in, int p)</code>, which passes on everything that isn't divisible by p. Then <code>primes(n)</code>, the first n primes: take the first number from the pipeline, it's prime, and build another sieve on top of it.</p><div class="py" data-key="coroutines-3"><script type="application/json">{"code": "#include \"generator.hpp\"\n#include <vector>\n\nGenerator<int> numbers(int from) {\n    co_yield from;\n}\n\nGenerator<int> sift(Generator<int> in, int p) {\n    co_return;\n}\n\nstd::vector<int> primes(int n) {\n    return {};\n}", "tests": "do: auto g = numbers(5); g.next(); int second = g.next();\nsecond == 6\ndo: auto odd = sift(numbers(1), 2); odd.next(); int third = (odd.next(), odd.next());\nthird == 5\nprimes(10) == std::vector{2, 3, 5, 7, 11, 13, 17, 19, 23, 29}\nprimes(0).empty()", "files": {"generator.hpp": "#pragma once\n#include <coroutine>\n#include <utility>\ntemplate <typename T>\nclass Generator {\npublic:\n    struct promise_type {\n        T value;\n        Generator get_return_object() { return Generator(Handle::from_promise(*this)); }\n        std::suspend_always initial_suspend() { return {}; }\n        std::suspend_always final_suspend() noexcept { return {}; }\n        std::suspend_always yield_value(T x) { value = std::move(x); return {}; }\n        void return_void() {}\n        void unhandled_exception() { throw; }\n    };\n    using Handle = std::coroutine_handle<promise_type>;\n    explicit Generator(Handle h) : h_(h) {}\n    Generator(Generator&& o) noexcept : h_(std::exchange(o.h_, {})) {}\n    ~Generator() { if (h_) h_.destroy(); }\n    T next() { h_.resume(); return h_.promise().value; }\n    struct End {};\n    struct Iterator { Handle h; T& operator*() const { return h.promise().value; } Iterator& operator++() { h.resume(); return *this; } bool operator!=(End) const { return !h.done(); } };\n    Iterator begin() { h_.resume(); return {h_}; }\n    End end() { return {}; }\nprivate:\n    Handle h_;\n};\n"}}</script><noscript><pre>#include &quot;generator.hpp&quot;
+#include &lt;vector&gt;
+
+Generator&lt;int&gt; numbers(int from) {
+    co_yield from;
+}
+
+Generator&lt;int&gt; sift(Generator&lt;int&gt; in, int p) {
+    co_return;
+}
+
+std::vector&lt;int&gt; primes(int n) {
+    return {};
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "generator.hpp"
+#include &lt;memory&gt;
+#include &lt;vector&gt;
+
+Generator&lt;int&gt; numbers(int from) {
+    while (true) co_yield from++;
+}
+
+Generator&lt;int&gt; sift(Generator&lt;int&gt; in, int p) {
+    for (int x : in) {
+        if (x % p != 0) co_yield x;
+    }
+}
+
+std::vector&lt;int&gt; primes(int n) {
+    std::vector&lt;int&gt; result;
+    auto line = std::make_unique&lt;Generator&lt;int&gt;&gt;(numbers(2));
+    while (std::ssize(result) &lt; n) {
+        int p = line-&gt;next();
+        result.push_back(p);
+        line = std::make_unique&lt;Generator&lt;int&gt;&gt;(sift(std::move(*line), p));
+    }
+    return result;
+}</pre><p>Each sieve owns the one before it: <code>in</code> is taken by value, and lives in the frame of the coroutine. At the end, the outermost one destroys the whole chain. Our <code>Generator</code> has no move assignment, so the <code>unique_ptr</code> helps. This chain is beautiful, but not fast: for the n-th prime, every number runs through up to n sieves.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A coroutine pauses and continues later, with all its variables</li><li>Its frame is on the heap, and the generator owns it</li><li>co_yield makes values, co_await waits</li><li>Parameters by value, because the caller may be long gone</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/compile-time.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Calculate before the program runs</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/fast-programs.html"><span>Why is it slow?</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
+</body>
+</html>

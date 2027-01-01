@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=22">
+  <link rel="stylesheet" href="/assets/courses.css?v=23">
 </head>
 <body data-course="cpp" data-stop="moving">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="copying" class=""></i><i data-stop="moving" class="now "></i><i data-stop="smart-pointers" class=""></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/copying.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/smart-pointers.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="copying" class=""></i><i data-stop="moving" class="now "></i><i data-stop="smart-pointers" class=""></i><i data-stop="your-own-vector" class="opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/copying.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/smart-pointers.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 3: Who owns what?</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Moving</h1>
 <p class="lead">Copying a vector with a million items costs a million steps. Often the original isn't needed any more, and then it's a waste. Since C++11 an object can <b>hand over</b> what it owns: it passes its pointer on and stays empty.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain what std::move does</li><li>Say what's left after a move</li><li>Know when the compiler moves by itself</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#like-a-change-of-address">Like a change of address</a></li><li><a href="#the-compiler-helps-by-itself">The compiler helps by itself</a></li><li><a href="#where-you-write-std-move-yourself">Where you write std::move yourself</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain what std::move does</li><li>Say what's left after a move</li><li>Know when the compiler moves by itself</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#like-a-change-of-address">Like a change of address</a></li><li><a href="#the-compiler-helps-by-itself">The compiler helps by itself</a></li><li><a href="#where-you-write-std-move-yourself">Where you write std::move yourself</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">lvalues, rvalues, and what && really means</a></li><li><a href="#deep-2">Why noexcept matters so much</a></li><li><a href="#deep-3">Passing on perfectly</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="like-a-change-of-address">Like a change of address</h2>
 <div class="widget"><h3>Hand over</h3><div class="py" data-key="moving-1"><script type="application/json">{"code": "#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nint main() {\n    std::vector<int> a = {1, 2, 3, 4};\n    std::vector<int> b = std::move(a);\n    std::cout << a.size() << \" \" << b.size() << \"\\n\";\n    return 0;\n}", "steps": "9814fcf9dab85804"}</script><noscript><pre>#include &lt;iostream&gt;
 #include &lt;string&gt;
@@ -182,15 +182,111 @@ public:
 private:
     std::vector&lt;std::string&gt; titles_;
 };</pre><p><code>std::exchange(titles_, {})</code> returns the old content and puts an empty vector in.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> lvalues, rvalues, and what && really means</span></summary><div><p>Every expression in C++ has a type and a <b>value category</b>. Simplified:</p>
+<ul><li>An <b>lvalue</b> has a name or an address, and is still there afterwards: <code>x</code>, <code>v[0]</code>, <code>&#42;p</code>.</li><li>An <b>rvalue</b> is about to disappear: <code>x + 1</code>, <code>f()</code> (by value), <code>std::move(x)</code>.</li></ul>
+<p><code>T&amp;</code> only binds to lvalues, <code>T&amp;&amp;</code> only to rvalues, and <code>const T&amp;</code> to both. From this, the compiler chooses the overload:</p>
+<div class="widget"><h3>Who is called?</h3><div class="py" data-key="moving-7"><script type="application/json">{"code": "#include <iostream>\n#include <string>\n#include <utility>\n\nvoid take(const std::string&) { std::cout << \"I look, or copy\\n\"; }\nvoid take(std::string&&) { std::cout << \"I may plunder\\n\"; }\n\nvoid pass_on(std::string&& s) {\n    take(s);\n    take(std::move(s));\n}\n\nint main() {\n    std::string a = \"x\";\n    take(a);\n    take(a + \"y\");\n    take(std::move(a));\n    std::cout << \"--\\n\";\n    pass_on(\"z\");\n    return 0;\n}", "steps": "ead65951eb3517a4"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+
+void take(const std::string&amp;) { std::cout &lt;&lt; &quot;I look, or copy\n&quot;; }
+void take(std::string&amp;&amp;) { std::cout &lt;&lt; &quot;I may plunder\n&quot;; }
+
+void pass_on(std::string&amp;&amp; s) {
+    take(s);
+    take(std::move(s));
+}
+
+int main() {
+    std::string a = &quot;x&quot;;
+    take(a);
+    take(a + &quot;y&quot;);
+    take(std::move(a));
+    std::cout &lt;&lt; &quot;--\n&quot;;
+    pass_on(&quot;z&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>The last two lines are a famous puzzle: in <code>pass_on</code>, s <i>is</i> an rvalue reference, but the expression <code>s</code> has a name, so it's an lvalue. This is on purpose: s could be used again later. Whatever has a name must be given up <i>explicitly</i>.</p>
+<p>And <code>std::move(x)</code> is, at the end of the day, just <code>static_cast&lt;T&amp;&amp;&gt;(x)</code>. It doesn't generate a single machine instruction.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Why noexcept matters so much</span></summary><div><p>A vector grows and has to bring its items into the new block. Moving would be fast. But if an exception occurred in the middle, half of the items would be in the old block and half in the new one, and there'd be no way back. So the vector only moves if the move constructor promises with <b><code>noexcept</code></b> never to throw. Otherwise it copies, to be on the safe side:</p>
+<div class="widget"><h3>One word, a big difference</h3><div class="py" data-key="moving-8"><script type="application/json">{"code": "#include <iostream>\n#include <vector>\n\nint copies, moves;\n\ntemplate <bool Promise>\nstruct Item {\n    Item() = default;\n    Item(const Item&) { copies++; }\n    Item(Item&&) noexcept(Promise) { moves++; }\n};\n\ntemplate <typename T>\nvoid grow() {\n    copies = moves = 0;\n    std::vector<T> v;\n    for (int i = 0; i < 1000; i++) v.emplace_back();\n    std::cout << copies << \" copies, \" << moves << \" moves\\n\";\n}\n\nint main() {\n    grow<Item<false>>();\n    grow<Item<true>>();\n    return 0;\n}", "steps": "df57716099197785"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int copies, moves;
+
+template &lt;bool Promise&gt;
+struct Item {
+    Item() = default;
+    Item(const Item&amp;) { copies++; }
+    Item(Item&amp;&amp;) noexcept(Promise) { moves++; }
+};
+
+template &lt;typename T&gt;
+void grow() {
+    copies = moves = 0;
+    std::vector&lt;T&gt; v;
+    for (int i = 0; i &lt; 1000; i++) v.emplace_back();
+    std::cout &lt;&lt; copies &lt;&lt; &quot; copies, &quot; &lt;&lt; moves &lt;&lt; &quot; moves\n&quot;;
+}
+
+int main() {
+    grow&lt;Item&lt;false&gt;&gt;();
+    grow&lt;Item&lt;true&gt;&gt;();
+    return 0;
+}</pre></noscript></div></div>
+<p>Therefore: always mark move functions with <code>noexcept</code>. If you follow the rule of zero, the compiler does it for you.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Passing on perfectly</span></summary><div><p><code>make_unique&lt;Person&gt;("Ana", 30)</code> has to pass any arguments on to the constructor of <code>Person</code>, and exactly as they came: rvalues as rvalues, and lvalues as lvalues. For this, templates have a special rule: with <code>T&amp;&amp; x</code>, where T is being <i>deduced</i>, x binds to <b>everything</b> (a <i>forwarding reference</i>), and <code>std::forward&lt;T&gt;(x)</code> restores what it was.</p>
+<div class="widget"><h3>Like make_unique</h3><div class="py" data-key="moving-9"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <string>\n#include <utility>\n\nstruct Person {\n    Person(const std::string& n, int) : name(n) { std::cout << \"copied\\n\"; }\n    Person(std::string&& n, int) : name(std::move(n)) { std::cout << \"moved\\n\"; }\n    std::string name;\n};\n\ntemplate <typename T, typename... Args>\nstd::unique_ptr<T> make(Args&&... args) {\n    return std::unique_ptr<T>(new T(std::forward<Args>(args)...));\n}\n\nint main() {\n    std::string n = \"Ana\";\n    auto a = make<Person>(n, 1);\n    auto b = make<Person>(std::move(n), 2);\n    std::cout << a->name << \" \" << b->name << \"\\n\";\n    return 0;\n}", "steps": "dec0cdfc3244e1a8"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+
+struct Person {
+    Person(const std::string&amp; n, int) : name(n) { std::cout &lt;&lt; &quot;copied\n&quot;; }
+    Person(std::string&amp;&amp; n, int) : name(std::move(n)) { std::cout &lt;&lt; &quot;moved\n&quot;; }
+    std::string name;
+};
+
+template &lt;typename T, typename... Args&gt;
+std::unique_ptr&lt;T&gt; make(Args&amp;&amp;... args) {
+    return std::unique_ptr&lt;T&gt;(new T(std::forward&lt;Args&gt;(args)...));
+}
+
+int main() {
+    std::string n = &quot;Ana&quot;;
+    auto a = make&lt;Person&gt;(n, 1);
+    auto b = make&lt;Person&gt;(std::move(n), 2);
+    std::cout &lt;&lt; a-&gt;name &lt;&lt; &quot; &quot; &lt;&lt; b-&gt;name &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>v.emplace_back(…)</code> works the same way: it builds the item directly in its place in the vector. Remember: <code>std::move</code> for a concrete type, <code>std::forward&lt;T&gt;</code> only for <code>T&amp;&amp;</code> in a template.</p></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Take the largest out</h3><p>Write <code>std::string extract_longest(std::vector&lt;std::string&gt;&amp; v)</code>, which removes the longest text (in case of a tie, the first one) from the vector and returns it, without copying any text. The order of the others may change. v isn't empty.</p><div class="py" data-key="moving-10"><script type="application/json">{"code": "#include <string>\n#include <vector>\n\nstd::string extract_longest(std::vector<std::string>& v) {\n    return v[0];\n}", "tests": "do: std::vector<std::string> v = {\"kiwi\", std::string(100, 'x'), \"fig\", \"plum\"}; const char* where = v[1].data(); auto s = extract_longest(v);\ns.size() == 100\ns.data() == where\nv.size() == 3\nextract_longest(v) == \"kiwi\"\nv.size() == 2"}</script><noscript><pre>#include &lt;string&gt;
+#include &lt;vector&gt;
+
+std::string extract_longest(std::vector&lt;std::string&gt;&amp; v) {
+    return v[0];
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;algorithm&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+std::string extract_longest(std::vector&lt;std::string&gt;&amp; v) {
+    auto it = std::ranges::max_element(v, {}, &amp;std::string::size);
+    std::string result = std::move(*it);
+    if (it != v.end() - 1) *it = std::move(v.back());
+    v.pop_back();
+    return result;
+}</pre><p>“Swap with the last one and shorten” removes an item in O(1) instead of O(n), if the order doesn't matter. The <code>if</code> prevents moving an item into itself. In the test, <code>data()</code> is the address of the letters: if it's the same as before, nothing has been copied.</p></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Moving passes on what's owned, and the original is empty</li><li>std::move is only permission to do so</li><li>Return large objects by value, the compiler avoids the copy</li><li>After a move: assign something new, or let it go</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/copying.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Copying</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/smart-pointers.html"><span>Smart pointers</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/cpp/outline.js?v=22"></script>
-  <script src="/assets/course-widgets.js?v=22"></script>
-  <script src="/assets/courses.js?v=22"></script>
-  <script src="/assets/course-python.js?v=22"></script>
+  <script src="/courses/programming/cpp/outline.js?v=23"></script>
+  <script src="/assets/course-widgets.js?v=23"></script>
+  <script src="/assets/courses.js?v=23"></script>
+  <script src="/assets/course-python.js?v=23"></script>
 </body>
 </html>

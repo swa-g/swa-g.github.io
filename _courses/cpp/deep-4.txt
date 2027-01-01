@@ -1,0 +1,769 @@
+=== templates
+[[deep What the compiler makes of a template]]
+`larger(3, 8)` and `larger(2.5, 1.5)` become two separate functions in the finished program, as if you'd written them by hand. This is called **instantiation**. Three things follow from it:
+
+- **Speed**: each version is optimised for its type, and short functions are inserted directly. Python has to look at the type for each `>` while running.
+- **Size**: 20 types mean 20 copies of the machine code.
+- **Late errors**: a template is only fully checked when it's used. Without concepts, the error is then reported deep in somebody else's code.
+
+Java chose another way: its generics exist only for the compiler, and the program contains just one version for all types, in which everything is an `Object` behind a pointer. That's why there's no `List<int>` there.
+[[/deep]]
+
+[[deep Different for certain types: specialisation and if constexpr]]
+Sometimes one type needs another way. In the past you wrote a **specialisation** for it. Today, `if constexpr` is mostly enough: the branch is chosen while compiling, and the other one isn't even translated.
+
+[[run As text, whatever it is]]
+#include <iostream>
+#include <map>
+#include <ranges>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+template <typename T>
+std::string show(const T& x) {
+    if constexpr (std::is_same_v<T, bool>) {
+        return x ? "true" : "false";
+    } else if constexpr (std::is_arithmetic_v<T>) {
+        std::string s = std::to_string(x);
+        if (s.find('.') != s.npos) s.erase(s.find_last_not_of('0') + 1);
+        return s.back() == '.' ? s + "0" : s;
+    } else if constexpr (std::is_convertible_v<T, std::string>) {
+        return '"' + std::string(x) + '"';
+    } else if constexpr (std::ranges::range<T>) {
+        std::string s;
+        for (const auto& y : x) s += (s.empty() ? "" : ", ") + show(y);
+        return "[" + s + "]";
+    } else {
+        return "(" + show(x.first) + ": " + show(x.second) + ")";
+    }
+}
+
+int main() {
+    std::cout << show(std::vector{1.5, 2.0}) << " " << show(true) << "\n";
+    std::map<std::string, std::vector<int>> m = {{"a", {1, 2}}, {"b", {}}};
+    std::cout << show(m) << "\n";
+    return 0;
+}
+[[/run]]
+
+With an ordinary `if`, this wouldn't compile: for an `int`, the line `x.first` would be wrong, even though it's never reached. `std::is_same_v`, `std::is_arithmetic_v` and so on are called **type traits**: questions about types, answered while compiling.
+[[/deep]]
+
+[[deep Concepts of your own]]
+A concept is a list of expressions that have to compile. With `requires` you write down what you need:
+
+[[run Everything that has an area]]
+#include <concepts>
+#include <iostream>
+
+template <typename T>
+concept HasArea = requires(const T& x) {
+    { x.area() } -> std::convertible_to<double>;
+};
+
+struct Square { double a; double area() const { return a * a; } };
+struct Field { int area() const { return 7000; } };
+struct Dog { };
+
+double total(const HasArea auto&... shapes) { return (0.0 + ... + shapes.area()); }
+
+int main() {
+    std::cout << total(Square{2}, Field{}, Square{3}) << "\n";
+    std::cout << HasArea<Square> << HasArea<Dog> << "\n";
+    return 0;
+}
+[[/run]]
+
+`Square` and `Field` have no common base class, and don't even know that the concept exists. It's what counts in Python as well (“if it has an area, it's a shape”), only checked while compiling.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A ring of fixed size]]
+Write `Ring<T, N>`: it keeps the last N items. `push(x)` overwrites the oldest one if it's full, `size()`, and `operator[](i)`, where 0 is the *oldest* present. The memory lies directly in the object (`std::array`).
+[[start]]
+#include <array>
+#include <cstddef>
+
+template <typename T, std::size_t N>
+class Ring {
+public:
+    void push(T x) {}
+    std::size_t size() const { return 0; }
+    const T& operator[](std::size_t i) const { return data_[i]; }
+
+private:
+    std::array<T, N> data_{};
+};
+[[tests]]
+do: Ring<int, 3> r; r.push(1); r.push(2);
+r.size() == 2
+r[0] == 1
+do: r.push(3); r.push(4); r.push(5);
+r.size() == 3
+r[0] == 3
+r[2] == 5
+do: Ring<std::string, 1> one; one.push("a"); one.push("b");
+one[0] == "b"
+[[sol]]
+#include <array>
+#include <cstddef>
+#include <utility>
+
+template <typename T, std::size_t N>
+class Ring {
+public:
+    void push(T x) {
+        data_[(start_ + size_) % N] = std::move(x);
+        if (size_ < N) size_++;
+        else start_ = (start_ + 1) % N;
+    }
+    std::size_t size() const { return size_; }
+    const T& operator[](std::size_t i) const { return data_[(start_ + i) % N]; }
+
+private:
+    std::array<T, N> data_{};
+    std::size_t start_ = 0, size_ = 0;
+};
+---
+N is part of the type: `Ring<int, 3>` and `Ring<int, 4>` are as different as `int` and `double`. In return, no memory has to be requested while running, which is important for small devices and for sound.
+[[/try]]
+
+[[try Challenge | A matrix that checks its sizes]]
+Write `Matrix<R, C>` (with `double`, filled with 0 and with `m(r, c)`), and `*`, so that a multiplication with unsuitable sizes *doesn't compile*.
+[[start]]
+#include <array>
+#include <cstddef>
+
+template <std::size_t R, std::size_t C>
+struct Matrix {
+    std::array<double, R * C> data{};
+    double& operator()(std::size_t r, std::size_t c) { return data[r * C + c]; }
+    double operator()(std::size_t r, std::size_t c) const { return data[r * C + c]; }
+};
+[[tests]]
+do: Matrix<2, 3> a{{1, 2, 3, 4, 5, 6}}; Matrix<3, 1> b{{1, 0, 2}}; auto c = a * b;
+std::is_same_v<decltype(c), Matrix<2, 1>>
+c(0, 0) == 7.0
+c(1, 0) == 16.0
+do: auto fits = [](auto x, auto y) { return requires { x * y; }; };
+fits(a, b)
+!fits(b, a)
+[[sol]]
+#include <array>
+#include <cstddef>
+
+template <std::size_t R, std::size_t C>
+struct Matrix {
+    std::array<double, R * C> data{};
+    double& operator()(std::size_t r, std::size_t c) { return data[r * C + c]; }
+    double operator()(std::size_t r, std::size_t c) const { return data[r * C + c]; }
+};
+
+template <std::size_t R, std::size_t K, std::size_t C>
+Matrix<R, C> operator*(const Matrix<R, K>& a, const Matrix<K, C>& b) {
+    Matrix<R, C> m;
+    for (std::size_t r = 0; r < R; r++)
+        for (std::size_t k = 0; k < K; k++)
+            for (std::size_t c = 0; c < C; c++) m(r, c) += a(r, k) * b(k, c);
+    return m;
+}
+---
+The K occurs in both parameters, so it must be the same. The rule “columns of the left = rows of the right” is thus in the type, and a mistake is found before the program has run even once. The library Eigen, used in robotics, does exactly this.
+[[/try]]
+[[/deep]]
+=== containers
+[[deep What they guarantee, and what becomes invalid]]
+| Container | Insert | Find | When something's inserted …
+| `vector` | at the end O(1)*, otherwise O(n) | O(n), sorted O(log n) | all references may become invalid
+| `deque` | at both ends O(1) | O(n) | references stay valid at the ends, iterators don't
+| `list` | O(1) at a known place | O(n) | everything stays valid
+| `map`, `set` | O(log n) | O(log n) | everything stays valid
+| `unordered_map` | O(1)* | O(1)* | references stay valid, iterators perhaps not
+
+(* on average.) In practice, memory decides more often than the table does: a `vector` lies in one piece, and the cache loves it. In a `list` or `map`, every item is somewhere else. So for up to about a hundred items, a `vector` that you simply search through is often the fastest of all.
+[[/deep]]
+
+[[deep The best way to ask a map]]
+[[run Once is enough]]
+#include <iostream>
+#include <map>
+#include <string>
+
+int lookups = 0;
+struct Less {
+    bool operator()(const std::string& a, const std::string& b) const { lookups++; return a < b; }
+};
+
+int main() {
+    std::map<std::string, int, Less> stock;
+    for (int i = 0; i < 1000; i++) {
+        std::string name = "item" + std::to_string(i);
+        stock[name] = i;
+    }
+
+    lookups = 0;
+    if (stock.contains("item500")) stock["item500"] = stock["item500"] + 1;
+    std::cout << "asked three times: " << lookups << " comparisons\n";
+
+    lookups = 0;
+    if (auto it = stock.find("item500"); it != stock.end()) it->second++;
+    std::cout << "asked once:        " << lookups << " comparisons\n";
+
+    auto [it, isnew] = stock.try_emplace("item500", 7);
+    std::cout << "was it new? " << isnew << ", value " << it->second << "\n";
+    return 0;
+}
+[[/run]]
+
+`try_emplace` inserts only if the key is missing, and tells you whether it did. `insert_or_assign` overwrites. Both return the place as well, so that you don't have to search again.
+[[/deep]]
+
+[[deep A heap for the next one]]
+`std::priority_queue` always gives the *largest* item first. For the smallest first, you need `std::greater`:
+
+[[run Who's next?]]
+#include <iostream>
+#include <queue>
+#include <string>
+#include <vector>
+
+struct Task {
+    int due;
+    std::string name;
+    bool operator>(const Task& o) const { return due > o.due; }
+};
+
+int main() {
+    std::priority_queue<Task, std::vector<Task>, std::greater<>> q;
+    q.push({30, "report"});
+    q.push({5, "call"});
+    q.push({12, "shopping"});
+    while (!q.empty()) {
+        std::cout << q.top().due << " " << q.top().name << "\n";
+        q.pop();
+    }
+    return 0;
+}
+[[/run]]
+
+This is how you build Dijkstra's shortest path, simulations with events, and schedulers.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A cache that forgets]]
+Write `Cache(int room)` with `std::optional<std::string> get(const std::string& key)` and `void put(key, value)`. If it's full, the entry that hasn't been used for the longest time goes (both functions count as use). Everything in O(1): a `std::list` of the entries, the most recent in front, and an `unordered_map` from the key to the place in the list.
+[[start]]
+#include <list>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+
+class Cache {
+public:
+    explicit Cache(int room) : room_(room) {}
+    std::optional<std::string> get(const std::string& key) { return std::nullopt; }
+    void put(const std::string& key, const std::string& value) {}
+
+private:
+    using List = std::list<std::pair<std::string, std::string>>;
+    std::size_t room_;
+    List items_;
+    std::unordered_map<std::string, List::iterator> where_;
+};
+[[tests]]
+do: Cache c(2); c.put("a", "1"); c.put("b", "2");
+c.get("a").value_or("-") == "1"
+do: c.put("c", "3");
+!c.get("b").has_value()
+c.get("a").value_or("-") == "1"
+do: c.put("a", "9"); c.put("d", "4");
+c.get("a").value_or("-") == "9"
+!c.get("c").has_value()
+c.get("d").value_or("-") == "4"
+[[sol]]
+#include <list>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+
+class Cache {
+public:
+    explicit Cache(int room) : room_(room) {}
+    std::optional<std::string> get(const std::string& key) {
+        auto it = where_.find(key);
+        if (it == where_.end()) return std::nullopt;
+        items_.splice(items_.begin(), items_, it->second);
+        return it->second->second;
+    }
+    void put(const std::string& key, const std::string& value) {
+        if (get(key)) {
+            items_.front().second = value;
+            return;
+        }
+        if (items_.size() == room_) {
+            where_.erase(items_.back().first);
+            items_.pop_back();
+        }
+        items_.emplace_front(key, value);
+        where_[key] = items_.begin();
+    }
+
+private:
+    using List = std::list<std::pair<std::string, std::string>>;
+    std::size_t room_;
+    List items_;
+    std::unordered_map<std::string, List::iterator> where_;
+};
+---
+One of the few cases where `std::list` shines: `splice` moves a node to the front by changing a few pointers, and all iterators stay valid. This structure is called an LRU cache (*least recently used*), and it's in browsers, databases and processors.
+[[/try]]
+[[/deep]]
+=== algorithms-cpp
+[[deep What a lambda really is]]
+A lambda is a short form for a small class with `operator()`. What's captured becomes its members:
+
+[[run The same thing twice]]
+#include <algorithm>
+#include <iostream>
+#include <vector>
+
+class Above {
+public:
+    explicit Above(int limit) : limit_(limit) {}
+    bool operator()(int x) const { return x > limit_; }
+private:
+    int limit_;
+};
+
+int main() {
+    std::vector<int> v = {4, 12, 7, 20};
+    int limit = 10;
+    auto f = [limit](int x) { return x > limit; };
+    std::cout << std::ranges::count_if(v, f) << std::ranges::count_if(v, Above(limit)) << "\n";
+    std::cout << sizeof(f) << " " << sizeof([] {}) << "\n";
+
+    auto counter = [n = 0]() mutable { return ++n; };
+    counter(); counter();
+    auto copy = counter;
+    std::cout << counter() << " " << copy() << " " << copy() << "\n";
+    return 0;
+}
+[[/run]]
+
+- `[n = 0]` makes a member of its own, with an initial value.
+- `operator()` is `const`, so the captured copies can't be changed. `mutable` permits it.
+- Copying a lambda copies its state as well.
+
+Every lambda has a *type of its own*. That's the secret of its speed: in `sort(v, f)`, the compiler knows exactly which function is meant, and inserts it directly. C's `qsort` only gets an address, and has to jump for each comparison.
+[[/deep]]
+
+[[deep The algorithms hardly anyone knows]]
+[[run Six treasures]]
+#include <algorithm>
+#include <iostream>
+#include <numeric>
+#include <string>
+#include <vector>
+
+void print(const std::vector<int>& v) { for (int x : v) std::cout << x << " "; std::cout << "\n"; }
+
+int main() {
+    std::vector<int> v = {5, 2, 9, 1, 7, 3, 8};
+
+    auto a = v;
+    std::ranges::nth_element(a, a.begin() + 3);
+    std::cout << "median: " << a[3] << "\n";
+
+    a = v;
+    std::ranges::partial_sort(a, a.begin() + 3);
+    std::cout << "the three smallest: " << a[0] << a[1] << a[2] << "\n";
+
+    a = v;
+    std::ranges::rotate(a, a.begin() + 2);
+    print(a);
+
+    a = v;
+    std::ranges::stable_partition(a, [](int x) { return x % 2 == 1; });
+    print(a);
+
+    std::partial_sum(v.begin(), v.end(), a.begin());
+    print(a);
+
+    std::string s = "abc";
+    do std::cout << s << " "; while (std::ranges::next_permutation(s).found);
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+`nth_element` finds the median in O(n), without sorting everything. `partition` puts all that fit in front. `rotate` is the secret star: moving a marked block in a list to another place is a single rotation.
+[[/deep]]
+
+[[deep The comparison has to be honest]]
+The function you give `sort` must be a **strict order**: nothing comes before itself, and from “a before b” and “b before c” follows “a before c”. With `<=` instead of `<`, the first rule is violated:
+
+[[code]]
+std::ranges::sort(v, [](int a, int b) { return a <= b; });   // wrong: undefined behaviour
+[[/code]]
+
+With equal items, `sort` may then run over the edge of the vector, because it relies on finding an end somewhere. Mostly it goes well, until one day there are more than 16 equal items. The same goes for `NaN` among `double`s: it's neither smaller, nor larger, nor equal.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Anagrams]]
+Write `std::set<std::string> anagrams(const std::vector<std::string>& words)`: groups of words made of the same letters. Each group becomes one text, with its words in alphabetical order and a space between them. Groups with only one word are left out.
+[[start]]
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+std::set<std::string> anagrams(const std::vector<std::string>& words) {
+    return {};
+}
+[[tests]]
+anagrams({"listen", "stone", "tea", "silent", "notes", "ate", "cat", "eat", "onset"}) == std::set<std::string>{"ate eat tea", "listen silent", "notes onset stone"}
+anagrams({"a", "b"}).empty()
+[[sol]]
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+std::set<std::string> anagrams(const std::vector<std::string>& words) {
+    std::map<std::string, std::set<std::string>> groups;
+    for (const auto& w : words) {
+        std::string key = w;
+        std::sort(key.begin(), key.end());
+        groups[key].insert(w);
+    }
+    std::set<std::string> result;
+    for (const auto& [key, group] : groups) {
+        if (group.size() < 2) continue;
+        std::string line;
+        for (const auto& w : group) line += (line.empty() ? "" : " ") + w;
+        result.insert(line);
+    }
+    return result;
+}
+---
+The trick: find a **key** that's equal exactly when two things belong together. Here it's the sorted letters. Map and set keep everything in alphabetical order by themselves.
+[[/try]]
+
+[[try Challenge | Move the selection]]
+Like the files in a list that you drag to another place: write `void gather(std::vector<int>& v, int place, f)`, which brings all the items for which f is true together at position `place`, without changing the order among the selected and among the others. `place` refers to the gap in the original list. Two calls of `std::stable_partition` are enough.
+[[start]]
+#include <algorithm>
+#include <functional>
+#include <vector>
+
+void gather(std::vector<int>& v, int place, std::function<bool(int)> f) {
+}
+[[tests]]
+do: auto big = [](int x) { return x >= 10; }; std::vector<int> v = {10, 1, 2, 11, 3, 4, 12}; gather(v, 3, big);
+v == std::vector{1, 2, 10, 11, 12, 3, 4}
+do: gather(v, 0, big);
+v == std::vector{10, 11, 12, 1, 2, 3, 4}
+do: gather(v, 7, big);
+v == std::vector{1, 2, 3, 4, 10, 11, 12}
+avoid: for
+avoid: while
+[[sol]]
+#include <algorithm>
+#include <functional>
+#include <vector>
+
+void gather(std::vector<int>& v, int place, std::function<bool(int)> f) {
+    auto middle = v.begin() + place;
+    std::stable_partition(v.begin(), middle, [&](int x) { return !f(x); });
+    std::stable_partition(middle, v.end(), f);
+}
+---
+Before the gap, the selected ones move to the back. After the gap, they move to the front. And so they meet at the gap. Sean Parent at Adobe became famous with this example: he replaced a function of over 200 lines with these two.
+[[/try]]
+[[/deep]]
+=== iterators-in-depth | Write your own iterator | So that your type plays along everywhere | 0 | right | after:algorithms-cpp
+A hundred algorithms and a dozen containers: that would be 1,200 functions, if it weren't for iterators. They're the plug that fits everything. In this lesson you build your own, and from then on, range-for and the algorithms of the library work with your types.
+
+[[goals: Name the five kinds of iterators | Write an iterator for your own structure | Let values be calculated on demand]]
+
+## What range-for really does
+`for (auto x : c) { … }` is a short form. The compiler writes this:
+
+[[code]]
+auto it = c.begin();
+auto end = c.end();
+for (; it != end; ++it) {
+    auto x = *it;
+    …
+}
+[[/code]]
+
+So a type needs `begin()` and `end()`, and what they return needs `!=`, `++` and `*`. That's all. It needn't be a container in memory:
+
+[[run Count, without a list]]
+#include <iostream>
+
+class Range {
+public:
+    Range(int from, int to, int step = 1) : from_(from), to_(to), step_(step) {}
+
+    class Iterator {
+    public:
+        Iterator(int x, int step) : x_(x), step_(step) {}
+        int operator*() const { return x_; }
+        Iterator& operator++() { x_ += step_; return *this; }
+        bool operator!=(const Iterator& o) const { return x_ < o.x_; }
+    private:
+        int x_, step_;
+    };
+
+    Iterator begin() const { return {from_, step_}; }
+    Iterator end() const { return {to_, step_}; }
+
+private:
+    int from_, to_, step_;
+};
+
+int main() {
+    for (int x : Range(0, 20, 6)) std::cout << x << " ";
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+`!=` is a bit of a fib here: it says “still smaller”, so that a step which jumps over the end is no problem. For range-for it's good enough, but it isn't honest. The algorithms of the library expect more.
+
+## Five strengths
+| Kind | Can do | Examples
+| input | read once, forwards | `cin`, a generator
+| forward | read several times | `forward_list`, `unordered_map`
+| bidirectional | also backwards `--` | `list`, `map`, `set`
+| random access | jump: `it + n`, `it1 - it2`, `<` | `deque`
+| contiguous | everything lies side by side | `vector`, `string`, arrays
+
+Each algorithm states what it needs. `sort` needs jumps, and so `sort` doesn't work with a `list` (that's why there's `list::sort`). `find` is content with the weakest kind.
+
+## A proper one
+For the library to accept an iterator, it has to say a few things about itself: the type of the value, and the type of a distance. Here's one for a linked list:
+
+[[run A list for all algorithms]]
+#include <algorithm>
+#include <cstddef>
+#include <iostream>
+#include <iterator>
+#include <memory>
+#include <numeric>
+
+template <typename T>
+class List {
+    struct Node { T value; std::unique_ptr<Node> next; };
+
+public:
+    void push_front(T x) { head_ = std::make_unique<Node>(Node{std::move(x), std::move(head_)}); }
+
+    class Iterator {
+    public:
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        Iterator() = default;
+        explicit Iterator(Node* n) : n_(n) {}
+        T& operator*() const { return n_->value; }
+        Iterator& operator++() { n_ = n_->next.get(); return *this; }
+        Iterator operator++(int) { auto old = *this; ++*this; return old; }
+        bool operator==(const Iterator&) const = default;
+    private:
+        Node* n_ = nullptr;
+    };
+    Iterator begin() const { return Iterator(head_.get()); }
+    Iterator end() const { return Iterator(); }
+
+private:
+    std::unique_ptr<Node> head_;
+};
+
+static_assert(std::forward_iterator<List<int>::Iterator>);
+
+int main() {
+    List<int> l;
+    for (int x : {5, 12, 7, 20}) l.push_front(x);
+    std::cout << *std::ranges::max_element(l) << " " << std::ranges::count_if(l, [](int x) { return x > 6; }) << " ";
+    *std::ranges::find(l, 7) = 0;
+    for (int x : l) std::cout << x << " ";
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+The `static_assert` is the best line here: if anything's missing, the compiler tells you what. `operator++(int)`, with the unused `int`, is the version *behind*: `it++`. It has to copy the old state. That's why one writes `++it` in loops.
+
+[[check: Why does `std::ranges::sort(l)` not work with our list? || Because the list is not sorted | *sort needs jumps (random access), and our iterator can only go on by one | Because of the unique_ptr || The compiler says: the constraint random_access_iterator isn't satisfied.]]
+
+[[deep The end needn't be an iterator]]
+Since C++20, `end()` may return another type, a **sentinel**. So “the end” can be a question instead of a place: “is the character a zero?”, or “has the input ended?”. For this, `std::default_sentinel` is ready:
+
+[[run Until the zero]]
+#include <algorithm>
+#include <iostream>
+#include <iterator>
+
+struct CText {
+    const char* p;
+    struct Iterator {
+        using value_type = char;
+        using difference_type = std::ptrdiff_t;
+        const char* p;
+        char operator*() const { return *p; }
+        Iterator& operator++() { ++p; return *this; }
+        Iterator operator++(int) { auto o = *this; ++p; return o; }
+        bool operator==(const Iterator&) const = default;
+        bool operator==(std::default_sentinel_t) const { return *p == '\0'; }
+    };
+    Iterator begin() const { return {p}; }
+    std::default_sentinel_t end() const { return {}; }
+};
+
+int main() {
+    std::cout << std::ranges::count(CText{"banana"}, 'a') << "\n";
+    return 0;
+}
+[[/run]]
+
+The length is never calculated: it counts and looks for the end in a single pass. With `strlen` first, there would be two.
+[[/deep]]
+
+[[deep Trees are harder]]
+For a search tree, `++` has to find the *next larger* node: if there's a right subtree, it's the leftmost node in there. Otherwise, go up until you come from the left. For this, each node needs a pointer to its parent (that's what `std::map` does), or the iterator carries a stack with it. With recursion it would be easy, but an iterator must be able to *stop* in between and continue later. The lesson on coroutines in chapter 6 shows how the compiler can do this work for you.
+[[/deep]]
+
+## Exercises
+[[try Core | Pairs of neighbours]]
+Write a class `Lines` for a text that gives the lines one by one as a `std::string_view` in a range-for, without the `\n`. The last line counts even without a `\n` at the end, but after a final `\n`, no empty line follows. An empty text has no lines.
+[[start]]
+#include <string>
+#include <string_view>
+#include <vector>
+
+class Lines {
+public:
+    explicit Lines(std::string_view text) : text_(text) {}
+
+private:
+    std::string_view text_;
+};
+[[tests]]
+do: auto all = [](std::string_view t) { std::vector<std::string> v; for (std::string_view l : Lines(t)) v.emplace_back(l); return v; };
+all("one\ntwo") == std::vector<std::string>{"one", "two"}
+all("one\n\ntwo\n") == std::vector<std::string>{"one", "", "two"}
+all("").empty()
+all("\n") == std::vector<std::string>{""}
+[[sol]]
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <vector>
+
+class Lines {
+public:
+    explicit Lines(std::string_view text) : text_(text) {}
+
+    class Iterator {
+    public:
+        explicit Iterator(std::string_view rest) : rest_(rest) {}
+        std::string_view operator*() const { return rest_.substr(0, rest_.find('\n')); }
+        Iterator& operator++() {
+            auto i = rest_.find('\n');
+            rest_ = i == rest_.npos ? std::string_view{} : rest_.substr(i + 1);
+            return *this;
+        }
+        bool operator!=(const Iterator& o) const { return rest_.size() != o.rest_.size(); }
+    private:
+        std::string_view rest_;
+    };
+    Iterator begin() const { return Iterator(text_); }
+    Iterator end() const { return Iterator({}); }
+
+private:
+    std::string_view text_;
+};
+---
+The state of the iterator is simply “what's left”. It's at the end when nothing's left. Nothing is copied: each line is a view into the original text.
+[[/try]]
+
+[[ex Core]]Your `Range` from above is to become a real forward iterator. What's wrong with `!=` meaning “smaller”, and how do you make it honest?[[sol]]`==` has to be a real equality: two iterators are equal exactly when they're at the same place. With “smaller”, `a != b` can be true and `b != a` false, and an algorithm that asks the other way round never ends. The honest solution: calculate the end in `end()` so that it's exactly hit, by rounding up: `from + (to − from + step − 1) / step * step`. Or let `end()` return a sentinel, and define `==` between iterator and sentinel as `x >= to`. In addition you need `value_type`, `difference_type`, a constructor without arguments and `it++`.[[/ex]]
+
+[[sum: range-for needs begin, end, !=, ++ and *, and nothing else | Every algorithm asks for a minimum strength of the iterator | A static_assert with the concept checks it immediately | The values needn't exist anywhere before somebody asks]]
+=== views
+[[deep How a view works inside]]
+`v | filter(f) | transform(g)` builds an object that contains another object, which refers to v. Nothing else happens. Only when the loop asks for the next item does it go through the layers: `transform` asks `filter`, which goes on in v until something fits.
+
+[[run Watch who works when]]
+#include <iostream>
+#include <ranges>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {1, 2, 3, 4, 5, 6};
+    auto even = [](int x) { std::cout << "test " << x << "; "; return x % 2 == 0; };
+    auto square = [](int x) { std::cout << "square " << x << "; "; return x * x; };
+    auto view = v | std::views::filter(even) | std::views::transform(square);
+    std::cout << "the view exists, and nothing has happened\n";
+    for (int y : view) {
+        std::cout << "-> " << y << "\n";
+        if (y > 10) break;
+    }
+    return 0;
+}
+[[/run]]
+
+5 and 6 are never looked at. A trap: with `transform` followed by `filter`, each matching item is transformed *twice* (once for the test, and once for the result), since a view remembers nothing. So filter first, and then transform.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Primes as a pipeline]]
+Write `std::vector<int> primes_between(int a, int b)` (including both) with `std::views::iota` and `filter`. A number n ≥ 2 is prime if `std::ranges::none_of` the numbers from 2 on with d · d ≤ n divide it; `take_while` ends this row. No loop, except for collecting.
+[[start]]
+#include <algorithm>
+#include <ranges>
+#include <vector>
+
+std::vector<int> primes_between(int a, int b) {
+    return {};
+}
+[[tests]]
+primes_between(1, 20) == std::vector{2, 3, 5, 7, 11, 13, 17, 19}
+primes_between(90, 96).empty()
+primes_between(97, 97) == std::vector{97}
+primes_between(1, 10000).size() == 1229
+uses: take_while
+[[sol]]
+#include <algorithm>
+#include <ranges>
+#include <vector>
+
+std::vector<int> primes_between(int a, int b) {
+    auto prime = [](int n) {
+        auto candidates = std::views::iota(2) | std::views::take_while([n](int d) { return d * d <= n; });
+        return n >= 2 && std::ranges::none_of(candidates, [n](int d) { return n % d == 0; });
+    };
+    std::vector<int> result;
+    for (int p : std::views::iota(a, b + 1) | std::views::filter(prime)) result.push_back(p);
+    return result;
+}
+---
+An endless row, cut off by a condition. In the finished machine code, nothing of the layers is left: it's as fast as two nested loops.
+[[/try]]
+[[/deep]]
+=== checkpoint-4
+What's special about `if constexpr`? || It's faster | *The branch not taken isn't even translated | It works only with numbers | It's checked while running || So it may contain code that wouldn't compile for this type.
+What does a concept say about a type? || What it's called | *Which expressions have to work with it | Which class it's derived from | How large it is || No common base class is needed.
+Which container keeps references valid when you insert? || vector | *map | a full vector with reserve | string || Each entry has its own node.
+What's a lambda for the compiler? || A pointer to a function | *An object of a class of its own, with operator() | Text | A macro || What's captured becomes a member.
+`sort(v, [](int a, int b) { return a <= b; })`. What's the problem? || It sorts backwards | *With equal items it's no strict order: undefined behaviour | Too slow | None || Nothing may come before itself.
+Why can't you sort a `std::list` with `std::ranges::sort`? || Lists are always sorted | *Its iterators can't jump | It's empty | It's too large || `sort` needs random access.
+When does `transform` in a view do its work? || When the view is made | *When somebody asks for an item | Never | At the end of the program || And if someone asks twice, it works twice.
