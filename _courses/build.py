@@ -36,7 +36,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "25"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "26"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -96,7 +96,7 @@ ART = {
     "basics": '<rect x="34" y="34" width="52" height="52" rx="8" class="s"/><rect x="48" y="48" width="24" height="24" rx="4" class="f"/><path d="M46 34V18M60 34V18M74 34V18M46 102V86M60 102V86M74 102V86M34 46H18M34 60H18M34 74H18M102 46H86M102 60H86M102 74H86" class="s"/>',
     "pyfun": '<path d="M20 26h44" class="a"/><path d="M36 44h52M36 60h34" class="s"/><path d="M52 76h40" class="a"/><path d="M36 92h26" class="s"/><path d="M24 40v56" class="s thin"/>',
     "pyint": '<path d="M60 58C50 42 42 36 33 36a22 22 0 0 0 0 44c9 0 17-6 27-22" class="s"/><path d="M60 58c10 16 18 22 27 22a22 22 0 0 0 0-44c-9 0-17 6-27 22" class="a"/><path d="m64 41 -1 13 13-1" class="a"/>',
-    "pyadv": '<rect x="16" y="22" width="88" height="76" rx="8" class="s"/><path d="M16 42h88M42 22v76" class="s"/><path d="M24 32h10M24 55h10M24 70h10M24 85h10" class="s"/><path d="m52 84 14-16 12 8 17-24" class="a"/><circle cx="66" cy="68" r="4" class="f"/><circle cx="78" cy="76" r="4" class="f"/><circle cx="95" cy="52" r="4" class="f"/>',
+    "datasci": '<rect x="16" y="22" width="88" height="76" rx="8" class="s"/><path d="M16 42h88M42 22v76" class="s"/><path d="M24 32h10M24 55h10M24 70h10M24 85h10" class="s"/><path d="m52 84 14-16 12 8 17-24" class="a"/><circle cx="66" cy="68" r="4" class="f"/><circle cx="78" cy="76" r="4" class="f"/><circle cx="95" cy="52" r="4" class="f"/>',
     "struct": '<path d="M60 26 34 58M60 26l26 32M34 58 20 92M34 58l14 34M86 58 72 92M86 58l14 34" class="s"/><circle cx="60" cy="26" r="9" class="f"/><circle cx="34" cy="58" r="8" class="b"/><circle cx="86" cy="58" r="8" class="f"/><circle cx="20" cy="92" r="7" class="b"/><circle cx="48" cy="92" r="7" class="b"/><circle cx="72" cy="92" r="7" class="f"/><circle cx="100" cy="92" r="7" class="b"/>',
     "algo": '<path d="M24 96V80M42 96V66M60 96V52" class="s" style="stroke-width:11"/><path d="M78 96V38M96 96V24" class="a" style="stroke-width:11"/><path d="M18 58 54 22M40 21l14 1 0 14" class="s"/>',
     "c": '<path d="M84 40a30 30 0 1 0 0 40" class="a" style="stroke-width:12"/>',
@@ -442,6 +442,16 @@ PAGE = '''<!DOCTYPE html>
 WROTE = []
 
 
+MOVED = '''<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{title} | Swarnendu Ghosh</title>
+<meta name="robots" content="{robots}">
+<link rel="canonical" href="{site}{to}">
+<script>location.replace("{to}" + location.search + location.hash)</script>
+<meta http-equiv="refresh" content="0; url={to}">
+</head><body><p><a href="{to}">This course has moved. Continue</a></p></body></html>
+'''
+
+
 def write(path, url, title, desc, main, cls="", body="", scripts=""):
     p = ROOT / path
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -577,7 +587,7 @@ def course(folder):
         <span class="prog"><span class="bar"><i></i></span><span class="cnt"></span></span></button></h2>
         <div class="chbody"><div class="road"><svg class="tarmac" aria-hidden="true"></svg><div class="car" aria-hidden="true"></div><ol>{li}</ol></div>{deep}</div></section>'''.format(
             n=k["n"], t=k["title"], li="".join(li(s) for s in k["stops"]), deep=deep)
-    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops], **({"py": c["py"]} if "py" in c else {}), **({"lang": c["lang"]} if "lang" in c else {}), **({"langs": c["langs"]} if "langs" in c else {})}, ensure_ascii=False) + ";\n"
+    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops], **({"py": c["py"]} if "py" in c else {}), **({"was": c["was"]} if "was" in c else {}), **({"lang": c["lang"]} if "lang" in c else {}), **({"langs": c["langs"]} if "langs" in c else {})}, ensure_ascii=False) + ";\n"
     (ROOT / out).mkdir(parents=True, exist_ok=True)
     (ROOT / out / "outline.js").write_text(outline, encoding="utf-8")
     js = '  <script src="/%s/outline.js?v=%s"></script>\n  <script src="/assets/course-widgets.js?v=%s"></script>\n  <script src="/assets/courses.js?v=%s"></script>\n' % (out, V, V, V)
@@ -609,6 +619,12 @@ def course(folder):
       %s
     </div>''' % (crumbs((url, c["title"])), segs, hop, k["n"], k["title"], '<span class="optl"> · optional</span>' if s["opt"] else "", '<div class="modes">%s%s</div>' % (CODE, MODE) if LANG["two"] else MODE, s["title"], text, end),
               "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), tools(js, text) + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
+    if "was" in c:                                                       # the course was renamed: its old addresses lead to the new ones
+        old = ROOT / out.replace(c["slug"], c["was"])
+        old.mkdir(parents=True, exist_ok=True)
+        for n in ["index"] + ids:
+            to = url + ("" if n == "index" else n + ".html")
+            (old / (n + ".html")).write_text(MOVED.format(title=html.escape(c["title"]), robots=ROBOTS, site=SITE, to=to), encoding="utf-8")
     if LANG["traces"]:
         (ROOT / out / "steps").mkdir(exist_ok=True)
         for f in (ROOT / out / "steps").glob("*.json"):
@@ -623,7 +639,7 @@ PROGRAMMING = [  # folder, name on the tile, picture, what it covers (not shown)
     ("programming-basics", "Programming Basics", "basics", ""),
     ("python-fundamentals", "Python Fundamentals", "pyfun", "pythonic code, files, exceptions, modules, classes"),
     ("python-intermediate", "Python Intermediate", "pyint", "iterators and generators, decorators, testing, type hints, concurrency, performance"),
-    ("python-advanced", "Data Science with Python", "pyadv", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
+    ("data-science-with-python", "Data Science with Python", "datasci", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
     ("data-structures", "Data Structures", "struct", ""),
     ("algorithms", "Algorithms", "algo", "starts with a short refresher of Programming Basics, Chapter 8"),
     ("c", "C", "c", ""),

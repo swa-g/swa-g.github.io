@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Real tables, Data Science with Python | Swarnendu Ghosh</title>
+  <meta name="description" content="Prepare and combine.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-science-with-python/pipelines.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=26">
+</head>
+<body data-course="data-science-with-python" data-stop="pipelines">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-science-with-python/">Data Science with Python</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-model" class=""></i><i data-stop="models-from-scratch" class="opt"></i><i data-stop="evaluate-models" class=""></i><i data-stop="forests" class="opt"></i><i data-stop="pipelines" class="now "></i><i data-stop="without-labels" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-science-with-python/forests.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-science-with-python/without-labels.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: scikit-learn: learning from data</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Real tables</h1>
+<p class="lead">Real data has texts, gaps and different units. Before a model can learn, it has to become a tidy table of numbers. And the preparation mustn't see the test data.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Turn categories into numbers and scale values</li><li>Combine all steps in a pipeline</li><li>Use it on a table from pandas</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#why-scale">Why scale?</a></li><li><a href="#why-a-pipeline">Why a pipeline?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Tune without fooling yourself</a></li><li><a href="#deep-2">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="why-scale">Why scale?</h2>
+<p>A model with distances (nearest neighbours, for example) compares area in m² with the number of rooms. 50 versus 80 m² counts for 30, and 1 versus 4 rooms only for 3. So the area dominates by mere accident of the units. <code>StandardScaler</code> gives all features the same range, as you did in the NumPy chapter.</p>
+<h2 id="why-a-pipeline">Why a pipeline?</h2>
+<p>The mean for scaling must come from the <b>training data only</b>. Otherwise information from the test leaks in. A pipeline takes care of that by itself:</p>
+<div class="widget"><h3>Everything in one object</h3><div class="py" data-key="pipelines-1"><script type="application/json">{"code": "import numpy as np, pandas as pd\nfrom sklearn.compose import make_column_transformer\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.model_selection import cross_val_score\nfrom sklearn.neighbors import KNeighborsRegressor\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\nrng = np.random.default_rng(0)\nn = 200\ndf = pd.DataFrame({\"city\": rng.choice([\"Ljubljana\", \"Koper\", \"Celje\"], n), \"area\": rng.integers(25, 110, n).astype(float), \"floor\": rng.integers(0, 8, n)})\nbase = df[\"city\"].map({\"Ljubljana\": 14, \"Koper\": 12, \"Celje\": 8})\ndf[\"rent\"] = base * df[\"area\"] + 6 * df[\"floor\"] + rng.normal(0, 40, n)\ndf.loc[rng.choice(n, 15), \"area\"] = None                      # gaps, as in real life\n\nprepare = make_column_transformer(\n    (make_pipeline(SimpleImputer(strategy=\"median\"), StandardScaler()), [\"area\", \"floor\"]),\n    (OneHotEncoder(handle_unknown=\"ignore\"), [\"city\"]),\n)\nmodel = make_pipeline(prepare, KNeighborsRegressor(5))\nscores = cross_val_score(model, df.drop(columns=\"rent\"), df[\"rent\"], cv=5, scoring=\"neg_mean_absolute_error\")\nprint(f\"average error: {-scores.mean():.0f} euros\")\n\nmodel.fit(df.drop(columns=\"rent\"), df[\"rent\"])\nprint(model.predict(pd.DataFrame({\"city\": [\"Koper\", \"Bled\"], \"area\": [60, None], \"floor\": [2, 0]})).round())"}</script><noscript><pre>import numpy as np, pandas as pd
+from sklearn.compose import make_column_transformer
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import cross_val_score
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+rng = np.random.default_rng(0)
+n = 200
+df = pd.DataFrame({&quot;city&quot;: rng.choice([&quot;Ljubljana&quot;, &quot;Koper&quot;, &quot;Celje&quot;], n), &quot;area&quot;: rng.integers(25, 110, n).astype(float), &quot;floor&quot;: rng.integers(0, 8, n)})
+base = df[&quot;city&quot;].map({&quot;Ljubljana&quot;: 14, &quot;Koper&quot;: 12, &quot;Celje&quot;: 8})
+df[&quot;rent&quot;] = base * df[&quot;area&quot;] + 6 * df[&quot;floor&quot;] + rng.normal(0, 40, n)
+df.loc[rng.choice(n, 15), &quot;area&quot;] = None                      # gaps, as in real life
+
+prepare = make_column_transformer(
+    (make_pipeline(SimpleImputer(strategy=&quot;median&quot;), StandardScaler()), [&quot;area&quot;, &quot;floor&quot;]),
+    (OneHotEncoder(handle_unknown=&quot;ignore&quot;), [&quot;city&quot;]),
+)
+model = make_pipeline(prepare, KNeighborsRegressor(5))
+scores = cross_val_score(model, df.drop(columns=&quot;rent&quot;), df[&quot;rent&quot;], cv=5, scoring=&quot;neg_mean_absolute_error&quot;)
+print(f&quot;average error: {-scores.mean():.0f} euros&quot;)
+
+model.fit(df.drop(columns=&quot;rent&quot;), df[&quot;rent&quot;])
+print(model.predict(pd.DataFrame({&quot;city&quot;: [&quot;Koper&quot;, &quot;Bled&quot;], &quot;area&quot;: [60, None], &quot;floor&quot;: [2, 0]})).round())</pre></noscript></div></div>
+<p><code>OneHotEncoder</code> turns a column with texts into several columns with 0 and 1: <i>is it Ljubljana?</i>, <i>is it Koper?</i> … Simply numbering the cities 1, 2, 3 would claim that Celje is three times as much as Ljubljana.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why not fill the gaps with the median of the whole table, before the split?</p><div class="opts"><button type="button">It's too slow</button><button type="button">The median would contain information from the test data</button><button type="button">Gaps mustn't be filled</button></div><p class="why" aria-live="polite" hidden>The effect is usually small, but it makes results look better than they are. In a pipeline, it can't happen.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “The choice of the model is the most important thing.”</p><p>Good features and clean data usually bring more than a cleverer model. Start with a simple one, as a yardstick.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Save a model</span></summary><div><p><code>joblib.dump(model, "rent.joblib")</code> saves the whole pipeline, and <code>joblib.load</code> reads it back. Load such files only from sources you trust: they can execute code. And note down the version of scikit-learn, because other versions may not be able to read it.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>One-hot by hand</h3><p>Write <code>one_hot(values)</code>. It returns the sorted list of categories and one row of 0 and 1 for each value.</p><div class="py" data-key="pipelines-2"><script type="application/json">{"code": "def one_hot(values):\n    return [], []", "tests": "one_hot([\"b\", \"a\", \"b\"]) == ([\"a\", \"b\"], [[0, 1], [1, 0], [0, 1]])\none_hot([\"x\"]) == ([\"x\"], [[1]])"}</script><noscript><pre>def one_hot(values):
+    return [], []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def one_hot(values):
+    names = sorted(set(values))
+    return names, [[int(v == n) for n in names] for v in values]</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Does scaling help?</h3><p>Write <code>compare(X, y)</code>. Return the average 5-fold score of <code>KNeighborsClassifier()</code> without and with a <code>StandardScaler</code> in front, both rounded to two digits.</p><div class="py" data-key="pipelines-3"><script type="application/json">{"code": "from sklearn.datasets import load_wine\nfrom sklearn.model_selection import cross_val_score\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndef compare(X, y):\n    return 0, 0\n\nX, y = load_wine(return_X_y=True)", "tests": "compare(X, y)[0] < 0.75\ncompare(X, y)[1] > 0.93"}</script><noscript><pre>from sklearn.datasets import load_wine
+from sklearn.model_selection import cross_val_score
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+def compare(X, y):
+    return 0, 0
+
+X, y = load_wine(return_X_y=True)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from sklearn.datasets import load_wine
+from sklearn.model_selection import cross_val_score
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+def compare(X, y):
+    def score(model):
+        return round(float(cross_val_score(model, X, y, cv=5).mean()), 2)
+    return score(KNeighborsClassifier()), score(make_pipeline(StandardScaler(), KNeighborsClassifier()))
+
+X, y = load_wine(return_X_y=True)</pre><p>From about 70 to 95 percent, with one additional step. One of the features (proline) has values around 1,000 and had drowned out all the others.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Tune without fooling yourself</span></summary><div><p>Settings such as the depth or the number of neighbours (<b>hyperparameters</b>) are tried out with cross-validation. But if you try 500 combinations and report the best result, that's too optimistic: one of them was also <i>lucky</i>. Therefore the winner has to prove itself on data that took no part in the choice:</p>
+<div class="widget"><h3>Search, then test honestly</h3><div class="py" data-key="pipelines-4"><script type="application/json">{"code": "import numpy as np\nfrom sklearn.datasets import load_digits\nfrom sklearn.model_selection import RandomizedSearchCV, train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\nX, y = load_digits(return_X_y=True)\nX, Xt, y, yt = train_test_split(X[:900], y[:900], test_size=0.3, random_state=0, stratify=y[:900])\nsearch = RandomizedSearchCV(make_pipeline(StandardScaler(), KNeighborsClassifier()),\n                            {\"kneighborsclassifier__n_neighbors\": range(1, 30), \"kneighborsclassifier__weights\": [\"uniform\", \"distance\"]},\n                            n_iter=12, cv=4, random_state=0)\nsearch.fit(X, y)\nprint(\"best settings:\", {k.split(\"__\")[1]: v for k, v in search.best_params_.items()})\nprint(f\"in the search {search.best_score_:.1%}, on untouched data {search.score(Xt, yt):.1%}\")"}</script><noscript><pre>import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.model_selection import RandomizedSearchCV, train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_digits(return_X_y=True)
+X, Xt, y, yt = train_test_split(X[:900], y[:900], test_size=0.3, random_state=0, stratify=y[:900])
+search = RandomizedSearchCV(make_pipeline(StandardScaler(), KNeighborsClassifier()),
+                            {&quot;kneighborsclassifier__n_neighbors&quot;: range(1, 30), &quot;kneighborsclassifier__weights&quot;: [&quot;uniform&quot;, &quot;distance&quot;]},
+                            n_iter=12, cv=4, random_state=0)
+search.fit(X, y)
+print(&quot;best settings:&quot;, {k.split(&quot;__&quot;)[1]: v for k, v in search.best_params_.items()})
+print(f&quot;in the search {search.best_score_:.1%}, on untouched data {search.score(Xt, yt):.1%}&quot;)</pre></noscript></div></div>
+<p>Random combinations are usually better than a grid: with the same number of attempts, each single setting is tried with more different values. And a tip from practice: the first ten attempts bring most of it. After that, better <i>features</i> are worth more than better settings.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Encode without leaking</h3><p>A column with hundreds of cities can't become hundreds of columns. <i>Target encoding</i> replaces each city by the mean of y there. But if a row's own y is included in it, the answer leaks in. Write <code>encode(city, y, fold, strength=5)</code>: for each row, the mean of y of the same city in <i>all other folds</i>, pulled towards the overall mean m of the other folds: (sum + strength · m) / (count + strength).</p><div class="py" data-key="pipelines-5"><script type="application/json">{"code": "import numpy as np\nimport pandas as pd\n\ndef encode(city, y, fold, strength=5):\n    return y.groupby(city).transform(\"mean\")\n\nC = pd.Series(list(\"aaabbc\"))\nY = pd.Series([1., 2, 3, 10, 20, 7])\nF = pd.Series([0, 1, 2, 0, 1, 2])", "tests": "encode(C, Y, F, 0).round(4).tolist()[:5] == [2.5, 2.0, 1.5, 20.0, 10.0]\nencode(C, Y, F, 5).round(4).tolist() == [6.4286, 4.3214, 6.3214, 10.0, 6.0417, 8.25]"}</script><noscript><pre>import numpy as np
+import pandas as pd
+
+def encode(city, y, fold, strength=5):
+    return y.groupby(city).transform(&quot;mean&quot;)
+
+C = pd.Series(list(&quot;aaabbc&quot;))
+Y = pd.Series([1., 2, 3, 10, 20, 7])
+F = pd.Series([0, 1, 2, 0, 1, 2])</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import numpy as np
+import pandas as pd
+
+def encode(city, y, fold, strength=5):
+    out = pd.Series(0.0, index=y.index)
+    for f in fold.unique():
+        here = fold == f
+        other = y[~here].groupby(city[~here]).agg(["sum", "count"])
+        s = city[here].map(other["sum"]).fillna(0)
+        n = city[here].map(other["count"]).fillna(0)
+        out[here] = (s + strength * y[~here].mean()) / (n + strength)
+    return out
+
+C = pd.Series(list("aaabbc"))
+Y = pd.Series([1., 2, 3, 10, 20, 7])
+F = pd.Series([0, 1, 2, 0, 1, 2])</pre><p>City c occurs only in one fold, so for it there's nothing but the overall mean. And the pull towards the mean protects against cities with two rows. scikit-learn has it as <code>TargetEncoder</code>, with exactly these precautions.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Scale numbers, and turn categories into 0/1 columns</li><li>A pipeline learns every step from the training data only</li><li>Start simple, and invest in good features</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-science-with-python/forests.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Many trees know more than one</span></a><a class="btn primary" data-finish href="/courses/programming/data-science-with-python/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-science-with-python/without-labels.html"><span>Learning without answers</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-science-with-python/outline.js?v=26"></script>
+  <script src="/assets/course-widgets.js?v=26"></script>
+  <script src="/assets/courses.js?v=26"></script>
+  <script src="/assets/course-python.js?v=26"></script>
+</body>
+</html>

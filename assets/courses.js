@@ -28,6 +28,13 @@
   setCode(root.getAttribute("data-code") || "c", true);
 
   /* ---------- Progress ---------- */
+  var was = window.COURSE && window.COURSE.was;      // a renamed course: take over what was saved under its old name
+  if (was) try {
+    Object.keys(localStorage).forEach(function (k) {
+      var m = k.match(/^(course|code):([^:]+)(.*)$/); if (!m || m[2] !== was) return;
+      var n = m[1] + ":" + course + m[3]; if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k)); localStorage.removeItem(k);
+    });
+  } catch (e) {}
   var KEY = "course:" + course, state = { done: [], car: "" };
   try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && Array.isArray(saved.done)) state = { done: saved.done, car: saved.car || "" }; } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
