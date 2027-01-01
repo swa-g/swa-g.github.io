@@ -1,0 +1,450 @@
+# Graphs
+=== graphs | Everything is connected | Nodes, edges, and how to store them | 35+10 | map
+Cities and roads. People and friendships. Web pages and links. Lessons and what you need to know before them. If things have connections, and there isn't a single top, it's a **graph**.
+
+[[goals: Describe a situation as a graph | Store it as an adjacency list | Choose between list and matrix]]
+
+## The words
+A graph has **nodes** and **edges**. Two nodes with an edge are *neighbours*. The number of neighbours is the *degree*.
+
+- **Undirected**: a friendship works both ways. **Directed**: a link has a direction.
+- **Weighted**: every edge has a number, such as a distance.
+- A **path** is a sequence of edges. A path that returns to its start is a **cycle**.
+- **Connected** means that every node can be reached from every other.
+
+A tree is a special case: a connected graph without cycles. With n nodes, it has exactly n − 1 edges.
+
+[[check: Which is a directed graph? || Roads open in both directions | *Who follows whom on a social network | Marriages || I can follow someone who doesn't follow me.]]
+
+## Store it
+The usual form is the **adjacency list**: a dictionary from each node to its neighbours.
+
+[[run From edges to neighbours]]
+from collections import defaultdict
+
+edges = [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D"), ("D", "E")]
+
+def make_graph(edges):
+    graph = defaultdict(list)
+    for a, b in edges:
+        graph[a].append(b)
+        graph[b].append(a)      # leave this out for a directed graph
+    return graph
+
+g = make_graph(edges)
+for node in sorted(g):
+    print(node, "->", g[node])
+[[/run]]
+
+With weights, store pairs, or a dictionary of dictionaries: `graph["A"]["B"] = 5`.
+
+The alternative is the **matrix**: a table with n rows and n columns, in which a 1 stands for an edge.
+
+| | Adjacency list | Matrix
+| memory | O(n + m) | O(n²)
+| is there an edge a–b? | O(degree), or O(1) with sets | **O(1)**
+| all neighbours of a | **O(degree)** | O(n)
+
+(n is the number of nodes, and m the number of edges.)
+
+Almost all large graphs have few edges per node. A social network with a billion people would need a matrix with 10¹⁸ cells. So: list.
+
+[[predict]]
+graph = {1: [2, 3], 2: [1], 3: [1]}
+print(sum(len(v) for v in graph.values()) // 2)
+[[opts]]
+4 | *2 | 3 || In an undirected graph, each edge is counted at both of its ends.
+[[/predict]]
+
+[[deep Implicit graphs]]
+Often you don't have to store the graph at all. In a labyrinth, every free square is a node, and its neighbours are *calculated*. In a puzzle, each position is a node, and each move an edge. You only need a function `neighbours(node)`:
+
+[[run]]
+maze = ["..#",
+        ".#.",
+        "..."]
+
+def neighbours(r, c):
+    for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        y, x = r + dr, c + dc
+        if 0 <= y < 3 and 0 <= x < 3 and maze[y][x] == ".":
+            yield y, x
+
+print(list(neighbours(0, 0)), list(neighbours(1, 2)))
+[[/run]]
+
+That way you can search through graphs that would never fit into memory.
+[[/deep]]
+
+[[myth: A graph is a diagram with axes. || In computer science it's nodes with edges. The drawing isn't part of it either: two quite different pictures can show the same graph.]]
+
+## Exercises
+[[try Warm-up | The most popular]]
+Write `most_friends(edges)`: the person with the most friendships. If several have the same number, take the first in alphabetical order.
+[[start]]
+def most_friends(edges):
+    return ""
+[[tests]]
+most_friends([("Ana", "Luka"), ("Ana", "Maja"), ("Tom", "Maja")]) == "Ana"
+most_friends([("b", "a")]) == "a"
+[[sol]]
+from collections import Counter
+
+def most_friends(edges):
+    count = Counter(person for edge in edges for person in edge)
+    return min(count, key=lambda p: (-count[p], p))
+[[/try]]
+
+[[try Core | Turn round all arrows]]
+Write `reversed_graph(graph)` for a directed graph, given as a dictionary of lists. Every node must occur as a key, and the neighbours should be sorted.
+[[start]]
+def reversed_graph(graph):
+    return graph
+[[tests]]
+reversed_graph({"a": ["b", "c"], "b": ["c"], "c": []}) == {"a": [], "b": ["a"], "c": ["a", "b"]}
+[[sol]]
+def reversed_graph(graph):
+    result = {node: [] for node in graph}
+    for a in sorted(graph):
+        for b in graph[a]:
+            result[b].append(a)
+    return result
+---
+For web pages this means: from "what does this page link to?" to "who links to this page?". Search engines start with that.
+[[/try]]
+
+[[try Core | Friends of friends]]
+Write `suggestions(graph, person)`. Return all friends of friends who aren't already friends, sorted by the number of common friends (most first), then by name.
+[[start]]
+def suggestions(graph, person):
+    return []
+
+g = {"Ana": ["Luka", "Maja"], "Luka": ["Ana", "Tom", "Eva"], "Maja": ["Ana", "Tom"], "Tom": ["Luka", "Maja"], "Eva": ["Luka"]}
+[[tests]]
+suggestions(g, "Ana") == ["Tom", "Eva"]
+suggestions(g, "Eva") == ["Ana", "Tom"]
+[[sol]]
+from collections import Counter
+
+def suggestions(graph, person):
+    count = Counter(x for friend in graph[person] for x in graph[friend])
+    found = [x for x in count if x != person and x not in graph[person]]
+    return sorted(found, key=lambda x: (-count[x], x))
+
+g = {"Ana": ["Luka", "Maja"], "Luka": ["Ana", "Tom", "Eva"], "Maja": ["Ana", "Tom"], "Tom": ["Luka", "Maja"], "Eva": ["Luka"]}
+[[/try]]
+
+[[sum: Nodes are things and edges are connections, directed or not, weighted or not | The adjacency list maps each node to its neighbours | A matrix pays off only for small graphs with many edges | Neighbours can also be calculated]]
+=== bfs-and-dfs | Walk through a graph | In width or in depth | 45+10 | search
+You're standing in a labyrinth. Either you look at everything one step away, then everything two steps away. Or you follow one corridor to its end, go back to the last fork and try the next one. These two strategies, and the difference of a single line, solve an enormous number of problems.
+
+[[goals: Write breadth-first and depth-first search | Find a shortest path by number of edges | Find connected parts and cycles]]
+
+## Two orders, one pattern
+[[widget graphwalk | Breadth first and depth first]]
+
+Both keep a list of **open** nodes and a set of those already **seen**. The only difference: BFS takes the oldest open node (queue), DFS the newest one (stack).
+
+[[run Breadth-first search]]
+from collections import deque
+
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D", "F"], "D": ["B", "C", "E"], "E": ["D"], "F": ["C"]}
+
+def bfs(graph, start):
+    seen, queue, order = {start}, deque([start]), []
+    while queue:
+        node = queue.popleft()          # DFS: queue.pop()
+        order.append(node)
+        for n in graph[node]:
+            if n not in seen:
+                seen.add(n)
+                queue.append(n)
+    return order
+
+print(bfs(graph, "A"))
+[[/run]]
+
+Without `seen`, the search would run in circles forever. Every node is taken once, and every edge looked at twice. So the cost is **O(n + m)**.
+
+DFS is often written with recursion, because then the stack of function calls does the work:
+
+[[run Depth-first search]]
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "D", "F"], "D": ["B", "C", "E"], "E": ["D"], "F": ["C"]}
+
+def dfs(node, seen):
+    seen.append(node)
+    for n in graph[node]:
+        if n not in seen:
+            dfs(n, seen)
+    return seen
+
+print(dfs("A", []))
+[[/run]]
+
+## The shortest path
+BFS reaches the nodes in the order of their distance. So the first path it finds is a shortest one, counted in edges. Remember for each node where you came from, and walk back at the end:
+
+[[try Core | Shortest path]]
+Write `path(graph, start, goal)`, a shortest path as a list of nodes, or None.
+[[start]]
+from collections import deque
+
+def path(graph, start, goal):
+    return None
+
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "F"], "D": ["B", "E"], "E": ["D", "F"], "F": ["C", "E"], "X": []}
+[[tests]]
+path(graph, "A", "E") in (["A", "B", "D", "E"], ["A", "C", "F", "E"])
+path(graph, "A", "A") == ["A"]
+path(graph, "A", "X") == None
+[[sol]]
+from collections import deque
+
+def path(graph, start, goal):
+    came_from, queue = {start: None}, deque([start])
+    while queue:
+        node = queue.popleft()
+        if node == goal:
+            way = []
+            while node is not None:
+                way.append(node)
+                node = came_from[node]
+            return way[::-1]
+        for n in graph[node]:
+            if n not in came_from:
+                came_from[n] = node
+                queue.append(n)
+    return None
+
+graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "F"], "D": ["B", "E"], "E": ["D", "F"], "F": ["C", "E"], "X": []}
+---
+`came_from` also plays the part of `seen`. You may remember this from the car at the end of Programming Basics.
+[[/try]]
+
+[[check: The edges have different lengths in kilometres. Does BFS still find the shortest way? || Yes | *No, it finds the way with the fewest edges | Only in trees || Three short roads can be shorter than one long one. For that there's Dijkstra's algorithm, in the Algorithms course.]]
+
+## Which one for what?
+| Question | Search
+| Fewest steps from A to B | BFS
+| Everything within distance 2 | BFS
+| Is everything connected? | either one
+| Is there a cycle? In what order do tasks go? | DFS
+| Try out all possibilities | DFS
+
+[[myth: Depth-first search finds the goal sooner. || Sometimes, by luck. It may just as well follow an endless corridor in the wrong direction. It needs less memory if the graph is wide, and that's its real advantage.]]
+
+[[deep Two colours]]
+Can the nodes be painted with two colours, so that neighbours always differ? Colour the start red, its neighbours blue, their neighbours red. If two neighbours ever have the same colour, it's impossible. Such graphs are called *bipartite*; workers and tasks, for example.
+
+[[run]]
+def two_colours(graph):
+    colour = {}
+    for start in graph:
+        if start in colour: continue
+        colour[start], stack = 0, [start]
+        while stack:
+            x = stack.pop()
+            for n in graph[x]:
+                if n not in colour:
+                    colour[n] = 1 - colour[x]; stack.append(n)
+                elif colour[n] == colour[x]:
+                    return None
+    return colour
+
+print(two_colours({1: [2, 4], 2: [1, 3], 3: [2, 4], 4: [3, 1]}))
+print(two_colours({1: [2, 3], 2: [1, 3], 3: [1, 2]}))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | Count the islands]]
+In a map, `#` is land and `.` is water. Land squares that touch at an edge belong to the same island. Write `islands(rows)`, the number of islands.
+[[start]]
+def islands(rows):
+    return 0
+[[tests]]
+islands(["##..", "#..#", "..##"]) == 2
+islands(["#.#", ".#.", "#.#"]) == 5
+islands(["..."]) == 0
+[[sol]]
+def islands(rows):
+    land = {(r, c) for r, row in enumerate(rows) for c, x in enumerate(row) if x == "#"}
+    count = 0
+    while land:
+        count += 1
+        stack = [land.pop()]
+        while stack:
+            r, c = stack.pop()
+            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if n in land:
+                    land.remove(n)
+                    stack.append(n)
+    return count
+---
+Instead of collecting `seen`, this removes what has been visited. When nothing is left, everything has been counted.
+[[/try]]
+
+[[try Core | How far is everyone?]]
+Write `distances(graph, start)`, a dictionary with the number of edges from the start to every node that can be reached.
+[[start]]
+from collections import deque
+
+def distances(graph, start):
+    return {start: 0}
+[[tests]]
+distances({1: [2, 3], 2: [4], 3: [4], 4: [5], 5: [], 9: [1]}, 1) == {1: 0, 2: 1, 3: 1, 4: 2, 5: 3}
+[[sol]]
+from collections import deque
+
+def distances(graph, start):
+    far, queue = {start: 0}, deque([start])
+    while queue:
+        node = queue.popleft()
+        for n in graph[node]:
+            if n not in far:
+                far[n] = far[node] + 1
+                queue.append(n)
+    return far
+[[/try]]
+
+[[try Challenge | Is there a cycle?]]
+Write `has_cycle(graph)` for a **directed** graph. With DFS, a node has three states: new, on the current path, finished. An edge to a node *on the current path* closes a cycle.
+[[start]]
+def has_cycle(graph):
+    return False
+[[tests]]
+has_cycle({"a": ["b"], "b": ["c"], "c": ["a"]}) == True
+has_cycle({"a": ["b", "c"], "b": ["d"], "c": ["d"], "d": []}) == False
+has_cycle({"a": ["a"]}) == True
+has_cycle({}) == False
+[[sol]]
+def has_cycle(graph):
+    state = {}
+    def visit(node):
+        state[node] = "path"
+        for n in graph[node]:
+            if state.get(n) == "path" or n not in state and visit(n):
+                return True
+        state[node] = "finished"
+        return False
+    return any(visit(n) for n in graph if n not in state)
+---
+In the second test, d is reached twice, but that's no cycle: when it's reached for the second time, it's already finished. Two states wouldn't be enough to tell these cases apart.
+[[/try]]
+
+[[sum: BFS uses a queue and DFS a stack or recursion | The set of seen nodes prevents endless walks | BFS finds the path with the fewest edges | Both cost O(n + m)]]
+=== union-find | Union-find | Who belongs together? | 30+10 | fork | opt
+Friendships come in one after the other, and again and again someone asks: are Ana and Tom connected, possibly through others? A search for each question would be slow. There's a structure that answers almost at once, and it's only a handful of lines.
+
+[[goals: Merge groups and compare them | Make it fast with two small improvements]]
+
+## Each group has a boss
+Everyone points to somebody, and the one who points to himself is the boss of the group. Two are connected if they have the same boss. To merge two groups, one boss points to the other.
+
+[[run Merge and ask]]
+class UnionFind:
+    def __init__(self, items):
+        self.parent = {x: x for x in items}
+        self.size = {x: 1 for x in items}
+
+    def find(self, x):
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]   # shorten the way
+            x = self.parent[x]
+        return x
+
+    def union(self, a, b):
+        a, b = self.find(a), self.find(b)
+        if a == b:
+            return False                    # they were together already
+        if self.size[a] < self.size[b]:
+            a, b = b, a                     # the smaller joins the larger
+        self.parent[b] = a
+        self.size[a] += self.size[b]
+        return True
+
+u = UnionFind("ABCDE")
+u.union("A", "B"); u.union("C", "D"); u.union("B", "D")
+print(u.find("A") == u.find("C"), u.find("A") == u.find("E"))
+print(u.parent)
+[[/run]]
+
+Two improvements keep the ways short: the **smaller group joins the larger one**, and every search **shortens the way** for the next one. Together they make each operation practically constant. The exact cost grows so slowly that it stays below 5 for every number of items you'll ever have.
+
+[[check: union returns False if both are in the same group already. What does that tell you about the edge a–b? || It's a duplicate | *It closes a cycle | It's wrong || There was a path already. This is exactly how Kruskal's algorithm recognises edges it doesn't need.]]
+
+[[myth: Union-find can also separate groups again. || It can only merge. If connections may disappear, you need other methods, or you read the sequence backwards.]]
+
+## Exercises
+[[try Core | How many groups?]]
+Write `groups(n, pairs)`: there are people 0 to n − 1, and each pair is a friendship. How many separate groups are there?
+[[start]]
+def groups(n, pairs):
+    return n
+[[tests]]
+groups(5, [(0, 1), (1, 2), (3, 4)]) == 2
+groups(4, []) == 4
+groups(3, [(0, 1), (1, 2), (2, 0)]) == 1
+[[sol]]
+def groups(n, pairs):
+    parent = list(range(n))
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    count = n
+    for a, b in pairs:
+        a, b = find(a), find(b)
+        if a != b:
+            parent[b] = a
+            count -= 1
+    return count
+---
+Start with n groups. Every pair that really merges two reduces the number by one.
+[[/try]]
+
+[[try Core | The moment of connection]]
+Write `connected_after(n, pairs)`: after how many pairs is everybody connected for the first time? Return None if it never happens.
+[[start]]
+def connected_after(n, pairs):
+    return len(pairs)
+[[tests]]
+connected_after(4, [(0, 1), (1, 0), (2, 3), (1, 2), (0, 3)]) == 4
+connected_after(3, [(0, 1)]) == None
+connected_after(1, []) == 0
+[[sol]]
+def connected_after(n, pairs):
+    parent, left = list(range(n)), n
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    if left == 1:
+        return 0
+    for k, (a, b) in enumerate(pairs, start=1):
+        a, b = find(a), find(b)
+        if a != b:
+            parent[b] = a
+            left -= 1
+            if left == 1:
+                return k
+    return None
+[[/try]]
+
+[[sum: Each group has a representative, and equal representatives mean the same group | Join small to large and shorten ways, and it's practically O(1) | union tells you whether an edge would close a cycle]]
+=== checkpoint-6 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+With graphs you can model almost anything. A few questions before the finale.
+
+[[quiz]]
+How many edges does a tree with 10 nodes have? || 10 | *9 | 11 | 45 || Each node except the root has exactly one edge upwards.
+How are large graphs with few edges usually stored? || As a matrix | *As an adjacency list | As a text | As a stack || Memory O(n + m) and not O(n²).
+What does BFS use? || A stack | *A queue | A heap | Recursion || The oldest open node comes first.
+What happens without the set of seen nodes? || It gets slower | *In a graph with cycles, the search never ends | Nothing | The order changes || It would walk in circles.
+What does BFS find? || The cheapest path | *A path with the fewest edges | The longest path | All paths || For weights you need Dijkstra.
+What does a search through the whole graph cost? || O(n) | O(n²) | *O(n + m) | O(m log n) || Each node once, each edge at most twice.
+Which search suits "find a cycle in a directed graph"? || BFS | *DFS with three states | Sorting | A heap || An edge back to the current path closes the cycle.
++ What does union-find answer quickly? || The shortest path | *Whether two are in the same group | All neighbours | The degree || And it can merge groups.
++ When is a matrix the better choice? || Always | *If nearly all pairs are connected | If there are weights | For trees || Then the n² cells aren't wasted.
+[[/quiz]]

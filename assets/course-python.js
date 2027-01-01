@@ -75,7 +75,7 @@
     if (v.k === "v" || v.k === "f") return "<span class='v" + (v.k === "f" ? " f" : "") + "'>" + esc(v.v) + "</span>";
     var tag = same[v.id] ? "<em class='same'>" + same[v.id] + "</em>" : "";
     if (v.k === "dict") return tag + "<span class='dict'>" + (v.v.map(function (p) { return "<span><small>" + esc(p[0]) + "</small>" + value(p[1], same) + "</span>"; }).join("") || "<small>empty</small>") + (v.more ? "<small>+ " + v.more + "</small>" : "") + "</span>";
-    if (v.k === "obj") return tag + "<span class='objv'><b>" + esc(v.c) + "</b>" + v.v.map(function (p) { return "<span><small>" + esc(p[0]) + "</small>" + value(p[1], same) + "</span>"; }).join("") + "</span>";
+    if (v.k === "obj") return tag + "<span class='objv'><b>" + esc(v.c) + "</b>" + v.v.map(function (p) { return "<span><small>" + esc(p[0]) + "</small>" + value(p[1], {}) + "</span>"; }).join("") + "</span>";
     if (v.k === "set") return tag + "<span class='lst setv'>" + (v.v.map(function (x) { return "<span>" + value(x, same) + "</span>"; }).join("") || "<small>empty set</small>") + (v.more ? "<small>+ " + v.more + "</small>" : "") + "</span>";
     return tag + "<span class='lst" + (v.k === "tuple" ? " tup" : "") + "'>" + (v.v.map(function (x, i) { return "<span>" + value(x, same) + "<small>" + i + "</small></span>"; }).join("") || "<small>empty</small>") + (v.more ? "<small>+ " + v.more + "</small>" : "") + "</span>";
   }

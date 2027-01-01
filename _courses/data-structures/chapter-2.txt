@@ -1,0 +1,377 @@
+# Stacks and queues
+=== stacks | Stacks | Last in, first out | 35+10 | stack
+Plates in the kitchen: you put the clean one on top, and you take the top one. Nobody pulls one out from the middle. This restriction sounds like a drawback, but it makes a surprising number of problems simple.
+
+[[goals: Use a list as a stack | Recognise problems that need a stack | Check brackets and evaluate expressions]]
+
+## Two operations
+**Push** puts something on top, **pop** takes the top thing off. Both are O(1). In Python, a list does the job, with its end as the top:
+
+[[run A stack]]
+stack = []
+stack.append("plate 1")     # push
+stack.append("plate 2")
+stack.append("plate 3")
+print(stack.pop())          # pop
+print(stack[-1])            # look at the top without taking it
+print(stack)
+[[/run]]
+
+You use stacks all day long: the back button of the browser, undo in an editor, and the calls of functions, where the last one called is the first to finish.
+
+[[check: You visit pages A, B, C and press "back" once, then open D. What's in the stack of visited pages? || A, B, C, D | *A, B, D | D, C, B, A || Back takes C off. D comes on top of B.]]
+
+## Do the brackets match?
+Is `{[()]}` fine, and what about `([)]`? Counting isn't enough, because the order matters. The bracket opened **last** must be closed **first**. That sentence describes a stack.
+
+[[run Matching brackets]]
+PAIRS = {")": "(", "]": "[", "}": "{"}
+
+def balanced(text):
+    stack = []
+    for c in text:
+        if c in "([{":
+            stack.append(c)
+        elif c in PAIRS:
+            if not stack or stack.pop() != PAIRS[c]:
+                return False
+    return not stack              # anything left open?
+
+for t in ["{[()]}", "([)]", "(()", "f(a[1])"]:
+    print(t, balanced(t))
+[[/run]]
+
+Every editor and every compiler does this check. Step through `([)]` and see where it fails.
+
+[[predict]]
+stack = []
+for c in "abc":
+    stack.append(c)
+out = ""
+while stack:
+    out += stack.pop()
+print(out)
+[[opts]]
+abc | *cba | c || A stack turns the order round.
+[[/predict]]
+
+## Calculate with a stack
+In *postfix* notation, the operator stands after its numbers: `3 4 + 2 *` means (3 + 4) · 2. There are no brackets and no rules about which goes first. The machine from Programming Basics, Chapter 1, worked like this:
+
+[[run Postfix]]
+import operator
+OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}
+
+def evaluate(text):
+    stack = []
+    for part in text.split():
+        if part in OPS:
+            b = stack.pop()          # the second number comes off first!
+            a = stack.pop()
+            stack.append(OPS[part](a, b))
+        else:
+            stack.append(float(part))
+    return stack.pop()
+
+print(evaluate("3 4 + 2 *"))
+print(evaluate("10 2 8 * + 3 -"))
+[[/run]]
+
+[[myth: A stack is a data structure of its own in memory. || It's a rule about how you use data. A list becomes a stack as soon as you only ever touch its end.]]
+
+[[deep The next greater item]]
+For every day: how many days until it gets warmer? With two loops that's O(n²). With a stack of the days that are still waiting for a warmer one, it's O(n), because every day goes onto the stack once and comes off once:
+
+[[run]]
+def days_until_warmer(temps):
+    answer, waiting = [0] * len(temps), []
+    for today, t in enumerate(temps):
+        while waiting and temps[waiting[-1]] < t:
+            day = waiting.pop()
+            answer[day] = today - day
+        waiting.append(today)
+    return answer
+
+print(days_until_warmer([13, 14, 11, 9, 12, 16, 10]))
+[[/run]]
+
+This is called a *monotonic stack*. It solves a whole family of questions of the kind "the next one that is larger".
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Simplify a path]]
+Write `simplify(path)`. `..` means one folder up, `.` means "here", and double slashes count as one. At the top, `..` has no effect.
+[[start]]
+def simplify(path):
+    return path
+[[tests]]
+simplify("/a/b/../c") == "/a/c"
+simplify("/a//b/./") == "/a/b"
+simplify("/../x") == "/x"
+simplify("/a/..") == "/"
+[[sol]]
+def simplify(path):
+    stack = []
+    for part in path.split("/"):
+        if part == "..":
+            if stack:
+                stack.pop()
+        elif part and part != ".":
+            stack.append(part)
+    return "/" + "/".join(stack)
+[[/try]]
+
+[[try Core | Undo and redo]]
+Write `History(start)` with `do(state)`, `undo()` and `redo()`. Each returns the current state. After a new `do`, nothing can be redone any more. If there's nothing to undo or redo, the state stays.
+[[start]]
+class History:
+    def __init__(self, start):
+        self.state = start
+
+h = History("a")
+log = [h.do("b"), h.do("c"), h.undo(), h.undo(), h.undo(), h.redo(), h.do("x"), h.redo(), h.undo()]
+[[tests]]
+log == ["b", "c", "b", "a", "a", "b", "x", "x", "b"]
+[[sol]]
+class History:
+    def __init__(self, start):
+        self.state, self.past, self.future = start, [], []
+
+    def do(self, state):
+        self.past.append(self.state)
+        self.state, self.future = state, []
+        return self.state
+
+    def undo(self):
+        if self.past:
+            self.future.append(self.state)
+            self.state = self.past.pop()
+        return self.state
+
+    def redo(self):
+        if self.future:
+            self.past.append(self.state)
+            self.state = self.future.pop()
+        return self.state
+
+h = History("a")
+log = [h.do("b"), h.do("c"), h.undo(), h.undo(), h.undo(), h.redo(), h.do("x"), h.redo(), h.undo()]
+---
+Two stacks: what's taken off one goes onto the other.
+[[/try]]
+
+[[try Challenge | The smallest at any time]]
+Write a stack `MinStack` with `push`, `pop` and `minimum()`, all in O(1). Hint: together with each value, store the smallest one up to that point.
+[[start]]
+class MinStack:
+    def __init__(self):
+        self.items = []
+    def push(self, x):
+        self.items.append(x)
+    def pop(self):
+        return self.items.pop()
+    def minimum(self):
+        return min(self.items)
+
+s = MinStack()
+seen = []
+for x in [5, 3, 8, 1]:
+    s.push(x)
+    seen.append(s.minimum())
+s.pop()
+seen.append(s.minimum())
+s.pop(); s.pop()
+seen.append(s.minimum())
+[[tests]]
+seen == [5, 3, 3, 1, 3, 5]
+avoid: min
+[[sol]]
+class MinStack:
+    def __init__(self):
+        self.items = []
+    def push(self, x):
+        smallest = x if not self.items or x < self.items[-1][1] else self.items[-1][1]
+        self.items.append((x, smallest))
+    def pop(self):
+        return self.items.pop()[0]
+    def minimum(self):
+        return self.items[-1][1]
+
+s = MinStack()
+seen = []
+for x in [5, 3, 8, 1]:
+    s.push(x)
+    seen.append(s.minimum())
+s.pop()
+seen.append(s.minimum())
+s.pop(); s.pop()
+seen.append(s.minimum())
+[[/try]]
+
+[[sum: Last in, first out: push and pop are O(1) | "The last one opened must be closed first" means a stack | A Python list with append and pop is a stack | Two stacks give undo and redo]]
+=== queues | Queues | First in, first out | 30+10 | list
+At the bakery, whoever came first is served first. Printers, web servers and message services all work like this. But with a list, this simple thing becomes slow.
+
+[[goals: Use deque for queues | Build a ring buffer | Simulate a queue over time]]
+
+## Not with a list
+`pop(0)` moves all the others forward. The right tool is the `deque` (say "deck"), a *double-ended queue*. All four operations at the ends are O(1):
+
+[[run deque]]
+from collections import deque
+
+queue = deque(["Ana", "Luka"])
+queue.append("Maja")           # join at the back
+print(queue.popleft())         # served at the front
+queue.appendleft("Dr. Urgent") # a deque can do this, too
+print(list(queue))
+
+last3 = deque(maxlen=3)        # forgets the oldest by itself
+for n in range(6):
+    last3.append(n)
+print(list(last3))
+[[/run]]
+
+[[check: Which structure fits "the last 100 messages of a chat"? || A stack | *deque(maxlen=100) | A set || New ones come in at the back, and the oldest one falls out at the front.]]
+
+## The ring buffer
+How can a queue be fast in an array? By not moving the items, but the **start**. When the end of the array is reached, the queue goes on at the beginning, as if it were a ring. The remainder operator `%` makes this easy:
+
+[[run A ring of five places]]
+class Ring:
+    def __init__(self, capacity):
+        self.boxes = [None] * capacity
+        self.start = self.size = 0
+
+    def put(self, x):
+        if self.size == len(self.boxes):
+            raise OverflowError("the ring is full")
+        self.boxes[(self.start + self.size) % len(self.boxes)] = x
+        self.size += 1
+
+    def take(self):
+        x = self.boxes[self.start]
+        self.boxes[self.start] = None
+        self.start = (self.start + 1) % len(self.boxes)
+        self.size -= 1
+        return x
+
+r = Ring(5)
+for x in "ABCDE":
+    r.put(x)
+print(r.take(), r.take())
+r.put("F")
+r.put("G")
+print(r.boxes, "start at", r.start)
+[[/run]]
+
+F and G have taken the places of A and B, but the queue still begins at C. Sound cards, network cards and keyboards work with ring buffers, because they never need new memory.
+
+[[predict]]
+start, size, capacity = 3, 2, 5
+print((start + size) % capacity)
+[[opts]]
+5 | *0 | 2 || The places 3 and 4 are used. The next free one would be 5, and in the ring that's 0.
+[[/predict]]
+
+[[deep A queue from two stacks]]
+Put new items onto the stack *in*. Take from the stack *out*. If *out* is empty, tip *in* over into it, which turns the order round. Each item is moved at most twice, so every operation is O(1) amortised, although a single tipping can take long. This trick is used in languages whose data can't be changed.
+[[/deep]]
+
+[[myth: A queue is always fair. || First come, first served can be unfair: a job of an hour blocks a hundred jobs of a second. Operating systems give every program a short turn and then put it at the back again.]]
+
+## Exercises
+[[try Warm-up | Round and round]]
+Jobs need different amounts of time. Each gets a turn of at most `turn` units; if it isn't finished, it goes to the back. Write `round_robin(jobs, turn)`. It returns the names in the order in which they finish.
+[[start]]
+from collections import deque
+
+def round_robin(jobs, turn):
+    return [name for name, _ in jobs]
+[[tests]]
+round_robin([("a", 5), ("b", 2), ("c", 3)], 2) == ["b", "c", "a"]
+round_robin([("x", 1)], 10) == ["x"]
+[[sol]]
+from collections import deque
+
+def round_robin(jobs, turn):
+    queue, finished = deque(jobs), []
+    while queue:
+        name, left = queue.popleft()
+        if left <= turn:
+            finished.append(name)
+        else:
+            queue.append((name, left - turn))
+    return finished
+[[/try]]
+
+[[try Core | Queue from two stacks]]
+Write `TwoStackQueue` with `put(x)` and `take()`. Use two lists, and only `append` and `pop()` without a position.
+[[start]]
+class TwoStackQueue:
+    def __init__(self):
+        self.inside, self.outside = [], []
+
+q = TwoStackQueue()
+q.put(1); q.put(2)
+out = [q.take()]
+q.put(3)
+out += [q.take(), q.take()]
+[[tests]]
+out == [1, 2, 3]
+avoid: popleft
+avoid: insert
+[[sol]]
+class TwoStackQueue:
+    def __init__(self):
+        self.inside, self.outside = [], []
+
+    def put(self, x):
+        self.inside.append(x)
+
+    def take(self):
+        if not self.outside:
+            while self.inside:
+                self.outside.append(self.inside.pop())
+        return self.outside.pop()
+
+q = TwoStackQueue()
+q.put(1); q.put(2)
+out = [q.take()]
+q.put(3)
+out += [q.take(), q.take()]
+[[/try]]
+
+[[try Core | The waiting room]]
+One doctor sees patients in the order of their arrival. Each patient is a pair (arrival, duration), sorted by arrival. Write `waiting_times(patients)`, the list of how long each one waits.
+[[start]]
+def waiting_times(patients):
+    return [0 for _ in patients]
+[[tests]]
+waiting_times([(0, 10), (5, 10), (30, 5)]) == [0, 5, 0]
+waiting_times([(0, 20), (0, 5), (1, 5)]) == [0, 20, 24]
+[[sol]]
+def waiting_times(patients):
+    free_at, waits = 0, []
+    for arrival, duration in patients:
+        start = max(arrival, free_at)
+        waits.append(start - arrival)
+        free_at = start + duration
+    return waits
+---
+You don't need a real queue here, because the order is already given. It's enough to know when the doctor is free again. Look for such a shortcut before you reach for a structure.
+[[/try]]
+
+[[sum: First in, first out: use collections.deque | A ring buffer moves its start and not its items | deque(maxlen=n) keeps the last n | The remainder operator closes the ring]]
+=== checkpoint-2 | Checkpoint | Questions on the whole chapter | 10 | flag
+Two simple rules, two useful structures.
+
+[[quiz]]
+Push 1, 2, 3, then pop twice. What's on top? || 3 | 2 | *1 | nothing || 3 and 2 have come off.
+Which problem calls for a stack? || Serving customers | *Checking nested brackets | The last 10 temperatures | Counting words || The last opened bracket closes first.
+Why `deque` and not a list for a queue? || Lists can't do it | *pop(0) on a list moves all the others | deque is sorted | deque saves memory || That's O(n) for each customer.
+In a ring of 8, start is 6 and 4 items are inside. Where does the next one go? || 10 | *2 | 0 | 6 || (6 + 4) mod 8 = 2.
+What's the order of function calls? || A queue | *A stack | A ring | A list of names || The last function called returns first.
+In postfix, `8 2 -` is || −6 | *6 | 10 | an error || The 2 comes off first, but it's the second number.
+How do you turn a sequence round with a stack? || Sort it | *Push everything, then pop everything | Take from the bottom | You can't || Last in, first out.
+[[/quiz]]

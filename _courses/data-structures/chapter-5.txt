@@ -1,0 +1,341 @@
+# Heaps and priority queues
+=== heaps | The heap | Always know the smallest | 40+10 | sort
+In the emergency room, it's not the one who came first who is treated first, but the one who needs it most. You need a structure that always has the most urgent case ready. It needn't know the order of all the others. This modesty is what makes the heap so fast.
+
+[[goals: State the heap rule | Calculate parent and children from the position | Push and pop in O(log n)]]
+
+## Half sorted is enough
+A **min-heap** is a binary tree with two properties:
+
+- **Order**: every parent is at most as large as its children. So the smallest is at the top.
+- **Shape**: all levels are full, except perhaps the last one, which is filled from the left.
+
+[[widget heapview | Push and pop]]
+
+Because of the shape, the tree has no gaps. So it needs no nodes and arrows. It lies in an **array**, level by level, and the positions are calculated:
+
+| From node k | Position
+| parent | `(k - 1) // 2`
+| left child | `2 * k + 1`
+| right child | `2 * k + 2`
+
+[[predict]]
+k = 7
+print((k - 1) // 2, 2 * k + 1)
+[[opts]]
+*3 15 | 4 14 | 3 14 || Parent 3, left child 15. Check: node 3 has the children 7 and 8.
+[[/predict]]
+
+## Push and pop
+**Push**: put the new value at the end and let it *rise* as long as it's smaller than its parent.
+
+**Pop**: take the top one. Put the last one in its place and let it *sink* as long as a child is smaller, always swapping with the **smaller** child.
+
+Both follow one path between top and bottom: O(log n).
+
+[[try Core | Build a heap]]
+Write `push(h, x)` and `pop(h)` for a list `h` that is a min-heap. Don't use `heapq`, `min` or `sort`.
+[[start]]
+def push(h, x):
+    h.append(x)
+
+def pop(h):
+    return h.pop(0)
+
+def is_heap(h):                  # a helper for the tests
+    return all(h[(k - 1) // 2] <= h[k] for k in range(1, len(h)))
+
+h, fine = [], True
+for x in [5, 3, 8, 1, 9, 2, 7]:
+    push(h, x)
+    fine = fine and is_heap(h)
+out = []
+while h:
+    out.append(pop(h))
+    fine = fine and is_heap(h)
+[[tests]]
+out == [1, 2, 3, 5, 7, 8, 9]
+fine == True
+avoid: sort
+avoid: min
+[[sol]]
+def push(h, x):
+    h.append(x)
+    k = len(h) - 1
+    while k > 0 and h[(k - 1) // 2] > h[k]:
+        p = (k - 1) // 2
+        h[p], h[k] = h[k], h[p]
+        k = p
+
+def pop(h):
+    top, last = h[0], h.pop()
+    if h:
+        h[0], k = last, 0
+        while 2 * k + 1 < len(h):
+            c = 2 * k + 1
+            if c + 1 < len(h) and h[c + 1] < h[c]:
+                c += 1
+            if h[k] <= h[c]:
+                break
+            h[k], h[c] = h[c], h[k]
+            k = c
+    return top
+
+def is_heap(h):                  # a helper for the tests
+    return all(h[(k - 1) // 2] <= h[k] for k in range(1, len(h)))
+
+h, fine = [], True
+for x in [5, 3, 8, 1, 9, 2, 7]:
+    push(h, x)
+    fine = fine and is_heap(h)
+out = []
+while h:
+    out.append(pop(h))
+    fine = fine and is_heap(h)
+---
+With one item left, `h.pop()` already takes the top one, so `h` is empty and there's nothing to sink.
+[[/try]]
+
+[[check: Why must the sinking value be swapped with the smaller child? || It's faster | *Otherwise the larger child would end up above the smaller one | It doesn't matter || The one that moves up becomes the parent of the other. So it must be the smaller of the two.]]
+
+[[myth: A heap is a sorted list. || Only each path from top to bottom is in order. The second smallest is somewhere on the second level, and the largest anywhere among the leaves. If you want sorted values, you pop them all.]]
+
+[[deep Turn a list into a heap in O(n)]]
+Pushing n values one by one costs O(n log n). It's faster from below: start at the last parent and let every node sink. Half of the nodes are leaves and do nothing, a quarter sinks at most one level, an eighth two. In total that's less than 2n steps, so O(n). `heapq.heapify` does exactly this.
+
+**Heapsort**: make a heap of the list and pop everything. That's O(n log n) in every case and needs no additional memory if the popped values are put at the end that has become free.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]Is `[1, 4, 2, 9, 5, 3]` a min-heap? And `[1, 4, 2, 3, 5, 9]`?[[sol]]The first one is: 4 has the children 9 and 5, and 2 has the child 3. The second isn't: position 1 holds 4, and its left child at position 3 is 3, which is smaller.[[/ex]]
+
+[[try Core | Check the rule]]
+Write `is_min_heap(a)`.
+[[start]]
+def is_min_heap(a):
+    return True
+[[tests]]
+is_min_heap([1, 4, 2, 9, 5, 3]) == True
+is_min_heap([1, 4, 2, 3, 5, 9]) == False
+is_min_heap([]) == True
+is_min_heap([2, 2]) == True
+[[sol]]
+def is_min_heap(a):
+    return all(a[(k - 1) // 2] <= a[k] for k in range(1, len(a)))
+[[/try]]
+
+[[sum: In a min-heap, no parent is greater than its children | The tree lies without gaps in an array | Push rises and pop sinks, both in O(log n) | The smallest is always at the top, and the rest is only half sorted]]
+=== priority-queues | Priority queues | heapq at work | 35+10 | clock
+Python has the heap ready-made in the module `heapq`. Together with one good idea, it solves scheduling, top-ten lists, merging and, in the Algorithms course, shortest paths.
+
+[[goals: Use heapq with priorities | Find the k largest without sorting everything | Simulate events in time]]
+
+## heapq
+[[run The emergency room]]
+import heapq
+
+room = []
+heapq.heappush(room, (3, "sprained ankle"))
+heapq.heappush(room, (1, "heart attack"))
+heapq.heappush(room, (2, "broken arm"))
+while room:
+    priority, case = heapq.heappop(room)
+    print(priority, case)
+[[/run]]
+
+`heapq` works on an ordinary list. The items are tuples, compared by their first value, so the priority goes in front.
+
+**Same priority?** Then Python compares the second value, and if that's an object without `<`, an error occurs. Put a running number in between: `(priority, number, item)`. Then first come, first served also holds within one priority.
+
+**The largest first?** `heapq` has min-heaps. Store the negative number, or since Python 3.14 use `heappush_max` and its relatives.
+
+[[predict]]
+import heapq
+h = [5, 1, 4]
+heapq.heapify(h)
+heapq.heappush(h, 0)
+print(heapq.heappop(h), heapq.heappop(h))
+[[opts]]
+5 4 | *0 1 | 0 5 || The two smallest, in order.
+[[/predict]]
+
+## The k largest of very many
+Ten million measurements, and you want the ten largest. Sorting everything is a waste. Keep a **min-heap with ten places**: at the top is the smallest of the ten best. Each new value only has to beat this one.
+
+[[run Top k]]
+import heapq, random
+
+def top_k(stream, k):
+    best = []
+    for x in stream:
+        if len(best) < k:
+            heapq.heappush(best, x)
+        elif x > best[0]:
+            heapq.heapreplace(best, x)        # out with the weakest, in with x
+    return sorted(best, reverse=True)
+
+random.seed(2)
+print(top_k((random.randint(1, 10**6) for _ in range(50_000)), 5))
+print(heapq.nlargest(3, [5, 1, 9, 7]))       # the ready-made version
+[[/run]]
+
+The cost is O(n log k), and the memory O(k). The values never have to lie in memory all at once.
+
+[[check: For the k largest you use a min-heap. Why not a max-heap? || Python has none | *You must quickly reach the weakest of the best, since it's the one to be thrown out | It's the same || At the top of a min-heap stands the limit that a newcomer has to beat.]]
+
+## Simulate time
+Put events into a heap, with their time as the priority. Take the earliest, which may create new events, and so on. That's how games, traffic models and network simulators work:
+
+[[run Two buses]]
+import heapq
+events = [(0, "bus 6"), (2, "bus 11")]
+every = {"bus 6": 5, "bus 11": 7}
+while events and events[0][0] <= 14:
+    time, bus = heapq.heappop(events)
+    print(f"{time:>3} min  {bus}")
+    heapq.heappush(events, (time + every[bus], bus))
+[[/run]]
+
+[[deep Change a priority]]
+`heapq` can't change the priority of an item in the middle. The usual trick is to be lazy: push the item again with the new priority, and remember the valid one in a dictionary. If an outdated entry comes to the top, skip it. Dijkstra's algorithm does exactly this.
+[[/deep]]
+
+[[myth: If I need a priority queue, I sort the list after every new item. || Each sort costs at least O(n), and a heap only O(log n). With 100,000 items, that's 100,000 steps or 17.]]
+
+## Exercises
+[[try Warm-up | Tie the ropes]]
+Tying two ropes together costs the sum of their lengths. Write `cheapest(ropes)`, the smallest total cost of tying all of them into one. Always take the two shortest.
+[[start]]
+import heapq
+
+def cheapest(ropes):
+    return sum(ropes)
+[[tests]]
+cheapest([4, 3, 2, 6]) == 29
+cheapest([5]) == 0
+cheapest([1, 1, 1, 1]) == 8
+[[sol]]
+import heapq
+
+def cheapest(ropes):
+    ropes, cost = list(ropes), 0
+    heapq.heapify(ropes)
+    while len(ropes) > 1:
+        new = heapq.heappop(ropes) + heapq.heappop(ropes)
+        cost += new
+        heapq.heappush(ropes, new)
+    return cost
+---
+The same idea compresses files: Huffman codes, in the Algorithms course.
+[[/try]]
+
+[[try Core | Merge k sorted lists]]
+Write `merge(lists)`, which makes one sorted list out of several sorted ones. Keep the next item of each list in a heap, as a tuple (value, list number, position).
+[[start]]
+import heapq
+
+def merge(lists):
+    return sorted(x for l in lists for x in l)
+[[tests]]
+merge([[1, 4, 9], [2, 3], [], [5]]) == [1, 2, 3, 4, 5, 9]
+merge([]) == []
+avoid: sorted
+[[sol]]
+import heapq
+
+def merge(lists):
+    heap = [(l[0], i, 0) for i, l in enumerate(lists) if l]
+    heapq.heapify(heap)
+    out = []
+    while heap:
+        value, i, k = heapq.heappop(heap)
+        out.append(value)
+        if k + 1 < len(lists[i]):
+            heapq.heappush(heap, (lists[i][k + 1], i, k + 1))
+    return out
+---
+For n items in k lists, that's O(n log k). Databases sort data this way that is larger than the memory.
+[[/try]]
+
+[[try Core | How many rooms?]]
+Meetings are pairs (start, end). Write `rooms(meetings)`: how many rooms do you need, so that all can take place? A room is free again exactly at the end. Keep the end times of the occupied rooms in a heap.
+[[start]]
+import heapq
+
+def rooms(meetings):
+    return len(meetings)
+[[tests]]
+rooms([(9, 11), (10, 12), (11, 13)]) == 2
+rooms([(9, 10), (10, 11)]) == 1
+rooms([]) == 0
+rooms([(1, 9), (2, 3), (3, 4), (2, 8)]) == 3
+[[sol]]
+import heapq
+
+def rooms(meetings):
+    ends, most = [], 0
+    for start, end in sorted(meetings):
+        while ends and ends[0] <= start:
+            heapq.heappop(ends)
+        heapq.heappush(ends, end)
+        most = max(most, len(ends))
+    return most
+[[/try]]
+
+[[try Challenge | The median of a stream]]
+Write a class `RunningMedian` with `add(x)` and `median()`. Use two heaps: the smaller half with its largest on top, and the larger half with its smallest on top. Keep them equally large, give or take one.
+[[start]]
+import heapq
+
+class RunningMedian:
+    def __init__(self):
+        self.low, self.high = [], []
+    def add(self, x):
+        pass
+    def median(self):
+        return 0
+
+m, seen = RunningMedian(), []
+for x in [5, 1, 9, 2, 7]:
+    m.add(x)
+    seen.append(m.median())
+[[tests]]
+seen == [5, 3, 5, 3.5, 5]
+avoid: sorted
+[[sol]]
+import heapq
+
+class RunningMedian:
+    def __init__(self):
+        self.low, self.high = [], []
+    def add(self, x):
+        heapq.heappush(self.low, -x)
+        heapq.heappush(self.high, -heapq.heappop(self.low))
+        if len(self.high) > len(self.low):
+            heapq.heappush(self.low, -heapq.heappop(self.high))
+    def median(self):
+        if len(self.low) > len(self.high):
+            return -self.low[0]
+        return (self.high[0] - self.low[0]) / 2
+
+m, seen = RunningMedian(), []
+for x in [5, 1, 9, 2, 7]:
+    m.add(x)
+    seen.append(m.median())
+---
+Each value first passes through the lower half and hands its largest upwards. So the two halves are always properly separated, without a single comparison of your own.
+[[/try]]
+
+[[sum: heapq turns a list into a priority queue | Use tuples with the priority in front | A min-heap with k places finds the k largest | Events with their time as the priority simulate a system]]
+=== checkpoint-5 | Checkpoint | Questions on the whole chapter | 10 | flag
+Half sorted, and that's the whole strength of it.
+
+[[quiz]]
+Where's the smallest value in a min-heap? || At the end | *At position 0 | In the middle | You have to search || It's the root.
+What are the children of position 4? || 5 and 6 | 8 and 9 | *9 and 10 | 2 and 3 || 2k + 1 and 2k + 2.
+What does heappop cost? || O(1) | *O(log n) | O(n) | O(n log n) || The last value sinks along one path.
+Which value fills the gap after a pop? || The second smallest | *The last one in the array | A child | None || Then the shape has no gaps. After that, it sinks to its place.
+You want the 10 largest of a million numbers. What's best? || Sort everything | A set | *A min-heap with 10 places | A stack || O(n log 10) with memory for only 10 values.
+How do you get a max-heap with heappush? || Turn the list round | *Store negative numbers | Use reverse=True | Pop from the end || The smallest negative number belongs to the largest value.
+Two entries have the same priority. How do you keep their order of arrival? || By luck | *With a running number as the second item of the tuple | Sort again | You can't || (priority, number, item)
+[[/quiz]]

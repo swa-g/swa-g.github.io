@@ -1,0 +1,528 @@
+# Hash tables
+=== hashing | The idea of hashing | Calculate the place | 35+10 | calc
+A dictionary with ten million entries finds your key in well under a microsecond. It can't be searching. It **calculates** where the key must be. This is perhaps the most useful idea in the whole of computer science.
+
+[[goals: Explain how a key becomes a position | Say what a collision is and how to deal with it | Name the properties of a good hash function]]
+
+## From key to place
+An array finds position 4,711 at once. But our key is "kiwi" and not a number. So we turn it into one:
+
+1. A **hash function** calculates a whole number from the key.
+2. The remainder after dividing by the number of buckets gives the place.
+
+Try it with your own words. This simple hash function adds up the character codes:
+
+[[widget hashtable | A hash table by hand]]
+
+To find a key, calculate the same place again and look only there.
+
+## Collisions
+Two different keys can land in the same bucket. This is unavoidable: there are more possible keys than buckets. It even happens earlier than you'd think. With only 23 people in a room, it's more likely than not that two share a birthday.
+
+The simplest answer: each bucket holds a small list (**chaining**). As long as the lists stay short, everything stays fast. That's why the table grows when it gets too full.
+
+[[check: "abc" and "cab" always collide in the table above. Why? || They're too short | *Adding the codes ignores the order of the letters | The table is too small || All words with the same letters get the same sum. A good hash function takes the position into account.]]
+
+## What makes a good hash function?
+- The same key always gives the same number.
+- It's quick to calculate.
+- It spreads similar keys far apart.
+
+[[run Good and bad]]
+def bad(word):
+    return sum(ord(c) for c in word)
+
+def better(word):
+    h = 0
+    for c in word:
+        h = (h * 31 + ord(c)) % 2**32      # the position counts
+    return h
+
+words = ["stop", "post", "spot", "tops", "pots"]
+print([bad(w) % 100 for w in words])
+print([better(w) % 100 for w in words])
+[[/run]]
+
+[[predict]]
+print(hash(5) % 3, hash(8) % 3, hash(6) % 3)
+[[opts]]
+*2 2 0 | 5 8 6 | 1 2 0 || For small whole numbers, Python's hash is the number itself. 5 and 8 collide in a table with 3 buckets.
+[[/predict]]
+
+[[myth: A hash function makes the key unreadable, so it's a kind of encryption. || For hash tables only speed and spreading count. For passwords there are special, deliberately slow functions such as Argon2 or bcrypt. Never mix up the two.]]
+
+[[deep The birthday paradox]]
+With b buckets, the first collision is to be expected after about 1.2 · √b keys:
+
+[[run]]
+import random
+random.seed(1)
+def first_collision(buckets):
+    seen = set()
+    while True:
+        x = random.randrange(buckets)
+        if x in seen:
+            return len(seen) + 1
+        seen.add(x)
+
+for b in (365, 10_000, 1_000_000):
+    runs = [first_collision(b) for _ in range(200)]
+    print(f"{b:>8} buckets: after {sum(runs) / 200:.0f} keys on average, rule says {1.25 * b ** .5:.0f}")
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Put them into buckets]]
+Write `distribute(words, n)`. It returns a list of n lists, and each word goes into bucket `sum of its character codes mod n`.
+[[start]]
+def distribute(words, n):
+    return [[] for _ in range(n)]
+[[tests]]
+distribute(["a", "b", "c", "d"], 3) == [["c"], ["a", "d"], ["b"]]
+distribute([], 2) == [[], []]
+[[sol]]
+def distribute(words, n):
+    buckets = [[] for _ in range(n)]
+    for word in words:
+        buckets[sum(map(ord, word)) % n].append(word)
+    return buckets
+---
+Note `[[] for _ in range(n)]`. With `[[]] * n`, all buckets would be the same list.
+[[/try]]
+
+[[try Core | How long is the longest?]]
+Write `longest_chain(keys, n, h)`: the length of the fullest bucket if the keys are distributed into n buckets with the hash function h.
+[[start]]
+def longest_chain(keys, n, h):
+    return 0
+[[tests]]
+longest_chain(range(100), 10, lambda k: k) == 10
+longest_chain(range(0, 100, 10), 10, lambda k: k) == 10
+longest_chain(range(0, 100, 10), 11, lambda k: k) == 1
+[[sol]]
+from collections import Counter
+
+def longest_chain(keys, n, h):
+    return max(Counter(h(k) % n for k in keys).values())
+---
+Look at the last two tests. The keys 0, 10, 20 … all land in one bucket if there are 10 of them, and spread out perfectly over 11. That's why table sizes are often prime numbers.
+[[/try]]
+
+[[sum: A hash function turns a key into a number, and the remainder gives the bucket | Collisions are unavoidable, and chaining deals with them | A good hash function spreads similar keys | Finding is calculating, not searching]]
+=== build-a-hash-table | Build a hash table | Your own dictionary | 45+10 | box
+Enough theory. In this lesson you build a dictionary that can really be used.
+
+[[goals: Write get, set and delete with chaining | Let the table grow in time | Understand why keys mustn't change]]
+
+## The plan
+Each bucket holds a list of pairs (key, value). We must store the key as well, since several keys can land in the same bucket.
+
+[[try Core | get and set]]
+Complete `HashTable`. `set(key, value)` stores a value and replaces an old one. `get(key, default=None)` finds it. `len(table)` gives the number of keys. Don't use dictionaries or sets, of course.
+[[start]]
+class HashTable:
+    def __init__(self, buckets=8):
+        self.buckets = [[] for _ in range(buckets)]
+        self.size = 0
+
+    def bucket(self, key):
+        return self.buckets[hash(key) % len(self.buckets)]
+
+    def set(self, key, value):
+        pass
+
+    def get(self, key, default=None):
+        return default
+
+    def __len__(self):
+        return self.size
+
+t = HashTable(2)
+for i, w in enumerate(["fig", "kiwi", "plum", "fig"]):
+    t.set(w, i)
+[[tests]]
+t.get("fig") == 3
+t.get("plum") == 2
+t.get("melon", "none") == "none"
+len(t) == 3
+sum(len(b) for b in t.buckets) == 3
+avoid: dict
+[[sol]]
+class HashTable:
+    def __init__(self, buckets=8):
+        self.buckets = [[] for _ in range(buckets)]
+        self.size = 0
+
+    def bucket(self, key):
+        return self.buckets[hash(key) % len(self.buckets)]
+
+    def set(self, key, value):
+        bucket = self.bucket(key)
+        for i, (k, _) in enumerate(bucket):
+            if k == key:
+                bucket[i] = (key, value)
+                return
+        bucket.append((key, value))
+        self.size += 1
+
+    def get(self, key, default=None):
+        for k, value in self.bucket(key):
+            if k == key:
+                return value
+        return default
+
+    def __len__(self):
+        return self.size
+
+t = HashTable(2)
+for i, w in enumerate(["fig", "kiwi", "plum", "fig"]):
+    t.set(w, i)
+---
+The loop in `set` looks like a search, and it is one, but only within a single bucket.
+[[/try]]
+
+## Growing
+With 8 buckets and 8,000 keys, each bucket holds 1,000 pairs, and we're back to searching. The **load factor** is keys divided by buckets. If it gets larger than about 0.75, the table doubles the number of buckets and distributes everything anew:
+
+[[run Growing in time]]
+class HashTable:
+    def __init__(self):
+        self.buckets = [[] for _ in range(8)]
+        self.size = self.moved = 0
+
+    def set(self, key, value):
+        bucket = self.buckets[hash(key) % len(self.buckets)]
+        for i, (k, _) in enumerate(bucket):
+            if k == key:
+                bucket[i] = (key, value)
+                return
+        bucket.append((key, value))
+        self.size += 1
+        if self.size > 0.75 * len(self.buckets):
+            self.grow()
+
+    def grow(self):
+        pairs = [p for b in self.buckets for p in b]
+        self.buckets = [[] for _ in range(2 * len(self.buckets))]
+        for key, value in pairs:                        # the place changes!
+            self.buckets[hash(key) % len(self.buckets)].append((key, value))
+        self.moved += len(pairs)
+
+t = HashTable()
+for n in range(10_000):
+    t.set(f"key{n}", n)
+print(len(t.buckets), "buckets, longest chain", max(map(len, t.buckets)))
+print("moves per key:", round(t.moved / t.size, 2))
+[[/run]]
+
+It's the same trick as with the dynamic array: double, and the average cost stays constant.
+
+[[check: Why can't the pairs simply stay in their old buckets when the table grows? || They could | *The place is hash mod number of buckets, and that number has changed | The keys are deleted || After growing, get would look in the wrong place.]]
+
+## Keys must not change
+[[run What a changeable key would do]]
+class Key:
+    def __init__(self, x):
+        self.x = x
+    def __hash__(self):
+        return hash(self.x)
+    def __eq__(self, other):
+        return self.x == other.x
+
+k = Key(1)
+d = {k: "treasure"}
+k.x = 2                     # change the key afterwards
+print(k in d, Key(1) in d, len(d))
+[[/run]]
+
+The value is still inside, but nobody can find it. That's why Python refuses lists as keys. Tuples, texts, numbers and frozen data classes are fine.
+
+The rule for your own classes: objects that are equal must have the same hash. So if you write `__eq__`, write `__hash__` as well, from the same attributes, or use `@dataclass(frozen=True)`.
+
+[[deep How Python really does it]]
+Python's dictionary uses **open addressing** and not lists: if a place is taken, it tries a fixed series of other places. The entries themselves stand in an array in the order of insertion, and the hash table holds only their positions. That's why dictionaries have kept their order since Python 3.7, and why they need little memory.
+
+Deleting is tricky here: if you simply emptied the place, a later search would stop too early. So it gets a marker that says "was occupied, keep looking".
+[[/deep]]
+
+[[myth: Dictionaries are always O(1). || On average, with a good hash function. If all keys land in the same bucket, it's O(n). Attackers once used this to bring web servers to a standstill. Since then, Python mixes a random number into the hashes of texts.]]
+
+## Exercises
+[[try Core | Delete]]
+Add `delete(key)`. It removes the key and returns True, or returns False if it isn't there.
+[[start]]
+class HashTable:
+    def __init__(self):
+        self.buckets = [[] for _ in range(4)]
+        self.size = 0
+
+    def set(self, key, value):
+        bucket = self.buckets[hash(key) % 4]
+        bucket[:] = [p for p in bucket if p[0] != key] + [(key, value)]
+        self.size = sum(map(len, self.buckets))
+
+    def has(self, key):
+        return any(k == key for k, _ in self.buckets[hash(key) % 4])
+
+    def delete(self, key):
+        return False
+
+t = HashTable()
+for n in range(10):
+    t.set(n, n)
+results = [t.delete(4), t.delete(4), t.delete(99)]
+[[tests]]
+results == [True, False, False]
+t.has(4) == False
+t.has(8) == True
+t.size == 9
+[[sol]]
+class HashTable:
+    def __init__(self):
+        self.buckets = [[] for _ in range(4)]
+        self.size = 0
+
+    def set(self, key, value):
+        bucket = self.buckets[hash(key) % 4]
+        bucket[:] = [p for p in bucket if p[0] != key] + [(key, value)]
+        self.size = sum(map(len, self.buckets))
+
+    def has(self, key):
+        return any(k == key for k, _ in self.buckets[hash(key) % 4])
+
+    def delete(self, key):
+        bucket = self.buckets[hash(key) % 4]
+        for i, (k, _) in enumerate(bucket):
+            if k == key:
+                bucket.pop(i)
+                self.size -= 1
+                return True
+        return False
+
+t = HashTable()
+for n in range(10):
+    t.set(n, n)
+results = [t.delete(4), t.delete(4), t.delete(99)]
+[[/try]]
+
+[[try Core | A class as a key]]
+Make `Position` usable as a dictionary key: equal positions must be found again.
+[[start]]
+class Position:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __eq__(self, other):
+        return (self.x, self.y) == (other.x, other.y)
+
+def try_it():                    # a helper for the tests
+    try:
+        d = {Position(1, 2): "here"}
+        return d.get(Position(1, 2))
+    except TypeError as e:
+        return str(e)
+[[tests]]
+try_it() == "here"
+len({Position(0, 0), Position(0, 0), Position(0, 1)}) == 2
+[[sol]]
+class Position:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __eq__(self, other):
+        return (self.x, self.y) == (other.x, other.y)
+    def __hash__(self):
+        return hash((self.x, self.y))
+
+def try_it():                    # a helper for the tests
+    try:
+        d = {Position(1, 2): "here"}
+        return d.get(Position(1, 2))
+    except TypeError as e:
+        return str(e)
+---
+Python takes away the standard hash as soon as you write `__eq__`, so that you don't forget it. Run the start version to see the message.
+[[/try]]
+
+[[sum: Each bucket holds pairs of key and value | When the load factor passes 0.75, double the buckets and distribute anew | Keys must not change, and equal keys need equal hashes | O(1) on average, O(n) in the worst case]]
+=== using-hash-tables | Problems that hashing solves | Seen it? Count it, group it | 35+10 | search
+Now use it. An astonishing number of problems get fast with the same question: *what do I want to look up instantly?*
+
+[[goals: Replace an inner loop by a lookup | Choose a key that puts equal things together | Work with sets as in mathematics]]
+
+## The three patterns
+| Pattern | Structure | Example
+| Seen it already? | set | first repeated letter
+| How often? | dictionary or Counter | most common word
+| Which belong together? | dictionary of lists | words with the same letters
+
+[[run Group anagrams]]
+from collections import defaultdict
+
+words = ["listen", "silent", "post", "enlist", "stop", "cat"]
+groups = defaultdict(list)
+for w in words:
+    groups["".join(sorted(w))].append(w)      # the same key for the same letters
+print(list(groups.values()))
+[[/run]]
+
+The art lies in the **key**. All things that belong together must get the same one, and all others a different one. Here it's the sorted letters.
+
+[[check: You want to group photos by the day they were taken. The time stamp has seconds. What's the key? || The time stamp | *The date, without the time | The file name || Cut away everything in which members of the same group may differ.]]
+
+## Sets calculate
+[[run Set operations]]
+monday = {"Ana", "Luka", "Maja"}
+friday = {"Maja", "Tom", "Ana"}
+print(sorted(monday & friday), "both days")
+print(sorted(monday | friday), "at least one")
+print(sorted(monday - friday), "only Monday")
+print(sorted(monday ^ friday), "exactly one")
+[[/run]]
+
+`a & b` runs through the smaller set and looks in the larger one. So it's O(min(n, m)).
+
+## The sum of a stretch
+Does a list contain a stretch of neighbouring items with the sum 7? Trying all stretches is O(n²). Here's a clever view: a stretch's sum is the difference of two running totals. So remember all running totals you've seen, and ask each time: was there one that's smaller by exactly 7?
+
+[[run A stretch with a given sum]]
+def has_stretch(numbers, target):
+    seen, total = {0}, 0
+    for n in numbers:
+        total += n
+        if total - target in seen:
+            return True
+        seen.add(total)
+    return False
+
+print(has_stretch([3, 1, 4, 2, 8], 7))    # 1 + 4 + 2
+print(has_stretch([3, 1, 4], 6))
+[[/run]]
+
+[[myth: A hash table is always the best choice. || It has no order. "The next larger one", "everything between 10 and 20" and "the smallest" are questions it can't answer quickly. For those you need trees and heaps, in the next two chapters.]]
+
+[[deep When memory is short: the Bloom filter]]
+A Bloom filter answers "have I seen this?" with a few bits per key. It may say "yes" by mistake, but its "no" is always right. Each key sets several bits; a lookup checks whether all of them are set.
+
+[[run]]
+class Bloom:
+    def __init__(self, bits, k):
+        self.bits, self.n, self.k = 0, bits, k
+    def places(self, x):
+        return [hash((i, x)) % self.n for i in range(self.k)]
+    def add(self, x):
+        for p in self.places(x):
+            self.bits |= 1 << p
+    def maybe(self, x):
+        return all(self.bits >> p & 1 for p in self.places(x))
+
+b = Bloom(10_000, 7)
+for n in range(1000):
+    b.add(n)
+print(all(b.maybe(n) for n in range(1000)))
+wrong = sum(b.maybe(n) for n in range(1000, 11_000))
+print(f"wrongly yes: {wrong / 100:.2f}%, with 10 bits per key")
+[[/run]]
+
+Databases use this to avoid looking for things on the disk that aren't there.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | The first repeat]]
+Write `first_repeat(text)`: the first character that has occurred before, or None.
+[[start]]
+def first_repeat(text):
+    return None
+[[tests]]
+first_repeat("abcb a") == "b"
+first_repeat("abc") == None
+first_repeat("abba") == "b"
+[[sol]]
+def first_repeat(text):
+    seen = set()
+    for c in text:
+        if c in seen:
+            return c
+        seen.add(c)
+    return None
+[[/try]]
+
+[[try Core | Which two?]]
+Write `two_sum(numbers, target)`. It returns the positions (i, j), i < j, of two numbers with this sum, or None. One loop is enough.
+[[start]]
+def two_sum(numbers, target):
+    return None
+[[tests]]
+two_sum([2, 7, 11, 15], 9) == (0, 1)
+two_sum([3, 2, 4], 6) == (1, 2)
+two_sum([3, 3], 6) == (0, 1)
+two_sum([1, 2], 9) == None
+[[sol]]
+def two_sum(numbers, target):
+    place = {}
+    for j, n in enumerate(numbers):
+        if target - n in place:
+            return place[target - n], j
+        place[n] = j
+    return None
+[[/try]]
+
+[[try Core | The longest run of numbers]]
+The numbers 4, 1, 100, 3, 2 contain the run 1, 2, 3, 4. Write `longest_run(numbers)`, the length of the longest run of consecutive whole numbers, in O(n). So don't sort. Hint: begin counting only at numbers whose predecessor isn't there.
+[[start]]
+def longest_run(numbers):
+    return 0
+[[tests]]
+longest_run([4, 1, 100, 3, 2]) == 4
+longest_run([]) == 0
+longest_run([5, 5, 6]) == 2
+avoid: sorted
+avoid: sort
+[[sol]]
+def longest_run(numbers):
+    there, best = set(numbers), 0
+    for n in there:
+        if n - 1 not in there:
+            end = n
+            while end + 1 in there:
+                end += 1
+            best = max(best, end - n + 1)
+    return best
+---
+It looks like a nested loop, but the inner one visits each number only once overall. So it's O(n).
+[[/try]]
+
+[[try Challenge | How many stretches?]]
+Write `count_stretches(numbers, target)`: how many stretches of neighbouring items have exactly this sum? The numbers may be negative.
+[[start]]
+def count_stretches(numbers, target):
+    return 0
+[[tests]]
+count_stretches([1, 1, 1], 2) == 2
+count_stretches([3, 4, 7, 2, -3, 1, 4, 2], 7) == 4
+count_stretches([0, 0], 0) == 3
+[[sol]]
+from collections import Counter
+
+def count_stretches(numbers, target):
+    seen, total, count = Counter({0: 1}), 0, 0
+    for n in numbers:
+        total += n
+        count += seen[total - target]
+        seen[total] += 1
+    return count
+[[/try]]
+
+[[sum: Ask yourself: what do I want to look up instantly? | The key decides what belongs together | Sets do intersections and differences | Hash tables know no order]]
+=== checkpoint-3 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Hash tables are behind dictionaries, sets, databases and caches. Do you know how they tick?
+
+[[quiz]]
+How does a hash table find a key? || It sorts the keys | It looks at all of them | *It calculates the bucket from the key | It asks the operating system || hash(key) mod number of buckets.
+What is a collision? || An error in the program | *Two keys land in the same bucket | A key that's missing | Two equal keys || With chaining, the bucket simply holds both.
+Why must the key itself be stored, too? || For printing | *To tell apart keys in the same bucket | It needn't be | For sorting || The bucket alone isn't unique.
+What happens when the load factor gets too large? || Keys are deleted | *The table gets more buckets and all keys are distributed anew | It gets slower for good | An error || Just as with the dynamic array.
+Why can't a list be a dictionary key? || It's too long | *It could change, and then its bucket would be wrong | Lists have no length | It can || Use a tuple.
+Which question is a hash table bad at? || Is x there? | How often does x occur? | *What's the smallest key? | Which value belongs to x? || It has no order.
+What's the worst case for a lookup? || O(1) | O(log n) | *O(n) | O(n²) || If all keys are in one bucket.
++ 23 people: a shared birthday is || impossible | 6% likely | *more likely than not | certain || That's why collisions come much earlier than expected.
++ If a == b, then hash(a) and hash(b) must be || different | *equal | prime | positive || The other direction doesn't hold: equal hashes may belong to different keys.
+[[/quiz]]

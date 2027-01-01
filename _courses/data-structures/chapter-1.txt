@@ -1,0 +1,500 @@
+# Arrays and linked lists
+=== cost-of-an-operation | What does it cost? | Count steps, not seconds | 30+10 | scale
+A phone book with a million names. Ask for page 300, and you have it at once. Ask who has the number 555-0147, and you read for days. The data is the same. What's different is the *question*, and how well the order of the data fits it.
+
+That's what this course is about. You should know Python up to classes, as in Python Fundamentals.
+
+[[goals: Describe cost with O(1), O(log n), O(n) and O(n²) | Read the cost off a piece of code | Tell the worst case from the average]]
+
+## Counting steps
+Seconds depend on the computer. So we count the steps, and ask only one thing: **how does the number grow when the data grows?**
+
+| Name | Ten times as much data | Example
+| O(1), constant | the same | item at position i
+| O(log n), logarithmic | about 3 steps more | binary search
+| O(n), linear | 10 times | look at each item
+| O(n log n) | a little more than 10 times | good sorting
+| O(n²), quadratic | 100 times | each with each
+
+[[widget growthrace | How the work grows]]
+
+Constant factors are left out: 3n steps and n steps are both O(n). For large n the *kind* of growth decides, not the factor.
+
+[[predict]]
+steps = 0
+n = 10
+for i in range(n):
+    for j in range(i):
+        steps += 1
+print(steps)
+[[opts]]
+100 | *45 | 55 || 0 + 1 + 2 + … + 9 = 45. In general that's n(n − 1)/2, which is O(n²) because the half doesn't matter.
+[[/predict]]
+
+[[check: A function goes through the list once, and then once more. What does it cost? || O(n²) | *O(n) | O(2) || n + n = 2n steps. Passes one after the other are added, and only nested ones are multiplied.]]
+
+## Worst case, average, and "usually"
+Looking for an item in an unsorted list can succeed at the first step. We normally name the **worst case**: n steps. Sometimes another view is more honest:
+
+- **Average case**: what you can expect with typical data. Hash tables are O(1) on average and O(n) in the worst case.
+- **Amortised**: a single operation is expensive now and then, but so rarely that it hardly counts over many operations. You'll see this in the next lesson.
+
+[[myth: O(1) means fast, and O(n) means slow. || It's only about growth. For ten items, a simple loop often beats the cleverest structure. The difference shows with thousands.]]
+
+[[deep The exact definition]]
+f(n) is O(g(n)) if there are numbers c and n₀ so that f(n) ≤ c · g(n) for all n ≥ n₀. In words: from some point on, g with a suitable factor is always above f.
+
+Example: 3n + 20 is O(n), with c = 4 and n₀ = 20, because 3n + 20 ≤ 4n as soon as n ≥ 20. O is an upper limit, so 3n + 20 is also O(n²), only that says less. If the lower limit has the same form, one writes Θ(n).
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]Give the cost: a) the last item of a list, b) the largest item of an unsorted list, c) the largest item of a sorted list, d) checking whether two lists have a common item, with two nested loops.[[sol]]a) O(1), b) O(n), c) O(1), it's at the end, d) O(n · m) for lists of the lengths n and m.[[/ex]]
+
+[[try Core | Count them]]
+Write `halvings(n)`: how often can you halve n (without the remainder) until 1 is left? This number is log₂ n, rounded down.
+[[start]]
+def halvings(n):
+    return n
+[[tests]]
+halvings(1) == 0
+halvings(8) == 3
+halvings(1000) == 9
+halvings(1_000_000) == 19
+[[sol]]
+def halvings(n):
+    count = 0
+    while n > 1:
+        n //= 2
+        count += 1
+    return count
+---
+A million items, and only 19 steps. That's why every structure that halves its data at each step is so strong.
+[[/try]]
+
+[[sum: We count how the number of steps grows with n | One after the other adds, nested multiplies | Constant factors are left out | Worst case, average and amortised are different promises]]
+=== arrays | Arrays | Boxes side by side | 35+10 | memory
+A Python list is an **array** inside: a row of equally large boxes, directly side by side in memory. This simple arrangement explains everything a list is good and bad at.
+
+[[goals: Explain why access by position is O(1) | Say which operations move items | Build a growing array yourself]]
+
+## Why position is so fast
+If the row begins at address 5000 and every box is 8 bytes wide, then box number i begins at 5000 + 8 · i. One multiplication and one addition, and the computer jumps straight there. It doesn't matter whether i is 3 or 3 million.
+
+The price: the boxes must stay side by side. If you put something in at the front, everything else has to move.
+
+[[run Measure it]]
+import timeit
+for n in (1_000, 10_000, 100_000):
+    data = list(range(n))
+    end = timeit.timeit(lambda: (data.append(0), data.pop()), number=300) / 300
+    front = timeit.timeit(lambda: (data.insert(0, 0), data.pop(0)), number=300) / 300
+    print(f"{n:>7} items   end {end * 1e6:6.2f} µs   front {front * 1e6:8.2f} µs")
+[[/run]]
+
+| Operation on a list | Cost
+| `a[i]`, `a[i] = x` | O(1)
+| `a.append(x)`, `a.pop()` | O(1), amortised
+| `a.insert(0, x)`, `a.pop(0)`, `del a[i]` | O(n)
+| `x in a`, `a.index(x)` | O(n)
+
+[[check: Which loop is O(n²)? || for x in a: b.append(x) | *for x in a: b.insert(0, x) | for i in range(len(a)): a[i] += 1 || Each insert at the front moves all earlier items. n times up to n moves. Append everything and then reverse.]]
+
+## How can an array grow?
+The boxes behind the last one may belong to somebody else. So the list reserves more than it needs. When the reserve is used up, it gets a larger area and **copies everything**. That's expensive, but the new area is a good deal larger, so it happens rarely:
+
+[[run Count the copies]]
+class DynamicArray:
+    def __init__(self):
+        self.boxes = [None]          # capacity 1
+        self.size = 0
+        self.copies = 0
+
+    def append(self, x):
+        if self.size == len(self.boxes):             # full
+            bigger = [None] * (2 * len(self.boxes))  # twice the space
+            for i in range(self.size):
+                bigger[i] = self.boxes[i]
+                self.copies += 1
+            self.boxes = bigger
+        self.boxes[self.size] = x
+        self.size += 1
+
+a = DynamicArray()
+for n in range(1, 1025):
+    a.append(n)
+    if n in (1, 2, 4, 5, 8, 9, 1024):
+        print(n, "items, capacity", len(a.boxes), ", copies so far", a.copies)
+[[/run]]
+
+With 1,024 appends there were 1,023 copies, so about **one** per append. Although a single append can cost n steps, the average over all of them is constant. That's what *amortised O(1)* means.
+
+[[deep Why double, and not "ten more"?]]
+With "always 10 more", you copy 10 + 20 + 30 + … + n items for n appends. That's about n²/20, and so O(n²) in all. With doubling it's 1 + 2 + 4 + … + n/2 < n. Every factor above 1 works; Python uses about 1.125 and so wastes less space, at the price of copying more often.
+
+[[run]]
+import sys
+a, last = [], 0
+for n in range(40):
+    if sys.getsizeof(a) != last:
+        last = sys.getsizeof(a)
+        print(n, "items:", last, "bytes")
+    a.append(n)
+[[/run]]
+[[/deep]]
+
+[[myth: A Python list holds the values themselves. || It holds the addresses of the values. That's why a list can mix texts and numbers: an address always has the same size.]]
+
+## Exercises
+[[try Warm-up | Remove without order]]
+If the order doesn't matter, you can delete in O(1): put the last item into the gap, and then remove the last one. Write `quick_delete(a, i)`, which does this to the list itself.
+[[start]]
+def quick_delete(a, i):
+    a.pop(i)
+
+x = [10, 20, 30, 40]
+quick_delete(x, 1)
+y = [5]
+quick_delete(y, 0)
+[[tests]]
+x == [10, 40, 30]
+y == []
+[[sol]]
+def quick_delete(a, i):
+    a[i] = a[-1]
+    a.pop()
+
+x = [10, 20, 30, 40]
+quick_delete(x, 1)
+y = [5]
+quick_delete(y, 0)
+[[/try]]
+
+[[try Core | Remove in place]]
+Write `compact(a, bad)`. It removes all occurrences of `bad` from the list itself, in O(n) in total and without making a second list. Idea: one position reads, the other one writes.
+[[start]]
+def compact(a, bad):
+    while bad in a:
+        a.remove(bad)
+
+x = [0, 3, 0, 5, 0]
+compact(x, 0)
+y = [1, 2]
+compact(y, 9)
+[[tests]]
+x == [3, 5]
+y == [1, 2]
+avoid: remove
+[[sol]]
+def compact(a, bad):
+    write = 0
+    for value in a:
+        if value != bad:
+            a[write] = value
+            write += 1
+    del a[write:]
+
+x = [0, 3, 0, 5, 0]
+compact(x, 0)
+y = [1, 2]
+compact(y, 9)
+---
+`remove` searches and moves every time, which makes O(n²). Two positions in one array is a pattern that you'll meet often.
+[[/try]]
+
+[[try Core | Shrink again]]
+Add `pop()` to the array. It returns the last item. If then no more than a quarter of the space is used, it halves the capacity (but never below 1). An empty array raises an IndexError.
+[[start]]
+class DynamicArray:
+    def __init__(self):
+        self.boxes, self.size = [None], 0
+
+    def resize(self, capacity):
+        bigger = [None] * capacity
+        for i in range(self.size):
+            bigger[i] = self.boxes[i]
+        self.boxes = bigger
+
+    def append(self, x):
+        if self.size == len(self.boxes):
+            self.resize(2 * len(self.boxes))
+        self.boxes[self.size] = x
+        self.size += 1
+
+    def pop(self):
+        pass
+
+a = DynamicArray()
+for n in range(8):
+    a.append(n)
+out = [a.pop() for _ in range(6)]
+[[tests]]
+out == [7, 6, 5, 4, 3, 2]
+a.size == 2
+len(a.boxes) == 4
+[[sol]]
+class DynamicArray:
+    def __init__(self):
+        self.boxes, self.size = [None], 0
+
+    def resize(self, capacity):
+        bigger = [None] * capacity
+        for i in range(self.size):
+            bigger[i] = self.boxes[i]
+        self.boxes = bigger
+
+    def append(self, x):
+        if self.size == len(self.boxes):
+            self.resize(2 * len(self.boxes))
+        self.boxes[self.size] = x
+        self.size += 1
+
+    def pop(self):
+        if self.size == 0:
+            raise IndexError("pop from an empty array")
+        self.size -= 1
+        x = self.boxes[self.size]
+        self.boxes[self.size] = None
+        if len(self.boxes) > 1 and self.size <= len(self.boxes) // 4:
+            self.resize(len(self.boxes) // 2)
+        return x
+
+a = DynamicArray()
+for n in range(8):
+    a.append(n)
+out = [a.pop() for _ in range(6)]
+---
+Why not halve as soon as half of it is empty? Then append, pop, append, pop at exactly this limit would copy everything each time.
+[[/try]]
+
+[[sum: An array is a row of equal boxes, so position i is found by calculation | Inserting or deleting at the front moves everything | Doubling the space makes append O(1) on average | Without order, deleting is O(1)]]
+=== linked-lists | Linked lists | Each item knows the next | 40+10 | flow
+In a treasure hunt, each note tells you where the next one is hidden. The notes can lie anywhere. That's a linked list: no row of boxes, but nodes connected by arrows.
+
+[[goals: Build a list from nodes | Insert and delete by changing arrows | Compare it fairly with an array]]
+
+## A node has a value and an arrow
+[[run Three notes]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+c = Node("C")
+b = Node("B", c)
+a = Node("A", b)
+
+node = a
+while node is not None:
+    print(node.value)
+    node = node.next
+[[/run]]
+
+**Step through it** and look at the boxes: A contains B, and B contains C. In reality each node only stores the *address* of the next one. The last one points to `None`.
+
+## Insert without moving anything
+[[widget insertrace | Insert X into an array and into a linked list]]
+
+The array finds the place at once and then moves items. The linked list has to walk to the place, but then it changes only two arrows.
+
+[[try Core | A list class]]
+Complete the class. `push_front(x)` puts a value in front. `to_list()` returns an ordinary list. `insert_after(value, new)` puts `new` after the first node with this value; if there's none, nothing happens.
+[[start]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+class LinkedList:
+    def __init__(self):
+        self.head = None
+
+    def push_front(self, x):
+        pass
+
+    def to_list(self):
+        return []
+
+    def insert_after(self, value, new):
+        pass
+
+l = LinkedList()
+for x in (3, 2, 1):
+    l.push_front(x)
+l.insert_after(2, 2.5)
+l.insert_after(99, 0)
+[[tests]]
+l.to_list() == [1, 2, 2.5, 3]
+LinkedList().to_list() == []
+[[sol]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+class LinkedList:
+    def __init__(self):
+        self.head = None
+
+    def push_front(self, x):
+        self.head = Node(x, self.head)
+
+    def to_list(self):
+        out, node = [], self.head
+        while node:
+            out.append(node.value)
+            node = node.next
+        return out
+
+    def insert_after(self, value, new):
+        node = self.head
+        while node and node.value != value:
+            node = node.next
+        if node:
+            node.next = Node(new, node.next)
+
+l = LinkedList()
+for x in (3, 2, 1):
+    l.push_front(x)
+l.insert_after(2, 2.5)
+l.insert_after(99, 0)
+---
+`Node(new, node.next)` first points to the rest, and only then does the old node point to the new one. The other way round, the rest would be lost.
+[[/try]]
+
+## Delete
+To delete a node, the one **before** it must point past it. The first node has nobody before it, and that leads to ugly special cases. A trick: put a *dummy* node in front.
+
+[[run Delete with a dummy]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def remove(head, value):
+    dummy = Node(None, head)
+    before = dummy
+    while before.next:
+        if before.next.value == value:
+            before.next = before.next.next      # point past it
+            break
+        before = before.next
+    return dummy.next
+
+def show(node):
+    while node:
+        print(node.value, end=" -> ")
+        node = node.next
+    print("None")
+
+head = Node(1, Node(2, Node(3)))
+show(remove(head, 2))
+show(remove(Node(1, Node(2)), 1))               # the first one: no special case
+[[/run]]
+
+## A fair comparison
+| | Array | Linked list
+| item at position i | **O(1)** | O(i)
+| insert or delete at the front | O(n) | **O(1)**
+| insert at a known node | O(n) | **O(1)**
+| memory for each item | small | one arrow (or two) more
+| reading everything | very fast | slower, because the nodes lie scattered
+
+The last row surprises many people. Processors load neighbouring memory in advance. An array profits from that, a linked list doesn't.
+
+[[check: When is a linked list really the better choice? || For access by position | *If you often insert or remove at places that you already hold | Always, it's more modern || For example in a cache, as you'll see in the last chapter. In everyday Python, list and deque are almost always enough.]]
+
+[[myth: Inserting into a linked list is O(1). || Only if you're already there. Finding the place costs O(n). People like to forget that.]]
+
+[[deep Both directions]]
+In a **doubly** linked list, every node also knows the one before it. Then a node can be removed in O(1) without looking for its predecessor: `node.prev.next = node.next` and `node.next.prev = node.prev`. With a dummy node at both ends, no special case is left. Python's `collections.deque` is a doubly linked list of small arrays. It combines both advantages.
+[[/deep]]
+
+## Exercises
+[[try Core | Reverse it]]
+Write `reverse(head)`, which turns the arrows round and returns the new first node. Use no list, and make no new nodes. You need three names: the node before, the current one, and the next one.
+[[start]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def reverse(head):
+    return head
+
+def values(node):                # a helper for the tests
+    return [] if node is None else [node.value] + values(node.next)
+[[tests]]
+values(reverse(Node(1, Node(2, Node(3))))) == [3, 2, 1]
+values(reverse(Node(1))) == [1]
+reverse(None) == None
+[[sol]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def reverse(head):
+    before, node = None, head
+    while node:
+        after = node.next
+        node.next = before
+        before, node = node, after
+    return before
+
+def values(node):                # a helper for the tests
+    return [] if node is None else [node.value] + values(node.next)
+---
+Step through your solution. Most mistakes come from overwriting `node.next` before you've saved the rest.
+[[/try]]
+
+[[try Challenge | Is there a circle?]]
+A faulty list may lead back into itself, and then a loop never ends. Write `has_circle(head)` with two runners: one goes one step, the other one two. If they meet, there's a circle.
+[[start]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def has_circle(head):
+    return False
+
+straight = Node(1, Node(2, Node(3)))
+c = Node("c")
+b = Node("b", c)
+ring = Node("a", b)
+c.next = b
+[[tests]]
+has_circle(straight) == False
+has_circle(ring) == True
+has_circle(None) == False
+[[sol]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def has_circle(head):
+    slow = fast = head
+    while fast and fast.next:
+        slow, fast = slow.next, fast.next.next
+        if slow is fast:
+            return True
+    return False
+
+straight = Node(1, Node(2, Node(3)))
+c = Node("c")
+b = Node("b", c)
+ring = Node("a", b)
+c.next = b
+---
+In the circle, the fast one catches up by one step each round, so it can't miss the slow one. This is Floyd's algorithm. A set of visited nodes works too, but it needs O(n) memory.
+[[/try]]
+
+[[sum: A node holds a value and the address of the next node | Inserting and deleting changes arrows, and nothing moves | Finding a place costs O(n) | A dummy node at the front removes special cases]]
+=== checkpoint-1 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Boxes side by side, or notes with arrows: these are the two basic ways to lay out data. Everything else is built from them.
+
+[[quiz]]
+Two nested loops over n items each: what's the cost? || O(n) | O(2n) | *O(n²) | O(log n) || Nested loops multiply.
+Why is a[i] O(1) in an array? || Python remembers it | *The address is calculated directly | The array is sorted | i is small || Start plus i times the size of a box.
+What does amortised O(1) mean for append? || Every append is equally fast | *Single ones are expensive, but the average is constant | It's an estimate | Only the first one is fast || Copying happens rarely enough.
+Which operation is O(1) in a linked list and O(n) in an array? || Read position i | *Insert at the front | Find a value | Count the items || Only one arrow changes.
+What must you not do when you insert after a node? || Make a new node | *Change its arrow before the new node points to the rest | Use a loop | Use None || Otherwise the rest of the list is lost.
+What's a dummy node for? || It stores the length | *It saves the special case of the first node | It marks the end | For speed || Every real node then has one before it.
+n rises from 1,000 to 1,000,000. How many more steps does O(log n) need? || 1,000 times as many | *About 10 more | The same | A million more || log₂ of 1,000 is 10, and of a million 20.
++ Why is reading an array faster than reading a linked list, although both are O(n)? || It isn't | *Neighbours in memory are loaded together | Arrays are sorted | Lists are newer || The processor's cache likes neighbours.
++ An array grows by 100 places each time it's full. What do n appends cost in all? || O(n) | O(log n) | *O(n²) | O(1) || Only growth by a factor makes it linear.
+[[/quiz]]

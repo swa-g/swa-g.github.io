@@ -29,7 +29,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "8"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "9"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -128,6 +128,7 @@ def slug(t):
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>", "", t).lower()).strip("-")
 
 
+MORE = "insertrace|hashtable|bstree|heapview|graphwalk|dijkstra|spanning|editdistance|queens"     # tools in course-widgets-2.js
 BLOCKS = []      # every piece of Python in the course, for check.py
 STOP = {"id": "", "n": 0}
 
@@ -471,7 +472,7 @@ def course(folder):
 %s
       %s
     </div>''' % (crumbs((url, c["title"])), segs, hop, k["n"], k["title"], '<span class="optl"> · optional</span>' if s["opt"] else "", MODE, s["title"], text, end),
-              "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), js + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
+              "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), (js.replace('  <script src="/assets/courses.js', '  <script src="/assets/course-widgets-2.js?v=%s"></script>\n  <script src="/assets/courses.js' % V) if re.search(r'data-widget="(%s)"' % MORE, text) else js) + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
     return chapters
 
 

@@ -1,0 +1,719 @@
+# Trees
+=== trees-and-traversal | Trees | Parents, children, and ways through | 35+10 | tree
+Folders contain folders. A family has generations. A web page consists of boxes in boxes. Whenever something contains parts of its own kind, a tree is the natural form.
+
+[[goals: Use the vocabulary of trees | Store a tree and walk through it | Write recursive functions on trees]]
+
+## Words you need
+A tree consists of **nodes**. At the top is the **root**. Every other node has exactly one **parent**. A node without children is a **leaf**. The **height** is the number of levels. In a **binary** tree, each node has at most two children, called left and right.
+
+[[run A small binary tree]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+root = Node("F",
+            Node("B", Node("A"), Node("D")),
+            Node("G", None, Node("I")))
+
+def show(node, level=0):
+    if node:
+        show(node.right, level + 1)
+        print("    " * level + node.value)
+        show(node.left, level + 1)
+
+show(root)
+[[/run]]
+
+The tree lies on its side: the root F is on the left, and the right half is at the top.
+
+## Think recursively
+Almost every function on trees follows one pattern:
+
+1. What's the answer for the empty tree?
+2. Assume that the function already works for the left and the right subtree.
+3. Put the answer together from the two parts and the node.
+
+[[run Size and height]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def size(node):
+    return 0 if node is None else size(node.left) + 1 + size(node.right)
+
+def height(node):
+    return 0 if node is None else 1 + max(height(node.left), height(node.right))
+
+root = Node(6, Node(2, Node(1), Node(4)), Node(7, None, Node(9)))
+print(size(root), "nodes, height", height(root))
+[[/run]]
+
+## Ways through the tree
+Do you treat the node before, between or after its subtrees? That makes three orders:
+
+| Order | Sequence | For the tree F, B, G, A, D, I
+| preorder | **node**, left, right | F B A D G I
+| inorder | left, **node**, right | A B D F G I
+| postorder | left, right, **node** | A D B I G F
+
+To copy a tree, use preorder. To work out the size of folders, use postorder, because the contents come first. Inorder becomes important in the next lesson.
+
+The fourth way goes **level by level**, with a queue: F, B G, A D I.
+
+[[predict]]
+class N:
+    def __init__(self, v, l=None, r=None):
+        self.v, self.l, self.r = v, l, r
+def walk(n):
+    if n:
+        walk(n.l)
+        walk(n.r)
+        print(n.v, end=" ")
+walk(N(1, N(2), N(3, N(4))))
+[[opts]]
+1 2 3 4 | 2 1 4 3 | *2 4 3 1 || The node comes last, so it's postorder. Before the 3 comes its child 4.
+[[/predict]]
+
+[[check: A perfectly full binary tree has height 20. About how many nodes does it have? || 20 | 400 | *1 million || Each level doubles: 1 + 2 + 4 + … = 2²⁰ − 1. The other way round: a million nodes need only 20 levels.]]
+
+[[deep Trees with any number of children]]
+A folder can contain as much as it likes. Then each node has a list of children. In Python, nested dictionaries often do as well:
+
+[[run]]
+def total(folder):
+    return sum(total(x) if isinstance(x, dict) else x for x in folder.values())
+
+disk = {"photos": {"bled": 300, "koper": {"a": 120, "b": 80}}, "notes": 5}
+print(total(disk))
+[[/run]]
+[[/deep]]
+
+[[myth: Recursion on trees is slow because of the many calls. || Each node is visited once, so it's O(n). Only very lopsided trees with thousands of levels reach Python's recursion limit.]]
+
+## Exercises
+[[try Warm-up | Sum and leaves]]
+Write `total(node)`, the sum of all values, and `leaves(node)`, the number of leaves.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def total(node):
+    return 0
+
+def leaves(node):
+    return 0
+
+root = Node(5, Node(3, Node(1)), Node(8))
+[[tests]]
+total(root) == 17
+leaves(root) == 2
+total(None) == 0
+leaves(None) == 0
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def total(node):
+    return 0 if node is None else node.value + total(node.left) + total(node.right)
+
+def leaves(node):
+    if node is None:
+        return 0
+    if node.left is None and node.right is None:
+        return 1
+    return leaves(node.left) + leaves(node.right)
+
+root = Node(5, Node(3, Node(1)), Node(8))
+[[/try]]
+
+[[try Core | Level by level]]
+Write `levels(root)`, which returns a list for each level, from top to bottom. Use a deque.
+[[start]]
+from collections import deque
+
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def levels(root):
+    return []
+
+root = Node(1, Node(2, None, Node(4)), Node(3))
+[[tests]]
+levels(root) == [[1], [2, 3], [4]]
+levels(None) == []
+[[sol]]
+from collections import deque
+
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def levels(root):
+    out, queue = [], deque([root] if root else [])
+    while queue:
+        out.append([n.value for n in queue])
+        for _ in range(len(queue)):
+            node = queue.popleft()
+            queue.extend(c for c in (node.left, node.right) if c)
+    return out
+
+root = Node(1, Node(2, None, Node(4)), Node(3))
+---
+At the start of each round, the queue contains exactly one level. `range(len(queue))` is calculated before the new children join.
+[[/try]]
+
+[[try Core | Mirror image]]
+Write `mirrored(node)`, which returns a new tree with left and right swapped everywhere. The old tree stays as it is.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def mirrored(node):
+    return node
+
+def flat(n):                     # a helper for the tests
+    return None if n is None else (n.value, flat(n.left), flat(n.right))
+
+root = Node(1, Node(2, Node(3)))
+[[tests]]
+flat(mirrored(root)) == (1, None, (2, None, (3, None, None)))
+flat(root) == (1, (2, (3, None, None), None), None)
+mirrored(None) == None
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def mirrored(node):
+    return None if node is None else Node(node.value, mirrored(node.right), mirrored(node.left))
+
+def flat(n):                     # a helper for the tests
+    return None if n is None else (n.value, flat(n.left), flat(n.right))
+
+root = Node(1, Node(2, Node(3)))
+[[/try]]
+
+[[sum: Root, parent, child, leaf, height: the words of trees | Empty tree, trust the subtrees, put it together | Pre-, in- and postorder differ in when the node is treated | A queue goes level by level]]
+=== search-trees | Binary search trees | Order that grows along | 40+10 | search
+A sorted array finds things quickly but inserts slowly. A hash table does both quickly but knows no order. The search tree offers everything at once: find, insert, and order.
+
+[[goals: State the rule of the search tree | Search and insert in it | Say when it degenerates]]
+
+## The rule
+**Everything in the left subtree is smaller than the node, and everything in the right one is greater.** This holds for every node. So at each node you know in which half to go on, as in binary search.
+
+[[widget bstree | Insert and find]]
+
+Press "1 to 7 in order" as well, and see what happens.
+
+## Insert and find
+[[try Core | A search tree]]
+Write `insert(node, value)`, which returns the (possibly new) root of the subtree, and `contains(node, value)`. Values that are already there aren't inserted again.
+[[start]]
+class Node:
+    def __init__(self, value):
+        self.value, self.left, self.right = value, None, None
+
+def insert(node, value):
+    return node
+
+def contains(node, value):
+    return False
+
+def inorder(n):
+    return [] if n is None else inorder(n.left) + [n.value] + inorder(n.right)
+
+root = None
+for x in [50, 30, 70, 20, 40, 60, 30]:
+    root = insert(root, x)
+[[tests]]
+inorder(root) == [20, 30, 40, 50, 60, 70]
+root.value == 50
+contains(root, 60) == True
+contains(root, 65) == False
+contains(None, 1) == False
+[[sol]]
+class Node:
+    def __init__(self, value):
+        self.value, self.left, self.right = value, None, None
+
+def insert(node, value):
+    if node is None:
+        return Node(value)
+    if value < node.value:
+        node.left = insert(node.left, value)
+    elif value > node.value:
+        node.right = insert(node.right, value)
+    return node
+
+def contains(node, value):
+    while node and node.value != value:
+        node = node.left if value < node.value else node.right
+    return node is not None
+
+def inorder(n):
+    return [] if n is None else inorder(n.left) + [n.value] + inorder(n.right)
+
+root = None
+for x in [50, 30, 70, 20, 40, 60, 30]:
+    root = insert(root, x)
+---
+`node.left = insert(node.left, value)` is a common trick: if the subtree was empty, the new node is hung in at exactly the right place.
+[[/try]]
+
+Notice the function `inorder`: on a search tree it gives the values **sorted**. Left is smaller, right is greater, so that had to come out.
+
+## As fast as it is flat
+Every step goes down one level. So the cost is O(height). If the tree is well filled, the height is about log₂ n: 20 steps for a million values. If the values arrive in sorted order, every node hangs on the right of the one before. The tree is then a linked list, and the cost is O(n).
+
+[[run Random and sorted]]
+import random
+
+def height_after(values):
+    left, right, root = {}, {}, None
+    depth, best = {}, 0
+    for v in values:
+        if root is None:
+            root = v; depth[v] = best = 1; continue
+        node = root
+        while True:
+            side = left if v < node else right
+            if node not in side:
+                side[node] = v; depth[v] = depth[node] + 1; best = max(best, depth[v])
+                break
+            node = side[node]
+    return best
+
+random.seed(4)
+n = 2000
+print("random order:", height_after(random.sample(range(n), n)))
+print("sorted order:", height_after(range(n)))
+print("best possible: 11")
+[[/run]]
+
+[[check: Where's the smallest value in a search tree? || At the root | *Go left until there's nothing left of you | In the last leaf || It needn't be a leaf: it may have a right child.]]
+
+[[deep Delete]]
+A leaf can simply be removed. A node with one child is replaced by that child. With two children, you need a value that fits in between: the smallest one of the right subtree. Put it into the node, and delete it below. It has no left child, so the second deletion is an easy case.
+
+[[run]]
+class Node:
+    def __init__(self, v, l=None, r=None):
+        self.v, self.l, self.r = v, l, r
+
+def delete(n, v):
+    if n is None: return None
+    if v < n.v: n.l = delete(n.l, v)
+    elif v > n.v: n.r = delete(n.r, v)
+    elif n.l is None: return n.r
+    elif n.r is None: return n.l
+    else:
+        m = n.r
+        while m.l: m = m.l
+        n.v = m.v
+        n.r = delete(n.r, m.v)
+    return n
+
+def show(n): return "-" if n is None else f"({show(n.l)} {n.v} {show(n.r)})"
+t = Node(50, Node(30, Node(20), Node(40)), Node(70, Node(60)))
+print(show(t))
+print(show(delete(t, 50)))
+[[/run]]
+[[/deep]]
+
+[[myth: It's enough if each left child is smaller and each right child is greater than its parent. || The rule holds for the whole subtree. 50 with the left child 30, whose right child is 60: every pair of neighbours is fine, but 60 stands on the left of 50.]]
+
+## Exercises
+[[try Core | Is it a search tree?]]
+Write `valid(node)`. Hand down the limits between which all values of a subtree must lie.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def valid(node, low=float("-inf"), high=float("inf")):
+    return True
+[[tests]]
+valid(Node(50, Node(30, None, Node(40)), Node(70))) == True
+valid(Node(50, Node(30, None, Node(60)), Node(70))) == False
+valid(Node(5, Node(5))) == False
+valid(None) == True
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def valid(node, low=float("-inf"), high=float("inf")):
+    if node is None:
+        return True
+    return (low < node.value < high
+            and valid(node.left, low, node.value)
+            and valid(node.right, node.value, high))
+[[/try]]
+
+[[try Core | Everything in a range]]
+Write `between(node, low, high)`, the sorted list of all values from low to high. Don't enter subtrees that can't contain anything suitable.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def between(node, low, high):
+    return []
+
+root = Node(50, Node(30, Node(20), Node(40)), Node(70, Node(60), Node(80)))
+[[tests]]
+between(root, 35, 60) == [40, 50, 60]
+between(root, 1, 5) == []
+between(root, 20, 80) == [20, 30, 40, 50, 60, 70, 80]
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def between(node, low, high):
+    if node is None:
+        return []
+    out = []
+    if low < node.value:
+        out += between(node.left, low, high)
+    if low <= node.value <= high:
+        out.append(node.value)
+    if node.value < high:
+        out += between(node.right, low, high)
+    return out
+
+root = Node(50, Node(30, Node(20), Node(40)), Node(70, Node(60), Node(80)))
+---
+This is the question that a hash table can't answer. Databases ask it all the time: all orders from March.
+[[/try]]
+
+[[sum: Left smaller, right greater, for whole subtrees | Find and insert cost O(height) | Inorder gives the values sorted | Sorted input turns a simple search tree into a list]]
+=== balanced-trees | Trees that stay balanced | Rotations, AVL, B-trees | 35+10 | scale | opt
+A search tree is only as good as it is flat. So let it look after itself: after every insertion it checks whether it has become lopsided, and straightens itself.
+
+[[goals: Explain a rotation | Keep a tree balanced | Know what databases use]]
+
+## The rotation
+A rotation changes the height without breaking the rule. Three arrows change:
+
+[[code plain]]
+        y                      x
+       / \      to the        / \
+      x   C     right        A   y
+     / \       ------->         / \
+    A   B                      B   C
+[[/code]]
+
+Before and after, the order is the same: A < x < B < y < C. Only the height has changed.
+
+[[try Core | Rotate right]]
+Write `rotate_right(y)`. It returns the new root x.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def rotate_right(y):
+    return y
+
+def show(n):
+    return "-" if n is None else f"({show(n.left)}{n.value}{show(n.right)})"
+
+tree = Node("y", Node("x", Node("A"), Node("B")), Node("C"))
+result = show(rotate_right(tree))
+[[tests]]
+result == "((-A-)x((-B-)y(-C-)))"
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def rotate_right(y):
+    x = y.left
+    y.left = x.right
+    x.right = y
+    return x
+
+def show(n):
+    return "-" if n is None else f"({show(n.left)}{n.value}{show(n.right)})"
+
+tree = Node("y", Node("x", Node("A"), Node("B")), Node("C"))
+result = show(rotate_right(tree))
+[[/try]]
+
+## The AVL tree
+In an **AVL tree**, the heights of the two subtrees differ by at most 1, at every node. If an insertion breaks that, one or two rotations repair it. So the height always stays below 1.45 · log₂ n.
+
+[[widget bstree balanced | The same tree, but it straightens itself]]
+
+Insert 1 to 7 again, then 8, 9 and 10. Compare it with the tree from the last lesson.
+
+There are four cases. If the left side is too heavy and its left child is the heavy one, a single rotation to the right is enough. If its right child is the heavy one, first rotate this child to the left, and then the node to the right. The other two cases are mirror images.
+
+[[check: Why doesn't one rotation help if the child leans the other way? || It does | *The middle part B moves over and is still just as deep | The values get mixed up || B changes sides without getting any higher. So B's root has to come up first.]]
+
+[[deep Red-black trees and B-trees]]
+**Red-black trees** are a bit less strict and need fewer rotations when inserting. C++ (`std::map`) and Java (`TreeMap`) use them.
+
+**B-trees** have hundreds of children per node, so that one node fills exactly one block on the disk. With 500 children per node, three levels are enough for 125 million entries. So a database finds any record with three or four disk accesses. Almost every database index is a B-tree.
+
+Python has no balanced tree in its standard library. Often a sorted list with the module `bisect` is enough, or the package `sortedcontainers`:
+
+[[run]]
+import bisect
+scores = [20, 30, 50, 70]
+bisect.insort(scores, 40)                     # find in O(log n), insert in O(n)
+print(scores)
+print(bisect.bisect_left(scores, 50))         # how many are below 50?
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | Is it balanced?]]
+Write `balanced(node)`: at every node, the heights of the subtrees differ by at most 1. Do it in O(n): one function that returns the height, or −1 as soon as something below is out of balance.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def balanced(node):
+    return True
+[[tests]]
+balanced(Node(1, Node(2), Node(3, Node(4)))) == True
+balanced(Node(1, Node(2, Node(3)))) == False
+balanced(Node(1, Node(2, Node(3, Node(4))), Node(5, None, Node(6, None, Node(7))))) == False
+balanced(None) == True
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def balanced(node):
+    def height(n):
+        if n is None:
+            return 0
+        l, r = height(n.left), height(n.right)
+        if l < 0 or r < 0 or abs(l - r) > 1:
+            return -1
+        return 1 + max(l, r)
+    return height(node) >= 0
+[[/try]]
+
+[[try Core | Perfect from the start]]
+Write `build(values)`, which makes a search tree with the smallest possible height from a sorted list. The middle item becomes the root.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def build(values):
+    return None
+
+def height(n): return 0 if n is None else 1 + max(height(n.left), height(n.right))
+def inorder(n): return [] if n is None else inorder(n.left) + [n.value] + inorder(n.right)
+[[tests]]
+height(build(range(1000))) == 10
+inorder(build([1, 2, 3, 4])) == [1, 2, 3, 4]
+build([]) == None
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def build(values):
+    if not values:
+        return None
+    middle = len(values) // 2
+    return Node(values[middle], build(values[:middle]), build(values[middle + 1:]))
+
+def height(n): return 0 if n is None else 1 + max(height(n.left), height(n.right))
+def inorder(n): return [] if n is None else inorder(n.left) + [n.value] + inorder(n.right)
+[[/try]]
+
+[[sum: A rotation changes the height but not the order | AVL trees repair themselves and always stay O(log n) | Databases use B-trees with hundreds of children per node | In Python, bisect on a sorted list is often enough]]
+=== tries | Tries | A tree of letters | 30+10 | letters
+You type "alg", and the search field suggests "algebra" and "algorithm". It has known every beginning in advance: in a tree in which every edge is a letter.
+
+[[goals: Store words in a trie | Find all words with a given beginning | Estimate the cost]]
+
+## Every path is a word
+The words *to*, *tea*, *ten* and *in*: t is shared by three of them, te by two. So each beginning is stored only once. A mark tells you where a word ends.
+
+[[run A trie out of dictionaries]]
+def make(words):
+    root = {}
+    for word in words:
+        node = root
+        for letter in word:
+            node = node.setdefault(letter, {})    # go there, or make it
+        node["."] = True                          # a word ends here
+    return root
+
+t = make(["to", "tea", "ten", "in", "inn"])
+print(t)
+
+def contains(t, word):
+    for letter in word:
+        if letter not in t:
+            return False
+        t = t[letter]
+    return "." in t
+
+print(contains(t, "tea"), contains(t, "te"), contains(t, "inn"))
+[[/run]]
+
+[[check: What's the cost of finding a word with 8 letters among 500,000 words? || O(500,000) | *8 steps | log₂ 500,000, so 19 steps || The cost depends on the length of the word and not on the number of words.]]
+
+## Autocomplete
+[[try Core | All words with this beginning]]
+Write `complete(t, start)`, the sorted list of all words in the trie that begin with `start`. First go to the node of the beginning, and then collect everything below it.
+[[start]]
+def make(words):
+    root = {}
+    for word in words:
+        node = root
+        for letter in word:
+            node = node.setdefault(letter, {})
+        node["."] = True
+    return root
+
+def complete(t, start):
+    return []
+
+t = make(["algebra", "algorithm", "all", "bob", "al"])
+[[tests]]
+complete(t, "alg") == ["algebra", "algorithm"]
+complete(t, "al") == ["al", "algebra", "algorithm", "all"]
+complete(t, "x") == []
+len(complete(t, "")) == 5
+[[sol]]
+def make(words):
+    root = {}
+    for word in words:
+        node = root
+        for letter in word:
+            node = node.setdefault(letter, {})
+        node["."] = True
+    return root
+
+def complete(t, start):
+    for letter in start:
+        if letter not in t:
+            return []
+        t = t[letter]
+    found = []
+    def collect(node, word):
+        for letter in sorted(node):
+            if letter == ".":
+                found.append(word)
+            else:
+                collect(node[letter], word + letter)
+    collect(t, start)
+    return found
+
+t = make(["algebra", "algorithm", "all", "bob", "al"])
+---
+`"."` comes before all letters in the order of characters, so "al" comes before "algebra".
+[[/try]]
+
+[[myth: A trie is always smaller than a list of words, because beginnings are shared. || Each node is a structure of its own, with overhead. For a few words, a set needs far less. The trie wins through the questions it can answer.]]
+
+[[deep The same idea elsewhere]]
+Internet routers find the way for a packet with a trie over the bits of the address: the longest matching beginning wins. Spelling checkers walk through a trie and allow one or two wrong letters on the way. And if you put long chains without branches together into one edge, you get a *radix tree*, which needs far fewer nodes.
+[[/deep]]
+
+## Exercises
+[[try Core | The shortest unique beginning]]
+Write `shortcuts(words)`. For each word, return the shortest beginning that belongs to no other word; if there's none, the whole word. Count in each node how many words pass through it.
+[[start]]
+def shortcuts(words):
+    return {w: w for w in words}
+[[tests]]
+shortcuts(["dog", "deer", "duck"]) == {"dog": "do", "deer": "de", "duck": "du"}
+shortcuts(["in", "inn"]) == {"in": "in", "inn": "inn"}
+shortcuts(["a"]) == {"a": "a"}
+[[sol]]
+def shortcuts(words):
+    root = {"n": 0, "next": {}}
+    for word in words:
+        node = root
+        for letter in word:
+            node = node["next"].setdefault(letter, {"n": 0, "next": {}})
+            node["n"] += 1
+    result = {}
+    for word in words:
+        node, start = root, ""
+        for letter in word:
+            node = node["next"][letter]
+            start += letter
+            if node["n"] == 1:
+                break
+        result[word] = start
+    return result
+[[/try]]
+
+[[try Challenge | Words with a gap]]
+Write `matches(t, pattern)`. A `?` in the pattern stands for any one letter. Return True if at least one word fits.
+[[start]]
+def make(words):
+    root = {}
+    for word in words:
+        node = root
+        for letter in word:
+            node = node.setdefault(letter, {})
+        node["."] = True
+    return root
+
+def matches(t, pattern):
+    return False
+
+t = make(["tea", "ten", "to"])
+[[tests]]
+matches(t, "te?") == True
+matches(t, "?o") == True
+matches(t, "??") == True
+matches(t, "?x?") == False
+matches(t, "t") == False
+[[sol]]
+def make(words):
+    root = {}
+    for word in words:
+        node = root
+        for letter in word:
+            node = node.setdefault(letter, {})
+        node["."] = True
+    return root
+
+def matches(t, pattern):
+    if not pattern:
+        return "." in t
+    first, rest = pattern[0], pattern[1:]
+    if first == "?":
+        return any(matches(child, rest) for letter, child in t.items() if letter != ".")
+    return first in t and matches(t[first], rest)
+
+t = make(["tea", "ten", "to"])
+[[/try]]
+
+[[sum: In a trie, every edge is a letter and shared beginnings are stored once | Finding costs as many steps as the word has letters | It's the structure for autocomplete and for longest beginnings]]
+=== checkpoint-4 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Trees are the first structure that isn't a line. Check your picture of them.
+
+[[quiz]]
+How many parents does the root have? || *0 | 1 | 2 | Any number || Every other node has exactly one.
+Which order gives the values of a search tree sorted? || Preorder | *Inorder | Postorder | Level by level || Left (smaller), node, right (greater).
+What does a lookup in a search tree cost? || O(1) | *O(height) | O(n log n) | O(n²) || Between log n and n, depending on the shape.
+When does a simple search tree degenerate into a list? || With too many values | *If the values arrive in sorted order | With negative numbers | Never || Each new node hangs on the same side.
+What belongs at the beginning of a recursive tree function? || A loop | *The case of the empty tree | The right subtree | A counter || Otherwise the recursion never ends.
+Which structure goes through a tree level by level? || A stack | *A queue | A set | A heap || First in, first out keeps the levels together.
+What does a trie lookup depend on? || The number of words | *The length of the word | The alphabet | The height of a balanced tree || One step for each letter.
+Which question can a search tree answer, but a hash table can't (quickly)? || Is 7 there? | Insert 7 | *All values from 10 to 20 | Delete 7 || That needs order.
++ What does a rotation leave unchanged? || The height | The root | *The inorder sequence | Nothing || That's why the search tree rule still holds afterwards.
++ Why do databases use B-trees and not binary trees? || They're older | *Fewer levels mean fewer slow disk accesses | They need no order | They can't be deleted || One node fills a whole disk block.
+[[/quiz]]
