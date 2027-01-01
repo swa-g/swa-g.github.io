@@ -21,10 +21,11 @@
       if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
       d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
       try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=16">
+  <link rel="stylesheet" href="/assets/courses.css?v=17">
 </head>
 <body data-course="data-structures" data-stop="queues">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,13 +41,47 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="stacks" class=""></i><i data-stop="queues" class="now "></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/stacks.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/checkpoint-2.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 2: Stacks and queues</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 2: Stacks and queues</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>Queues</h1>
-<p class="lead">At the bakery, whoever came first is served first. Printers, web servers and message services all work like this. But with a list, this simple thing becomes slow.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use deque for queues</li><li>Build a ring buffer</li><li>Simulate a queue over time</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#not-with-a-list">Not with a list</a></li><li><a href="#the-ring-buffer">The ring buffer</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
-<h2 id="not-with-a-list">Not with a list</h2>
-<p><code>pop(0)</code> moves all the others forward. The right tool is the <code>deque</code> (say "deck"), a <i>double-ended queue</i>. All four operations at the ends are O(1):</p>
-<div class="widget"><h3>deque</h3><div class="py" data-key="queues-1"><script type="application/json">{"code": "from collections import deque\n\nqueue = deque([\"Ana\", \"Luka\"])\nqueue.append(\"Maja\")           # join at the back\nprint(queue.popleft())         # served at the front\nqueue.appendleft(\"Dr. Urgent\") # a deque can do this, too\nprint(list(queue))\n\nlast3 = deque(maxlen=3)        # forgets the oldest by itself\nfor n in range(6):\n    last3.append(n)\nprint(list(last3))"}</script><noscript><pre>from collections import deque
+<p class="lead">At the bakery, whoever came first is served first. Printers, web servers and message services all work like this. But with an ordinary array, this simple thing becomes slow.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write a queue in which both ends are fast</li><li>Build a ring buffer</li><li>Simulate a queue over time</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-ends-both-fast">Two ends, both fast</a></li><li><a href="#the-ring-buffer">The ring buffer</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="two-ends-both-fast">Two ends, both fast</h2>
+<div class="l-c"><p>Taking the first item out of an array moves all the others forward. A linked list with <i>two</i> pointers, to the front and to the back, avoids that. Joining and serving are both O(1):</p></div>
+<div class="l-py"><p><code>pop(0)</code> moves all the others forward. The right tool is the <code>deque</code> (say "deck"), a <i>double-ended queue</i>. All four operations at the ends are O(1):</p></div>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>deque</h3><div class="l-c"><div class="py" data-lang="c" data-key="queues-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct node { const char *name; struct node *next; } Node;\ntypedef struct { Node *front, *back; } Queue;\n\nvoid join(Queue *q, const char *name) {          // at the back\n    Node *n = malloc(sizeof *n);\n    if (n == NULL) exit(1);\n    *n = (Node){name, NULL};\n    if (q->back != NULL) q->back->next = n;\n    else q->front = n;\n    q->back = n;\n}\n\nconst char *serve(Queue *q) {                    // at the front\n    Node *n = q->front;\n    const char *name = n->name;\n    q->front = n->next;\n    if (q->front == NULL) q->back = NULL;\n    free(n);\n    return name;\n}\n\nint main(void) {\n    Queue q = {0};\n    join(&q, \"Ana\");\n    join(&q, \"Luka\");\n    join(&q, \"Maja\");\n    printf(\"%s\\n\", serve(&q));\n    join(&q, \"Jan\");\n    while (q.front != NULL) printf(\"%s\\n\", serve(&q));\n    return 0;\n}", "steps": "85d7cf01c2aa3016"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct node { const char *name; struct node *next; } Node;
+typedef struct { Node *front, *back; } Queue;
+
+void join(Queue *q, const char *name) {          // at the back
+    Node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    *n = (Node){name, NULL};
+    if (q-&gt;back != NULL) q-&gt;back-&gt;next = n;
+    else q-&gt;front = n;
+    q-&gt;back = n;
+}
+
+const char *serve(Queue *q) {                    // at the front
+    Node *n = q-&gt;front;
+    const char *name = n-&gt;name;
+    q-&gt;front = n-&gt;next;
+    if (q-&gt;front == NULL) q-&gt;back = NULL;
+    free(n);
+    return name;
+}
+
+int main(void) {
+    Queue q = {0};
+    join(&amp;q, &quot;Ana&quot;);
+    join(&amp;q, &quot;Luka&quot;);
+    join(&amp;q, &quot;Maja&quot;);
+    printf(&quot;%s\n&quot;, serve(&amp;q));
+    join(&amp;q, &quot;Jan&quot;);
+    while (q.front != NULL) printf(&quot;%s\n&quot;, serve(&amp;q));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="queues-1"><script type="application/json">{"code": "from collections import deque\n\nqueue = deque([\"Ana\", \"Luka\"])\nqueue.append(\"Maja\")           # join at the back\nprint(queue.popleft())         # served at the front\nqueue.appendleft(\"Dr. Urgent\") # a deque can do this, too\nprint(list(queue))\n\nlast3 = deque(maxlen=3)        # forgets the oldest by itself\nfor n in range(6):\n    last3.append(n)\nprint(list(last3))"}</script><noscript><pre>from collections import deque
 
 queue = deque([&quot;Ana&quot;, &quot;Luka&quot;])
 queue.append(&quot;Maja&quot;)           # join at the back
@@ -57,11 +92,41 @@ print(list(queue))
 last3 = deque(maxlen=3)        # forgets the oldest by itself
 for n in range(6):
     last3.append(n)
-print(list(last3))</pre></noscript></div></div>
-<div class="check" data-a="1"><p><b>Quick check.</b> Which structure fits "the last 100 messages of a chat"?</p><div class="opts"><button type="button">A stack</button><button type="button">deque(maxlen=100)</button><button type="button">A set</button></div><p class="why" aria-live="polite" hidden>New ones come in at the back, and the oldest one falls out at the front.</p></div>
+print(list(last3))</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> Which structure fits "the last 100 messages of a chat"?</p><div class="opts"><button type="button">A stack</button><button type="button">A queue with 100 places</button><button type="button">A sorted array</button></div><p class="why" aria-live="polite" hidden>New ones come in at the back, and the oldest one falls out at the front.<span class="l-c"> </span><span class="l-py"> In Python: deque(maxlen=100).</span></p></div>
 <h2 id="the-ring-buffer">The ring buffer</h2>
 <p>How can a queue be fast in an array? By not moving the items, but the <b>start</b>. When the end of the array is reached, the queue goes on at the beginning, as if it were a ring. The remainder operator <code>%</code> makes this easy:</p>
-<div class="widget"><h3>A ring of five places</h3><div class="py" data-key="queues-2"><script type="application/json">{"code": "class Ring:\n    def __init__(self, capacity):\n        self.boxes = [None] * capacity\n        self.start = self.size = 0\n\n    def put(self, x):\n        if self.size == len(self.boxes):\n            raise OverflowError(\"the ring is full\")\n        self.boxes[(self.start + self.size) % len(self.boxes)] = x\n        self.size += 1\n\n    def take(self):\n        x = self.boxes[self.start]\n        self.boxes[self.start] = None\n        self.start = (self.start + 1) % len(self.boxes)\n        self.size -= 1\n        return x\n\nr = Ring(5)\nfor x in \"ABCDE\":\n    r.put(x)\nprint(r.take(), r.take())\nr.put(\"F\")\nr.put(\"G\")\nprint(r.boxes, \"start at\", r.start)"}</script><noscript><pre>class Ring:
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>A ring of five places</h3><div class="l-c"><div class="py" data-lang="c" data-key="queues-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n\n#define CAPACITY 5\ntypedef struct { char boxes[CAPACITY]; int start, size; } Ring;\n\nbool put(Ring *r, char x) {\n    if (r->size == CAPACITY) return false;       // the ring is full\n    r->boxes[(r->start + r->size) % CAPACITY] = x;\n    r->size++;\n    return true;\n}\n\nchar take(Ring *r) {\n    char x = r->boxes[r->start];\n    r->boxes[r->start] = '.';\n    r->start = (r->start + 1) % CAPACITY;\n    r->size--;\n    return x;\n}\n\nint main(void) {\n    Ring r = {0};\n    for (char c = 'A'; c <= 'E'; c++) put(&r, c);\n    printf(\"%c\", take(&r));\n    printf(\"%c\\n\", take(&r));\n    put(&r, 'F');\n    put(&r, 'G');\n    printf(\"%.5s start at %d\\n\", r.boxes, r.start);\n    return 0;\n}", "steps": "38294a8991752dcc"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+#define CAPACITY 5
+typedef struct { char boxes[CAPACITY]; int start, size; } Ring;
+
+bool put(Ring *r, char x) {
+    if (r-&gt;size == CAPACITY) return false;       // the ring is full
+    r-&gt;boxes[(r-&gt;start + r-&gt;size) % CAPACITY] = x;
+    r-&gt;size++;
+    return true;
+}
+
+char take(Ring *r) {
+    char x = r-&gt;boxes[r-&gt;start];
+    r-&gt;boxes[r-&gt;start] = &#x27;.&#x27;;
+    r-&gt;start = (r-&gt;start + 1) % CAPACITY;
+    r-&gt;size--;
+    return x;
+}
+
+int main(void) {
+    Ring r = {0};
+    for (char c = &#x27;A&#x27;; c &lt;= &#x27;E&#x27;; c++) put(&amp;r, c);
+    printf(&quot;%c&quot;, take(&amp;r));
+    printf(&quot;%c\n&quot;, take(&amp;r));
+    put(&amp;r, &#x27;F&#x27;);
+    put(&amp;r, &#x27;G&#x27;);
+    printf(&quot;%.5s start at %d\n&quot;, r.boxes, r.start);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="queues-2"><script type="application/json">{"code": "class Ring:\n    def __init__(self, capacity):\n        self.boxes = [None] * capacity\n        self.start = self.size = 0\n\n    def put(self, x):\n        if self.size == len(self.boxes):\n            raise OverflowError(\"the ring is full\")\n        self.boxes[(self.start + self.size) % len(self.boxes)] = x\n        self.size += 1\n\n    def take(self):\n        x = self.boxes[self.start]\n        self.boxes[self.start] = None\n        self.start = (self.start + 1) % len(self.boxes)\n        self.size -= 1\n        return x\n\nr = Ring(5)\nfor x in \"ABCDE\":\n    r.put(x)\nprint(r.take(), r.take())\nr.put(\"F\")\nr.put(\"G\")\nprint(r.boxes, \"start at\", r.start)"}</script><noscript><pre>class Ring:
     def __init__(self, capacity):
         self.boxes = [None] * capacity
         self.start = self.size = 0
@@ -85,17 +150,44 @@ for x in &quot;ABCDE&quot;:
 print(r.take(), r.take())
 r.put(&quot;F&quot;)
 r.put(&quot;G&quot;)
-print(r.boxes, &quot;start at&quot;, r.start)</pre></noscript></div></div>
+print(r.boxes, &quot;start at&quot;, r.start)</pre></noscript></div></div></div>
 <p>F and G have taken the places of A and B, but the queue still begins at C. Sound cards, network cards and keyboards work with ring buffers, because they never need new memory.</p>
-<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">start, size, capacity = 3, 2, 5
-print((start + size) % capacity)</pre><div class="opts"><button type="button">5</button><button type="button">0</button><button type="button">2</button></div><p class="why" aria-live="polite" hidden>The places 3 and 4 are used. The next free one would be 5, and in the ring that's 0.</p></div>
+<div class="l-c"><div class="check" data-a="1"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode" data-lang="c">#include &lt;stdio.h&gt;
+
+int main(void) {
+    int start = 3, size = 2, capacity = 5;
+    printf("%d\n", (start + size) % capacity);
+    return 0;
+}</pre><div class="opts"><button type="button">5</button><button type="button">0</button><button type="button">2</button></div><p class="why" aria-live="polite" hidden>The places 3 and 4 are used. The next free one would be 5, and in the ring that's 0.</p></div></div><div class="l-py"><div class="check" data-a="1"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode" data-lang="">start, size, capacity = 3, 2, 5
+print((start + size) % capacity)</pre><div class="opts"><button type="button">5</button><button type="button">0</button><button type="button">2</button></div><p class="why" aria-live="polite" hidden>The places 3 and 4 are used. The next free one would be 5, and in the ring that's 0.</p></div></div>
 <details class="deep"><summary><span><em>Go deeper</em> A queue from two stacks</span></summary><div><p>Put new items onto the stack <i>in</i>. Take from the stack <i>out</i>. If <i>out</i> is empty, tip <i>in</i> over into it, which turns the order round. Each item is moved at most twice, so every operation is O(1) amortised, although a single tipping can take long. This trick is used in languages whose data can't be changed.</p></div></details>
 <div class="myth"><p><b>Common mistake:</b> “A queue is always fair.”</p><p>First come, first served can be unfair: a job of an hour blocks a hundred jobs of a second. Operating systems give every program a short turn and then put it at the back again.</p></div>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Warm-up</small><h3>Round and round</h3><p>Jobs need different amounts of time. Each gets a turn of at most <code>turn</code> units; if it isn't finished, it goes to the back. Write <code>round_robin(jobs, turn)</code>. It returns the names in the order in which they finish.</p><div class="py" data-key="queues-3"><script type="application/json">{"code": "from collections import deque\n\ndef round_robin(jobs, turn):\n    return [name for name, _ in jobs]", "tests": "round_robin([(\"a\", 5), (\"b\", 2), (\"c\", 3)], 2) == [\"b\", \"c\", \"a\"]\nround_robin([(\"x\", 1)], 10) == [\"x\"]"}</script><noscript><pre>from collections import deque
+<div class="ex"><small class="lvl">Warm-up</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Round and round</h3><div class="l-c"><p>Jobs need different amounts of time. Each gets a turn of at most <code>turn</code> units; if it isn't finished, it goes to the back. <code>left[i]</code> is the time that job i needs. Write <code>round_robin(left, n, turn, order)</code>, which writes the numbers of the jobs into <code>order</code>, in the order in which they finish. There are at most 50 jobs, and no more than 50 are ever in the queue, so a ring of 50 is enough.</p></div><div class="l-py"><p>Jobs need different amounts of time. Each gets a turn of at most <code>turn</code> units; if it isn't finished, it goes to the back. Write <code>round_robin(jobs, turn)</code>. It returns the names in the order in which they finish.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="queues-c-3"><script type="application/json">{"code": "#include \"show.h\"\n\nvoid round_robin(int left[], int n, int turn, int order[]) {\n    for (int i = 0; i < n; i++) order[i] = i;\n}", "tests": "do: int a[] = {5, 2, 3}, o[3]; round_robin(a, 3, 2, o);\nshow(o, 3) == \"[1, 2, 0]\"\ndo: int b[] = {1}, p[1]; round_robin(b, 1, 10, p);\nshow(p, 1) == \"[0]\"\ndo: int c[] = {9, 9, 1, 4}, q[4]; round_robin(c, 4, 3, q);\nshow(q, 4) == \"[2, 3, 0, 1]\"", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &quot;show.h&quot;
+
+void round_robin(int left[], int n, int turn, int order[]) {
+    for (int i = 0; i &lt; n; i++) order[i] = i;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="queues-3"><script type="application/json">{"code": "from collections import deque\n\ndef round_robin(jobs, turn):\n    return [name for name, _ in jobs]", "tests": "round_robin([(\"a\", 5), (\"b\", 2), (\"c\", 3)], 2) == [\"b\", \"c\", \"a\"]\nround_robin([(\"x\", 1)], 10) == [\"x\"]"}</script><noscript><pre>from collections import deque
 
 def round_robin(jobs, turn):
-    return [name for name, _ in jobs]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from collections import deque
+    return [name for name, _ in jobs]</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "show.h"
+
+void round_robin(int left[], int n, int turn, int order[]) {
+    int ring[50], start = 0, size = 0, done = 0;
+    for (int i = 0; i &lt; n; i++) ring[size++] = i;
+    while (size &gt; 0) {
+        int job = ring[start];
+        start = (start + 1) % 50;
+        size--;
+        if (left[job] &lt;= turn) {
+            order[done++] = job;
+        } else {
+            left[job] -= turn;
+            ring[(start + size) % 50] = job;
+            size++;
+        }
+    }
+}</pre></div><div class="l-py"><pre class="pycode" data-lang="">from collections import deque
 
 def round_robin(jobs, turn):
     queue, finished = deque(jobs), []
@@ -105,8 +197,19 @@ def round_robin(jobs, turn):
             finished.append(name)
         else:
             queue.append((name, left - turn))
-    return finished</pre></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>Queue from two stacks</h3><p>Write <code>TwoStackQueue</code> with <code>put(x)</code> and <code>take()</code>. Use two lists, and only <code>append</code> and <code>pop()</code> without a position.</p><div class="py" data-key="queues-4"><script type="application/json">{"code": "class TwoStackQueue:\n    def __init__(self):\n        self.inside, self.outside = [], []\n\nq = TwoStackQueue()\nq.put(1); q.put(2)\nout = [q.take()]\nq.put(3)\nout += [q.take(), q.take()]", "tests": "out == [1, 2, 3]\navoid: popleft\navoid: insert"}</script><noscript><pre>class TwoStackQueue:
+    return finished</pre></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Queue from two stacks</h3><div class="l-c"><p>Write <code>put(q, x)</code> and <code>take(q)</code> for a queue that consists of two stacks. Touch both arrays only at their ends: no moving, no shifting.</p></div><div class="l-py"><p>Write <code>TwoStackQueue</code> with <code>put(x)</code> and <code>take()</code>. Use two lists, and only <code>append</code> and <code>pop()</code> without a position.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="queues-c-4"><script type="application/json">{"code": "typedef struct {\n    int inside[100], in_n;\n    int outside[100], out_n;\n} Queue;\n\nvoid put(Queue *q, int x) {\n\n}\n\nint take(Queue *q) {\n    return 0;\n}", "tests": "do: Queue q = {0}; put(&q, 1); put(&q, 2);\ntake(&q) == 1\ndo: put(&q, 3);\ntake(&q) == 2\ntake(&q) == 3\ndo: long sum = 0; for (int i = 0; i < 5000; i++) { put(&q, i); if (i % 2) { sum += take(&q); sum += take(&q); } }\nsum == 12497500\navoid: memmove"}</script><noscript><pre>typedef struct {
+    int inside[100], in_n;
+    int outside[100], out_n;
+} Queue;
+
+void put(Queue *q, int x) {
+
+}
+
+int take(Queue *q) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="queues-4"><script type="application/json">{"code": "class TwoStackQueue:\n    def __init__(self):\n        self.inside, self.outside = [], []\n\nq = TwoStackQueue()\nq.put(1); q.put(2)\nout = [q.take()]\nq.put(3)\nout += [q.take(), q.take()]", "tests": "out == [1, 2, 3]\navoid: popleft\navoid: insert"}</script><noscript><pre>class TwoStackQueue:
     def __init__(self):
         self.inside, self.outside = [], []
 
@@ -114,7 +217,21 @@ q = TwoStackQueue()
 q.put(1); q.put(2)
 out = [q.take()]
 q.put(3)
-out += [q.take(), q.take()]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class TwoStackQueue:
+out += [q.take(), q.take()]</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">typedef struct {
+    int inside[100], in_n;
+    int outside[100], out_n;
+} Queue;
+
+void put(Queue *q, int x) {
+    q-&gt;inside[q-&gt;in_n++] = x;
+}
+
+int take(Queue *q) {
+    if (q-&gt;out_n == 0) {
+        while (q-&gt;in_n &gt; 0) q-&gt;outside[q-&gt;out_n++] = q-&gt;inside[--q-&gt;in_n];
+    }
+    return q-&gt;outside[--q-&gt;out_n];
+}</pre></div><div class="l-py"><pre class="pycode" data-lang="">class TwoStackQueue:
     def __init__(self):
         self.inside, self.outside = [], []
 
@@ -131,24 +248,37 @@ q = TwoStackQueue()
 q.put(1); q.put(2)
 out = [q.take()]
 q.put(3)
-out += [q.take(), q.take()]</pre></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>The waiting room</h3><p>One doctor sees patients in the order of their arrival. Each patient is a pair (arrival, duration), sorted by arrival. Write <code>waiting_times(patients)</code>, the list of how long each one waits.</p><div class="py" data-key="queues-5"><script type="application/json">{"code": "def waiting_times(patients):\n    return [0 for _ in patients]", "tests": "waiting_times([(0, 10), (5, 10), (30, 5)]) == [0, 5, 0]\nwaiting_times([(0, 20), (0, 5), (1, 5)]) == [0, 20, 24]"}</script><noscript><pre>def waiting_times(patients):
-    return [0 for _ in patients]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def waiting_times(patients):
+out += [q.take(), q.take()]</pre></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The waiting room</h3><div class="l-c"><p>One doctor sees patients in the order of their arrival. Patient i comes at <code>arrival[i]</code> and needs <code>duration[i]</code>, sorted by arrival. Write <code>waiting_times(arrival, duration, n, waits)</code>, which notes for each one how long they wait.</p></div><div class="l-py"><p>One doctor sees patients in the order of their arrival. Each patient is a pair (arrival, duration), sorted by arrival. Write <code>waiting_times(patients)</code>, the list of how long each one waits.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="queues-c-5"><script type="application/json">{"code": "#include \"show.h\"\n\nvoid waiting_times(const int arrival[], const int duration[], int n, int waits[]) {\n    for (int i = 0; i < n; i++) waits[i] = 0;\n}", "tests": "do: int w[3]; waiting_times((int[]){0, 5, 30}, (int[]){10, 10, 5}, 3, w);\nshow(w, 3) == \"[0, 5, 0]\"\ndo: waiting_times((int[]){0, 0, 1}, (int[]){20, 5, 5}, 3, w);\nshow(w, 3) == \"[0, 20, 24]\"", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &quot;show.h&quot;
+
+void waiting_times(const int arrival[], const int duration[], int n, int waits[]) {
+    for (int i = 0; i &lt; n; i++) waits[i] = 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="queues-5"><script type="application/json">{"code": "def waiting_times(patients):\n    return [0 for _ in patients]", "tests": "waiting_times([(0, 10), (5, 10), (30, 5)]) == [0, 5, 0]\nwaiting_times([(0, 20), (0, 5), (1, 5)]) == [0, 20, 24]"}</script><noscript><pre>def waiting_times(patients):
+    return [0 for _ in patients]</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "show.h"
+
+void waiting_times(const int arrival[], const int duration[], int n, int waits[]) {
+    int free_at = 0;
+    for (int i = 0; i &lt; n; i++) {
+        int start = arrival[i] &gt; free_at ? arrival[i] : free_at;
+        waits[i] = start - arrival[i];
+        free_at = start + duration[i];
+    }
+}</pre><p>You don't need a real queue here, because the order is already given. It's enough to know when the doctor is free again. Look for such a shortcut before you reach for a structure.</p></div><div class="l-py"><pre class="pycode" data-lang="">def waiting_times(patients):
     free_at, waits = 0, []
     for arrival, duration in patients:
         start = max(arrival, free_at)
         waits.append(start - arrival)
         free_at = start + duration
-    return waits</pre><p>You don't need a real queue here, because the order is already given. It's enough to know when the doctor is free again. Look for such a shortcut before you reach for a structure.</p></div></details></div>
-<div class="summary"><h2 id="key-points">Key points</h2><ul><li>First in, first out: use collections.deque</li><li>A ring buffer moves its start and not its items</li><li>deque(maxlen=n) keeps the last n</li><li>The remainder operator closes the ring</li></ul></div>
+    return waits</pre><p>You don't need a real queue here, because the order is already given. It's enough to know when the doctor is free again. Look for such a shortcut before you reach for a structure.</p></div></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>First in, first out: <span class="l-c">a linked list with two ends, or a ring</span><span class="l-py">use collections.deque</span></li><li>A ring buffer moves its start and not its items</li><li>A ring of n places keeps the last n</li><li>The remainder operator closes the ring</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/stacks.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Stacks</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/checkpoint-2.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/data-structures/outline.js?v=16"></script>
-  <script src="/assets/course-widgets.js?v=16"></script>
-  <script src="/assets/courses.js?v=16"></script>
-  <script src="/assets/course-python.js?v=16"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=17"></script>
+  <script src="/assets/course-widgets.js?v=17"></script>
+  <script src="/assets/courses.js?v=17"></script>
+  <script src="/assets/course-python.js?v=17"></script>
 </body>
 </html>

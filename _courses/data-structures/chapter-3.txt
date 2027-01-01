@@ -1,6 +1,6 @@
 # Hash tables
 === hashing | The idea of hashing | Calculate the place | 35+10 | calc
-A dictionary with ten million entries finds your key in well under a microsecond. It can't be searching. It **calculates** where the key must be. This is perhaps the most useful idea in the whole of computer science.
+A hash table with ten million entries finds your key in well under a microsecond. It can't be searching. It **calculates** where the key must be. This is perhaps the most useful idea in the whole of computer science.
 
 [[goals: Explain how a key becomes a position | Say what a collision is and how to deal with it | Name the properties of a good hash function]]
 
@@ -41,12 +41,43 @@ def better(word):
 words = ["stop", "post", "spot", "tops", "pots"]
 print([bad(w) % 100 for w in words])
 print([better(w) % 100 for w in words])
+[[C]]
+#include <stdio.h>
+
+unsigned bad(const char *word) {
+    unsigned h = 0;
+    for (; *word != '\0'; word++) h += (unsigned char)*word;
+    return h;
+}
+
+unsigned better(const char *word) {
+    unsigned h = 0;
+    for (; *word != '\0'; word++) h = h * 31 + (unsigned char)*word;   // the position counts
+    return h;
+}
+
+int main(void) {
+    const char *words[] = {"stop", "post", "spot", "tops", "pots"};
+    for (int i = 0; i < 5; i++) {
+        printf("%s %2u %2u\n", words[i], bad(words[i]) % 100, better(words[i]) % 100);
+    }
+    return 0;
+}
 [[/run]]
 
 [[predict]]
 print(hash(5) % 3, hash(8) % 3, hash(6) % 3)
 [[opts]]
 *2 2 0 | 5 8 6 | 1 2 0 || For small whole numbers, Python's hash is the number itself. 5 and 8 collide in a table with 3 buckets.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    printf("%d %d %d\n", 5 % 3, 8 % 3, 6 % 3);
+    return 0;
+}
+[[opts]]
+*2 2 0 | 5 8 6 | 1 2 0 || For whole numbers the number itself can serve as the hash, and the remainder gives the bucket. 5 and 8 collide in a table with 3 buckets.
 [[/predict]]
 
 [[myth: A hash function makes the key unreadable, so it's a kind of encryption. || For hash tables only speed and spreading count. For passwords there are special, deliberately slow functions such as Argon2 or bcrypt. Never mix up the two.]]
@@ -68,6 +99,32 @@ def first_collision(buckets):
 for b in (365, 10_000, 1_000_000):
     runs = [first_collision(b) for _ in range(200)]
     print(f"{b:>8} buckets: after {sum(runs) / 200:.0f} keys on average, rule says {1.25 * b ** .5:.0f}")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int first_collision(int buckets) {
+    static char seen[1000000];
+    memset(seen, 0, buckets);
+    for (int keys = 1; ; keys++) {
+        int b = (int)((double)rand() / ((double)RAND_MAX + 1) * buckets);
+        if (seen[b]) return keys;
+        seen[b] = 1;
+    }
+}
+
+int main(void) {
+    srand(1);
+    for (int i = 0; i < 3; i++) {
+        int b = (int[]){365, 10000, 1000000}[i];
+        long sum = 0;
+        for (int k = 0; k < 200; k++) sum += first_collision(b);
+        printf("%8d buckets: after %.0f keys on average, rule says %.0f\n", b, sum / 200.0, 1.25 * sqrt(b));
+    }
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -88,6 +145,40 @@ def distribute(words, n):
     return buckets
 ---
 Note `[[] for _ in range(n)]`. With `[[]] * n`, all buckets would be the same list.
+[[C]]
+Write `bucket_of(word, n)`: the number of the bucket, which is the sum of the character codes mod n. Then `count_buckets(words, k, n, count)`, which writes into `count[b]` how many of the k words land in bucket b.
+[[start]]
+#include "show.h"
+
+int bucket_of(const char *word, int n) {
+    return 0;
+}
+
+void count_buckets(const char *words[], int k, int n, int count[]) {
+
+}
+[[tests]]
+bucket_of("a", 3) == 1
+bucket_of("ab", 10) == 5
+do: const char *w[] = {"a", "b", "c", "d"}; int c[3]; count_buckets(w, 4, 3, c);
+show(c, 3) == "[1, 2, 1]"
+do: count_buckets(w, 0, 3, c);
+show(c, 3) == "[0, 0, 0]"
+[[sol]]
+#include "show.h"
+
+int bucket_of(const char *word, int n) {
+    unsigned sum = 0;
+    for (; *word != '\0'; word++) sum += (unsigned char)*word;
+    return (int)(sum % (unsigned)n);
+}
+
+void count_buckets(const char *words[], int k, int n, int count[]) {
+    for (int b = 0; b < n; b++) count[b] = 0;
+    for (int i = 0; i < k; i++) count[bucket_of(words[i], n)]++;
+}
+---
+The cast to `unsigned char` matters: for č and ü, a plain char may be negative, and so the index could be, too.
 [[/try]]
 
 [[try Core | How long is the longest?]]
@@ -106,11 +197,37 @@ def longest_chain(keys, n, h):
     return max(Counter(h(k) % n for k in keys).values())
 ---
 Look at the last two tests. The keys 0, 10, 20 … all land in one bucket if there are 10 of them, and spread out perfectly over 11. That's why table sizes are often prime numbers.
+[[C]]
+Write `longest_chain(keys, k, n, h)`: the length of the fullest bucket if the k keys are distributed into n buckets (at most 100) with the hash function h.
+[[start]]
+int longest_chain(const int keys[], int k, int n, unsigned (*h)(int)) {
+    return 0;
+}
+
+unsigned same(int x) { return (unsigned)x; }
+[[tests]]
+do: int all[100], tens[10]; for (int i = 0; i < 100; i++) all[i] = i; for (int i = 0; i < 10; i++) tens[i] = 10 * i;
+longest_chain(all, 100, 10, same) == 10
+longest_chain(tens, 10, 10, same) == 10
+longest_chain(tens, 10, 11, same) == 1
+[[sol]]
+int longest_chain(const int keys[], int k, int n, unsigned (*h)(int)) {
+    int count[100] = {0}, best = 0;
+    for (int i = 0; i < k; i++) {
+        int b = (int)(h(keys[i]) % (unsigned)n);
+        if (++count[b] > best) best = count[b];
+    }
+    return best;
+}
+
+unsigned same(int x) { return (unsigned)x; }
+---
+Look at the last two tests. The keys 0, 10, 20 … all land in one bucket if there are 10 of them, and spread out perfectly over 11. That's why table sizes are often prime numbers.
 [[/try]]
 
 [[sum: A hash function turns a key into a number, and the remainder gives the bucket | Collisions are unavoidable, and chaining deals with them | A good hash function spreads similar keys | Finding is calculating, not searching]]
-=== build-a-hash-table | Build a hash table | Your own dictionary | 45+10 | box
-Enough theory. In this lesson you build a dictionary that can really be used.
+=== build-a-hash-table | Build a hash table | From keys to values | 45+10 | box
+Enough theory. In this lesson you build a hash table that can really be used. {{ ^ It does what Python's `dict` does.}}
 
 [[goals: Write get, set and delete with chaining | Let the table grow in time | Understand why keys mustn't change]]
 
@@ -179,6 +296,90 @@ for i, w in enumerate(["fig", "kiwi", "plum", "fig"]):
     t.set(w, i)
 ---
 The loop in `set` looks like a search, and it is one, but only within a single bucket.
+[[C]]
+Complete the table. `set(t, key, value)` stores a value and replaces an old one. `get(t, key, otherwise)` finds it, or returns `otherwise`. The keys are texts that live as long as the table, so it's enough to store the pointer.
+[[start]]
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct entry {
+    const char *key;
+    int value;
+    struct entry *next;
+} Entry;
+
+typedef struct {
+    Entry *bucket[4];
+    int size;
+} Table;
+
+static unsigned hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s != '\0'; s++) h = h * 33 + (unsigned char)*s;
+    return h;
+}
+
+void set(Table *t, const char *key, int value) {
+
+}
+
+int get(const Table *t, const char *key, int otherwise) {
+    return otherwise;
+}
+[[tests]]
+do: Table t = {0}; const char *w[] = {"fig", "kiwi", "plum", "melon", "pear", "fig"}; for (int i = 0; i < 6; i++) set(&t, w[i], i);
+get(&t, "fig", -1) == 5
+get(&t, "plum", -1) == 2
+get(&t, "lemon", -1) == -1
+t.size == 5
+do: char copy[] = "kiwi";
+get(&t, copy, -1) == 1
+[[sol]]
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct entry {
+    const char *key;
+    int value;
+    struct entry *next;
+} Entry;
+
+typedef struct {
+    Entry *bucket[4];
+    int size;
+} Table;
+
+static unsigned hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s != '\0'; s++) h = h * 33 + (unsigned char)*s;
+    return h;
+}
+
+static Entry *find(const Table *t, const char *key) {
+    Entry *e = t->bucket[hash(key) % 4];
+    while (e != NULL && strcmp(e->key, key) != 0) e = e->next;
+    return e;
+}
+
+void set(Table *t, const char *key, int value) {
+    Entry *e = find(t, key);
+    if (e == NULL) {
+        e = malloc(sizeof *e);
+        if (e == NULL) exit(1);
+        Entry **bucket = &t->bucket[hash(key) % 4];
+        *e = (Entry){key, 0, *bucket};
+        *bucket = e;
+        t->size++;
+    }
+    e->value = value;
+}
+
+int get(const Table *t, const char *key, int otherwise) {
+    Entry *e = find(t, key);
+    return e == NULL ? otherwise : e->value;
+}
+---
+`strcmp` and not `==`: the last test uses the same word at a different address. The loop in `find` looks like a search, and it is one, but only within a single bucket.
 [[/try]]
 
 ## Growing
@@ -213,6 +414,64 @@ for n in range(10_000):
     t.set(f"key{n}", n)
 print(len(t.buckets), "buckets, longest chain", max(map(len, t.buckets)))
 print("moves per key:", round(t.moved / t.size, 2))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct entry { int key, value; struct entry *next; } Entry;
+typedef struct { Entry **bucket; int buckets, size; long moved; } Table;
+
+static unsigned hash(int key) { return (unsigned)key * 2654435769u >> 4; }
+
+void grow(Table *t) {
+    int n = t->buckets ? 2 * t->buckets : 8;
+    Entry **fresh = calloc(n, sizeof *fresh);
+    if (fresh == NULL) exit(1);
+    for (int b = 0; b < t->buckets; b++) {
+        for (Entry *e = t->bucket[b], *next; e != NULL; e = next) {
+            next = e->next;
+            int place = hash(e->key) % n;             // the place changes!
+            e->next = fresh[place];
+            fresh[place] = e;
+            t->moved++;
+        }
+    }
+    free(t->bucket);
+    t->bucket = fresh;
+    t->buckets = n;
+}
+
+void set(Table *t, int key, int value) {
+    if (t->size >= t->buckets * 3 / 4) grow(t);
+    int b = hash(key) % t->buckets;
+    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {
+        if (e->key == key) { e->value = value; return; }
+    }
+    Entry *e = malloc(sizeof *e);
+    if (e == NULL) exit(1);
+    *e = (Entry){key, value, t->bucket[b]};
+    t->bucket[b] = e;
+    t->size++;
+}
+
+int main(void) {
+    Table t = {0};
+    for (int n = 0; n < 10000; n++) set(&t, 10 * n, n);
+    int longest = 0;
+    for (int b = 0; b < t.buckets; b++) {
+        int length = 0;
+        for (Entry *e = t.bucket[b], *next; e != NULL; e = next) {
+            next = e->next;
+            free(e);
+            length++;
+        }
+        if (length > longest) longest = length;
+    }
+    printf("%d buckets, longest chain %d\n", t.buckets, longest);
+    printf("moves per key: %.2f\n", (double)t.moved / t.size);
+    free(t.bucket);
+    return 0;
+}
 [[/run]]
 
 It's the same trick as with the dynamic array: double, and the average cost stays constant.
@@ -233,19 +492,54 @@ k = Key(1)
 d = {k: "treasure"}
 k.x = 2                     # change the key afterwards
 print(k in d, Key(1) in d, len(d))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { const char *key; int value; } Slot;
+
+static unsigned hash(const char *s) {
+    unsigned h = 0;
+    for (; *s != '\0'; s++) h = h * 31 + (unsigned char)*s;
+    return h;
+}
+
+int main(void) {
+    Slot table[8] = {0};
+    char key[] = "gold";
+    table[hash(key) % 8] = (Slot){key, 42};     // we store the address, not a copy
+
+    key[0] = 'c';                               // change the key afterwards
+    for (int i = 0; i < 2; i++) {
+        const char *ask = i == 0 ? "gold" : "cold";
+        Slot s = table[hash(ask) % 8];
+        printf("%s: %s\n", ask, s.key != NULL && strcmp(s.key, ask) == 0 ? "found" : "not found");
+    }
+    return 0;
+}
 [[/run]]
 
-The value is still inside, but nobody can find it. That's why Python refuses lists as keys. Tuples, texts, numbers and frozen data classes are fine.
+The value is still inside, but nobody can find it.
+
+[[in c]]
+So the table should *own* its keys: store a copy made with `malloc` and `strcpy`, and free it when the entry is deleted. Storing just the pointer is only fine if the text certainly lives as long as the table and never changes, such as a fixed text in quotes.
+
+In C nobody checks this for you. The same goes for the second rule: keys that are equal must have the same hash. So the function that compares and the one that hashes must look at the same fields.
+[[/in]]
+
+[[in py]]
+That's why Python refuses lists as keys. Tuples, texts, numbers and frozen data classes are fine.
 
 The rule for your own classes: objects that are equal must have the same hash. So if you write `__eq__`, write `__hash__` as well, from the same attributes, or use `@dataclass(frozen=True)`.
+[[/in]]
 
-[[deep How Python really does it]]
+[[deep Without lists: how Python does it]]
 Python's dictionary uses **open addressing** and not lists: if a place is taken, it tries a fixed series of other places. The entries themselves stand in an array in the order of insertion, and the hash table holds only their positions. That's why dictionaries have kept their order since Python 3.7, and why they need little memory.
 
 Deleting is tricky here: if you simply emptied the place, a later search would stop too early. So it gets a marker that says "was occupied, keep looking".
 [[/deep]]
 
-[[myth: Dictionaries are always O(1). || On average, with a good hash function. If all keys land in the same bucket, it's O(n). Attackers once used this to bring web servers to a standstill. Since then, Python mixes a random number into the hashes of texts.]]
+[[myth: Hash tables are always O(1). || On average, with a good hash function. If all keys land in the same bucket, it's O(n). Attackers once used this to bring web servers to a standstill. Since then, many languages mix a random number into the hashes of texts.]]
 
 ## Exercises
 [[try Core | Delete]]
@@ -303,9 +597,79 @@ t = HashTable()
 for n in range(10):
     t.set(n, n)
 results = [t.delete(4), t.delete(4), t.delete(99)]
+[[C]]
+Add `delete(t, key)`. It removes the key, frees the entry and returns true, or returns false if it isn't there.
+[[start]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+typedef struct entry { int key; struct entry *next; } Entry;
+typedef struct { Entry *bucket[4]; int size; } Table;
+
+bool has(const Table *t, int key) {
+    for (Entry *e = t->bucket[key % 4]; e != NULL; e = e->next) if (e->key == key) return true;
+    return false;
+}
+
+void add(Table *t, int key) {
+    if (has(t, key)) return;
+    Entry *e = malloc(sizeof *e);
+    if (e == NULL) exit(1);
+    *e = (Entry){key, t->bucket[key % 4]};
+    t->bucket[key % 4] = e;
+    t->size++;
+}
+
+bool delete(Table *t, int key) {
+    return false;
+}
+[[tests]]
+do: Table t = {0}; for (int n = 0; n < 12; n++) add(&t, n);
+delete(&t, 4)
+!delete(&t, 4)
+!delete(&t, 99)
+!has(&t, 4) && has(&t, 0) && has(&t, 8)
+delete(&t, 8) && delete(&t, 0)
+t.size == 9
+!has(&t, 0)
+[[sol]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+typedef struct entry { int key; struct entry *next; } Entry;
+typedef struct { Entry *bucket[4]; int size; } Table;
+
+bool has(const Table *t, int key) {
+    for (Entry *e = t->bucket[key % 4]; e != NULL; e = e->next) if (e->key == key) return true;
+    return false;
+}
+
+void add(Table *t, int key) {
+    if (has(t, key)) return;
+    Entry *e = malloc(sizeof *e);
+    if (e == NULL) exit(1);
+    *e = (Entry){key, t->bucket[key % 4]};
+    t->bucket[key % 4] = e;
+    t->size++;
+}
+
+bool delete(Table *t, int key) {
+    for (Entry **p = &t->bucket[key % 4]; *p != NULL; p = &(*p)->next) {
+        if ((*p)->key == key) {
+            Entry *gone = *p;
+            *p = gone->next;
+            free(gone);
+            t->size--;
+            return true;
+        }
+    }
+    return false;
+}
+---
+`p` points to the *arrow* that leads to the entry, whether it's in the array or in an entry before. So the first one in a bucket is no special case. Compare it with the dummy node from Chapter 1.
 [[/try]]
 
-[[try Core | A class as a key]]
+[[try Core | {{A struct ^ A class}} as a key]]
 Make `Position` usable as a dictionary key: equal positions must be found again.
 [[start]]
 class Position:
@@ -340,6 +704,51 @@ def try_it():                    # a helper for the tests
         return str(e)
 ---
 Python takes away the standard hash as soon as you write `__eq__`, so that you don't forget it. Run the start version to see the message.
+[[C]]
+A hash table for structs needs two functions from you. Write `same(a, b)` and `hash(p)` for positions. Equal positions need equal hashes, and (1, 2) and (2, 1) should get different ones. In this struct there are bytes that nobody sets, so hashing its raw memory would be wrong.
+[[start]]
+#include <stdbool.h>
+
+typedef struct {
+    char kind;          // followed by 3 padding bytes
+    int x, y;
+} Position;
+
+bool same(Position a, Position b) {
+    return false;
+}
+
+unsigned hash(Position p) {
+    return (unsigned)(p.x + p.y);
+}
+[[tests]]
+same((Position){'a', 1, 2}, (Position){'a', 1, 2})
+!same((Position){'a', 1, 2}, (Position){'b', 1, 2})
+hash((Position){'a', 1, 2}) == hash((Position){'a', 1, 2})
+hash((Position){'a', 1, 2}) != hash((Position){'a', 2, 1})
+hash((Position){'a', 1, 2}) != hash((Position){'b', 1, 2})
+do: int used[1024] = {0}, full = 0; for (int x = 0; x < 20; x++) for (int y = 0; y < 20; y++) { unsigned h = hash((Position){'a', x, y}) % 1024; if (++used[h] > full) full = used[h]; }
+full < 8
+[[sol]]
+#include <stdbool.h>
+
+typedef struct {
+    char kind;          // followed by 3 padding bytes
+    int x, y;
+} Position;
+
+bool same(Position a, Position b) {
+    return a.kind == b.kind && a.x == b.x && a.y == b.y;
+}
+
+unsigned hash(Position p) {
+    unsigned h = (unsigned char)p.kind;
+    h = h * 1000003u + (unsigned)p.x;
+    h = h * 1000003u + (unsigned)p.y;
+    return h ^ h >> 15;
+}
+---
+Multiply and add, field by field: then the order counts. In C nobody reminds you that `same` and `hash` have to fit together. Use exactly the same fields in both.
 [[/try]]
 
 [[sum: Each bucket holds pairs of key and value | When the load factor passes 0.75, double the buckets and distribute anew | Keys must not change, and equal keys need equal hashes | O(1) on average, O(n) in the worst case]]
@@ -350,9 +759,9 @@ Now use it. An astonishing number of problems get fast with the same question: *
 
 ## The three patterns
 | Pattern | Structure | Example
-| Seen it already? | set | first repeated letter
-| How often? | dictionary or Counter | most common word
-| Which belong together? | dictionary of lists | words with the same letters
+| Seen it already? | set: a table with keys only | first repeated letter
+| How often? | {{key → counter ^ dictionary or Counter}} | most common word
+| Which belong together? | {{key → list of items ^ dictionary of lists}} | words with the same letters
 
 [[run Group anagrams]]
 from collections import defaultdict
@@ -362,6 +771,30 @@ groups = defaultdict(list)
 for w in words:
     groups["".join(sorted(w))].append(w)      # the same key for the same letters
 print(list(groups.values()))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int by_char(const void *a, const void *b) { return *(const char *)a - *(const char *)b; }
+
+int main(void) {
+    const char *words[] = {"listen", "silent", "post", "enlist", "stop", "cat"};
+    char key[6][20];
+    for (int i = 0; i < 6; i++) {
+        strcpy(key[i], words[i]);
+        qsort(key[i], strlen(key[i]), 1, by_char);      // the same key for the same letters
+    }
+    for (int i = 0; i < 6; i++) {
+        int first = 0;
+        while (strcmp(key[first], key[i]) != 0) first++;   // a small search instead of a hash table
+        if (first != i) continue;
+        printf("%-7s:", key[i]);
+        for (int j = i; j < 6; j++) if (strcmp(key[j], key[i]) == 0) printf(" %s", words[j]);
+        printf("\n");
+    }
+    return 0;
+}
 [[/run]]
 
 The art lies in the **key**. All things that belong together must get the same one, and all others a different one. Here it's the sorted letters.
@@ -376,9 +809,33 @@ print(sorted(monday & friday), "both days")
 print(sorted(monday | friday), "at least one")
 print(sorted(monday - friday), "only Monday")
 print(sorted(monday ^ friday), "exactly one")
+[[C]]
+#include <stdio.h>
+
+// Ana = 1, Luka = 2, Maja = 4, Tom = 8: a set as bits in one number
+void show(const char *what, unsigned set) {
+    const char *names[] = {"Ana", "Luka", "Maja", "Tom"};
+    for (int i = 0; i < 4; i++) if (set >> i & 1) printf("%s ", names[i]);
+    printf("%s\n", what);
+}
+
+int main(void) {
+    unsigned monday = 1 | 2 | 4, friday = 4 | 8 | 1;
+    show("both days", monday & friday);
+    show("at least one", monday | friday);
+    show("only Monday", monday & ~friday);
+    show("exactly one", monday ^ friday);
+    return 0;
+}
 [[/run]]
 
+[[in c]]
+If there are at most 64 possible members, a set is a single number, and each operation is a single instruction. For larger sets, run through the smaller one and look up each member in the hash table of the larger one: O(min(n, m)).
+[[/in]]
+
+[[in py]]
 `a & b` runs through the smaller set and looks in the larger one. So it's O(min(n, m)).
+[[/in]]
 
 ## The sum of a stretch
 Does a list contain a stretch of neighbouring items with the sum 7? Trying all stretches is O(n²). Here's a clever view: a stretch's sum is the difference of two running totals. So remember all running totals you've seen, and ask each time: was there one that's smaller by exactly 7?
@@ -395,6 +852,38 @@ def has_stretch(numbers, target):
 
 print(has_stretch([3, 1, 4, 2, 8], 7))    # 1 + 4 + 2
 print(has_stretch([3, 1, 4], 6))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+#define SIZE 64                       // a small set of ints with open addressing
+typedef struct { int value[SIZE]; bool used[SIZE]; } Set;
+
+static int place(const Set *s, int x) {
+    int i = (int)((unsigned)x * 2654435769u % SIZE);
+    while (s->used[i] && s->value[i] != x) i = (i + 1) % SIZE;
+    return i;
+}
+void add(Set *s, int x) { int i = place(s, x); s->used[i] = true; s->value[i] = x; }
+bool has(const Set *s, int x) { return s->used[place(s, x)]; }
+
+bool has_stretch(const int a[], int n, int target) {
+    Set seen = {0};
+    int total = 0;
+    add(&seen, 0);
+    for (int i = 0; i < n; i++) {
+        total += a[i];
+        if (has(&seen, total - target)) return true;
+        add(&seen, total);
+    }
+    return false;
+}
+
+int main(void) {
+    printf("%d\n", has_stretch((int[]){3, 1, 4, 2, 8}, 5, 7));    // 1 + 4 + 2
+    printf("%d\n", has_stretch((int[]){3, 1, 4}, 3, 6));
+    return 0;
+}
 [[/run]]
 
 [[myth: A hash table is always the best choice. || It has no order. "The next larger one", "everything between 10 and 20" and "the smallest" are questions it can't answer quickly. For those you need trees and heaps, in the next two chapters.]]
@@ -420,6 +909,39 @@ for n in range(1000):
 print(all(b.maybe(n) for n in range(1000)))
 wrong = sum(b.maybe(n) for n in range(1000, 11_000))
 print(f"wrongly yes: {wrong / 100:.2f}%, with 10 bits per key")
+[[C]]
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#define BITS 10000
+#define K 7
+static uint32_t bits[BITS / 32 + 1];
+
+static unsigned place(unsigned x, unsigned i) {
+    unsigned h = (x + 1) * 2654435769u ^ (i + 1) * 3266489917u;
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    return h % BITS;
+}
+
+void add(unsigned x) {
+    for (unsigned i = 0; i < K; i++) { unsigned p = place(x, i); bits[p / 32] |= 1u << p % 32; }
+}
+
+bool maybe(unsigned x) {
+    for (unsigned i = 0; i < K; i++) { unsigned p = place(x, i); if (!(bits[p / 32] >> p % 32 & 1)) return false; }
+    return true;
+}
+
+int main(void) {
+    for (unsigned n = 0; n < 1000; n++) add(n);
+    int found = 0, wrong = 0;
+    for (unsigned n = 0; n < 1000; n++) found += maybe(n);
+    for (unsigned n = 1000; n < 11000; n++) wrong += maybe(n);
+    printf("%d of 1000 found\n", found);
+    printf("wrongly yes: %.2f%%, with 10 bits per key\n", wrong / 100.0);
+    return 0;
+}
 [[/run]]
 
 Databases use this to avoid looking for things on the disk that aren't there.
@@ -443,6 +965,28 @@ def first_repeat(text):
             return c
         seen.add(c)
     return None
+[[C]]
+Write `first_repeat(text)`: the first character that has occurred before, or `'\0'`. There are only 256 characters, so an array is the perfect set: no hash function is needed.
+[[start]]
+char first_repeat(const char *text) {
+    return '\0';
+}
+[[tests]]
+first_repeat("abcb a") == 'b'
+first_repeat("abc") == '\0'
+first_repeat("abba") == 'b'
+[[sol]]
+#include <stdbool.h>
+
+char first_repeat(const char *text) {
+    bool seen[256] = {false};
+    for (; *text != '\0'; text++) {
+        unsigned char c = (unsigned char)*text;
+        if (seen[c]) return *text;
+        seen[c] = true;
+    }
+    return '\0';
+}
 [[/try]]
 
 [[try Core | Which two?]]
@@ -463,6 +1007,39 @@ def two_sum(numbers, target):
             return place[target - n], j
         place[n] = j
     return None
+[[C]]
+Write `two_sum(a, n, target, i, j)`. It finds the positions i < j of two numbers with this sum and returns true, or returns false. One loop over the numbers is enough. The file `map.h` holds a small hash table from int to int.
+[[start]]
+#include "map.h"
+
+bool two_sum(const int a[], int n, int target, int *i, int *j) {
+    return false;
+}
+[[tests]]
+do: int i = 0, j = 0;
+(two_sum((int[]){2, 7, 11, 15}, 4, 9, &i, &j) && i == 0 && j == 1)
+(two_sum((int[]){3, 2, 4}, 3, 6, &i, &j) && i == 1 && j == 2)
+(two_sum((int[]){3, 3}, 2, 6, &i, &j) && i == 0 && j == 1)
+!two_sum((int[]){1, 2}, 2, 9, &i, &j)
+uses: map_has
+[[sol]]
+#include "map.h"
+
+bool two_sum(const int a[], int n, int target, int *i, int *j) {
+    static Map place;
+    place = (Map){0};
+    for (*j = 0; *j < n; (*j)++) {
+        int partner = target - a[*j];
+        if (map_has(&place, partner)) {
+            *i = map_get(&place, partner);
+            return true;
+        }
+        map_set(&place, a[*j], *j);
+    }
+    return false;
+}
+---
+The table is `static` because it's large (72 KB), and would otherwise use up a good part of the stack. So it has to be emptied at each call.
 [[/try]]
 
 [[try Core | The longest run of numbers]]
@@ -488,6 +1065,39 @@ def longest_run(numbers):
     return best
 ---
 It looks like a nested loop, but the inner one visits each number only once overall. So it's O(n).
+[[C]]
+The numbers 4, 1, 100, 3, 2 contain the run 1, 2, 3, 4. Write `longest_run(a, n)`, the length of the longest run of consecutive whole numbers, in O(n). So don't sort. Hint: begin counting only at numbers whose predecessor isn't there.
+[[start]]
+#include "map.h"
+
+int longest_run(const int a[], int n) {
+    return 0;
+}
+[[tests]]
+longest_run((int[]){4, 1, 100, 3, 2}, 5) == 4
+longest_run((int[]){1}, 0) == 0
+longest_run((int[]){5, 5, 6}, 3) == 2
+do: static int many[4000]; for (int i = 0; i < 4000; i++) many[i] = (i * 7) % 4000;
+longest_run(many, 4000) == 4000
+avoid: qsort
+[[sol]]
+#include "map.h"
+
+int longest_run(const int a[], int n) {
+    static Map there;
+    there = (Map){0};
+    for (int i = 0; i < n; i++) map_set(&there, a[i], 1);
+    int best = 0;
+    for (int i = 0; i < n; i++) {
+        if (map_has(&there, a[i] - 1)) continue;
+        int end = a[i];
+        while (map_has(&there, end + 1)) end++;
+        if (end - a[i] + 1 > best) best = end - a[i] + 1;
+    }
+    return best;
+}
+---
+It looks like a nested loop, but the inner one only runs from the beginning of each run. If no number appears twice, each is visited once overall, so it's O(n).
 [[/try]]
 
 [[try Challenge | How many stretches?]]
@@ -509,18 +1119,45 @@ def count_stretches(numbers, target):
         count += seen[total - target]
         seen[total] += 1
     return count
+[[C]]
+Write `count_stretches(a, n, target)`: how many stretches of neighbouring items have exactly this sum? The numbers may be negative.
+[[start]]
+#include "map.h"
+
+int count_stretches(const int a[], int n, int target) {
+    return 0;
+}
+[[tests]]
+count_stretches((int[]){1, 1, 1}, 3, 2) == 2
+count_stretches((int[]){3, 4, 7, 2, -3, 1, 4, 2}, 8, 7) == 4
+count_stretches((int[]){0, 0}, 2, 0) == 3
+[[sol]]
+#include "map.h"
+
+int count_stretches(const int a[], int n, int target) {
+    static Map seen;
+    seen = (Map){0};
+    map_set(&seen, 0, 1);
+    int total = 0, count = 0;
+    for (int i = 0; i < n; i++) {
+        total += a[i];
+        count += map_get(&seen, total - target);
+        map_set(&seen, total, map_get(&seen, total) + 1);
+    }
+    return count;
+}
 [[/try]]
 
 [[sum: Ask yourself: what do I want to look up instantly? | The key decides what belongs together | Sets do intersections and differences | Hash tables know no order]]
 === checkpoint-3 | Checkpoint | Questions on the whole chapter | 10+5 | flag
-Hash tables are behind dictionaries, sets, databases and caches. Do you know how they tick?
+Hash tables are behind dictionaries, databases and caches. Do you know how they tick?
 
 [[quiz]]
 How does a hash table find a key? || It sorts the keys | It looks at all of them | *It calculates the bucket from the key | It asks the operating system || hash(key) mod number of buckets.
 What is a collision? || An error in the program | *Two keys land in the same bucket | A key that's missing | Two equal keys || With chaining, the bucket simply holds both.
 Why must the key itself be stored, too? || For printing | *To tell apart keys in the same bucket | It needn't be | For sorting || The bucket alone isn't unique.
 What happens when the load factor gets too large? || Keys are deleted | *The table gets more buckets and all keys are distributed anew | It gets slower for good | An error || Just as with the dynamic array.
-Why can't a list be a dictionary key? || It's too long | *It could change, and then its bucket would be wrong | Lists have no length | It can || Use a tuple.
+Why must a key not change while it's in the table? || It would get longer | *Its bucket would no longer be the right one | The table would have to be sorted | It may || The value would still be inside, but nobody could find it.
 Which question is a hash table bad at? || Is x there? | How often does x occur? | *What's the smallest key? | Which value belongs to x? || It has no order.
 What's the worst case for a lookup? || O(1) | O(log n) | *O(n) | O(n²) || If all keys are in one bucket.
 + 23 people: a shared birthday is || impossible | 6% likely | *more likely than not | certain || That's why collisions come much earlier than expected.

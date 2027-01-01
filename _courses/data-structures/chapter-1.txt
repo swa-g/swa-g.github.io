@@ -2,7 +2,7 @@
 === cost-of-an-operation | What does it cost? | Count steps, not seconds | 30+10 | scale
 A phone book with a million names. Ask for page 300, and you have it at once. Ask who has the number 555-0147, and you read for days. The data is the same. What's different is the *question*, and how well the order of the data fits it.
 
-That's what this course is about. You should know Python up to classes, as in Python Fundamentals.
+That's what this course is about. All code is here twice, in **C** and in **Python**. Choose with the switch at the top or on any piece of code, and change as often as you like. For C you should know pointers, structs and `malloc`, as in the C course up to Chapter 6. For Python, classes are enough, as in Python Fundamentals.
 
 [[goals: Describe cost with O(1), O(log n), O(n) and O(n²) | Read the cost off a piece of code | Tell the worst case from the average]]
 
@@ -27,6 +27,19 @@ for i in range(n):
     for j in range(i):
         steps += 1
 print(steps)
+[[opts]]
+100 | *45 | 55 || 0 + 1 + 2 + … + 9 = 45. In general that's n(n − 1)/2, which is O(n²) because the half doesn't matter.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int steps = 0, n = 10;
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < i; j++) steps++;
+    }
+    printf("%d\n", steps);
+    return 0;
+}
 [[opts]]
 100 | *45 | 55 || 0 + 1 + 2 + … + 9 = 45. In general that's n(n − 1)/2, which is O(n²) because the half doesn't matter.
 [[/predict]]
@@ -69,11 +82,32 @@ def halvings(n):
     return count
 ---
 A million items, and only 19 steps. That's why every structure that halves its data at each step is so strong.
+[[C]]
+[[start]]
+int halvings(int n) {
+    return n;
+}
+[[tests]]
+halvings(1) == 0
+halvings(8) == 3
+halvings(1000) == 9
+halvings(1000000) == 19
+[[sol]]
+int halvings(int n) {
+    int count = 0;
+    while (n > 1) {
+        n /= 2;
+        count++;
+    }
+    return count;
+}
+---
+A million items, and only 19 steps. That's why every structure that halves its data at each step is so strong.
 [[/try]]
 
 [[sum: We count how the number of steps grows with n | One after the other adds, nested multiplies | Constant factors are left out | Worst case, average and amortised are different promises]]
 === arrays | Arrays | Boxes side by side | 35+10 | memory
-A Python list is an **array** inside: a row of equally large boxes, directly side by side in memory. This simple arrangement explains everything a list is good and bad at.
+An **array** is a row of equally large boxes, directly side by side in memory. {{In C you've used them from the beginning ^ A Python list is one inside}}. This simple arrangement explains everything it's good and bad at.
 
 [[goals: Explain why access by position is O(1) | Say which operations move items | Build a growing array yourself]]
 
@@ -89,18 +123,41 @@ for n in (1_000, 10_000, 100_000):
     end = timeit.timeit(lambda: (data.append(0), data.pop()), number=300) / 300
     front = timeit.timeit(lambda: (data.insert(0, 0), data.pop(0)), number=300) / 300
     print(f"{n:>7} items   end {end * 1e6:6.2f} µs   front {front * 1e6:8.2f} µs")
+[[C]]
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+static int data[100001];
+
+double micros(clock_t t, int n) { return 1e6 * (double)(clock() - t) / CLOCKS_PER_SEC / n; }
+
+int main(void) {
+    for (int n = 1000; n <= 100000; n *= 10) {
+        clock_t t = clock();
+        for (volatile int k = 0; k < 1000000; k++) data[n] = k;      // put one at the end
+        double end = micros(t, 1000000);
+        t = clock();
+        for (int k = 0; k < 2000; k++) {                             // put one at the front
+            memmove(data + 1, data, n * sizeof *data);
+            data[0] = k;
+        }
+        printf("%7d items   end %.3f us   front %7.3f us\n", n, end, micros(t, 2000));
+    }
+    return 0;
+}
 [[/run]]
 
-| Operation on a list | Cost
+| Operation | Cost
 | `a[i]`, `a[i] = x` | O(1)
-| `a.append(x)`, `a.pop()` | O(1), amortised
-| `a.insert(0, x)`, `a.pop(0)`, `del a[i]` | O(n)
-| `x in a`, `a.index(x)` | O(n)
+| {{add or remove at the end ^ `a.append(x)`, `a.pop()`}} | O(1), amortised
+| {{insert or remove at the front or in the middle, with `memmove` ^ `a.insert(0, x)`, `a.pop(0)`, `del a[i]`}} | O(n)
+| {{look for a value ^ `x in a`, `a.index(x)`}} | O(n)
 
-[[check: Which loop is O(n²)? || for x in a: b.append(x) | *for x in a: b.insert(0, x) | for i in range(len(a)): a[i] += 1 || Each insert at the front moves all earlier items. n times up to n moves. Append everything and then reverse.]]
+[[check: Which loop is O(n²)? || Put n items at the end, one by one | *Put n items at the front, one by one | Add 1 to each of n items || Each insert at the front moves all earlier items. n times up to n moves. Put them all at the end, and then reverse.]]
 
 ## How can an array grow?
-The boxes behind the last one may belong to somebody else. So the list reserves more than it needs. When the reserve is used up, it gets a larger area and **copies everything**. That's expensive, but the new area is a good deal larger, so it happens rarely:
+The boxes behind the last one may belong to somebody else. So a growing array reserves more than it needs. When the reserve is used up, it gets a larger area and **copies everything**. That's expensive, but the new area is a good deal larger, so it happens rarely:
 
 [[run Count the copies]]
 class DynamicArray:
@@ -124,6 +181,39 @@ for n in range(1, 1025):
     a.append(n)
     if n in (1, 2, 4, 5, 8, 9, 1024):
         print(n, "items, capacity", len(a.boxes), ", copies so far", a.copies)
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct { int *boxes; int size, capacity; long copies; } Array;
+
+void append(Array *a, int x) {
+    if (a->size == a->capacity) {                       // full
+        int bigger = a->capacity ? 2 * a->capacity : 1;
+        int *boxes = malloc(bigger * sizeof *boxes);    // twice the space
+        if (boxes == NULL) exit(1);
+        for (int i = 0; i < a->size; i++) {
+            boxes[i] = a->boxes[i];
+            a->copies++;
+        }
+        free(a->boxes);
+        a->boxes = boxes;
+        a->capacity = bigger;
+    }
+    a->boxes[a->size++] = x;
+}
+
+int main(void) {
+    Array a = {0};
+    for (int n = 1; n <= 1024; n++) {
+        append(&a, n);
+        if (n <= 2 || n == 4 || n == 5 || n == 8 || n == 9 || n == 1024) {
+            printf("%d items, capacity %d, copies so far %ld\n", n, a.capacity, a.copies);
+        }
+    }
+    free(a.boxes);
+    return 0;
+}
 [[/run]]
 
 With 1,024 appends there were 1,023 copies, so about **one** per append. Although a single append can cost n steps, the average over all of them is constant. That's what *amortised O(1)* means.
@@ -139,10 +229,38 @@ for n in range(40):
         last = sys.getsizeof(a)
         print(n, "items:", last, "bytes")
     a.append(n)
+[[C]]
+#include <stdio.h>
+
+long copies(int n, double factor, int plus) {
+    long capacity = 1, copied = 0;
+    for (long size = 0; size < n; size++) {
+        if (size == capacity) {
+            copied += size;
+            capacity = (long)(capacity * factor) + plus;
+        }
+    }
+    return copied;
+}
+
+int main(void) {
+    int n = 100000;
+    printf("always 10 more: %9ld copies\n", copies(n, 1, 10));
+    printf("factor 1.125:   %9ld\n", copies(n, 1.125, 6));
+    printf("factor 1.5:     %9ld\n", copies(n, 1.5, 1));
+    printf("factor 2:       %9ld\n", copies(n, 2, 0));
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
+[[in c]]
+[[myth: realloc makes the block longer, so nothing is copied. || Sometimes there's free space behind it. Usually realloc reserves a new block, copies everything and frees the old one. That's why the address may change, and why you must use its return value.]]
+[[/in]]
+
+[[in py]]
 [[myth: A Python list holds the values themselves. || It holds the addresses of the values. That's why a list can mix texts and numbers: an address always has the same size.]]
+[[/in]]
 
 ## Exercises
 [[try Warm-up | Remove without order]]
@@ -167,6 +285,27 @@ x = [10, 20, 30, 40]
 quick_delete(x, 1)
 y = [5]
 quick_delete(y, 0)
+[[C]]
+If the order doesn't matter, you can delete in O(1): put the last item into the gap, and make the array one shorter. Write `quick_delete(a, n, i)`, which changes the length through the pointer n.
+[[start]]
+#include "show.h"
+
+void quick_delete(int a[], int *n, int i) {
+    for (int k = i; k + 1 < *n; k++) a[k] = a[k + 1];
+    (*n)--;
+}
+[[tests]]
+do: int x[] = {10, 20, 30, 40}, n = 4; quick_delete(x, &n, 1);
+show(x, n) == "[10, 40, 30]"
+do: int y[] = {5}, m = 1; quick_delete(y, &m, 0);
+m == 0
+[[sol]]
+#include "show.h"
+
+void quick_delete(int a[], int *n, int i) {
+    (*n)--;
+    a[i] = a[*n];
+}
 [[/try]]
 
 [[try Core | Remove in place]]
@@ -199,6 +338,40 @@ y = [1, 2]
 compact(y, 9)
 ---
 `remove` searches and moves every time, which makes O(n²). Two positions in one array is a pattern that you'll meet often.
+[[C]]
+Write `compact(a, n, bad)`. It removes all occurrences of `bad` from the array itself, in O(n) in total and without a second array, and returns the new length. Idea: one position reads, the other one writes.
+[[start]]
+#include "show.h"
+#include <string.h>
+
+int compact(int a[], int n, int bad) {
+    for (int i = 0; i < n; i++) {
+        if (a[i] == bad) {
+            memmove(a + i, a + i + 1, (n - i - 1) * sizeof *a);
+            n--;
+            i--;
+        }
+    }
+    return n;
+}
+[[tests]]
+do: int x[] = {0, 3, 0, 5, 0}; int n = compact(x, 5, 0);
+show(x, n) == "[3, 5]"
+do: int y[] = {1, 2}; int m = compact(y, 2, 9);
+show(y, m) == "[1, 2]"
+avoid: memmove
+[[sol]]
+#include "show.h"
+
+int compact(int a[], int n, int bad) {
+    int write = 0;
+    for (int read = 0; read < n; read++) {
+        if (a[read] != bad) a[write++] = a[read];
+    }
+    return write;
+}
+---
+`memmove` at each hit moves the rest again and again, which makes O(n²). Two positions in one array is a pattern that you'll meet often.
 [[/try]]
 
 [[try Core | Shrink again]]
@@ -264,6 +437,63 @@ for n in range(8):
 out = [a.pop() for _ in range(6)]
 ---
 Why not halve as soon as half of it is empty? Then append, pop, append, pop at exactly this limit would copy everything each time.
+[[C]]
+Add `pop` to the array. It stores the last item in `*x` and returns true. If then no more than a quarter of the space is used, it halves the capacity (but never below 1). For an empty array it returns false.
+[[start]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+typedef struct { int *boxes; int size, capacity; } Array;
+
+void resize(Array *a, int capacity) {
+    int *p = realloc(a->boxes, capacity * sizeof *p);
+    if (p == NULL) exit(1);
+    a->boxes = p;
+    a->capacity = capacity;
+}
+
+void append(Array *a, int x) {
+    if (a->size == a->capacity) resize(a, a->capacity ? 2 * a->capacity : 1);
+    a->boxes[a->size++] = x;
+}
+
+bool pop(Array *a, int *x) {
+    return false;
+}
+[[tests]]
+do: Array a = {0}; for (int n = 0; n < 8; n++) append(&a, n); int x = -1, out = 0; for (int k = 0; k < 6; k++) { pop(&a, &x); out = 10 * out + x; }
+out == 765432
+a.size == 2
+a.capacity == 4
+(pop(&a, &x) && pop(&a, &x) && x == 0)
+!pop(&a, &x)
+a.capacity == 1
+[[sol]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+typedef struct { int *boxes; int size, capacity; } Array;
+
+void resize(Array *a, int capacity) {
+    int *p = realloc(a->boxes, capacity * sizeof *p);
+    if (p == NULL) exit(1);
+    a->boxes = p;
+    a->capacity = capacity;
+}
+
+void append(Array *a, int x) {
+    if (a->size == a->capacity) resize(a, a->capacity ? 2 * a->capacity : 1);
+    a->boxes[a->size++] = x;
+}
+
+bool pop(Array *a, int *x) {
+    if (a->size == 0) return false;
+    *x = a->boxes[--a->size];
+    if (a->capacity > 1 && a->size <= a->capacity / 4) resize(a, a->capacity / 2);
+    return true;
+}
+---
+Why not halve as soon as half of it is empty? Then append, pop, append, pop at exactly this limit would copy everything each time.
 [[/try]]
 
 [[sum: An array is a row of equal boxes, so position i is found by calculation | Inserting or deleting at the front moves everything | Doubling the space makes append O(1) on average | Without order, deleting is O(1)]]
@@ -287,16 +517,34 @@ node = a
 while node is not None:
     print(node.value)
     node = node.next
+[[C]]
+#include <stdio.h>
+
+typedef struct node {
+    char value;
+    struct node *next;
+} Node;
+
+int main(void) {
+    Node c = {'C', NULL};
+    Node b = {'B', &c};
+    Node a = {'A', &b};
+
+    for (Node *node = &a; node != NULL; node = node->next) {
+        printf("%c\n", node->value);
+    }
+    return 0;
+}
 [[/run]]
 
-**Step through it** and look at the boxes: A contains B, and B contains C. In reality each node only stores the *address* of the next one. The last one points to `None`.
+**Step through it** and look at the boxes: A contains B, and B contains C. Each node only stores the *address* of the next one. The last one points to `{{NULL ^ None}}`.
 
 ## Insert without moving anything
 [[widget insertrace | Insert X into an array and into a linked list]]
 
 The array finds the place at once and then moves items. The linked list has to walk to the place, but then it changes only two arrows.
 
-[[try Core | A list class]]
+[[try Core | Your first linked list]]
 Complete the class. `push_front(x)` puts a value in front. `to_list()` returns an ordinary list. `insert_after(value, new)` puts `new` after the first node with this value; if there's none, nothing happens.
 [[start]]
 class Node:
@@ -357,6 +605,75 @@ l.insert_after(2, 2.5)
 l.insert_after(99, 0)
 ---
 `Node(new, node.next)` first points to the rest, and only then does the old node point to the new one. The other way round, the rest would be lost.
+[[C]]
+Complete the functions. `push_front(l, x)` puts a value in front. `insert_after(l, value, x)` puts x after the first node with this value; if there's none, nothing happens. `text(l)` is there already, for the tests.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { int value; struct node *next; } Node;
+typedef struct { Node *head; } List;
+
+Node *new_node(int value, Node *next) {
+    Node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    *n = (Node){value, next};
+    return n;
+}
+
+void push_front(List *l, int x) {
+
+}
+
+void insert_after(List *l, int value, int x) {
+
+}
+
+const char *text(const List *l) {
+    static char s[200];
+    int at = 0;
+    s[0] = '\0';
+    for (Node *n = l->head; n != NULL; n = n->next) at += sprintf(s + at, "%d ", n->value);
+    return s;
+}
+[[tests]]
+do: List l = {NULL}; for (int x = 3; x >= 1; x--) push_front(&l, x); insert_after(&l, 2, 25); insert_after(&l, 99, 0);
+text(&l) == "1 2 25 3 "
+do: List e = {NULL}; insert_after(&e, 1, 2);
+text(&e) == ""
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { int value; struct node *next; } Node;
+typedef struct { Node *head; } List;
+
+Node *new_node(int value, Node *next) {
+    Node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    *n = (Node){value, next};
+    return n;
+}
+
+void push_front(List *l, int x) {
+    l->head = new_node(x, l->head);
+}
+
+void insert_after(List *l, int value, int x) {
+    Node *n = l->head;
+    while (n != NULL && n->value != value) n = n->next;
+    if (n != NULL) n->next = new_node(x, n->next);
+}
+
+const char *text(const List *l) {
+    static char s[200];
+    int at = 0;
+    s[0] = '\0';
+    for (Node *n = l->head; n != NULL; n = n->next) at += sprintf(s + at, "%d ", n->value);
+    return s;
+}
+---
+`new_node(x, n->next)` first points to the rest, and only then does the old node point to the new one. The other way round, the rest would be lost.
 [[/try]]
 
 ## Delete
@@ -386,6 +703,49 @@ def show(node):
 head = Node(1, Node(2, Node(3)))
 show(remove(head, 2))
 show(remove(Node(1, Node(2)), 1))               # the first one: no special case
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+Node *node(int value, Node *next) {
+    Node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    *n = (Node){value, next};
+    return n;
+}
+
+Node *delete(Node *head, int value) {
+    Node dummy = {0, head};
+    Node *before = &dummy;
+    while (before->next != NULL) {
+        if (before->next->value == value) {
+            Node *gone = before->next;
+            before->next = gone->next;            // point past it
+            free(gone);
+            break;
+        }
+        before = before->next;
+    }
+    return dummy.next;
+}
+
+void show(Node *n) {
+    for (; n != NULL; n = n->next) printf("%d -> ", n->value);
+    printf("NULL\n");
+}
+
+int main(void) {
+    Node *head = node(1, node(2, node(3, NULL)));
+    head = delete(head, 2);
+    show(head);
+    head = delete(head, 1);                       // the first one: no special case
+    show(head);
+    head = delete(head, 3);
+    show(head);
+    return 0;
+}
 [[/run]]
 
 ## A fair comparison
@@ -398,12 +758,12 @@ show(remove(Node(1, Node(2)), 1))               # the first one: no special case
 
 The last row surprises many people. Processors load neighbouring memory in advance. An array profits from that, a linked list doesn't.
 
-[[check: When is a linked list really the better choice? || For access by position | *If you often insert or remove at places that you already hold | Always, it's more modern || For example in a cache, as you'll see in the last chapter. In everyday Python, list and deque are almost always enough.]]
+[[check: When is a linked list really the better choice? || For access by position | *If you often insert or remove at places that you already hold | Always, it's more modern || For example in a cache, as you'll see in the last chapter. In everyday programs, a growing array is almost always enough.]]
 
 [[myth: Inserting into a linked list is O(1). || Only if you're already there. Finding the place costs O(n). People like to forget that.]]
 
 [[deep Both directions]]
-In a **doubly** linked list, every node also knows the one before it. Then a node can be removed in O(1) without looking for its predecessor: `node.prev.next = node.next` and `node.next.prev = node.prev`. With a dummy node at both ends, no special case is left. Python's `collections.deque` is a doubly linked list of small arrays. It combines both advantages.
+In a **doubly** linked list, every node also knows the one before it. Then a node can be removed in O(1) without looking for its predecessor: {{`n->prev->next = n->next;` and `n->next->prev = n->prev;` ^ `node.prev.next = node.next` and `node.next.prev = node.prev`}}. With a dummy node at both ends, no special case is left. Python's `collections.deque` is a doubly linked list of small arrays. It combines both advantages.
 [[/deep]]
 
 ## Exercises
@@ -440,6 +800,53 @@ def values(node):                # a helper for the tests
     return [] if node is None else [node.value] + values(node.next)
 ---
 Step through your solution. Most mistakes come from overwriting `node.next` before you've saved the rest.
+[[C]]
+[[start]]
+#include <stdio.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+Node *reverse(Node *head) {
+    return head;
+}
+
+const char *text(const Node *n) {     // a helper for the tests
+    static char s[200];
+    int at = 0;
+    s[0] = '\0';
+    for (; n != NULL; n = n->next) at += sprintf(s + at, "%d ", n->value);
+    return s;
+}
+[[tests]]
+do: Node c = {3, NULL}, b = {2, &c}, a = {1, &b}, one = {1, NULL};
+text(reverse(&a)) == "3 2 1 "
+text(reverse(&one)) == "1 "
+reverse(NULL) == NULL
+[[sol]]
+#include <stdio.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+Node *reverse(Node *head) {
+    Node *before = NULL, *node = head;
+    while (node != NULL) {
+        Node *after = node->next;
+        node->next = before;
+        before = node;
+        node = after;
+    }
+    return before;
+}
+
+const char *text(const Node *n) {     // a helper for the tests
+    static char s[200];
+    int at = 0;
+    s[0] = '\0';
+    for (; n != NULL; n = n->next) at += sprintf(s + at, "%d ", n->value);
+    return s;
+}
+---
+Draw the boxes and arrows on paper and go through it line by line. Most mistakes come from overwriting `node->next` before you've saved the rest.
 [[/try]]
 
 [[try Challenge | Is there a circle?]]
@@ -481,6 +888,40 @@ ring = Node("a", b)
 c.next = b
 ---
 In the circle, the fast one catches up by one step each round, so it can't miss the slow one. This is Floyd's algorithm. A set of visited nodes works too, but it needs O(n) memory.
+[[C]]
+[[start]]
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+bool has_circle(const Node *head) {
+    return false;
+}
+[[tests]]
+do: Node z = {3, NULL}, y = {2, &z}, x = {1, &y}; Node c = {3, NULL}, b = {2, &c}, a = {1, &b}; c.next = &b;
+!has_circle(&x)
+has_circle(&a)
+!has_circle(NULL)
+do: Node self = {1, NULL}; self.next = &self;
+has_circle(&self)
+[[sol]]
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+bool has_circle(const Node *head) {
+    const Node *slow = head, *fast = head;
+    while (fast != NULL && fast->next != NULL) {
+        slow = slow->next;
+        fast = fast->next->next;
+        if (slow == fast) return true;
+    }
+    return false;
+}
+---
+In the circle, the fast one catches up by one step each round, so it can't miss the slow one. This is Floyd's algorithm. Remembering all visited nodes works too, but it needs O(n) memory.
 [[/try]]
 
 [[sum: A node holds a value and the address of the next node | Inserting and deleting changes arrows, and nothing moves | Finding a place costs O(n) | A dummy node at the front removes special cases]]
@@ -489,10 +930,10 @@ Boxes side by side, or notes with arrows: these are the two basic ways to lay ou
 
 [[quiz]]
 Two nested loops over n items each: what's the cost? || O(n) | O(2n) | *O(n²) | O(log n) || Nested loops multiply.
-Why is a[i] O(1) in an array? || Python remembers it | *The address is calculated directly | The array is sorted | i is small || Start plus i times the size of a box.
+Why is a[i] O(1) in an array? || The computer remembers it | *The address is calculated directly | The array is sorted | i is small || Start plus i times the size of a box.
 What does amortised O(1) mean for append? || Every append is equally fast | *Single ones are expensive, but the average is constant | It's an estimate | Only the first one is fast || Copying happens rarely enough.
 Which operation is O(1) in a linked list and O(n) in an array? || Read position i | *Insert at the front | Find a value | Count the items || Only one arrow changes.
-What must you not do when you insert after a node? || Make a new node | *Change its arrow before the new node points to the rest | Use a loop | Use None || Otherwise the rest of the list is lost.
+What must you not do when you insert after a node? || Make a new node | *Change its arrow before the new node points to the rest | Use a loop | Use a null pointer || Otherwise the rest of the list is lost.
 What's a dummy node for? || It stores the length | *It saves the special case of the first node | It marks the end | For speed || Every real node then has one before it.
 n rises from 1,000 to 1,000,000. How many more steps does O(log n) need? || 1,000 times as many | *About 10 more | The same | A million more || log₂ of 1,000 is 10, and of a million 20.
 + Why is reading an array faster than reading a linked list, although both are O(n)? || It isn't | *Neighbours in memory are loaded together | Arrays are sorted | Lists are newer || The processor's cache likes neighbours.

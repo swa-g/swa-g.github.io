@@ -19,10 +19,12 @@ bad = n = 0
 for folder in [d.name for d in HERE.iterdir() if (d / "course.json").exists() and (not want or d.name in want)]:
     conf = json.loads((HERE / folder / "course.json").read_text()); lim = conf.get("py", {}).get("limit", 400)
     if conf.get("lang"): continue
+    B.LANG["two"] = "langs" in conf
     for ch in B.load(folder):
         for s in ch["stops"]:
             B.BLOCKS.clear(); html = B.lesson_html(folder, s)
             for b in B.BLOCKS:
+                if b["lang"]: continue          # C and C++ are checked by browser_check.py
                 n += 1; w = "%s %s %s" % (s["id"], b["kind"], b.get("name", b["code"].split("\n")[0][:40]))
                 if b["kind"] == "try":
                     r = run(do="check", src=b["sol"], tests=b["tests"], car=b["maps"], files=b.get("files"), limit=lim)["rows"]

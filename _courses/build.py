@@ -22,6 +22,9 @@
 - Deep Mode has files of its own: deep-1.txt belongs to chapter-1.txt. "=== id" with the id of a lesson adds an "In depth" part before its key points
   (usually several [[deep Title]] blocks; the time is estimated). "=== new-id | Title | description | 0 | icon | after:id" is a lesson that only Deep Mode has.
   For a checkpoint: more quiz questions, one per line.
+- Courses with "langs" in course.json show their code in C or Python, as the student likes (C comes first). A block holds the Python version, then a line [[C]],
+  then the C version: the whole block again without its title. In a [[try]] the C version may start with a task text of its own.
+  Text for one language: {{C text ^ Python text}} in a line, or [[in c]] ... [[/in]] and [[in py]] ... [[/in]] for whole paragraphs.
 - Looks: assets/courses.css     Saved progress, quick checks, quiz: assets/courses.js
 - Interactive tools: assets/course-widgets.js and assets/courses.js
 - GitHub Pages does not serve folders that start with "_", so this folder stays off the website.
@@ -33,7 +36,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "16"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "17"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -119,6 +122,15 @@ def items(s):
     return "".join("<li>%s</li>" % x.strip() for x in s.split(" | "))
 
 
+def marks(t):
+    """{{C text ^ Python text}}: marked first, so that the rest of the text is read normally; say() makes two spans of it."""
+    return re.sub(r"\{\{([^{}^\n]*?) ?\^ ?([^{}\n]*?)\}\}", "\x03\\1\x04\\2\x05", t)
+
+
+def say(h):
+    return re.sub("\x03([^\x04]*)\x04([^\x05]*)\x05", r'<span class="l-c">\1</span><span class="l-py">\2</span>', h)
+
+
 def cut(t, sep):
     """Split at sep, but not inside `code` or <code>."""
     safe = re.sub(r"`[^`\n]*`|<code>.*?</code>", lambda m: m.group(0).replace("|", "\x01"), t)
@@ -195,15 +207,35 @@ def cities(t):
     return [[r.strip() for r in m.strip().split("\n")] for m in re.split(r"\n\s*\n", t.strip())]
 
 
-LANG = {"lang": "", "traces": set()}      # language of the course that is being built; recorded step views (trace.py)
+LANG = {"lang": "", "traces": set(), "two": False}      # language of the course that is being built; recorded step views (trace.py)
 
 
 def files_in(p):
-    return {k[5:]: v + "\n" for k, v in p.items() if k.startswith("file ")} or None
+    """The files of a block. show.h, map.h and the like lie in this folder and come along by themselves."""
+    files = {k[5:]: v + "\n" for k, v in p.items() if k.startswith("file ")}
+    for n in re.findall(r'^#include "(\w+\.h)"', "\n".join(p.values()), flags=re.M):
+        if n not in files and (SRC / n).exists():
+            files[n] = (SRC / n).read_text(encoding="utf-8")
+    return files or None
 
 
-def pybox(code, tests=None, maps=None, files=None, flag=""):
-    STOP["n"] += 1
+SWITCH = '<div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div>'
+
+
+def two(c, py):
+    return '<div class="l-c">%s</div><div class="l-py">%s</div>' % (c, py)
+
+
+def versions(body):
+    """The Python and the C version of a block. The second one is missing in courses with one language."""
+    py, _, c = body.partition("\n[[C]]\n")
+    return py, c
+
+
+def pybox(code, tests=None, maps=None, files=None, flag="", lang=None):
+    second = lang is not None
+    lang = LANG["lang"] if lang is None else lang
+    STOP["n"] += not second
     data = {"code": code}
     if tests:
         data["tests"] = tests
@@ -213,48 +245,71 @@ def pybox(code, tests=None, maps=None, files=None, flag=""):
         data["files"] = files
     if flag == "pytest":
         data["pytest"] = True
-    if LANG["lang"]:
-        h = hashlib.sha1((LANG["lang"] + "\0" + code.strip("\n")).encode()).hexdigest()[:16]
+    if lang:
+        h = hashlib.sha1((lang + "\0" + code.strip("\n")).encode()).hexdigest()[:16]
         f = SRC / "traces" / (h + ".json")
         if not tests and f.exists() and '{"none"' not in f.read_text()[:8]:
             data["steps"] = h
             LANG["traces"].add(f)
-    return '<div class="py" data-key="%s-%d"><script type="application/json">%s</script><noscript><pre>%s</pre></noscript></div>' % (
-        STOP["id"], STOP["n"], json.dumps(data, ensure_ascii=False).replace("</", "<\\/"), html.escape(code))
+    return '<div class="py"%s data-key="%s-%s%d"><script type="application/json">%s</script><noscript><pre>%s</pre></noscript></div>' % (
+        ' data-lang="%s"' % lang if LANG["two"] else "", STOP["id"], "c-" if second else "", STOP["n"], json.dumps(data, ensure_ascii=False).replace("</", "<\\/"), html.escape(code))
 
 
-def pycode(code, kind=""):
-    return '<pre class="pycode%s">%s</pre>' % (" plain" if kind else "", html.escape(code.strip("\n"), quote=False))
+def pycode(code, kind="", lang=""):
+    return '<pre class="pycode%s"%s>%s</pre>' % (" plain" if kind else "", ' data-lang="%s"' % lang if LANG["two"] else "", html.escape(code.strip("\n"), quote=False))
 
 
 def b_run(title, body):
-    p = parts(body, ["maps", "start"])
     title, _, flag = [x.strip() for x in title.partition("|")]
-    code, maps = (p["start"] if "start" in p else p[""]), cities(p["maps"]) if "maps" in p else None
-    BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": code, "maps": maps, "files": files_in(p), "flag": flag})
-    return '<div class="widget">%s%s</div>' % ("<h3>%s</h3>" % inline(title) if title else "", pybox(code, None, maps, files_in(p), flag))
+    def box(body, lang=None):
+        m = re.match(r"\[\[\| (\w+)\]\]\n", body)          # the C version may have a flag of its own: [[| error]]
+        f, body = (m.group(1), body[m.end():]) if m else (flag, body)
+        p = parts(body, ["maps", "start"])
+        code, maps = (p["start"] if "start" in p else p[""]), cities(p["maps"]) if "maps" in p else None
+        BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": code, "maps": maps, "files": files_in(p), "flag": "" if f == "none" else f, "lang": LANG["lang"] if lang is None else lang})
+        return pybox(code, None, maps, files_in(p), "" if f == "none" else f, lang)
+    py, c = versions(body)
+    h = box(py)
+    return '<div class="widget">%s%s%s</div>' % (SWITCH if c else "", "<h3>%s</h3>" % inline(title) if title else "", two(box(c, "c"), h) if c else h)
 
 
 def b_try(title, body):
-    p = parts(body, ["maps", "start", "tests", "sol"])
     level, _, name = [x.strip() for x in title.partition("|")]
-    maps = cities(p["maps"]) if "maps" in p else None
-    sol, _, why = p["sol"].partition("\n---")
-    BLOCKS.append({"stop": STOP["id"], "kind": "try", "code": p.get("start", ""), "tests": p["tests"], "sol": sol, "maps": maps, "files": files_in(p), "flag": "", "name": name})
-    h = '<div class="ex"><small class="lvl">%s</small><h3>%s</h3>%s%s<details><summary>Show solution</summary><div>%s%s</div></details></div>' % (
-        level, inline(name), md(p[""]), pybox(p.get("start", ""), p["tests"], maps, files_in(p)), pycode(sol), md(why) if why.strip() else "")
+    def box(body, lang=None):
+        p = parts(body, ["maps", "start", "tests", "sol"])
+        maps = cities(p["maps"]) if "maps" in p else None
+        sol, _, why = p["sol"].partition("\n---")
+        BLOCKS.append({"stop": STOP["id"], "kind": "try", "code": p.get("start", ""), "tests": p["tests"], "sol": sol, "maps": maps, "files": files_in(p), "flag": "", "name": name, "lang": LANG["lang"] if lang is None else lang})
+        return p[""], pybox(p.get("start", ""), p["tests"], maps, files_in(p), lang=lang), pycode(sol, lang=lang or "") + (md(why) if why.strip() else "")
+    py, c = versions(body)
+    task, run, sol = box(py)
+    task = md(task)
+    if c:
+        t2, r2, s2 = box(c, "c")
+        task, run, sol = two(md(t2), task) if t2.strip() else task, two(r2, run), two(s2, sol)
+    h = '<div class="ex"><small class="lvl">%s</small>%s<h3>%s</h3>%s%s<details><summary>Show solution</summary><div>%s</div></details></div>' % (level, SWITCH if c else "", inline(name), task, run, sol)
     return deeper("A challenge: " + name, h) if level == "Challenge" else h
 
 
 def b_predict(_, body):
-    code, rest = body.strip("\n").split("\n[[opts]]\n")
-    opts, why = cut(rest, "||")
-    opts = cut(opts, " | ")
-    right = [i for i, o in enumerate(opts) if o.startswith("*")]
-    assert len(right) == 1, "predict needs one right answer: " + rest
-    BLOCKS.append({"stop": STOP["id"], "kind": "predict", "code": code, "want": opts[right[0]].lstrip("*").replace("`", ""), "flag": "", "maps": None})
-    return '<div class="check" data-a="%d"><p><b>What does it print?</b> Decide before you choose.</p>%s<div class="opts">%s</div><p class="why" aria-live="polite" hidden>%s</p></div>' % (
-        right[0], pycode(code), "".join('<button type="button">%s</button>' % inline(o.lstrip("*")) for o in opts), inline(why))
+    def box(body, lang=None):
+        code, rest = body.strip("\n").split("\n[[opts]]\n")
+        opts, why = cut(rest, "||")
+        opts = cut(opts, " | ")
+        right = [i for i, o in enumerate(opts) if o.startswith("*")]
+        assert len(right) == 1, "predict needs one right answer: " + rest
+        BLOCKS.append({"stop": STOP["id"], "kind": "predict", "code": code, "want": opts[right[0]].lstrip("*").replace("`", ""), "flag": "", "maps": None, "files": files_in({"": code}), "lang": LANG["lang"] if lang is None else lang})
+        return '<div class="check" data-a="%d">%s<p><b>What does it print?</b> Decide before you choose.</p>%s<div class="opts">%s</div><p class="why" aria-live="polite" hidden>%s</p></div>' % (
+            right[0], SWITCH if c else "", pycode(code, lang=lang or ""), "".join('<button type="button">%s</button>' % inline(o.lstrip("*")) for o in opts), inline(why))
+    py, c = versions(body)
+    h = box(py)
+    return two(box(c, "c"), h) if c else h
+
+
+def b_code(kind, body):
+    py, c = versions(body)
+    h = pycode(py, kind)
+    return '<div class="both">%s%s</div>' % (SWITCH, two(pycode(c, kind, "c"), h)) if c else h
 
 
 def b_order(title, body):
@@ -272,7 +327,7 @@ def b_quiz(_, body):
         opts = cut(opts, " | ")
         right = [i for i, o in enumerate(opts) if o.startswith("*")]
         assert len(right) == 1, "a question needs one right answer: " + q
-        qs.append([inline(q).replace("\\n", "\n"), [inline(o.lstrip("*")) for o in opts], right[0], inline(why), deep])
+        qs.append([say(inline(q)).replace("\\n", "\n"), [say(inline(o.lstrip("*"))) for o in opts], right[0], say(inline(why)), deep])
     return '<div class="quiz" data-widget="quiz"><script type="application/json">%s</script></div>' % json.dumps(qs, ensure_ascii=False).replace("</", "<\\/")
 
 
@@ -293,7 +348,7 @@ def md(s, lead=False):
         kept.append(h)
         return "\n\n\x00%d\x00\n\n" % (len(kept) - 1)
     fn = {"run": b_run, "try": b_try, "predict": b_predict, "order": b_order, "quiz": b_quiz, "ex": b_ex,
-          "deep": lambda t, b: deeper(t, md(b)), "hint": lambda t, b: '<details class="hint"><summary>%s</summary><div>%s</div></details>' % (inline(t or "Hint"), md(b)), "code": lambda t, b: pycode(b, t), "example": lambda t, b: '<div class="example"><h3>%s</h3>%s</div>' % (inline(t), md(b))}
+          "deep": lambda t, b: deeper(t, md(b)), "hint": lambda t, b: '<details class="hint"><summary>%s</summary><div>%s</div></details>' % (inline(t or "Hint"), md(b)), "code": b_code, "in": lambda t, b: '<div class="l-%s">%s</div>' % (t, md(b)), "example": lambda t, b: '<div class="example"><h3>%s</h3>%s</div>' % (inline(t), md(b))}
     s = re.sub(r"^\[\[(%s)(?: ([^\n]*?))?\]\]\n(.*?)\n\[\[/\1\]\]$" % "|".join(fn), lambda m: keep(fn[m.group(1)](m.group(2) or "", m.group(3))), s, flags=re.S | re.M)
     s = re.sub(r"\[\[widget ([\w-]+)(?: ([a-z-]+))?(?: \| ([^\]]+))?\]\]", lambda m: keep('<div class="widget" data-widget="%s"%s>%s</div>' % (m.group(1), " " + m.group(2) if m.group(2) else "", "<h3>%s</h3>" % m.group(3) if m.group(3) else "")), s)
     s = re.sub(r"^\[\[(check|myth|goals|sum|read): (.*?)\]\]$", lambda m: keep("[[%s: %s]]" % (m.group(1), inline(m.group(2), m.group(1) != "check"))), s, flags=re.M)
@@ -356,6 +411,7 @@ PAGE = '''<!DOCTYPE html>
       if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) {{ return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; }})(new Date().getHours());
       d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
       try {{ d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); }} catch (e) {{ d.setAttribute("data-mode", "light"); }}
+      try {{ d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); }} catch (e) {{ d.setAttribute("data-code", "c"); }}
     }})();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
@@ -411,8 +467,12 @@ def tiles_page(path, url, title, desc, h1, lede, tiles, back=""):
 MODE = '''<div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div>'''
 
 
+CODE = '<div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div>'
+
+
 def study_time(t):
     """Minutes that a piece of lesson text takes, in steps of five."""
+    t = re.sub(r"^\[\[C\]\]$.*?(?=^\[\[/(?:run|code|predict|try)\]\]$)", "", t, flags=re.S | re.M)
     code = r"^\[\[(run|code|predict|try|order)\b.*?^\[\[/\1\]\]$"
     words = len(re.findall(r"[^\W\d_]{2,}", re.sub(code, "", t, flags=re.S | re.M)))
     n = lambda x: len(re.findall(x, t, flags=re.M))
@@ -464,7 +524,7 @@ def load(folder):
 def lesson_html(folder, s):
     STOP.update(id=s["id"], n=0)
     if s["body"]:
-        return expand(md(s["body"], lead=True))
+        return say(expand(md(marks(s["body"]) if LANG["two"] else s["body"], lead=True)))
     return expand((SRC / folder / (s["id"] + ".html")).read_text(encoding="utf-8")).rstrip()
 
 
@@ -487,7 +547,7 @@ def tools(js, text):
 def course(folder):
     c = json.loads((SRC / folder / "course.json").read_text(encoding="utf-8"))
     chapters, url = load(folder), c["url"]
-    LANG["lang"], LANG["traces"] = c.get("lang", ""), set()
+    LANG["lang"], LANG["traces"], LANG["two"] = c.get("lang", ""), set(), "langs" in c
     out, stops = url.strip("/"), [(k, s) for k in chapters for s in k["stops"]]
     ids = [s["id"] for _, s in stops]
     assert len(set(ids)) == len(ids), "two lessons have the same id"
@@ -509,7 +569,7 @@ def course(folder):
         <span class="prog"><span class="bar"><i></i></span><span class="cnt"></span></span></button></h2>
         <div class="chbody"><div class="road"><svg class="tarmac" aria-hidden="true"></svg><div class="car" aria-hidden="true"></div><ol>{li}</ol></div>{deep}</div></section>'''.format(
             n=k["n"], t=k["title"], li="".join(li(s) for s in k["stops"]), deep=deep)
-    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops], **({"py": c["py"]} if "py" in c else {}), **({"lang": c["lang"]} if "lang" in c else {})}, ensure_ascii=False) + ";\n"
+    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops], **({"py": c["py"]} if "py" in c else {}), **({"lang": c["lang"]} if "lang" in c else {}), **({"langs": c["langs"]} if "langs" in c else {})}, ensure_ascii=False) + ";\n"
     (ROOT / out).mkdir(parents=True, exist_ok=True)
     (ROOT / out / "outline.js").write_text(outline, encoding="utf-8")
     js = '  <script src="/%s/outline.js?v=%s"></script>\n  <script src="/assets/course-widgets.js?v=%s"></script>\n  <script src="/assets/courses.js?v=%s"></script>\n' % (out, V, V, V)
@@ -519,7 +579,7 @@ def course(folder):
     <div class="wrap path">
       <div class="modebar">%s<p><span class="lo"><b>Light Mode</b> shows the essentials: %d stops, about %s. Everything extra waits under “Go deeper”.</span><span class="do"><b>Deep Mode</b> includes everything: %d stops, about %s.</span></p></div>%s
       <button type="button" class="reset" hidden>Clear my progress</button>
-    </div>''' % (crumbs(("/courses/", "Courses"), ("/courses/programming/", "Programming")), c["title"], c["intro"], MODE, len(light(al)), hours(tl(al)), len(al), hours(td(al)), boxes),
+    </div>''' % (crumbs(("/courses/", "Courses"), ("/courses/programming/", "Programming")), c["title"], c["intro"], MODE + (CODE if "langs" in c else ""), len(light(al)), hours(tl(al)), len(al), hours(td(al)), boxes),
           "c-path", ' data-course="%s"' % c["slug"], js)
 
     for i, (k, s) in enumerate(stops):
@@ -539,7 +599,7 @@ def course(folder):
       <h1>%s</h1>
 %s
       %s
-    </div>''' % (crumbs((url, c["title"])), segs, hop, k["n"], k["title"], '<span class="optl"> · optional</span>' if s["opt"] else "", MODE, s["title"], text, end),
+    </div>''' % (crumbs((url, c["title"])), segs, hop, k["n"], k["title"], '<span class="optl"> · optional</span>' if s["opt"] else "", '<div class="modes">%s%s</div>' % (CODE, MODE) if LANG["two"] else MODE, s["title"], text, end),
               "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), tools(js, text) + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
     if LANG["traces"]:
         (ROOT / out / "steps").mkdir(exist_ok=True)
@@ -547,7 +607,7 @@ def course(folder):
             f.unlink()
         for f in LANG["traces"]:
             (ROOT / out / "steps" / f.name).write_bytes(f.read_bytes())
-    LANG["lang"] = ""
+    LANG["lang"], LANG["two"] = "", False
     return chapters
 
 

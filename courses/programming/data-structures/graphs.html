@@ -21,10 +21,11 @@
       if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
       d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
       try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=16">
+  <link rel="stylesheet" href="/assets/courses.css?v=17">
 </head>
 <body data-course="data-structures" data-stop="graphs">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,7 +41,7 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="graphs" class="now "></i><i data-stop="bfs-and-dfs" class=""></i><i data-stop="union-find" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/checkpoint-5.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/bfs-and-dfs.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 6: Graphs</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 6: Graphs</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>Everything is connected</h1>
 <p class="lead">Cities and roads. People and friendships. Web pages and links. Lessons and what you need to know before them. If things have connections, and there isn't a single top, it's a <b>graph</b>.</p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Describe a situation as a graph</li><li>Store it as an adjacency list</li><li>Choose between list and matrix</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-words">The words</a></li><li><a href="#store-it">Store it</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
@@ -50,8 +51,28 @@
 <p>A tree is a special case: a connected graph without cycles. With n nodes, it has exactly n − 1 edges.</p>
 <div class="check" data-a="1"><p><b>Quick check.</b> Which is a directed graph?</p><div class="opts"><button type="button">Roads open in both directions</button><button type="button">Who follows whom on a social network</button><button type="button">Marriages</button></div><p class="why" aria-live="polite" hidden>I can follow someone who doesn't follow me.</p></div>
 <h2 id="store-it">Store it</h2>
-<p>The usual form is the <b>adjacency list</b>: a dictionary from each node to its neighbours.</p>
-<div class="widget"><h3>From edges to neighbours</h3><div class="py" data-key="graphs-1"><script type="application/json">{"code": "from collections import defaultdict\n\nedges = [(\"A\", \"B\"), (\"A\", \"C\"), (\"B\", \"D\"), (\"C\", \"D\"), (\"D\", \"E\")]\n\ndef make_graph(edges):\n    graph = defaultdict(list)\n    for a, b in edges:\n        graph[a].append(b)\n        graph[b].append(a)      # leave this out for a directed graph\n    return graph\n\ng = make_graph(edges)\nfor node in sorted(g):\n    print(node, \"->\", g[node])"}</script><noscript><pre>from collections import defaultdict
+<p>The usual form is the <b>adjacency list</b>: <span class="l-c">for each node, a list of its neighbours. Number the nodes from 0, and arrays are enough</span><span class="l-py">a dictionary from each node to its neighbours</span>.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>From edges to neighbours</h3><div class="l-c"><div class="py" data-lang="c" data-key="graphs-c-1"><script type="application/json">{"code": "#include <stdio.h>\n\ntypedef struct { int n, degree[10], to[10][10]; } Graph;\n\nvoid edge(Graph *g, int a, int b) {\n    g->to[a][g->degree[a]++] = b;\n    g->to[b][g->degree[b]++] = a;      // leave this out for a directed graph\n}\n\nint main(void) {\n    const char *edges[] = {\"AB\", \"AC\", \"BD\", \"CD\", \"DE\"};\n    Graph g = {.n = 5};\n    for (int i = 0; i < 5; i++) edge(&g, edges[i][0] - 'A', edges[i][1] - 'A');\n\n    for (int a = 0; a < g.n; a++) {\n        printf(\"%c ->\", 'A' + a);\n        for (int k = 0; k < g.degree[a]; k++) printf(\" %c\", 'A' + g.to[a][k]);\n        printf(\"\\n\");\n    }\n    return 0;\n}", "steps": "a0365d46b1584b4d"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+typedef struct { int n, degree[10], to[10][10]; } Graph;
+
+void edge(Graph *g, int a, int b) {
+    g-&gt;to[a][g-&gt;degree[a]++] = b;
+    g-&gt;to[b][g-&gt;degree[b]++] = a;      // leave this out for a directed graph
+}
+
+int main(void) {
+    const char *edges[] = {&quot;AB&quot;, &quot;AC&quot;, &quot;BD&quot;, &quot;CD&quot;, &quot;DE&quot;};
+    Graph g = {.n = 5};
+    for (int i = 0; i &lt; 5; i++) edge(&amp;g, edges[i][0] - &#x27;A&#x27;, edges[i][1] - &#x27;A&#x27;);
+
+    for (int a = 0; a &lt; g.n; a++) {
+        printf(&quot;%c -&gt;&quot;, &#x27;A&#x27; + a);
+        for (int k = 0; k &lt; g.degree[a]; k++) printf(&quot; %c&quot;, &#x27;A&#x27; + g.to[a][k]);
+        printf(&quot;\n&quot;);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="graphs-1"><script type="application/json">{"code": "from collections import defaultdict\n\nedges = [(\"A\", \"B\"), (\"A\", \"C\"), (\"B\", \"D\"), (\"C\", \"D\"), (\"D\", \"E\")]\n\ndef make_graph(edges):\n    graph = defaultdict(list)\n    for a, b in edges:\n        graph[a].append(b)\n        graph[b].append(a)      # leave this out for a directed graph\n    return graph\n\ng = make_graph(edges)\nfor node in sorted(g):\n    print(node, \"->\", g[node])"}</script><noscript><pre>from collections import defaultdict
 
 edges = [(&quot;A&quot;, &quot;B&quot;), (&quot;A&quot;, &quot;C&quot;), (&quot;B&quot;, &quot;D&quot;), (&quot;C&quot;, &quot;D&quot;), (&quot;D&quot;, &quot;E&quot;)]
 
@@ -64,16 +85,48 @@ def make_graph(edges):
 
 g = make_graph(edges)
 for node in sorted(g):
-    print(node, &quot;-&gt;&quot;, g[node])</pre></noscript></div></div>
-<p>With weights, store pairs, or a dictionary of dictionaries: <code>graph["A"]["B"] = 5</code>.</p>
+    print(node, &quot;-&gt;&quot;, g[node])</pre></noscript></div></div></div>
+<p><span class="l-c">With weights, store a second array next to <code>to</code>, with the weight of each edge. That's how <code>graph.h</code> does it, which you'll use from now on</span><span class="l-py">With weights, store pairs, or a dictionary of dictionaries: <code>graph["A"]["B"] = 5</code></span>.</p>
 <p>The alternative is the <b>matrix</b>: a table with n rows and n columns, in which a 1 stands for an edge.</p>
-<div class="scroll"><table><thead><tr><th></th><th>Adjacency list</th><th>Matrix</th></tr></thead><tbody><tr><td>memory</td><td>O(n + m)</td><td>O(n²)</td></tr><tr><td>is there an edge a–b?</td><td>O(degree), or O(1) with sets</td><td><b>O(1)</b></td></tr><tr><td>all neighbours of a</td><td><b>O(degree)</b></td><td>O(n)</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th></th><th>Adjacency list</th><th>Matrix</th></tr></thead><tbody><tr><td>memory</td><td>O(n + m)</td><td>O(n²)</td></tr><tr><td>is there an edge a–b?</td><td>O(degree), or O(1) with hash tables</td><td><b>O(1)</b></td></tr><tr><td>all neighbours of a</td><td><b>O(degree)</b></td><td>O(n)</td></tr></tbody></table></div>
 <p>(n is the number of nodes, and m the number of edges.)</p>
 <p>Almost all large graphs have few edges per node. A social network with a billion people would need a matrix with 10¹⁸ cells. So: list.</p>
-<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">graph = {1: [2, 3], 2: [1], 3: [1]}
-print(sum(len(v) for v in graph.values()) // 2)</pre><div class="opts"><button type="button">4</button><button type="button">2</button><button type="button">3</button></div><p class="why" aria-live="polite" hidden>In an undirected graph, each edge is counted at both of its ends.</p></div>
+<div class="l-c"><div class="check" data-a="1"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode" data-lang="c">#include &lt;stdio.h&gt;
+
+int main(void) {
+    int degree[] = {2, 1, 1}, sum = 0;      // 1 - 0 - 2
+    for (int i = 0; i &lt; 3; i++) sum += degree[i];
+    printf("%d edges\n", sum / 2);
+    return 0;
+}</pre><div class="opts"><button type="button">4 edges</button><button type="button">2 edges</button><button type="button">3 edges</button></div><p class="why" aria-live="polite" hidden>In an undirected graph, each edge is counted at both of its ends.</p></div></div><div class="l-py"><div class="check" data-a="1"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode" data-lang="">graph = {1: [2, 3], 2: [1], 3: [1]}
+print(sum(len(v) for v in graph.values()) // 2)</pre><div class="opts"><button type="button">4</button><button type="button">2</button><button type="button">3</button></div><p class="why" aria-live="polite" hidden>In an undirected graph, each edge is counted at both of its ends.</p></div></div>
 <details class="deep"><summary><span><em>Go deeper</em> Implicit graphs</span></summary><div><p>Often you don't have to store the graph at all. In a labyrinth, every free square is a node, and its neighbours are <i>calculated</i>. In a puzzle, each position is a node, and each move an edge. You only need a function <code>neighbours(node)</code>:</p>
-<div class="widget"><div class="py" data-key="graphs-2"><script type="application/json">{"code": "maze = [\"..#\",\n        \".#.\",\n        \"...\"]\n\ndef neighbours(r, c):\n    for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):\n        y, x = r + dr, c + dc\n        if 0 <= y < 3 and 0 <= x < 3 and maze[y][x] == \".\":\n            yield y, x\n\nprint(list(neighbours(0, 0)), list(neighbours(1, 2)))"}</script><noscript><pre>maze = [&quot;..#&quot;,
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="l-c"><div class="py" data-lang="c" data-key="graphs-c-2"><script type="application/json">{"code": "#include <stdio.h>\n\nconst char *maze[] = {\"..#\",\n                      \".#.\",\n                      \"...\"};\n\nint neighbours(int r, int c, int out[4][2]) {\n    const int step[4][2] = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};\n    int n = 0;\n    for (int i = 0; i < 4; i++) {\n        int y = r + step[i][0], x = c + step[i][1];\n        if (0 <= y && y < 3 && 0 <= x && x < 3 && maze[y][x] == '.') {\n            out[n][0] = y;\n            out[n++][1] = x;\n        }\n    }\n    return n;\n}\n\nint main(void) {\n    int out[4][2];\n    int n = neighbours(0, 0, out);\n    for (int i = 0; i < n; i++) printf(\"(%d, %d) \", out[i][0], out[i][1]);\n    printf(\"\\n\");\n    return 0;\n}", "steps": "a3f327c8d99505bb"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+const char *maze[] = {&quot;..#&quot;,
+                      &quot;.#.&quot;,
+                      &quot;...&quot;};
+
+int neighbours(int r, int c, int out[4][2]) {
+    const int step[4][2] = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};
+    int n = 0;
+    for (int i = 0; i &lt; 4; i++) {
+        int y = r + step[i][0], x = c + step[i][1];
+        if (0 &lt;= y &amp;&amp; y &lt; 3 &amp;&amp; 0 &lt;= x &amp;&amp; x &lt; 3 &amp;&amp; maze[y][x] == &#x27;.&#x27;) {
+            out[n][0] = y;
+            out[n++][1] = x;
+        }
+    }
+    return n;
+}
+
+int main(void) {
+    int out[4][2];
+    int n = neighbours(0, 0, out);
+    for (int i = 0; i &lt; n; i++) printf(&quot;(%d, %d) &quot;, out[i][0], out[i][1]);
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="graphs-2"><script type="application/json">{"code": "maze = [\"..#\",\n        \".#.\",\n        \"...\"]\n\ndef neighbours(r, c):\n    for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):\n        y, x = r + dr, c + dc\n        if 0 <= y < 3 and 0 <= x < 3 and maze[y][x] == \".\":\n            yield y, x\n\nprint(list(neighbours(0, 0)), list(neighbours(1, 2)))"}</script><noscript><pre>maze = [&quot;..#&quot;,
         &quot;.#.&quot;,
         &quot;...&quot;]
 
@@ -83,43 +136,93 @@ def neighbours(r, c):
         if 0 &lt;= y &lt; 3 and 0 &lt;= x &lt; 3 and maze[y][x] == &quot;.&quot;:
             yield y, x
 
-print(list(neighbours(0, 0)), list(neighbours(1, 2)))</pre></noscript></div></div>
+print(list(neighbours(0, 0)), list(neighbours(1, 2)))</pre></noscript></div></div></div>
 <p>That way you can search through graphs that would never fit into memory.</p></div></details>
 <div class="myth"><p><b>Common mistake:</b> “A graph is a diagram with axes.”</p><p>In computer science it's nodes with edges. The drawing isn't part of it either: two quite different pictures can show the same graph.</p></div>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Warm-up</small><h3>The most popular</h3><p>Write <code>most_friends(edges)</code>: the person with the most friendships. If several have the same number, take the first in alphabetical order.</p><div class="py" data-key="graphs-3"><script type="application/json">{"code": "def most_friends(edges):\n    return \"\"", "tests": "most_friends([(\"Ana\", \"Luka\"), (\"Ana\", \"Maja\"), (\"Tom\", \"Maja\")]) == \"Ana\"\nmost_friends([(\"b\", \"a\")]) == \"a\""}</script><noscript><pre>def most_friends(edges):
-    return &quot;&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from collections import Counter
+<div class="ex"><small class="lvl">Warm-up</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The most popular</h3><div class="l-c"><p>Write <code>most_friends(edges, m, n)</code>: m friendships between the people 0 to n − 1 (at most 100). Return the person with the most friendships. If several have the same number, take the one with the smallest number.</p></div><div class="l-py"><p>Write <code>most_friends(edges)</code>: the person with the most friendships. If several have the same number, take the first in alphabetical order.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="graphs-c-3"><script type="application/json">{"code": "int most_friends(int edges[][2], int m, int n) {\n    return -1;\n}", "tests": "most_friends((int[][2]){{0, 1}, {0, 2}, {3, 2}}, 3, 4) == 0\nmost_friends((int[][2]){{1, 0}}, 1, 2) == 0\nmost_friends((int[][2]){{0, 3}, {1, 3}, {2, 1}, {3, 2}}, 4, 4) == 3"}</script><noscript><pre>int most_friends(int edges[][2], int m, int n) {
+    return -1;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="graphs-3"><script type="application/json">{"code": "def most_friends(edges):\n    return \"\"", "tests": "most_friends([(\"Ana\", \"Luka\"), (\"Ana\", \"Maja\"), (\"Tom\", \"Maja\")]) == \"Ana\"\nmost_friends([(\"b\", \"a\")]) == \"a\""}</script><noscript><pre>def most_friends(edges):
+    return &quot;&quot;</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">int most_friends(int edges[][2], int m, int n) {
+    int degree[100] = {0}, best = 0;
+    for (int i = 0; i &lt; m; i++) {
+        degree[edges[i][0]]++;
+        degree[edges[i][1]]++;
+    }
+    for (int p = 1; p &lt; n; p++) if (degree[p] &gt; degree[best]) best = p;
+    return best;
+}</pre><p>If the nodes are the numbers from 0 to n − 1, arrays replace every dictionary. That's why programs often number their nodes first, and keep the names in a separate array.</p></div><div class="l-py"><pre class="pycode" data-lang="">from collections import Counter
 
 def most_friends(edges):
     count = Counter(person for edge in edges for person in edge)
-    return min(count, key=lambda p: (-count[p], p))</pre></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>Turn round all arrows</h3><p>Write <code>reversed_graph(graph)</code> for a directed graph, given as a dictionary of lists. Every node must occur as a key, and the neighbours should be sorted.</p><div class="py" data-key="graphs-4"><script type="application/json">{"code": "def reversed_graph(graph):\n    return graph", "tests": "reversed_graph({\"a\": [\"b\", \"c\"], \"b\": [\"c\"], \"c\": []}) == {\"a\": [], \"b\": [\"a\"], \"c\": [\"a\", \"b\"]}"}</script><noscript><pre>def reversed_graph(graph):
-    return graph</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def reversed_graph(graph):
+    return min(count, key=lambda p: (-count[p], p))</pre></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Turn round all arrows</h3><div class="l-c"><p>Write <code>reversed_graph(g, out)</code> for a directed graph: each arrow a → b becomes b → a in <code>out</code>. The neighbours should be in ascending order. <code>graph.h</code> has the struct <code>Graph</code> and the functions <code>arrow(g, a, b, weight)</code> and <code>edge</code>, which does it in both directions. Ignore the weights.</p></div><div class="l-py"><p>Write <code>reversed_graph(graph)</code> for a directed graph, given as a dictionary of lists. Every node must occur as a key, and the neighbours should be sorted.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="graphs-c-4"><script type="application/json">{"code": "#include <string.h>\n#include \"graph.h\"\n#include \"show.h\"\n\nvoid reversed_graph(const Graph *g, Graph *out) {\n    *out = *g;\n}", "tests": "do: static Graph g, r; g.n = 3; arrow(&g, 0, 1, 1); arrow(&g, 0, 2, 1); arrow(&g, 1, 2, 1); reversed_graph(&g, &r);\nr.n == 3\nr.degree[0] == 0\nshow(r.to[1], r.degree[1]) == \"[0]\"\nshow(r.to[2], r.degree[2]) == \"[0, 1]\"", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n", "show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &lt;string.h&gt;
+#include &quot;graph.h&quot;
+#include &quot;show.h&quot;
+
+void reversed_graph(const Graph *g, Graph *out) {
+    *out = *g;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="graphs-4"><script type="application/json">{"code": "def reversed_graph(graph):\n    return graph", "tests": "reversed_graph({\"a\": [\"b\", \"c\"], \"b\": [\"c\"], \"c\": []}) == {\"a\": [], \"b\": [\"a\"], \"c\": [\"a\", \"b\"]}"}</script><noscript><pre>def reversed_graph(graph):
+    return graph</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;string.h&gt;
+#include "graph.h"
+#include "show.h"
+
+void reversed_graph(const Graph *g, Graph *out) {
+    memset(out, 0, sizeof *out);
+    out-&gt;n = g-&gt;n;
+    for (int a = 0; a &lt; g-&gt;n; a++) {
+        for (int k = 0; k &lt; g-&gt;degree[a]; k++) {
+            arrow(out, g-&gt;to[a][k], a, g-&gt;weight[a][k]);
+        }
+    }
+}</pre><p>Since a runs upwards, the new neighbours are in ascending order by themselves. For web pages this means: from "what does this page link to?" to "who links to this page?". Search engines start with that.</p></div><div class="l-py"><pre class="pycode" data-lang="">def reversed_graph(graph):
     result = {node: [] for node in graph}
     for a in sorted(graph):
         for b in graph[a]:
             result[b].append(a)
-    return result</pre><p>For web pages this means: from "what does this page link to?" to "who links to this page?". Search engines start with that.</p></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>Friends of friends</h3><p>Write <code>suggestions(graph, person)</code>. Return all friends of friends who aren't already friends, sorted by the number of common friends (most first), then by name.</p><div class="py" data-key="graphs-5"><script type="application/json">{"code": "def suggestions(graph, person):\n    return []\n\ng = {\"Ana\": [\"Luka\", \"Maja\"], \"Luka\": [\"Ana\", \"Tom\", \"Eva\"], \"Maja\": [\"Ana\", \"Tom\"], \"Tom\": [\"Luka\", \"Maja\"], \"Eva\": [\"Luka\"]}", "tests": "suggestions(g, \"Ana\") == [\"Tom\", \"Eva\"]\nsuggestions(g, \"Eva\") == [\"Ana\", \"Tom\"]"}</script><noscript><pre>def suggestions(graph, person):
+    return result</pre><p>For web pages this means: from "what does this page link to?" to "who links to this page?". Search engines start with that.</p></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Friends of friends</h3><div class="l-c"><p>Write <code>suggestions(g, person, out)</code>. Write all friends of friends who aren't already friends into <code>out</code>, sorted by the number of common friends (most first), then by their number, and return how many there are.</p></div><div class="l-py"><p>Write <code>suggestions(graph, person)</code>. Return all friends of friends who aren't already friends, sorted by the number of common friends (most first), then by name.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="graphs-c-5"><script type="application/json">{"code": "#include <stdbool.h>\n#include \"graph.h\"\n#include \"show.h\"\n\nint suggestions(const Graph *g, int person, int out[]) {\n    return 0;\n}", "tests": "do: static Graph g; g.n = 5; edge(&g, 0, 1, 1); edge(&g, 0, 2, 1); edge(&g, 1, 4, 1); edge(&g, 2, 4, 1); edge(&g, 1, 3, 1); int o[10], n = suggestions(&g, 0, o);\nshow(o, n) == \"[4, 3]\"\ndo: n = suggestions(&g, 3, o);\nshow(o, n) == \"[0, 4]\"", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n", "show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &quot;graph.h&quot;
+#include &quot;show.h&quot;
+
+int suggestions(const Graph *g, int person, int out[]) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="graphs-5"><script type="application/json">{"code": "def suggestions(graph, person):\n    return []\n\ng = {\"Ana\": [\"Luka\", \"Maja\"], \"Luka\": [\"Ana\", \"Tom\", \"Eva\"], \"Maja\": [\"Ana\", \"Tom\"], \"Tom\": [\"Luka\", \"Maja\"], \"Eva\": [\"Luka\"]}", "tests": "suggestions(g, \"Ana\") == [\"Tom\", \"Eva\"]\nsuggestions(g, \"Eva\") == [\"Ana\", \"Tom\"]"}</script><noscript><pre>def suggestions(graph, person):
     return []
 
-g = {&quot;Ana&quot;: [&quot;Luka&quot;, &quot;Maja&quot;], &quot;Luka&quot;: [&quot;Ana&quot;, &quot;Tom&quot;, &quot;Eva&quot;], &quot;Maja&quot;: [&quot;Ana&quot;, &quot;Tom&quot;], &quot;Tom&quot;: [&quot;Luka&quot;, &quot;Maja&quot;], &quot;Eva&quot;: [&quot;Luka&quot;]}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from collections import Counter
+g = {&quot;Ana&quot;: [&quot;Luka&quot;, &quot;Maja&quot;], &quot;Luka&quot;: [&quot;Ana&quot;, &quot;Tom&quot;, &quot;Eva&quot;], &quot;Maja&quot;: [&quot;Ana&quot;, &quot;Tom&quot;], &quot;Tom&quot;: [&quot;Luka&quot;, &quot;Maja&quot;], &quot;Eva&quot;: [&quot;Luka&quot;]}</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include "graph.h"
+#include "show.h"
+
+int suggestions(const Graph *g, int person, int out[]) {
+    int common[MAX_NODES] = {0}, n = 0;
+    for (int i = 0; i &lt; g-&gt;degree[person]; i++) {
+        int friend = g-&gt;to[person][i];
+        for (int k = 0; k &lt; g-&gt;degree[friend]; k++) common[g-&gt;to[friend][k]]++;
+    }
+    common[person] = 0;
+    for (int i = 0; i &lt; g-&gt;degree[person]; i++) common[g-&gt;to[person][i]] = 0;
+    for (int count = g-&gt;n; count &gt; 0; count--) {        // most common friends first
+        for (int x = 0; x &lt; g-&gt;n; x++) if (common[x] == count) out[n++] = x;
+    }
+    return n;
+}</pre><p>Going through the possible counts from large to small replaces sorting. This works whenever the keys are small whole numbers, and it's called <i>counting sort</i>.</p></div><div class="l-py"><pre class="pycode" data-lang="">from collections import Counter
 
 def suggestions(graph, person):
     count = Counter(x for friend in graph[person] for x in graph[friend])
     found = [x for x in count if x != person and x not in graph[person]]
     return sorted(found, key=lambda x: (-count[x], x))
 
-g = {"Ana": ["Luka", "Maja"], "Luka": ["Ana", "Tom", "Eva"], "Maja": ["Ana", "Tom"], "Tom": ["Luka", "Maja"], "Eva": ["Luka"]}</pre></div></details></div>
+g = {"Ana": ["Luka", "Maja"], "Luka": ["Ana", "Tom", "Eva"], "Maja": ["Ana", "Tom"], "Tom": ["Luka", "Maja"], "Eva": ["Luka"]}</pre></div></div></details></div>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Nodes are things and edges are connections, directed or not, weighted or not</li><li>The adjacency list maps each node to its neighbours</li><li>A matrix pays off only for small graphs with many edges</li><li>Neighbours can also be calculated</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/checkpoint-5.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/bfs-and-dfs.html"><span>Walk through a graph</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/data-structures/outline.js?v=16"></script>
-  <script src="/assets/course-widgets.js?v=16"></script>
-  <script src="/assets/courses.js?v=16"></script>
-  <script src="/assets/course-python.js?v=16"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=17"></script>
+  <script src="/assets/course-widgets.js?v=17"></script>
+  <script src="/assets/courses.js?v=17"></script>
+  <script src="/assets/course-python.js?v=17"></script>
 </body>
 </html>

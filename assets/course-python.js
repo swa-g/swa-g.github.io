@@ -4,10 +4,14 @@
   "use strict";
   var U = window.CourseWidgets._ui, el = U.el, add = U.add, btn = U.btn, esc = U.esc;
   var $ = function (s, r) { return r.querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call(r.querySelectorAll(s)); };
-  var me = document.currentScript, V = (me.src.split("?")[1] || ""), course = document.body.getAttribute("data-course"), SET = (window.COURSE && window.COURSE.py) || {}, LG = (window.COURSE && window.COURSE.lang) || "", NAME = LG ? "The compiler" : "Python";
+  var me = document.currentScript, V = (me.src.split("?")[1] || ""), course = document.body.getAttribute("data-course"), SET = (window.COURSE && window.COURSE.py) || {}, HOME = (window.COURSE && window.COURSE.lang) || "";
+  function lang(e) { var g = e.getAttribute("data-lang"); return g === null ? HOME : g; }        // "" is Python
 
-  /* ---------- One Python worker for the page. A program that runs too long is stopped with it. ---------- */
-  var Py = { w: null, ready: false, wait: {}, n: 0 };
+  /* ---------- One worker for each language on the page. A program that runs too long is stopped with it. ---------- */
+  var engines = {};
+  function engine(LG) { return engines[LG] || (engines[LG] = make(LG, LG ? "The compiler" : "Python")); }
+  function make(LG, NAME) {
+  var Py = { w: null, ready: false, wait: {}, n: 0, name: NAME };
   Py.start = function () {
     if (Py.w) return; Py.ready = false; Py.w = new Worker(LG ? "/assets/cc-worker.js" : "/assets/py-worker.js" + (V ? "?" + V : ""), { type: "module" });
     Py.w.onmessage = function (e) { var d = e.data; if (d.ready) { Py.ready = true; return; } if (d.load != null) { Object.keys(Py.wait).forEach(function (k) { if (Py.wait[k].note) Py.wait[k].note("Getting the compiler: " + d.load + "%. The browser keeps it for next time."); }); return; } if (d.go) { if (Py.wait[d.id]) Py.wait[d.id].clock(); return; } if (d.hold) { if (Py.wait[d.id]) clearTimeout(Py.wait[d.id].t); return; } if (d.note) { if (Py.wait[d.id] && Py.wait[d.id].note) Py.wait[d.id].note(d.note); return; } if (d.fail && d.id == null) return Py.broken(d.fail); var j = Py.wait[d.id]; if (!j) return; delete Py.wait[d.id]; clearTimeout(j.t); j.done(d.res || { broken: d.fail }); };
@@ -19,23 +23,25 @@
     m.limit = SET.limit; m.lang = LG; Py.start(); var id = ++Py.n, j = { done: done, note: note, clock: function () { clearTimeout(j.t); j.t = setTimeout(function () { Py.stop("It was still running after 10 seconds, so I stopped it. Either a loop never ends, or the method is too slow for this much data."); }, 10000); } };
     Py.wait[id] = j; Py.w.postMessage({ id: id, msg: JSON.stringify(m) });
   };
+  return Py;
+  }
 
   /* ---------- Colours for code ---------- */
   var KEY = /^(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
   var KEYC = /^(auto|break|case|char|const|continue|default|do|double|else|enum|extern|float|for|goto|if|inline|int|long|register|restrict|return|short|signed|sizeof|static|struct|switch|typedef|union|unsigned|void|volatile|while|_Bool|bool|true|false|size_t|FILE|NULL|int8_t|int16_t|int32_t|int64_t|uint8_t|uint16_t|uint32_t|uint64_t|static_assert|_Static_assert)$/, KEYP = /^(class|public|private|protected|virtual|override|final|new|delete|this|throw|try|catch|noexcept|template|typename|concept|requires|constexpr|consteval|namespace|using|operator|friend|explicit|nullptr|mutable|static_cast|dynamic_cast|reinterpret_cast|const_cast|decltype|co_await|co_return|co_yield)$/;
-  function paint(s) {
+  function paint(s, LG) {
     if (LG) return s.replace(/(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|(?![\s\S])))|^([ \t]*#[ \t]*\w+)([ \t]*<[^>\n]*>)?|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])+'?)|(\b(?:0[xX][\da-fA-F']+|0b[01']+|\d[\d']*(?:\.\d+)?(?:[eE][-+]?\d+)?)[uUlLfF]*\b)|([A-Za-z_]\w*)|([&<>])/gm, function (m, c, d, h, q, n, w, x) { return c ? "<i class='c'>" + esc(c) + "</i>" : d ? "<i class='k'>" + d + "</i>" + (h ? "<i class='s'>" + esc(h) + "</i>" : "") : q ? "<i class='s'>" + esc(q) + "</i>" : n ? "<i class='n'>" + n + "</i>" : w ? (KEYC.test(w) || LG === "cpp" && KEYP.test(w) ? "<i class='k'>" + w + "</i>" : w) : esc(x); });
     return s.replace(/(#[^\n]*)|(f?"(?:\\.|[^"\\\n])*"?|f?'(?:\\.|[^'\\\n])*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([&<>])/g, function (m, c, q, n, w, x) { return c ? "<i class='c'>" + esc(c) + "</i>" : q ? "<i class='s'>" + esc(q) + "</i>" : n ? "<i class='n'>" + n + "</i>" : w ? (KEY.test(w) ? "<i class='k'>" + w + "</i>" : w) : esc(x); });
   }
-  $$("pre.pycode:not(.plain)", document).forEach(function (p) { p.innerHTML = paint(p.textContent); });
+  $$("pre.pycode:not(.plain)", document).forEach(function (p) { p.innerHTML = paint(p.textContent, lang(p)); });
 
   /* ---------- Editor: a text box with a coloured copy behind it ---------- */
-  function editor(code, key) {
+  function editor(code, key, LG) {
     var box = el("div", "ed"), nums = el("div", "nums"), back = el("pre"), t = el("textarea"), first = code; nums.setAttribute("aria-hidden", "true"); back.setAttribute("aria-hidden", "true");
     try { var k = localStorage.getItem(key); if (k !== null) code = k; } catch (e) {}
     t.value = code; t.spellcheck = false; t.setAttribute("autocapitalize", "off"); t.setAttribute("autocomplete", "off"); t.setAttribute("autocorrect", "off"); t.setAttribute("aria-label", ({ c: "C", cpp: "C++" }[LG] || "Python") + " code. Tab inserts spaces; press Escape, then Tab, to leave the editor."); t.wrap = "off";
     add(box, nums, add(el("div", "edin"), back, t));
-    function draw(save) { var n = t.value.split("\n").length, s = ""; for (var i = 1; i <= n; i++) s += i + "\n"; nums.textContent = s; back.innerHTML = paint(t.value) + "\n"; t.style.height = back.style.height = ""; if (save) try { if (t.value === first) localStorage.removeItem(key); else localStorage.setItem(key, t.value); } catch (e) {} if (box.onedit) box.onedit(); }
+    function draw(save) { var n = t.value.split("\n").length, s = ""; for (var i = 1; i <= n; i++) s += i + "\n"; nums.textContent = s; back.innerHTML = paint(t.value, LG) + "\n"; t.style.height = back.style.height = ""; if (save) try { if (t.value === first) localStorage.removeItem(key); else localStorage.setItem(key, t.value); } catch (e) {} if (box.onedit) box.onedit(); }
     function put(s) { var a = t.selectionStart; if (!document.execCommand || !document.execCommand("insertText", false, s)) { t.setRangeText(s, a, t.selectionEnd, "end"); draw(true); } }
     var esc2 = false; t.addEventListener("input", function () { draw(true); });
     t.addEventListener("keydown", function (e) {
@@ -85,8 +91,8 @@
   }
   function steps_of(r) { r.steps = r.steps.map(function (x) { var f = x.f.map(function (i) { return r.frames[i]; }); return { e: x.e, l: x.l, o: x.o, f: f.filter(function (y) { return y.n !== "Heap"; }).concat(f.filter(function (y) { return y.n === "Heap"; })) }; }); }
   function points(v, name, to) { if (v.k === "p" && v.to) (to[v.to] = to[v.to] || []).push(name); else if (v.v instanceof Array) v.v.forEach(function (x, i) { var p = x instanceof Array; points(p ? x[1] : x, name + (p ? "." + x[0] : "[" + i + "]"), to); }); }
-  function viewer(src, r) {
-    if (r.frames) steps_of(r); var box = el("div", "trace"), code = el("ol", "code num src"), fr = el("div", "frames"), out = el("pre", "out"), s = U.say(), steps = r.steps; src.replace(/\s+$/, "").split("\n").forEach(function (l) { var li = el("li"); li.innerHTML = "<span>" + (paint(l) || " ") + "</span>"; code.appendChild(li); });
+  function viewer(src, r, LG) {
+    if (r.frames) steps_of(r); var box = el("div", "trace"), code = el("ol", "code num src"), fr = el("div", "frames"), out = el("pre", "out"), s = U.say(), steps = r.steps; src.replace(/\s+$/, "").split("\n").forEach(function (l) { var li = el("li"); li.innerHTML = "<span>" + (paint(l, LG) || " ") + "</span>"; code.appendChild(li); });
     add(box, s, add(el("div", "two tight"), code, add(el("div"), fr, el("small", "lbl", "Output"), out)));
     var lastErr = r.err || (r.halt ? { msg: r.halt } : null); if (lastErr) steps.push({ e: "err", l: lastErr.line || (steps.length ? steps[steps.length - 1].l : 1), f: steps.length ? steps[steps.length - 1].f : [], o: 1e9 });
     var P = U.player(box, function (x, i) {
@@ -101,7 +107,7 @@
   /* ---------- A block with code ---------- */
   function trouble(e) { return "<div class='oops'><b>" + esc(e.type) + (e.line ? " on line " + e.line : "") + "</b><code>" + esc(e.msg) + "</code>" + (e.help ? "<p>" + esc(e.help) + "</p>" : "") + (e.full ? "<details><summary>What the compiler says</summary><pre>" + esc(e.full) + "</pre></details>" : "") + "</div>"; }
   $$(".py", document).forEach(function (box) {
-    var d = JSON.parse($("script", box).textContent), key = "code:" + course + ":" + box.getAttribute("data-key"), ed = editor(d.code, key), res = el("div", "pyres"), map = d.maps ? city(d.maps) : null, seed = 1, inputs = [], busy = false;
+    var LG = lang(box), Py = engine(LG), NAME = Py.name, d = JSON.parse($("script", box).textContent), key = "code:" + course + ":" + box.getAttribute("data-key"), ed = editor(d.code, key, LG), res = el("div", "pyres"), map = d.maps ? city(d.maps) : null, seed = 1, inputs = [], busy = false;
     var run = btn(d.pytest ? "Run the tests" : "Run", function () { begin("run"); }, "go"), step = btn("Step through", function () { LG ? replay() : begin("trace"); }), chk = d.tests ? btn("Check", check, "go") : null, rs = btn("Reset", function () { ed.reset(); res.textContent = ""; }, "quiet"), stop = btn("Stop", function () { Py.stop("You stopped the program."); });
     if (chk) run.className = ""; stop.hidden = true; var bar = U.chips(run, step); if (chk) bar.appendChild(chk); add(bar, stop, rs); res.setAttribute("aria-live", "polite");
     ed.onedit = function () { rs.hidden = !ed.changed(); }; ed.onedit(); ed.onrun = function () { chk ? check() : begin("run"); };
@@ -111,7 +117,7 @@
     function work(on, text) { busy = on; [run, step, chk].forEach(function (b) { if (b) b.disabled = on; }); stop.hidden = !on; if (on && !Py.ready) { res.innerHTML = "<p class='say'>" + (LG ? "Getting the compiler (about 28 MB, only the first time)." : "Starting Python. The first time takes a few seconds.") + "</p>"; } else if (on && (text || LG)) res.innerHTML = "<p class='say'>" + (LG === "cpp" ? "Compiling. That takes a few seconds in C++." : text || "Compiling…") + "</p>"; }
     function replay() {
       if (ed.changed()) { res.innerHTML = "<p class='say'>The steps belong to the original program. Press Reset to bring it back, or Run to try your own version.</p>"; return; }
-      step.disabled = true; fetch(window.COURSE.url + "steps/" + d.steps + ".json").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (r) { step.disabled = false; res.textContent = ""; res.appendChild(viewer(ed.get(), r)); }, function () { step.disabled = false; note("The steps could not be loaded. Check your internet connection."); });
+      step.disabled = true; fetch(window.COURSE.url + "steps/" + d.steps + ".json").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (r) { step.disabled = false; res.textContent = ""; res.appendChild(viewer(ed.get(), r, LG)); }, function () { step.disabled = false; note("The steps could not be loaded. Check your internet connection."); });
     }
     function begin(kind) { if (busy) return; inputs = []; seed = 1 + Math.floor(Math.random() * 1e6); go(kind); }
     function go(kind) {
@@ -121,7 +127,7 @@
           var pre = el("pre", "out"), f = el("form", "ask"), i = el("input"), b = el("button", "", "Enter"); pre.textContent = r.out || ""; i.type = "text"; i.setAttribute("aria-label", r.need || "Your input"); i.placeholder = "Type here, then press Enter"; i.autocomplete = "off"; i.autocapitalize = "off"; b.type = "submit"; add(f, i, b); if (LG) f.appendChild(btn("No more input", function () { inputs.push(null); go(kind); }, "quiet")); add(res, pre, f); i.focus({ preventScroll: true });
           f.addEventListener("submit", function (e) { e.preventDefault(); inputs.push(i.value); go(kind); }); return;
         }
-        if (kind === "trace" && r.steps) { res.appendChild(viewer(src, r)); if (r.err) res.insertAdjacentHTML("beforeend", trouble(r.err)); }
+        if (kind === "trace" && r.steps) { res.appendChild(viewer(src, r, LG)); if (r.err) res.insertAdjacentHTML("beforeend", trouble(r.err)); }
         else { if (r.out || !(r.err || r.halt || map || (r.figs && r.figs.length) || (r.files && Object.keys(r.files).length))) { var o = el("pre", "out"); o.textContent = r.out || ""; if (!r.out) o.innerHTML = "<small>The program ran and printed nothing.</small>"; res.appendChild(o); } if (r.stderr && r.stderr.trim()) add(res, el("small", "lbl", "Error output (stderr)"), el("pre", "out", r.stderr)); if (r.err) res.insertAdjacentHTML("beforeend", trouble(r.err)); if (r.halt) add(res, el("p", "say halt", r.halt)); if (r.mem && !r.err) add(res, el("p", "say memo" + (r.mem.ok ? " ok" : ""), (r.mem.ok ? "Memory check: " : "Memory problem: ") + r.mem.t)); if (r.code && !r.err) add(res, el("p", "say", "The program ended with the exit code " + r.code + ".")); if (r.warn) { var w = el("details", "warn"); w.open = true; add(w, el("summary", "", "The compiler warns you"), el("pre", "", r.warn)); res.appendChild(w); } (r.figs || []).forEach(function (f) { var i = el("img", "plot"); i.alt = "The plot made by this program"; i.src = "data:image/png;base64," + f; res.appendChild(i); }); Object.keys(r.files || {}).forEach(function (n) { var x = el("details", "file new"); x.open = true; add(x, el("summary", "", n + (d.files && d.files[n] != null ? " (changed)" : " (new file)")), el("pre", "", r.files[n])); res.appendChild(x); }); }
         if (map && r.car) map.play(r.car, r.err);
       }, note);
@@ -140,7 +146,7 @@
   $$(".order", document).forEach(function (box) {
     var good = JSON.parse($("script", box).textContent), list = el("ol", "code"), now = good.map(function (t, i) { return { t: t, i: i }; }), s = U.say();
     do { now.sort(function () { return Math.random() - .5; }); } while (good.length > 1 && now.every(function (x, i) { return good[i] === x.t; }));
-    function show(f) { list.textContent = ""; now.forEach(function (x, i) { var li = el("li"), c = el("span"); c.innerHTML = paint(x.t); var u = btn("↑", function () { move(i, -1); }), d = btn("↓", function () { move(i, 1); }); u.setAttribute("aria-label", "Move line up"); d.setAttribute("aria-label", "Move line down"); u.disabled = !i; d.disabled = i === now.length - 1; add(li, c, add(el("div", "mv"), u, d)); list.appendChild(li); }); if (f) { var q = $$("button", list.children[f[0]])[f[1] < 0 ? 0 : 1]; (q.disabled ? $$("button", list.children[f[0]])[f[1] < 0 ? 1 : 0] : q).focus(); } }
+    function show(f) { list.textContent = ""; now.forEach(function (x, i) { var li = el("li"), c = el("span"); c.innerHTML = paint(x.t, HOME); var u = btn("↑", function () { move(i, -1); }), d = btn("↓", function () { move(i, 1); }); u.setAttribute("aria-label", "Move line up"); d.setAttribute("aria-label", "Move line down"); u.disabled = !i; d.disabled = i === now.length - 1; add(li, c, add(el("div", "mv"), u, d)); list.appendChild(li); }); if (f) { var q = $$("button", list.children[f[0]])[f[1] < 0 ? 0 : 1]; (q.disabled ? $$("button", list.children[f[0]])[f[1] < 0 ? 1 : 0] : q).focus(); } }
     function move(i, d) { var x = now.splice(i, 1)[0]; now.splice(i + d, 0, x); s.textContent = ""; show([i + d, d]); }
     add(box, list, U.chips(btn("Check the order", function () { var w = now.findIndex(function (x, i) { return x.t !== good[i]; }); $$("li", list).forEach(function (l, i) { l.classList.toggle("err", i === w); }); s.textContent = w < 0 ? "Correct. The program works in this order." : "Not yet. The first " + (w === 1 ? "line is" : w + " lines are") + " fine, but the marked line doesn't belong there."; if (w === 0) s.textContent = "Not yet. The marked line can't come first."; }, "go")), s); show();
   });

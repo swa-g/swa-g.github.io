@@ -21,10 +21,11 @@
       if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
       d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
       try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=16">
+  <link rel="stylesheet" href="/assets/courses.css?v=17">
 </head>
 <body data-course="data-structures" data-stop="arrays">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,24 +41,76 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="cost-of-an-operation" class=""></i><i data-stop="arrays" class="now "></i><i data-stop="linked-lists" class=""></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/cost-of-an-operation.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/linked-lists.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 1: Arrays and linked lists</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 1: Arrays and linked lists</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>Arrays</h1>
-<p class="lead">A Python list is an <b>array</b> inside: a row of equally large boxes, directly side by side in memory. This simple arrangement explains everything a list is good and bad at.</p>
+<p class="lead">An <b>array</b> is a row of equally large boxes, directly side by side in memory. <span class="l-c">In C you've used them from the beginning</span><span class="l-py">A Python list is one inside</span>. This simple arrangement explains everything it's good and bad at.</p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain why access by position is O(1)</li><li>Say which operations move items</li><li>Build a growing array yourself</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#why-position-is-so-fast">Why position is so fast</a></li><li><a href="#how-can-an-array-grow">How can an array grow?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="why-position-is-so-fast">Why position is so fast</h2>
 <p>If the row begins at address 5000 and every box is 8 bytes wide, then box number i begins at 5000 + 8 · i. One multiplication and one addition, and the computer jumps straight there. It doesn't matter whether i is 3 or 3 million.</p>
 <p>The price: the boxes must stay side by side. If you put something in at the front, everything else has to move.</p>
-<div class="widget"><h3>Measure it</h3><div class="py" data-key="arrays-1"><script type="application/json">{"code": "import timeit\nfor n in (1_000, 10_000, 100_000):\n    data = list(range(n))\n    end = timeit.timeit(lambda: (data.append(0), data.pop()), number=300) / 300\n    front = timeit.timeit(lambda: (data.insert(0, 0), data.pop(0)), number=300) / 300\n    print(f\"{n:>7} items   end {end * 1e6:6.2f} µs   front {front * 1e6:8.2f} µs\")"}</script><noscript><pre>import timeit
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Measure it</h3><div class="l-c"><div class="py" data-lang="c" data-key="arrays-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n#include <time.h>\n\nstatic int data[100001];\n\ndouble micros(clock_t t, int n) { return 1e6 * (double)(clock() - t) / CLOCKS_PER_SEC / n; }\n\nint main(void) {\n    for (int n = 1000; n <= 100000; n *= 10) {\n        clock_t t = clock();\n        for (volatile int k = 0; k < 1000000; k++) data[n] = k;      // put one at the end\n        double end = micros(t, 1000000);\n        t = clock();\n        for (int k = 0; k < 2000; k++) {                             // put one at the front\n            memmove(data + 1, data, n * sizeof *data);\n            data[0] = k;\n        }\n        printf(\"%7d items   end %.3f us   front %7.3f us\\n\", n, end, micros(t, 2000));\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;time.h&gt;
+
+static int data[100001];
+
+double micros(clock_t t, int n) { return 1e6 * (double)(clock() - t) / CLOCKS_PER_SEC / n; }
+
+int main(void) {
+    for (int n = 1000; n &lt;= 100000; n *= 10) {
+        clock_t t = clock();
+        for (volatile int k = 0; k &lt; 1000000; k++) data[n] = k;      // put one at the end
+        double end = micros(t, 1000000);
+        t = clock();
+        for (int k = 0; k &lt; 2000; k++) {                             // put one at the front
+            memmove(data + 1, data, n * sizeof *data);
+            data[0] = k;
+        }
+        printf(&quot;%7d items   end %.3f us   front %7.3f us\n&quot;, n, end, micros(t, 2000));
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="arrays-1"><script type="application/json">{"code": "import timeit\nfor n in (1_000, 10_000, 100_000):\n    data = list(range(n))\n    end = timeit.timeit(lambda: (data.append(0), data.pop()), number=300) / 300\n    front = timeit.timeit(lambda: (data.insert(0, 0), data.pop(0)), number=300) / 300\n    print(f\"{n:>7} items   end {end * 1e6:6.2f} µs   front {front * 1e6:8.2f} µs\")"}</script><noscript><pre>import timeit
 for n in (1_000, 10_000, 100_000):
     data = list(range(n))
     end = timeit.timeit(lambda: (data.append(0), data.pop()), number=300) / 300
     front = timeit.timeit(lambda: (data.insert(0, 0), data.pop(0)), number=300) / 300
-    print(f&quot;{n:&gt;7} items   end {end * 1e6:6.2f} µs   front {front * 1e6:8.2f} µs&quot;)</pre></noscript></div></div>
-<div class="scroll"><table><thead><tr><th>Operation on a list</th><th>Cost</th></tr></thead><tbody><tr><td><code>a[i]</code>, <code>a[i] = x</code></td><td>O(1)</td></tr><tr><td><code>a.append(x)</code>, <code>a.pop()</code></td><td>O(1), amortised</td></tr><tr><td><code>a.insert(0, x)</code>, <code>a.pop(0)</code>, <code>del a[i]</code></td><td>O(n)</td></tr><tr><td><code>x in a</code>, <code>a.index(x)</code></td><td>O(n)</td></tr></tbody></table></div>
-<div class="check" data-a="1"><p><b>Quick check.</b> Which loop is O(n²)?</p><div class="opts"><button type="button">for x in a: b.append(x)</button><button type="button">for x in a: b.insert(0, x)</button><button type="button">for i in range(len(a)): a[i] += 1</button></div><p class="why" aria-live="polite" hidden>Each insert at the front moves all earlier items. n times up to n moves. Append everything and then reverse.</p></div>
+    print(f&quot;{n:&gt;7} items   end {end * 1e6:6.2f} µs   front {front * 1e6:8.2f} µs&quot;)</pre></noscript></div></div></div>
+<div class="scroll"><table><thead><tr><th>Operation</th><th>Cost</th></tr></thead><tbody><tr><td><code>a[i]</code>, <code>a[i] = x</code></td><td>O(1)</td></tr><tr><td><span class="l-c">add or remove at the end</span><span class="l-py"><code>a.append(x)</code>, <code>a.pop()</code></span></td><td>O(1), amortised</td></tr><tr><td><span class="l-c">insert or remove at the front or in the middle, with <code>memmove</code></span><span class="l-py"><code>a.insert(0, x)</code>, <code>a.pop(0)</code>, <code>del a[i]</code></span></td><td>O(n)</td></tr><tr><td><span class="l-c">look for a value</span><span class="l-py"><code>x in a</code>, <code>a.index(x)</code></span></td><td>O(n)</td></tr></tbody></table></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> Which loop is O(n²)?</p><div class="opts"><button type="button">Put n items at the end, one by one</button><button type="button">Put n items at the front, one by one</button><button type="button">Add 1 to each of n items</button></div><p class="why" aria-live="polite" hidden>Each insert at the front moves all earlier items. n times up to n moves. Put them all at the end, and then reverse.</p></div>
 <h2 id="how-can-an-array-grow">How can an array grow?</h2>
-<p>The boxes behind the last one may belong to somebody else. So the list reserves more than it needs. When the reserve is used up, it gets a larger area and <b>copies everything</b>. That's expensive, but the new area is a good deal larger, so it happens rarely:</p>
-<div class="widget"><h3>Count the copies</h3><div class="py" data-key="arrays-2"><script type="application/json">{"code": "class DynamicArray:\n    def __init__(self):\n        self.boxes = [None]          # capacity 1\n        self.size = 0\n        self.copies = 0\n\n    def append(self, x):\n        if self.size == len(self.boxes):             # full\n            bigger = [None] * (2 * len(self.boxes))  # twice the space\n            for i in range(self.size):\n                bigger[i] = self.boxes[i]\n                self.copies += 1\n            self.boxes = bigger\n        self.boxes[self.size] = x\n        self.size += 1\n\na = DynamicArray()\nfor n in range(1, 1025):\n    a.append(n)\n    if n in (1, 2, 4, 5, 8, 9, 1024):\n        print(n, \"items, capacity\", len(a.boxes), \", copies so far\", a.copies)"}</script><noscript><pre>class DynamicArray:
+<p>The boxes behind the last one may belong to somebody else. So a growing array reserves more than it needs. When the reserve is used up, it gets a larger area and <b>copies everything</b>. That's expensive, but the new area is a good deal larger, so it happens rarely:</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Count the copies</h3><div class="l-c"><div class="py" data-lang="c" data-key="arrays-c-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct { int *boxes; int size, capacity; long copies; } Array;\n\nvoid append(Array *a, int x) {\n    if (a->size == a->capacity) {                       // full\n        int bigger = a->capacity ? 2 * a->capacity : 1;\n        int *boxes = malloc(bigger * sizeof *boxes);    // twice the space\n        if (boxes == NULL) exit(1);\n        for (int i = 0; i < a->size; i++) {\n            boxes[i] = a->boxes[i];\n            a->copies++;\n        }\n        free(a->boxes);\n        a->boxes = boxes;\n        a->capacity = bigger;\n    }\n    a->boxes[a->size++] = x;\n}\n\nint main(void) {\n    Array a = {0};\n    for (int n = 1; n <= 1024; n++) {\n        append(&a, n);\n        if (n <= 2 || n == 4 || n == 5 || n == 8 || n == 9 || n == 1024) {\n            printf(\"%d items, capacity %d, copies so far %ld\\n\", n, a.capacity, a.copies);\n        }\n    }\n    free(a.boxes);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct { int *boxes; int size, capacity; long copies; } Array;
+
+void append(Array *a, int x) {
+    if (a-&gt;size == a-&gt;capacity) {                       // full
+        int bigger = a-&gt;capacity ? 2 * a-&gt;capacity : 1;
+        int *boxes = malloc(bigger * sizeof *boxes);    // twice the space
+        if (boxes == NULL) exit(1);
+        for (int i = 0; i &lt; a-&gt;size; i++) {
+            boxes[i] = a-&gt;boxes[i];
+            a-&gt;copies++;
+        }
+        free(a-&gt;boxes);
+        a-&gt;boxes = boxes;
+        a-&gt;capacity = bigger;
+    }
+    a-&gt;boxes[a-&gt;size++] = x;
+}
+
+int main(void) {
+    Array a = {0};
+    for (int n = 1; n &lt;= 1024; n++) {
+        append(&amp;a, n);
+        if (n &lt;= 2 || n == 4 || n == 5 || n == 8 || n == 9 || n == 1024) {
+            printf(&quot;%d items, capacity %d, copies so far %ld\n&quot;, n, a.capacity, a.copies);
+        }
+    }
+    free(a.boxes);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="arrays-2"><script type="application/json">{"code": "class DynamicArray:\n    def __init__(self):\n        self.boxes = [None]          # capacity 1\n        self.size = 0\n        self.copies = 0\n\n    def append(self, x):\n        if self.size == len(self.boxes):             # full\n            bigger = [None] * (2 * len(self.boxes))  # twice the space\n            for i in range(self.size):\n                bigger[i] = self.boxes[i]\n                self.copies += 1\n            self.boxes = bigger\n        self.boxes[self.size] = x\n        self.size += 1\n\na = DynamicArray()\nfor n in range(1, 1025):\n    a.append(n)\n    if n in (1, 2, 4, 5, 8, 9, 1024):\n        print(n, \"items, capacity\", len(a.boxes), \", copies so far\", a.copies)"}</script><noscript><pre>class DynamicArray:
     def __init__(self):
         self.boxes = [None]          # capacity 1
         self.size = 0
@@ -77,40 +130,91 @@ a = DynamicArray()
 for n in range(1, 1025):
     a.append(n)
     if n in (1, 2, 4, 5, 8, 9, 1024):
-        print(n, &quot;items, capacity&quot;, len(a.boxes), &quot;, copies so far&quot;, a.copies)</pre></noscript></div></div>
+        print(n, &quot;items, capacity&quot;, len(a.boxes), &quot;, copies so far&quot;, a.copies)</pre></noscript></div></div></div>
 <p>With 1,024 appends there were 1,023 copies, so about <b>one</b> per append. Although a single append can cost n steps, the average over all of them is constant. That's what <i>amortised O(1)</i> means.</p>
 <details class="deep"><summary><span><em>Go deeper</em> Why double, and not "ten more"?</span></summary><div><p>With "always 10 more", you copy 10 + 20 + 30 + … + n items for n appends. That's about n²/20, and so O(n²) in all. With doubling it's 1 + 2 + 4 + … + n/2 < n. Every factor above 1 works; Python uses about 1.125 and so wastes less space, at the price of copying more often.</p>
-<div class="widget"><div class="py" data-key="arrays-3"><script type="application/json">{"code": "import sys\na, last = [], 0\nfor n in range(40):\n    if sys.getsizeof(a) != last:\n        last = sys.getsizeof(a)\n        print(n, \"items:\", last, \"bytes\")\n    a.append(n)"}</script><noscript><pre>import sys
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="l-c"><div class="py" data-lang="c" data-key="arrays-c-3"><script type="application/json">{"code": "#include <stdio.h>\n\nlong copies(int n, double factor, int plus) {\n    long capacity = 1, copied = 0;\n    for (long size = 0; size < n; size++) {\n        if (size == capacity) {\n            copied += size;\n            capacity = (long)(capacity * factor) + plus;\n        }\n    }\n    return copied;\n}\n\nint main(void) {\n    int n = 100000;\n    printf(\"always 10 more: %9ld copies\\n\", copies(n, 1, 10));\n    printf(\"factor 1.125:   %9ld\\n\", copies(n, 1.125, 6));\n    printf(\"factor 1.5:     %9ld\\n\", copies(n, 1.5, 1));\n    printf(\"factor 2:       %9ld\\n\", copies(n, 2, 0));\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+long copies(int n, double factor, int plus) {
+    long capacity = 1, copied = 0;
+    for (long size = 0; size &lt; n; size++) {
+        if (size == capacity) {
+            copied += size;
+            capacity = (long)(capacity * factor) + plus;
+        }
+    }
+    return copied;
+}
+
+int main(void) {
+    int n = 100000;
+    printf(&quot;always 10 more: %9ld copies\n&quot;, copies(n, 1, 10));
+    printf(&quot;factor 1.125:   %9ld\n&quot;, copies(n, 1.125, 6));
+    printf(&quot;factor 1.5:     %9ld\n&quot;, copies(n, 1.5, 1));
+    printf(&quot;factor 2:       %9ld\n&quot;, copies(n, 2, 0));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="arrays-3"><script type="application/json">{"code": "import sys\na, last = [], 0\nfor n in range(40):\n    if sys.getsizeof(a) != last:\n        last = sys.getsizeof(a)\n        print(n, \"items:\", last, \"bytes\")\n    a.append(n)"}</script><noscript><pre>import sys
 a, last = [], 0
 for n in range(40):
     if sys.getsizeof(a) != last:
         last = sys.getsizeof(a)
         print(n, &quot;items:&quot;, last, &quot;bytes&quot;)
-    a.append(n)</pre></noscript></div></div></div></details>
-<div class="myth"><p><b>Common mistake:</b> “A Python list holds the values themselves.”</p><p>It holds the addresses of the values. That's why a list can mix texts and numbers: an address always has the same size.</p></div>
+    a.append(n)</pre></noscript></div></div></div></div></details>
+<div class="l-c"><div class="myth"><p><b>Common mistake:</b> “realloc makes the block longer, so nothing is copied.”</p><p>Sometimes there's free space behind it. Usually realloc reserves a new block, copies everything and frees the old one. That's why the address may change, and why you must use its return value.</p></div></div>
+<div class="l-py"><div class="myth"><p><b>Common mistake:</b> “A Python list holds the values themselves.”</p><p>It holds the addresses of the values. That's why a list can mix texts and numbers: an address always has the same size.</p></div></div>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Warm-up</small><h3>Remove without order</h3><p>If the order doesn't matter, you can delete in O(1): put the last item into the gap, and then remove the last one. Write <code>quick_delete(a, i)</code>, which does this to the list itself.</p><div class="py" data-key="arrays-4"><script type="application/json">{"code": "def quick_delete(a, i):\n    a.pop(i)\n\nx = [10, 20, 30, 40]\nquick_delete(x, 1)\ny = [5]\nquick_delete(y, 0)", "tests": "x == [10, 40, 30]\ny == []"}</script><noscript><pre>def quick_delete(a, i):
+<div class="ex"><small class="lvl">Warm-up</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Remove without order</h3><div class="l-c"><p>If the order doesn't matter, you can delete in O(1): put the last item into the gap, and make the array one shorter. Write <code>quick_delete(a, n, i)</code>, which changes the length through the pointer n.</p></div><div class="l-py"><p>If the order doesn't matter, you can delete in O(1): put the last item into the gap, and then remove the last one. Write <code>quick_delete(a, i)</code>, which does this to the list itself.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="arrays-c-4"><script type="application/json">{"code": "#include \"show.h\"\n\nvoid quick_delete(int a[], int *n, int i) {\n    for (int k = i; k + 1 < *n; k++) a[k] = a[k + 1];\n    (*n)--;\n}", "tests": "do: int x[] = {10, 20, 30, 40}, n = 4; quick_delete(x, &n, 1);\nshow(x, n) == \"[10, 40, 30]\"\ndo: int y[] = {5}, m = 1; quick_delete(y, &m, 0);\nm == 0", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &quot;show.h&quot;
+
+void quick_delete(int a[], int *n, int i) {
+    for (int k = i; k + 1 &lt; *n; k++) a[k] = a[k + 1];
+    (*n)--;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="arrays-4"><script type="application/json">{"code": "def quick_delete(a, i):\n    a.pop(i)\n\nx = [10, 20, 30, 40]\nquick_delete(x, 1)\ny = [5]\nquick_delete(y, 0)", "tests": "x == [10, 40, 30]\ny == []"}</script><noscript><pre>def quick_delete(a, i):
     a.pop(i)
 
 x = [10, 20, 30, 40]
 quick_delete(x, 1)
 y = [5]
-quick_delete(y, 0)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def quick_delete(a, i):
+quick_delete(y, 0)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "show.h"
+
+void quick_delete(int a[], int *n, int i) {
+    (*n)--;
+    a[i] = a[*n];
+}</pre></div><div class="l-py"><pre class="pycode" data-lang="">def quick_delete(a, i):
     a[i] = a[-1]
     a.pop()
 
 x = [10, 20, 30, 40]
 quick_delete(x, 1)
 y = [5]
-quick_delete(y, 0)</pre></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>Remove in place</h3><p>Write <code>compact(a, bad)</code>. It removes all occurrences of <code>bad</code> from the list itself, in O(n) in total and without making a second list. Idea: one position reads, the other one writes.</p><div class="py" data-key="arrays-5"><script type="application/json">{"code": "def compact(a, bad):\n    while bad in a:\n        a.remove(bad)\n\nx = [0, 3, 0, 5, 0]\ncompact(x, 0)\ny = [1, 2]\ncompact(y, 9)", "tests": "x == [3, 5]\ny == [1, 2]\navoid: remove"}</script><noscript><pre>def compact(a, bad):
+quick_delete(y, 0)</pre></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Remove in place</h3><div class="l-c"><p>Write <code>compact(a, n, bad)</code>. It removes all occurrences of <code>bad</code> from the array itself, in O(n) in total and without a second array, and returns the new length. Idea: one position reads, the other one writes.</p></div><div class="l-py"><p>Write <code>compact(a, bad)</code>. It removes all occurrences of <code>bad</code> from the list itself, in O(n) in total and without making a second list. Idea: one position reads, the other one writes.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="arrays-c-5"><script type="application/json">{"code": "#include \"show.h\"\n#include <string.h>\n\nint compact(int a[], int n, int bad) {\n    for (int i = 0; i < n; i++) {\n        if (a[i] == bad) {\n            memmove(a + i, a + i + 1, (n - i - 1) * sizeof *a);\n            n--;\n            i--;\n        }\n    }\n    return n;\n}", "tests": "do: int x[] = {0, 3, 0, 5, 0}; int n = compact(x, 5, 0);\nshow(x, n) == \"[3, 5]\"\ndo: int y[] = {1, 2}; int m = compact(y, 2, 9);\nshow(y, m) == \"[1, 2]\"\navoid: memmove", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &quot;show.h&quot;
+#include &lt;string.h&gt;
+
+int compact(int a[], int n, int bad) {
+    for (int i = 0; i &lt; n; i++) {
+        if (a[i] == bad) {
+            memmove(a + i, a + i + 1, (n - i - 1) * sizeof *a);
+            n--;
+            i--;
+        }
+    }
+    return n;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="arrays-5"><script type="application/json">{"code": "def compact(a, bad):\n    while bad in a:\n        a.remove(bad)\n\nx = [0, 3, 0, 5, 0]\ncompact(x, 0)\ny = [1, 2]\ncompact(y, 9)", "tests": "x == [3, 5]\ny == [1, 2]\navoid: remove"}</script><noscript><pre>def compact(a, bad):
     while bad in a:
         a.remove(bad)
 
 x = [0, 3, 0, 5, 0]
 compact(x, 0)
 y = [1, 2]
-compact(y, 9)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def compact(a, bad):
+compact(y, 9)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "show.h"
+
+int compact(int a[], int n, int bad) {
+    int write = 0;
+    for (int read = 0; read &lt; n; read++) {
+        if (a[read] != bad) a[write++] = a[read];
+    }
+    return write;
+}</pre><p><code>memmove</code> at each hit moves the rest again and again, which makes O(n²). Two positions in one array is a pattern that you'll meet often.</p></div><div class="l-py"><pre class="pycode" data-lang="">def compact(a, bad):
     write = 0
     for value in a:
         if value != bad:
@@ -121,8 +225,27 @@ compact(y, 9)</pre></noscript></div><details><summary>Show solution</summary><di
 x = [0, 3, 0, 5, 0]
 compact(x, 0)
 y = [1, 2]
-compact(y, 9)</pre><p><code>remove</code> searches and moves every time, which makes O(n²). Two positions in one array is a pattern that you'll meet often.</p></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>Shrink again</h3><p>Add <code>pop()</code> to the array. It returns the last item. If then no more than a quarter of the space is used, it halves the capacity (but never below 1). An empty array raises an IndexError.</p><div class="py" data-key="arrays-6"><script type="application/json">{"code": "class DynamicArray:\n    def __init__(self):\n        self.boxes, self.size = [None], 0\n\n    def resize(self, capacity):\n        bigger = [None] * capacity\n        for i in range(self.size):\n            bigger[i] = self.boxes[i]\n        self.boxes = bigger\n\n    def append(self, x):\n        if self.size == len(self.boxes):\n            self.resize(2 * len(self.boxes))\n        self.boxes[self.size] = x\n        self.size += 1\n\n    def pop(self):\n        pass\n\na = DynamicArray()\nfor n in range(8):\n    a.append(n)\nout = [a.pop() for _ in range(6)]", "tests": "out == [7, 6, 5, 4, 3, 2]\na.size == 2\nlen(a.boxes) == 4"}</script><noscript><pre>class DynamicArray:
+compact(y, 9)</pre><p><code>remove</code> searches and moves every time, which makes O(n²). Two positions in one array is a pattern that you'll meet often.</p></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Shrink again</h3><div class="l-c"><p>Add <code>pop</code> to the array. It stores the last item in <code>&#42;x</code> and returns true. If then no more than a quarter of the space is used, it halves the capacity (but never below 1). For an empty array it returns false.</p></div><div class="l-py"><p>Add <code>pop()</code> to the array. It returns the last item. If then no more than a quarter of the space is used, it halves the capacity (but never below 1). An empty array raises an IndexError.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="arrays-c-6"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdlib.h>\n\ntypedef struct { int *boxes; int size, capacity; } Array;\n\nvoid resize(Array *a, int capacity) {\n    int *p = realloc(a->boxes, capacity * sizeof *p);\n    if (p == NULL) exit(1);\n    a->boxes = p;\n    a->capacity = capacity;\n}\n\nvoid append(Array *a, int x) {\n    if (a->size == a->capacity) resize(a, a->capacity ? 2 * a->capacity : 1);\n    a->boxes[a->size++] = x;\n}\n\nbool pop(Array *a, int *x) {\n    return false;\n}", "tests": "do: Array a = {0}; for (int n = 0; n < 8; n++) append(&a, n); int x = -1, out = 0; for (int k = 0; k < 6; k++) { pop(&a, &x); out = 10 * out + x; }\nout == 765432\na.size == 2\na.capacity == 4\n(pop(&a, &x) && pop(&a, &x) && x == 0)\n!pop(&a, &x)\na.capacity == 1"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct { int *boxes; int size, capacity; } Array;
+
+void resize(Array *a, int capacity) {
+    int *p = realloc(a-&gt;boxes, capacity * sizeof *p);
+    if (p == NULL) exit(1);
+    a-&gt;boxes = p;
+    a-&gt;capacity = capacity;
+}
+
+void append(Array *a, int x) {
+    if (a-&gt;size == a-&gt;capacity) resize(a, a-&gt;capacity ? 2 * a-&gt;capacity : 1);
+    a-&gt;boxes[a-&gt;size++] = x;
+}
+
+bool pop(Array *a, int *x) {
+    return false;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="arrays-6"><script type="application/json">{"code": "class DynamicArray:\n    def __init__(self):\n        self.boxes, self.size = [None], 0\n\n    def resize(self, capacity):\n        bigger = [None] * capacity\n        for i in range(self.size):\n            bigger[i] = self.boxes[i]\n        self.boxes = bigger\n\n    def append(self, x):\n        if self.size == len(self.boxes):\n            self.resize(2 * len(self.boxes))\n        self.boxes[self.size] = x\n        self.size += 1\n\n    def pop(self):\n        pass\n\na = DynamicArray()\nfor n in range(8):\n    a.append(n)\nout = [a.pop() for _ in range(6)]", "tests": "out == [7, 6, 5, 4, 3, 2]\na.size == 2\nlen(a.boxes) == 4"}</script><noscript><pre>class DynamicArray:
     def __init__(self):
         self.boxes, self.size = [None], 0
 
@@ -144,7 +267,29 @@ compact(y, 9)</pre><p><code>remove</code> searches and moves every time, which m
 a = DynamicArray()
 for n in range(8):
     a.append(n)
-out = [a.pop() for _ in range(6)]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class DynamicArray:
+out = [a.pop() for _ in range(6)]</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct { int *boxes; int size, capacity; } Array;
+
+void resize(Array *a, int capacity) {
+    int *p = realloc(a-&gt;boxes, capacity * sizeof *p);
+    if (p == NULL) exit(1);
+    a-&gt;boxes = p;
+    a-&gt;capacity = capacity;
+}
+
+void append(Array *a, int x) {
+    if (a-&gt;size == a-&gt;capacity) resize(a, a-&gt;capacity ? 2 * a-&gt;capacity : 1);
+    a-&gt;boxes[a-&gt;size++] = x;
+}
+
+bool pop(Array *a, int *x) {
+    if (a-&gt;size == 0) return false;
+    *x = a-&gt;boxes[--a-&gt;size];
+    if (a-&gt;capacity &gt; 1 &amp;&amp; a-&gt;size &lt;= a-&gt;capacity / 4) resize(a, a-&gt;capacity / 2);
+    return true;
+}</pre><p>Why not halve as soon as half of it is empty? Then append, pop, append, pop at exactly this limit would copy everything each time.</p></div><div class="l-py"><pre class="pycode" data-lang="">class DynamicArray:
     def __init__(self):
         self.boxes, self.size = [None], 0
 
@@ -173,16 +318,16 @@ out = [a.pop() for _ in range(6)]</pre></noscript></div><details><summary>Show s
 a = DynamicArray()
 for n in range(8):
     a.append(n)
-out = [a.pop() for _ in range(6)]</pre><p>Why not halve as soon as half of it is empty? Then append, pop, append, pop at exactly this limit would copy everything each time.</p></div></details></div>
+out = [a.pop() for _ in range(6)]</pre><p>Why not halve as soon as half of it is empty? Then append, pop, append, pop at exactly this limit would copy everything each time.</p></div></div></details></div>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>An array is a row of equal boxes, so position i is found by calculation</li><li>Inserting or deleting at the front moves everything</li><li>Doubling the space makes append O(1) on average</li><li>Without order, deleting is O(1)</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/cost-of-an-operation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>What does it cost?</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/linked-lists.html"><span>Linked lists</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/data-structures/outline.js?v=16"></script>
-  <script src="/assets/course-widgets.js?v=16"></script>
-  <script src="/assets/courses.js?v=16"></script>
-  <script src="/assets/course-python.js?v=16"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=17"></script>
+  <script src="/assets/course-widgets.js?v=17"></script>
+  <script src="/assets/courses.js?v=17"></script>
+  <script src="/assets/course-python.js?v=17"></script>
 </body>
 </html>

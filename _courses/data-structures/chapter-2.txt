@@ -2,10 +2,10 @@
 === stacks | Stacks | Last in, first out | 35+10 | stack
 Plates in the kitchen: you put the clean one on top, and you take the top one. Nobody pulls one out from the middle. This restriction sounds like a drawback, but it makes a surprising number of problems simple.
 
-[[goals: Use a list as a stack | Recognise problems that need a stack | Check brackets and evaluate expressions]]
+[[goals: Use an array as a stack | Recognise problems that need a stack | Check brackets and evaluate expressions]]
 
 ## Two operations
-**Push** puts something on top, **pop** takes the top thing off. Both are O(1). In Python, a list does the job, with its end as the top:
+**Push** puts something on top, **pop** takes the top thing off. Both are O(1). {{In C, an array and a counter do the job ^ In Python, a list does the job}}, with the end as the top:
 
 [[run A stack]]
 stack = []
@@ -15,6 +15,19 @@ stack.append("plate 3")
 print(stack.pop())          # pop
 print(stack[-1])            # look at the top without taking it
 print(stack)
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int stack[100], top = 0;      // top: how many are inside
+    stack[top++] = 1;             // push plate 1
+    stack[top++] = 2;
+    stack[top++] = 3;
+    printf("%d\n", stack[--top]); // pop
+    printf("%d\n", stack[top - 1]); // look at the top without taking it
+    printf("%d plates left\n", top);
+    return 0;
+}
 [[/run]]
 
 You use stacks all day long: the back button of the browser, undo in an editor, and the calls of functions, where the last one called is the first to finish.
@@ -39,6 +52,34 @@ def balanced(text):
 
 for t in ["{[()]}", "([)]", "(()", "f(a[1])"]:
     print(t, balanced(t))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+bool balanced(const char *text) {
+    char stack[100];
+    int top = 0;
+    for (; *text != '\0'; text++) {
+        char c = *text;
+        if (strchr("([{", c) != NULL) {
+            if (top == 100) return false;
+            stack[top++] = c;
+        } else if (strchr(")]}", c) != NULL) {
+            char open = c == ')' ? '(' : c == ']' ? '[' : '{';
+            if (top == 0 || stack[--top] != open) return false;
+        }
+    }
+    return top == 0;              // anything left open?
+}
+
+int main(void) {
+    const char *tests[] = {"{[()]}", "([)]", "(()", "f(a[1])"};
+    for (int i = 0; i < 4; i++) {
+        printf("%-8s %s\n", tests[i], balanced(tests[i]) ? "fine" : "wrong");
+    }
+    return 0;
+}
 [[/run]]
 
 Every editor and every compiler does this check. Step through `([)]` and see where it fails.
@@ -51,6 +92,19 @@ out = ""
 while stack:
     out += stack.pop()
 print(out)
+[[opts]]
+abc | *cba | c || A stack turns the order round.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    char stack[10];
+    int top = 0;
+    for (const char *c = "abc"; *c != '\0'; c++) stack[top++] = *c;
+    while (top > 0) printf("%c", stack[--top]);
+    printf("\n");
+    return 0;
+}
 [[opts]]
 abc | *cba | c || A stack turns the order round.
 [[/predict]]
@@ -75,9 +129,44 @@ def evaluate(text):
 
 print(evaluate("3 4 + 2 *"))
 print(evaluate("10 2 8 * + 3 -"))
+[[C]]
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+double evaluate(const char *s) {
+    double stack[100];
+    int top = 0;
+    while (*s != '\0') {
+        if (isdigit((unsigned char)*s)) {
+            char *end;
+            stack[top++] = strtod(s, &end);
+            s = end;
+            continue;
+        }
+        if (*s != ' ') {
+            double b = stack[--top];      // the second number comes off first!
+            double a = stack[--top];
+            switch (*s) {
+                case '+': stack[top++] = a + b; break;
+                case '-': stack[top++] = a - b; break;
+                case '*': stack[top++] = a * b; break;
+                case '/': stack[top++] = a / b; break;
+            }
+        }
+        s++;
+    }
+    return stack[top - 1];
+}
+
+int main(void) {
+    printf("%g\n", evaluate("3 4 + 2 *"));
+    printf("%g\n", evaluate("10 2 8 * + 3 -"));
+    return 0;
+}
 [[/run]]
 
-[[myth: A stack is a data structure of its own in memory. || It's a rule about how you use data. A list becomes a stack as soon as you only ever touch its end.]]
+[[myth: A stack is a data structure of its own in memory. || It's a rule about how you use data. An array becomes a stack as soon as you only ever touch its end.]]
 
 [[deep The next greater item]]
 For every day: how many days until it gets warmer? With two loops that's O(n²). With a stack of the days that are still waiting for a warmer one, it's O(n), because every day goes onto the stack once and comes off once:
@@ -93,6 +182,28 @@ def days_until_warmer(temps):
     return answer
 
 print(days_until_warmer([13, 14, 11, 9, 12, 16, 10]))
+[[C]]
+#include <stdio.h>
+
+void days_until_warmer(const int temps[], int n, int answer[]) {
+    int waiting[100], top = 0;               // days that still wait for a warmer one
+    for (int today = 0; today < n; today++) {
+        answer[today] = 0;
+        while (top > 0 && temps[waiting[top - 1]] < temps[today]) {
+            int day = waiting[--top];
+            answer[day] = today - day;
+        }
+        waiting[top++] = today;
+    }
+}
+
+int main(void) {
+    int temps[] = {13, 14, 11, 9, 12, 16, 10}, answer[7];
+    days_until_warmer(temps, 7, answer);
+    for (int i = 0; i < 7; i++) printf("%d ", answer[i]);
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 This is called a *monotonic stack*. It solves a whole family of questions of the kind "the next one that is larger".
@@ -119,6 +230,47 @@ def simplify(path):
         elif part and part != ".":
             stack.append(part)
     return "/" + "/".join(stack)
+[[C]]
+Write `simplify(path, out)`, which writes the short form into `out` (there's enough room). `..` means one folder up, `.` means "here", and double slashes count as one. At the top, `..` has no effect. Nice idea: use `out` itself as the stack, and cut off at the last `/` for a pop.
+[[start]]
+#include <string.h>
+
+void simplify(const char *path, char *out) {
+    strcpy(out, path);
+}
+[[tests]]
+do: char t[100]; simplify("/a/b/../c", t);
+t == "/a/c"
+do: simplify("/a//b/./", t);
+t == "/a/b"
+do: simplify("/../x", t);
+t == "/x"
+do: simplify("/a/..", t);
+t == "/"
+do: simplify("/abc/..d/x", t);
+t == "/abc/..d/x"
+[[sol]]
+#include <string.h>
+
+void simplify(const char *path, char *out) {
+    size_t n = 0;                                 // length of out so far
+    while (*path != '\0') {
+        size_t len = strcspn(path, "/");          // the next part
+        if (len == 2 && strncmp(path, "..", 2) == 0) {
+            while (n > 0 && out[--n] != '/') { }  // pop
+        } else if (len > 0 && !(len == 1 && *path == '.')) {
+            out[n++] = '/';                       // push
+            memcpy(out + n, path, len);
+            n += len;
+        }
+        path += len;
+        if (*path == '/') path++;
+    }
+    if (n == 0) out[n++] = '/';
+    out[n] = '\0';
+}
+---
+The output always consists of complete parts, each with a slash before it. That's the invariant, and it makes both push and pop simple.
 [[/try]]
 
 [[try Core | Undo and redo]]
@@ -156,6 +308,62 @@ class History:
 
 h = History("a")
 log = [h.do("b"), h.do("c"), h.undo(), h.undo(), h.undo(), h.redo(), h.do("x"), h.redo(), h.undo()]
+---
+Two stacks: what's taken off one goes onto the other.
+[[C]]
+Write `act(h, state)`, `undo(h)` and `redo(h)` for a history of numbers. Each returns the current state. After a new `act`, nothing can be redone any more. If there's nothing to undo or redo, the state stays. 100 places are enough.
+[[start]]
+typedef struct {
+    int state;
+    int past[100], past_n;
+    int future[100], future_n;
+} History;
+
+int act(History *h, int state) {
+    return h->state;
+}
+
+int undo(History *h) {
+    return h->state;
+}
+
+int redo(History *h) {
+    return h->state;
+}
+[[tests]]
+do: History h = {.state = 1}; int log = 0; log = act(&h, 2); log = log * 10 + act(&h, 3); log = log * 10 + undo(&h); log = log * 10 + undo(&h); log = log * 10 + undo(&h); log = log * 10 + redo(&h);
+log == 232112
+act(&h, 9) == 9
+redo(&h) == 9
+undo(&h) == 2
+[[sol]]
+typedef struct {
+    int state;
+    int past[100], past_n;
+    int future[100], future_n;
+} History;
+
+int act(History *h, int state) {
+    h->past[h->past_n++] = h->state;
+    h->future_n = 0;
+    return h->state = state;
+}
+
+int undo(History *h) {
+    if (h->past_n > 0) {
+        h->future[h->future_n++] = h->state;
+        h->state = h->past[--h->past_n];
+    }
+    return h->state;
+}
+
+int redo(History *h) {
+    if (h->future_n > 0) {
+        h->past[h->past_n++] = h->state;
+        h->state = h->future[--h->future_n];
+    }
+    return h->state;
+}
 ---
 Two stacks: what's taken off one goes onto the other.
 [[/try]]
@@ -206,16 +414,65 @@ s.pop()
 seen.append(s.minimum())
 s.pop(); s.pop()
 seen.append(s.minimum())
+[[C]]
+Write a stack `MinStack` with `push`, `pop` and `minimum`, all in O(1). Hint: together with each value, store the smallest one up to that point. Use no loop.
+[[start]]
+typedef struct {
+    int value[100];
+    int n;
+} MinStack;
+
+void push(MinStack *s, int x) { s->value[s->n++] = x; }
+
+int pop(MinStack *s) { return s->value[--s->n]; }
+
+int minimum(const MinStack *s) {
+    int best = s->value[0];
+    for (int i = 1; i < s->n; i++) if (s->value[i] < best) best = s->value[i];
+    return best;
+}
+[[tests]]
+do: MinStack s = {0}; int seen = 0, in[] = {5, 3, 8, 1}; for (int i = 0; i < 4; i++) { push(&s, in[i]); seen = seen * 10 + minimum(&s); }
+seen == 5331
+pop(&s) == 1
+minimum(&s) == 3
+pop(&s) + pop(&s) == 11
+minimum(&s) == 5
+avoid: for
+avoid: while
+[[sol]]
+typedef struct {
+    struct { int value, smallest; } item[100];
+    int n;
+} MinStack;
+
+void push(MinStack *s, int x) {
+    int smallest = x;
+    if (s->n > 0 && s->item[s->n - 1].smallest < x) smallest = s->item[s->n - 1].smallest;
+    s->item[s->n].value = x;
+    s->item[s->n].smallest = smallest;
+    s->n++;
+}
+
+int pop(MinStack *s) { return s->item[--s->n].value; }
+
+int minimum(const MinStack *s) { return s->item[s->n - 1].smallest; }
 [[/try]]
 
-[[sum: Last in, first out: push and pop are O(1) | "The last one opened must be closed first" means a stack | A Python list with append and pop is a stack | Two stacks give undo and redo]]
+[[sum: Last in, first out: push and pop are O(1) | "The last one opened must be closed first" means a stack | An array that you only touch at its end is a stack | Two stacks give undo and redo]]
 === queues | Queues | First in, first out | 30+10 | list
-At the bakery, whoever came first is served first. Printers, web servers and message services all work like this. But with a list, this simple thing becomes slow.
+At the bakery, whoever came first is served first. Printers, web servers and message services all work like this. But with an ordinary array, this simple thing becomes slow.
 
-[[goals: Use deque for queues | Build a ring buffer | Simulate a queue over time]]
+[[goals: Write a queue in which both ends are fast | Build a ring buffer | Simulate a queue over time]]
 
-## Not with a list
+## Two ends, both fast
+[[in c]]
+Taking the first item out of an array moves all the others forward. A linked list with *two* pointers, to the front and to the back, avoids that. Joining and serving are both O(1):
+[[/in]]
+
+[[in py]]
 `pop(0)` moves all the others forward. The right tool is the `deque` (say "deck"), a *double-ended queue*. All four operations at the ends are O(1):
+[[/in]]
 
 [[run deque]]
 from collections import deque
@@ -230,9 +487,44 @@ last3 = deque(maxlen=3)        # forgets the oldest by itself
 for n in range(6):
     last3.append(n)
 print(list(last3))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { const char *name; struct node *next; } Node;
+typedef struct { Node *front, *back; } Queue;
+
+void join(Queue *q, const char *name) {          // at the back
+    Node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    *n = (Node){name, NULL};
+    if (q->back != NULL) q->back->next = n;
+    else q->front = n;
+    q->back = n;
+}
+
+const char *serve(Queue *q) {                    // at the front
+    Node *n = q->front;
+    const char *name = n->name;
+    q->front = n->next;
+    if (q->front == NULL) q->back = NULL;
+    free(n);
+    return name;
+}
+
+int main(void) {
+    Queue q = {0};
+    join(&q, "Ana");
+    join(&q, "Luka");
+    join(&q, "Maja");
+    printf("%s\n", serve(&q));
+    join(&q, "Jan");
+    while (q.front != NULL) printf("%s\n", serve(&q));
+    return 0;
+}
 [[/run]]
 
-[[check: Which structure fits "the last 100 messages of a chat"? || A stack | *deque(maxlen=100) | A set || New ones come in at the back, and the oldest one falls out at the front.]]
+[[check: Which structure fits "the last 100 messages of a chat"? || A stack | *A queue with 100 places | A sorted array || New ones come in at the back, and the oldest one falls out at the front.{{  ^  In Python: deque(maxlen=100).}}]]
 
 ## The ring buffer
 How can a queue be fast in an array? By not moving the items, but the **start**. When the end of the array is reached, the queue goes on at the beginning, as if it were a ring. The remainder operator `%` makes this easy:
@@ -263,6 +555,38 @@ print(r.take(), r.take())
 r.put("F")
 r.put("G")
 print(r.boxes, "start at", r.start)
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+#define CAPACITY 5
+typedef struct { char boxes[CAPACITY]; int start, size; } Ring;
+
+bool put(Ring *r, char x) {
+    if (r->size == CAPACITY) return false;       // the ring is full
+    r->boxes[(r->start + r->size) % CAPACITY] = x;
+    r->size++;
+    return true;
+}
+
+char take(Ring *r) {
+    char x = r->boxes[r->start];
+    r->boxes[r->start] = '.';
+    r->start = (r->start + 1) % CAPACITY;
+    r->size--;
+    return x;
+}
+
+int main(void) {
+    Ring r = {0};
+    for (char c = 'A'; c <= 'E'; c++) put(&r, c);
+    printf("%c", take(&r));
+    printf("%c\n", take(&r));
+    put(&r, 'F');
+    put(&r, 'G');
+    printf("%.5s start at %d\n", r.boxes, r.start);
+    return 0;
+}
 [[/run]]
 
 F and G have taken the places of A and B, but the queue still begins at C. Sound cards, network cards and keyboards work with ring buffers, because they never need new memory.
@@ -270,6 +594,16 @@ F and G have taken the places of A and B, but the queue still begins at C. Sound
 [[predict]]
 start, size, capacity = 3, 2, 5
 print((start + size) % capacity)
+[[opts]]
+5 | *0 | 2 || The places 3 and 4 are used. The next free one would be 5, and in the ring that's 0.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int start = 3, size = 2, capacity = 5;
+    printf("%d\n", (start + size) % capacity);
+    return 0;
+}
 [[opts]]
 5 | *0 | 2 || The places 3 and 4 are used. The next free one would be 5, and in the ring that's 0.
 [[/predict]]
@@ -303,6 +637,40 @@ def round_robin(jobs, turn):
         else:
             queue.append((name, left - turn))
     return finished
+[[C]]
+Jobs need different amounts of time. Each gets a turn of at most `turn` units; if it isn't finished, it goes to the back. `left[i]` is the time that job i needs. Write `round_robin(left, n, turn, order)`, which writes the numbers of the jobs into `order`, in the order in which they finish. There are at most 50 jobs, and no more than 50 are ever in the queue, so a ring of 50 is enough.
+[[start]]
+#include "show.h"
+
+void round_robin(int left[], int n, int turn, int order[]) {
+    for (int i = 0; i < n; i++) order[i] = i;
+}
+[[tests]]
+do: int a[] = {5, 2, 3}, o[3]; round_robin(a, 3, 2, o);
+show(o, 3) == "[1, 2, 0]"
+do: int b[] = {1}, p[1]; round_robin(b, 1, 10, p);
+show(p, 1) == "[0]"
+do: int c[] = {9, 9, 1, 4}, q[4]; round_robin(c, 4, 3, q);
+show(q, 4) == "[2, 3, 0, 1]"
+[[sol]]
+#include "show.h"
+
+void round_robin(int left[], int n, int turn, int order[]) {
+    int ring[50], start = 0, size = 0, done = 0;
+    for (int i = 0; i < n; i++) ring[size++] = i;
+    while (size > 0) {
+        int job = ring[start];
+        start = (start + 1) % 50;
+        size--;
+        if (left[job] <= turn) {
+            order[done++] = job;
+        } else {
+            left[job] -= turn;
+            ring[(start + size) % 50] = job;
+            size++;
+        }
+    }
+}
 [[/try]]
 
 [[try Core | Queue from two stacks]]
@@ -340,6 +708,46 @@ q.put(1); q.put(2)
 out = [q.take()]
 q.put(3)
 out += [q.take(), q.take()]
+[[C]]
+Write `put(q, x)` and `take(q)` for a queue that consists of two stacks. Touch both arrays only at their ends: no moving, no shifting.
+[[start]]
+typedef struct {
+    int inside[100], in_n;
+    int outside[100], out_n;
+} Queue;
+
+void put(Queue *q, int x) {
+
+}
+
+int take(Queue *q) {
+    return 0;
+}
+[[tests]]
+do: Queue q = {0}; put(&q, 1); put(&q, 2);
+take(&q) == 1
+do: put(&q, 3);
+take(&q) == 2
+take(&q) == 3
+do: long sum = 0; for (int i = 0; i < 5000; i++) { put(&q, i); if (i % 2) { sum += take(&q); sum += take(&q); } }
+sum == 12497500
+avoid: memmove
+[[sol]]
+typedef struct {
+    int inside[100], in_n;
+    int outside[100], out_n;
+} Queue;
+
+void put(Queue *q, int x) {
+    q->inside[q->in_n++] = x;
+}
+
+int take(Queue *q) {
+    if (q->out_n == 0) {
+        while (q->in_n > 0) q->outside[q->out_n++] = q->inside[--q->in_n];
+    }
+    return q->outside[--q->out_n];
+}
 [[/try]]
 
 [[try Core | The waiting room]]
@@ -360,16 +768,42 @@ def waiting_times(patients):
     return waits
 ---
 You don't need a real queue here, because the order is already given. It's enough to know when the doctor is free again. Look for such a shortcut before you reach for a structure.
+[[C]]
+One doctor sees patients in the order of their arrival. Patient i comes at `arrival[i]` and needs `duration[i]`, sorted by arrival. Write `waiting_times(arrival, duration, n, waits)`, which notes for each one how long they wait.
+[[start]]
+#include "show.h"
+
+void waiting_times(const int arrival[], const int duration[], int n, int waits[]) {
+    for (int i = 0; i < n; i++) waits[i] = 0;
+}
+[[tests]]
+do: int w[3]; waiting_times((int[]){0, 5, 30}, (int[]){10, 10, 5}, 3, w);
+show(w, 3) == "[0, 5, 0]"
+do: waiting_times((int[]){0, 0, 1}, (int[]){20, 5, 5}, 3, w);
+show(w, 3) == "[0, 20, 24]"
+[[sol]]
+#include "show.h"
+
+void waiting_times(const int arrival[], const int duration[], int n, int waits[]) {
+    int free_at = 0;
+    for (int i = 0; i < n; i++) {
+        int start = arrival[i] > free_at ? arrival[i] : free_at;
+        waits[i] = start - arrival[i];
+        free_at = start + duration[i];
+    }
+}
+---
+You don't need a real queue here, because the order is already given. It's enough to know when the doctor is free again. Look for such a shortcut before you reach for a structure.
 [[/try]]
 
-[[sum: First in, first out: use collections.deque | A ring buffer moves its start and not its items | deque(maxlen=n) keeps the last n | The remainder operator closes the ring]]
+[[sum: First in, first out: {{a linked list with two ends, or a ring ^ use collections.deque}} | A ring buffer moves its start and not its items | A ring of n places keeps the last n | The remainder operator closes the ring]]
 === checkpoint-2 | Checkpoint | Questions on the whole chapter | 10 | flag
 Two simple rules, two useful structures.
 
 [[quiz]]
 Push 1, 2, 3, then pop twice. What's on top? || 3 | 2 | *1 | nothing || 3 and 2 have come off.
 Which problem calls for a stack? || Serving customers | *Checking nested brackets | The last 10 temperatures | Counting words || The last opened bracket closes first.
-Why `deque` and not a list for a queue? || Lists can't do it | *pop(0) on a list moves all the others | deque is sorted | deque saves memory || That's O(n) for each customer.
+Why not simply an array for a queue, with the front at position 0? || Arrays can't do it | *Each removal at the front moves all the others | It would have to be sorted | It needs more memory || That's O(n) for each customer. A ring buffer or a linked list does it in O(1).
 In a ring of 8, start is 6 and 4 items are inside. Where does the next one go? || 10 | *2 | 0 | 6 || (6 + 4) mod 8 = 2.
 What's the order of function calls? || A queue | *A stack | A ring | A list of names || The last function called returns first.
 In postfix, `8 2 -` is || −6 | *6 | 10 | an error || The 2 comes off first, but it's the second number.

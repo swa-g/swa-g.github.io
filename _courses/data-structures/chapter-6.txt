@@ -17,7 +17,7 @@ A tree is a special case: a connected graph without cycles. With n nodes, it has
 [[check: Which is a directed graph? || Roads open in both directions | *Who follows whom on a social network | Marriages || I can follow someone who doesn't follow me.]]
 
 ## Store it
-The usual form is the **adjacency list**: a dictionary from each node to its neighbours.
+The usual form is the **adjacency list**: {{for each node, a list of its neighbours. Number the nodes from 0, and arrays are enough ^ a dictionary from each node to its neighbours}}.
 
 [[run From edges to neighbours]]
 from collections import defaultdict
@@ -34,15 +34,37 @@ def make_graph(edges):
 g = make_graph(edges)
 for node in sorted(g):
     print(node, "->", g[node])
+[[C]]
+#include <stdio.h>
+
+typedef struct { int n, degree[10], to[10][10]; } Graph;
+
+void edge(Graph *g, int a, int b) {
+    g->to[a][g->degree[a]++] = b;
+    g->to[b][g->degree[b]++] = a;      // leave this out for a directed graph
+}
+
+int main(void) {
+    const char *edges[] = {"AB", "AC", "BD", "CD", "DE"};
+    Graph g = {.n = 5};
+    for (int i = 0; i < 5; i++) edge(&g, edges[i][0] - 'A', edges[i][1] - 'A');
+
+    for (int a = 0; a < g.n; a++) {
+        printf("%c ->", 'A' + a);
+        for (int k = 0; k < g.degree[a]; k++) printf(" %c", 'A' + g.to[a][k]);
+        printf("\n");
+    }
+    return 0;
+}
 [[/run]]
 
-With weights, store pairs, or a dictionary of dictionaries: `graph["A"]["B"] = 5`.
+{{With weights, store a second array next to `to`, with the weight of each edge. That's how `graph.h` does it, which you'll use from now on ^ With weights, store pairs, or a dictionary of dictionaries: `graph["A"]["B"] = 5`}}.
 
 The alternative is the **matrix**: a table with n rows and n columns, in which a 1 stands for an edge.
 
 | | Adjacency list | Matrix
 | memory | O(n + m) | O(n²)
-| is there an edge a–b? | O(degree), or O(1) with sets | **O(1)**
+| is there an edge a–b? | O(degree), or O(1) with hash tables | **O(1)**
 | all neighbours of a | **O(degree)** | O(n)
 
 (n is the number of nodes, and m the number of edges.)
@@ -54,6 +76,17 @@ graph = {1: [2, 3], 2: [1], 3: [1]}
 print(sum(len(v) for v in graph.values()) // 2)
 [[opts]]
 4 | *2 | 3 || In an undirected graph, each edge is counted at both of its ends.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int degree[] = {2, 1, 1}, sum = 0;      // 1 - 0 - 2
+    for (int i = 0; i < 3; i++) sum += degree[i];
+    printf("%d edges\n", sum / 2);
+    return 0;
+}
+[[opts]]
+4 edges | *2 edges | 3 edges || In an undirected graph, each edge is counted at both of its ends.
 [[/predict]]
 
 [[deep Implicit graphs]]
@@ -71,6 +104,33 @@ def neighbours(r, c):
             yield y, x
 
 print(list(neighbours(0, 0)), list(neighbours(1, 2)))
+[[C]]
+#include <stdio.h>
+
+const char *maze[] = {"..#",
+                      ".#.",
+                      "..."};
+
+int neighbours(int r, int c, int out[4][2]) {
+    const int step[4][2] = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};
+    int n = 0;
+    for (int i = 0; i < 4; i++) {
+        int y = r + step[i][0], x = c + step[i][1];
+        if (0 <= y && y < 3 && 0 <= x && x < 3 && maze[y][x] == '.') {
+            out[n][0] = y;
+            out[n++][1] = x;
+        }
+    }
+    return n;
+}
+
+int main(void) {
+    int out[4][2];
+    int n = neighbours(0, 0, out);
+    for (int i = 0; i < n; i++) printf("(%d, %d) ", out[i][0], out[i][1]);
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 That way you can search through graphs that would never fit into memory.
@@ -93,6 +153,28 @@ from collections import Counter
 def most_friends(edges):
     count = Counter(person for edge in edges for person in edge)
     return min(count, key=lambda p: (-count[p], p))
+[[C]]
+Write `most_friends(edges, m, n)`: m friendships between the people 0 to n − 1 (at most 100). Return the person with the most friendships. If several have the same number, take the one with the smallest number.
+[[start]]
+int most_friends(int edges[][2], int m, int n) {
+    return -1;
+}
+[[tests]]
+most_friends((int[][2]){{0, 1}, {0, 2}, {3, 2}}, 3, 4) == 0
+most_friends((int[][2]){{1, 0}}, 1, 2) == 0
+most_friends((int[][2]){{0, 3}, {1, 3}, {2, 1}, {3, 2}}, 4, 4) == 3
+[[sol]]
+int most_friends(int edges[][2], int m, int n) {
+    int degree[100] = {0}, best = 0;
+    for (int i = 0; i < m; i++) {
+        degree[edges[i][0]]++;
+        degree[edges[i][1]]++;
+    }
+    for (int p = 1; p < n; p++) if (degree[p] > degree[best]) best = p;
+    return best;
+}
+---
+If the nodes are the numbers from 0 to n − 1, arrays replace every dictionary. That's why programs often number their nodes first, and keep the names in a separate array.
 [[/try]]
 
 [[try Core | Turn round all arrows]]
@@ -111,6 +193,38 @@ def reversed_graph(graph):
     return result
 ---
 For web pages this means: from "what does this page link to?" to "who links to this page?". Search engines start with that.
+[[C]]
+Write `reversed_graph(g, out)` for a directed graph: each arrow a → b becomes b → a in `out`. The neighbours should be in ascending order. `graph.h` has the struct `Graph` and the functions `arrow(g, a, b, weight)` and `edge`, which does it in both directions. Ignore the weights.
+[[start]]
+#include <string.h>
+#include "graph.h"
+#include "show.h"
+
+void reversed_graph(const Graph *g, Graph *out) {
+    *out = *g;
+}
+[[tests]]
+do: static Graph g, r; g.n = 3; arrow(&g, 0, 1, 1); arrow(&g, 0, 2, 1); arrow(&g, 1, 2, 1); reversed_graph(&g, &r);
+r.n == 3
+r.degree[0] == 0
+show(r.to[1], r.degree[1]) == "[0]"
+show(r.to[2], r.degree[2]) == "[0, 1]"
+[[sol]]
+#include <string.h>
+#include "graph.h"
+#include "show.h"
+
+void reversed_graph(const Graph *g, Graph *out) {
+    memset(out, 0, sizeof *out);
+    out->n = g->n;
+    for (int a = 0; a < g->n; a++) {
+        for (int k = 0; k < g->degree[a]; k++) {
+            arrow(out, g->to[a][k], a, g->weight[a][k]);
+        }
+    }
+}
+---
+Since a runs upwards, the new neighbours are in ascending order by themselves. For web pages this means: from "what does this page link to?" to "who links to this page?". Search engines start with that.
 [[/try]]
 
 [[try Core | Friends of friends]]
@@ -132,6 +246,41 @@ def suggestions(graph, person):
     return sorted(found, key=lambda x: (-count[x], x))
 
 g = {"Ana": ["Luka", "Maja"], "Luka": ["Ana", "Tom", "Eva"], "Maja": ["Ana", "Tom"], "Tom": ["Luka", "Maja"], "Eva": ["Luka"]}
+[[C]]
+Write `suggestions(g, person, out)`. Write all friends of friends who aren't already friends into `out`, sorted by the number of common friends (most first), then by their number, and return how many there are.
+[[start]]
+#include <stdbool.h>
+#include "graph.h"
+#include "show.h"
+
+int suggestions(const Graph *g, int person, int out[]) {
+    return 0;
+}
+[[tests]]
+do: static Graph g; g.n = 5; edge(&g, 0, 1, 1); edge(&g, 0, 2, 1); edge(&g, 1, 4, 1); edge(&g, 2, 4, 1); edge(&g, 1, 3, 1); int o[10], n = suggestions(&g, 0, o);
+show(o, n) == "[4, 3]"
+do: n = suggestions(&g, 3, o);
+show(o, n) == "[0, 4]"
+[[sol]]
+#include <stdbool.h>
+#include "graph.h"
+#include "show.h"
+
+int suggestions(const Graph *g, int person, int out[]) {
+    int common[MAX_NODES] = {0}, n = 0;
+    for (int i = 0; i < g->degree[person]; i++) {
+        int friend = g->to[person][i];
+        for (int k = 0; k < g->degree[friend]; k++) common[g->to[friend][k]]++;
+    }
+    common[person] = 0;
+    for (int i = 0; i < g->degree[person]; i++) common[g->to[person][i]] = 0;
+    for (int count = g->n; count > 0; count--) {        // most common friends first
+        for (int x = 0; x < g->n; x++) if (common[x] == count) out[n++] = x;
+    }
+    return n;
+}
+---
+Going through the possible counts from large to small replaces sorting. This works whenever the keys are small whole numbers, and it's called *counting sort*.
 [[/try]]
 
 [[sum: Nodes are things and edges are connections, directed or not, weighted or not | The adjacency list maps each node to its neighbours | A matrix pays off only for small graphs with many edges | Neighbours can also be calculated]]
@@ -162,6 +311,37 @@ def bfs(graph, start):
     return order
 
 print(bfs(graph, "A"))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include "graph.h"
+
+void bfs(const Graph *g, int start) {
+    int queue[MAX_NODES], from = 0, to = 0;
+    bool seen[MAX_NODES] = {false};
+    queue[to++] = start;
+    seen[start] = true;
+    while (from < to) {
+        int a = queue[from++];              // DFS: int a = queue[--to];
+        printf("%c ", 'A' + a);
+        for (int k = 0; k < g->degree[a]; k++) {
+            int b = g->to[a][k];
+            if (!seen[b]) {
+                seen[b] = true;
+                queue[to++] = b;
+            }
+        }
+    }
+    printf("\n");
+}
+
+int main(void) {
+    static Graph g = {.n = 6};
+    const char *edges[] = {"AB", "AC", "BD", "CD", "CF", "DE"};
+    for (int i = 0; i < 6; i++) edge(&g, edges[i][0] - 'A', edges[i][1] - 'A', 1);
+    bfs(&g, 0);
+    return 0;
+}
 [[/run]]
 
 Without `seen`, the search would run in circles forever. Every node is taken once, and every edge looked at twice. So the cost is **O(n + m)**.
@@ -179,6 +359,29 @@ def dfs(node, seen):
     return seen
 
 print(dfs("A", []))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include "graph.h"
+
+void dfs(const Graph *g, int a, bool seen[]) {
+    seen[a] = true;
+    printf("%c ", 'A' + a);
+    for (int k = 0; k < g->degree[a]; k++) {
+        int b = g->to[a][k];
+        if (!seen[b]) dfs(g, b, seen);
+    }
+}
+
+int main(void) {
+    static Graph g = {.n = 6};
+    const char *edges[] = {"AB", "AC", "BD", "CD", "CF", "DE"};
+    for (int i = 0; i < 6; i++) edge(&g, edges[i][0] - 'A', edges[i][1] - 'A', 1);
+    bool seen[MAX_NODES] = {false};
+    dfs(&g, 0, seen);
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 ## The shortest path
@@ -219,6 +422,50 @@ def path(graph, start, goal):
 graph = {"A": ["B", "C"], "B": ["A", "D"], "C": ["A", "F"], "D": ["B", "E"], "E": ["D", "F"], "F": ["C", "E"], "X": []}
 ---
 `came_from` also plays the part of `seen`. You may remember this from the car at the end of Programming Basics.
+[[C]]
+Write `path(g, start, goal, out)`. It writes the nodes of a shortest path into `out`, from start to goal, and returns how many there are, or 0 if there's no path.
+[[start]]
+#include "graph.h"
+#include "show.h"
+
+int path(const Graph *g, int start, int goal, int out[]) {
+    return 0;
+}
+[[tests]]
+do: static Graph g; g.n = 7; edge(&g, 0, 1, 1); edge(&g, 1, 2, 1); edge(&g, 2, 3, 1); edge(&g, 0, 4, 1); edge(&g, 4, 5, 1); edge(&g, 5, 6, 1); edge(&g, 3, 6, 1); g.n = 8; int o[20], n = path(&g, 0, 3, o);
+show(o, n) == "[0, 1, 2, 3]"
+do: n = path(&g, 0, 6, o);
+show(o, n) == "[0, 4, 5, 6]"
+do: n = path(&g, 2, 2, o);
+show(o, n) == "[2]"
+path(&g, 0, 7, o) == 0
+[[sol]]
+#include "graph.h"
+#include "show.h"
+
+int path(const Graph *g, int start, int goal, int out[]) {
+    int came_from[MAX_NODES], queue[MAX_NODES], from = 0, to = 0;
+    for (int i = 0; i < g->n; i++) came_from[i] = -1;      // not seen yet
+    came_from[start] = start;
+    queue[to++] = start;
+    while (from < to && came_from[goal] < 0) {
+        int a = queue[from++];
+        for (int k = 0; k < g->degree[a]; k++) {
+            int b = g->to[a][k];
+            if (came_from[b] < 0) {
+                came_from[b] = a;
+                queue[to++] = b;
+            }
+        }
+    }
+    if (came_from[goal] < 0) return 0;
+    int n = 1;
+    for (int x = goal; x != start; x = came_from[x]) n++;
+    for (int x = goal, i = n - 1; i >= 0; i--, x = came_from[x]) out[i] = x;
+    return n;
+}
+---
+`came_from` also plays the part of `seen`. The path is found backwards, so first it's measured, and then it's written from the end to the front.
 [[/try]]
 
 [[check: The edges have different lengths in kilometres. Does BFS still find the shortest way? || Yes | *No, it finds the way with the fewest edges | Only in trees || Three short roads can be shorter than one long one. For that there's Dijkstra's algorithm, in the Algorithms course.]]
@@ -253,6 +500,39 @@ def two_colours(graph):
 
 print(two_colours({1: [2, 4], 2: [1, 3], 3: [2, 4], 4: [3, 1]}))
 print(two_colours({1: [2, 3], 2: [1, 3], 3: [1, 2]}))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include "graph.h"
+
+bool two_colours(const Graph *g, int colour[]) {
+    for (int i = 0; i < g->n; i++) colour[i] = -1;
+    for (int start = 0; start < g->n; start++) {
+        if (colour[start] >= 0) continue;
+        int stack[MAX_NODES], top = 0;
+        stack[top++] = start;
+        colour[start] = 0;
+        while (top > 0) {
+            int a = stack[--top];
+            for (int k = 0; k < g->degree[a]; k++) {
+                int b = g->to[a][k];
+                if (colour[b] < 0) { colour[b] = 1 - colour[a]; stack[top++] = b; }
+                else if (colour[b] == colour[a]) return false;
+            }
+        }
+    }
+    return true;
+}
+
+int main(void) {
+    static Graph square = {.n = 4}, triangle = {.n = 3};
+    for (int i = 0; i < 4; i++) edge(&square, i, (i + 1) % 4, 1);
+    for (int i = 0; i < 3; i++) edge(&triangle, i, (i + 1) % 3, 1);
+    int c[MAX_NODES];
+    printf("square:   %s\n", two_colours(&square, c) ? "possible" : "impossible");
+    printf("triangle: %s\n", two_colours(&triangle, c) ? "possible" : "impossible");
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -282,6 +562,41 @@ def islands(rows):
     return count
 ---
 Instead of collecting `seen`, this removes what has been visited. When nothing is left, everything has been counted.
+[[C]]
+In a map, `#` is land and `.` is water. Land squares that touch at an edge belong to the same island. Write `islands(map, rows, cols)`, the number of islands. You may change the map: turn an island into water as soon as you've counted it.
+[[start]]
+int islands(char map[][10], int rows, int cols) {
+    return 0;
+}
+[[tests]]
+do: char a[][10] = {"##..", "#..#", "..##"}, b[][10] = {"#.#", ".#.", "#.#"}, c[][10] = {"..."};
+islands(a, 3, 4) == 2
+islands(b, 3, 3) == 5
+islands(c, 1, 3) == 0
+[[sol]]
+static void sink(char map[][10], int rows, int cols, int r, int c) {
+    if (r < 0 || r >= rows || c < 0 || c >= cols || map[r][c] != '#') return;
+    map[r][c] = '.';
+    sink(map, rows, cols, r + 1, c);
+    sink(map, rows, cols, r - 1, c);
+    sink(map, rows, cols, r, c + 1);
+    sink(map, rows, cols, r, c - 1);
+}
+
+int islands(char map[][10], int rows, int cols) {
+    int count = 0;
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            if (map[r][c] == '#') {
+                count++;
+                sink(map, rows, cols, r, c);
+            }
+        }
+    }
+    return count;
+}
+---
+The check at the beginning of `sink` makes the four calls below it very simple: they may step outside the map. This method is called *flood fill*, and it's the paint bucket in a drawing program.
 [[/try]]
 
 [[try Core | How far is everyone?]]
@@ -305,6 +620,40 @@ def distances(graph, start):
                 far[n] = far[node] + 1
                 queue.append(n)
     return far
+[[C]]
+Write `distances(g, start, far)`, which writes the number of edges from the start to every node into `far`, and −1 for nodes that can't be reached.
+[[start]]
+#include "graph.h"
+#include "show.h"
+
+void distances(const Graph *g, int start, int far[]) {
+
+}
+[[tests]]
+do: static Graph g; g.n = 6; arrow(&g, 0, 1, 1); arrow(&g, 0, 2, 1); arrow(&g, 1, 3, 1); arrow(&g, 2, 3, 1); arrow(&g, 3, 4, 1); arrow(&g, 5, 0, 1); int f[6]; distances(&g, 0, f);
+show(f, 6) == "[0, 1, 1, 2, 3, -1]"
+do: distances(&g, 5, f);
+show(f, 6) == "[1, 2, 2, 3, 4, 0]"
+[[sol]]
+#include "graph.h"
+#include "show.h"
+
+void distances(const Graph *g, int start, int far[]) {
+    int queue[MAX_NODES], from = 0, to = 0;
+    for (int i = 0; i < g->n; i++) far[i] = -1;
+    far[start] = 0;
+    queue[to++] = start;
+    while (from < to) {
+        int a = queue[from++];
+        for (int k = 0; k < g->degree[a]; k++) {
+            int b = g->to[a][k];
+            if (far[b] < 0) {
+                far[b] = far[a] + 1;
+                queue[to++] = b;
+            }
+        }
+    }
+}
 [[/try]]
 
 [[try Challenge | Is there a cycle?]]
@@ -330,6 +679,46 @@ def has_cycle(graph):
     return any(visit(n) for n in graph if n not in state)
 ---
 In the second test, d is reached twice, but that's no cycle: when it's reached for the second time, it's already finished. Two states wouldn't be enough to tell these cases apart.
+[[C]]
+Write `has_cycle(g)` for a **directed** graph. With DFS, a node has three states: new, on the current path, finished. An edge to a node *on the current path* closes a cycle.
+[[start]]
+#include <stdbool.h>
+#include "graph.h"
+
+bool has_cycle(const Graph *g) {
+    return false;
+}
+[[tests]]
+do: static Graph a, b, c, d; a.n = 3; arrow(&a, 0, 1, 1); arrow(&a, 1, 2, 1); arrow(&a, 2, 0, 1); b.n = 4; arrow(&b, 0, 1, 1); arrow(&b, 0, 2, 1); arrow(&b, 1, 3, 1); arrow(&b, 2, 3, 1); c.n = 2; arrow(&c, 1, 1, 1);
+has_cycle(&a)
+!has_cycle(&b)
+has_cycle(&c)
+!has_cycle(&d)
+[[sol]]
+#include <stdbool.h>
+#include "graph.h"
+
+enum state { NEW, ON_PATH, FINISHED };
+
+static bool visit(const Graph *g, int a, enum state state[]) {
+    state[a] = ON_PATH;
+    for (int k = 0; k < g->degree[a]; k++) {
+        int b = g->to[a][k];
+        if (state[b] == ON_PATH || (state[b] == NEW && visit(g, b, state))) return true;
+    }
+    state[a] = FINISHED;
+    return false;
+}
+
+bool has_cycle(const Graph *g) {
+    enum state state[MAX_NODES] = {NEW};
+    for (int a = 0; a < g->n; a++) {
+        if (state[a] == NEW && visit(g, a, state)) return true;
+    }
+    return false;
+}
+---
+In the second test, node 3 is reached twice, but that's no cycle: when it's reached for the second time, it's already finished. Two states wouldn't be enough to tell these cases apart.
 [[/try]]
 
 [[sum: BFS uses a queue and DFS a stack or recursion | The set of seen nodes prevents endless walks | BFS finds the path with the fewest edges | Both cost O(n + m)]]
@@ -367,11 +756,45 @@ u = UnionFind("ABCDE")
 u.union("A", "B"); u.union("C", "D"); u.union("B", "D")
 print(u.find("A") == u.find("C"), u.find("A") == u.find("E"))
 print(u.parent)
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+#define N 5
+int parent[N], size[N];
+
+int find(int x) {
+    while (parent[x] != x) {
+        parent[x] = parent[parent[x]];      // shorten the way
+        x = parent[x];
+    }
+    return x;
+}
+
+bool unite(int a, int b) {                  // union is a keyword in C
+    a = find(a);
+    b = find(b);
+    if (a == b) return false;               // they were together already
+    if (size[a] < size[b]) { int t = a; a = b; b = t; }   // the smaller joins the larger
+    parent[b] = a;
+    size[a] += size[b];
+    return true;
+}
+
+int main(void) {
+    for (int i = 0; i < N; i++) { parent[i] = i; size[i] = 1; }
+    unite(0, 1);                            // A B C D E = 0 1 2 3 4
+    unite(2, 3);
+    unite(1, 3);
+    printf("A and C: %d, A and E: %d\n", find(0) == find(2), find(0) == find(4));
+    for (int i = 0; i < N; i++) printf("%c points to %c\n", 'A' + i, 'A' + parent[i]);
+    return 0;
+}
 [[/run]]
 
 Two improvements keep the ways short: the **smaller group joins the larger one**, and every search **shortens the way** for the next one. Together they make each operation practically constant. The exact cost grows so slowly that it stays below 5 for every number of items you'll ever have.
 
-[[check: union returns False if both are in the same group already. What does that tell you about the edge a–b? || It's a duplicate | *It closes a cycle | It's wrong || There was a path already. This is exactly how Kruskal's algorithm recognises edges it doesn't need.]]
+[[check: {{unite returns false ^ union returns False}} if both are in the same group already. What does that tell you about the edge a–b? || It's a duplicate | *It closes a cycle | It's wrong || There was a path already. This is exactly how Kruskal's algorithm recognises edges it doesn't need.]]
 
 [[myth: Union-find can also separate groups again. || It can only merge. If connections may disappear, you need other methods, or you read the sequence backwards.]]
 
@@ -400,6 +823,38 @@ def groups(n, pairs):
             parent[b] = a
             count -= 1
     return count
+---
+Start with n groups. Every pair that really merges two reduces the number by one.
+[[C]]
+Write `groups(n, pairs, m)`: there are people 0 to n − 1 (at most 1000), and each of the m pairs is a friendship. How many separate groups are there?
+[[start]]
+int groups(int n, int pairs[][2], int m) {
+    return n;
+}
+[[tests]]
+groups(5, (int[][2]){{0, 1}, {1, 2}, {3, 4}}, 3) == 2
+groups(4, (int[][2]){{0, 0}}, 0) == 4
+groups(3, (int[][2]){{0, 1}, {1, 2}, {2, 0}}, 3) == 1
+[[sol]]
+static int parent[1000];
+
+static int find(int x) {
+    while (parent[x] != x) x = parent[x] = parent[parent[x]];
+    return x;
+}
+
+int groups(int n, int pairs[][2], int m) {
+    for (int i = 0; i < n; i++) parent[i] = i;
+    int count = n;
+    for (int i = 0; i < m; i++) {
+        int a = find(pairs[i][0]), b = find(pairs[i][1]);
+        if (a != b) {
+            parent[b] = a;
+            count--;
+        }
+    }
+    return count;
+}
 ---
 Start with n groups. Every pair that really merges two reduces the number by one.
 [[/try]]
@@ -431,9 +886,39 @@ def connected_after(n, pairs):
             if left == 1:
                 return k
     return None
+[[C]]
+Write `connected_after(n, pairs, m)`: after how many pairs is everybody connected for the first time? Return −1 if it never happens.
+[[start]]
+int connected_after(int n, int pairs[][2], int m) {
+    return m;
+}
+[[tests]]
+connected_after(4, (int[][2]){{0, 1}, {1, 0}, {2, 3}, {1, 2}, {0, 3}}, 5) == 4
+connected_after(3, (int[][2]){{0, 1}}, 1) == -1
+connected_after(1, (int[][2]){{0, 0}}, 0) == 0
+[[sol]]
+static int parent[1000];
+
+static int find(int x) {
+    while (parent[x] != x) x = parent[x] = parent[parent[x]];
+    return x;
+}
+
+int connected_after(int n, int pairs[][2], int m) {
+    for (int i = 0; i < n; i++) parent[i] = i;
+    int left = n;
+    if (left == 1) return 0;
+    for (int i = 0; i < m; i++) {
+        int a = find(pairs[i][0]), b = find(pairs[i][1]);
+        if (a == b) continue;
+        parent[b] = a;
+        if (--left == 1) return i + 1;
+    }
+    return -1;
+}
 [[/try]]
 
-[[sum: Each group has a representative, and equal representatives mean the same group | Join small to large and shorten ways, and it's practically O(1) | union tells you whether an edge would close a cycle]]
+[[sum: Each group has a representative, and equal representatives mean the same group | Join small to large and shorten ways, and it's practically O(1) | Merging tells you whether an edge would close a cycle]]
 === checkpoint-6 | Checkpoint | Questions on the whole chapter | 10+5 | flag
 With graphs you can model almost anything. A few questions before the finale.
 

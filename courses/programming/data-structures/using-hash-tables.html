@@ -21,10 +21,11 @@
       if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
       d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
       try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=16">
+  <link rel="stylesheet" href="/assets/courses.css?v=17">
 </head>
 <body data-course="data-structures" data-stop="using-hash-tables">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,32 +41,101 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="hashing" class=""></i><i data-stop="build-a-hash-table" class=""></i><i data-stop="using-hash-tables" class="now "></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/build-a-hash-table.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/checkpoint-3.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 3: Hash tables</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 3: Hash tables</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>Problems that hashing solves</h1>
 <p class="lead">Now use it. An astonishing number of problems get fast with the same question: <i>what do I want to look up instantly?</i></p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Replace an inner loop by a lookup</li><li>Choose a key that puts equal things together</li><li>Work with sets as in mathematics</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-three-patterns">The three patterns</a></li><li><a href="#sets-calculate">Sets calculate</a></li><li><a href="#the-sum-of-a-stretch">The sum of a stretch</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="the-three-patterns">The three patterns</h2>
-<div class="scroll"><table><thead><tr><th>Pattern</th><th>Structure</th><th>Example</th></tr></thead><tbody><tr><td>Seen it already?</td><td>set</td><td>first repeated letter</td></tr><tr><td>How often?</td><td>dictionary or Counter</td><td>most common word</td></tr><tr><td>Which belong together?</td><td>dictionary of lists</td><td>words with the same letters</td></tr></tbody></table></div>
-<div class="widget"><h3>Group anagrams</h3><div class="py" data-key="using-hash-tables-1"><script type="application/json">{"code": "from collections import defaultdict\n\nwords = [\"listen\", \"silent\", \"post\", \"enlist\", \"stop\", \"cat\"]\ngroups = defaultdict(list)\nfor w in words:\n    groups[\"\".join(sorted(w))].append(w)      # the same key for the same letters\nprint(list(groups.values()))"}</script><noscript><pre>from collections import defaultdict
+<div class="scroll"><table><thead><tr><th>Pattern</th><th>Structure</th><th>Example</th></tr></thead><tbody><tr><td>Seen it already?</td><td>set: a table with keys only</td><td>first repeated letter</td></tr><tr><td>How often?</td><td><span class="l-c">key → counter</span><span class="l-py">dictionary or Counter</span></td><td>most common word</td></tr><tr><td>Which belong together?</td><td><span class="l-c">key → list of items</span><span class="l-py">dictionary of lists</span></td><td>words with the same letters</td></tr></tbody></table></div>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Group anagrams</h3><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint by_char(const void *a, const void *b) { return *(const char *)a - *(const char *)b; }\n\nint main(void) {\n    const char *words[] = {\"listen\", \"silent\", \"post\", \"enlist\", \"stop\", \"cat\"};\n    char key[6][20];\n    for (int i = 0; i < 6; i++) {\n        strcpy(key[i], words[i]);\n        qsort(key[i], strlen(key[i]), 1, by_char);      // the same key for the same letters\n    }\n    for (int i = 0; i < 6; i++) {\n        int first = 0;\n        while (strcmp(key[first], key[i]) != 0) first++;   // a small search instead of a hash table\n        if (first != i) continue;\n        printf(\"%-7s:\", key[i]);\n        for (int j = i; j < 6; j++) if (strcmp(key[j], key[i]) == 0) printf(\" %s\", words[j]);\n        printf(\"\\n\");\n    }\n    return 0;\n}", "steps": "45c0156b7e26d176"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+int by_char(const void *a, const void *b) { return *(const char *)a - *(const char *)b; }
+
+int main(void) {
+    const char *words[] = {&quot;listen&quot;, &quot;silent&quot;, &quot;post&quot;, &quot;enlist&quot;, &quot;stop&quot;, &quot;cat&quot;};
+    char key[6][20];
+    for (int i = 0; i &lt; 6; i++) {
+        strcpy(key[i], words[i]);
+        qsort(key[i], strlen(key[i]), 1, by_char);      // the same key for the same letters
+    }
+    for (int i = 0; i &lt; 6; i++) {
+        int first = 0;
+        while (strcmp(key[first], key[i]) != 0) first++;   // a small search instead of a hash table
+        if (first != i) continue;
+        printf(&quot;%-7s:&quot;, key[i]);
+        for (int j = i; j &lt; 6; j++) if (strcmp(key[j], key[i]) == 0) printf(&quot; %s&quot;, words[j]);
+        printf(&quot;\n&quot;);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-1"><script type="application/json">{"code": "from collections import defaultdict\n\nwords = [\"listen\", \"silent\", \"post\", \"enlist\", \"stop\", \"cat\"]\ngroups = defaultdict(list)\nfor w in words:\n    groups[\"\".join(sorted(w))].append(w)      # the same key for the same letters\nprint(list(groups.values()))"}</script><noscript><pre>from collections import defaultdict
 
 words = [&quot;listen&quot;, &quot;silent&quot;, &quot;post&quot;, &quot;enlist&quot;, &quot;stop&quot;, &quot;cat&quot;]
 groups = defaultdict(list)
 for w in words:
     groups[&quot;&quot;.join(sorted(w))].append(w)      # the same key for the same letters
-print(list(groups.values()))</pre></noscript></div></div>
+print(list(groups.values()))</pre></noscript></div></div></div>
 <p>The art lies in the <b>key</b>. All things that belong together must get the same one, and all others a different one. Here it's the sorted letters.</p>
 <div class="check" data-a="1"><p><b>Quick check.</b> You want to group photos by the day they were taken. The time stamp has seconds. What's the key?</p><div class="opts"><button type="button">The time stamp</button><button type="button">The date, without the time</button><button type="button">The file name</button></div><p class="why" aria-live="polite" hidden>Cut away everything in which members of the same group may differ.</p></div>
 <h2 id="sets-calculate">Sets calculate</h2>
-<div class="widget"><h3>Set operations</h3><div class="py" data-key="using-hash-tables-2"><script type="application/json">{"code": "monday = {\"Ana\", \"Luka\", \"Maja\"}\nfriday = {\"Maja\", \"Tom\", \"Ana\"}\nprint(sorted(monday & friday), \"both days\")\nprint(sorted(monday | friday), \"at least one\")\nprint(sorted(monday - friday), \"only Monday\")\nprint(sorted(monday ^ friday), \"exactly one\")"}</script><noscript><pre>monday = {&quot;Ana&quot;, &quot;Luka&quot;, &quot;Maja&quot;}
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Set operations</h3><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-2"><script type="application/json">{"code": "#include <stdio.h>\n\n// Ana = 1, Luka = 2, Maja = 4, Tom = 8: a set as bits in one number\nvoid show(const char *what, unsigned set) {\n    const char *names[] = {\"Ana\", \"Luka\", \"Maja\", \"Tom\"};\n    for (int i = 0; i < 4; i++) if (set >> i & 1) printf(\"%s \", names[i]);\n    printf(\"%s\\n\", what);\n}\n\nint main(void) {\n    unsigned monday = 1 | 2 | 4, friday = 4 | 8 | 1;\n    show(\"both days\", monday & friday);\n    show(\"at least one\", monday | friday);\n    show(\"only Monday\", monday & ~friday);\n    show(\"exactly one\", monday ^ friday);\n    return 0;\n}", "steps": "f9ee345650fcc425"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+// Ana = 1, Luka = 2, Maja = 4, Tom = 8: a set as bits in one number
+void show(const char *what, unsigned set) {
+    const char *names[] = {&quot;Ana&quot;, &quot;Luka&quot;, &quot;Maja&quot;, &quot;Tom&quot;};
+    for (int i = 0; i &lt; 4; i++) if (set &gt;&gt; i &amp; 1) printf(&quot;%s &quot;, names[i]);
+    printf(&quot;%s\n&quot;, what);
+}
+
+int main(void) {
+    unsigned monday = 1 | 2 | 4, friday = 4 | 8 | 1;
+    show(&quot;both days&quot;, monday &amp; friday);
+    show(&quot;at least one&quot;, monday | friday);
+    show(&quot;only Monday&quot;, monday &amp; ~friday);
+    show(&quot;exactly one&quot;, monday ^ friday);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-2"><script type="application/json">{"code": "monday = {\"Ana\", \"Luka\", \"Maja\"}\nfriday = {\"Maja\", \"Tom\", \"Ana\"}\nprint(sorted(monday & friday), \"both days\")\nprint(sorted(monday | friday), \"at least one\")\nprint(sorted(monday - friday), \"only Monday\")\nprint(sorted(monday ^ friday), \"exactly one\")"}</script><noscript><pre>monday = {&quot;Ana&quot;, &quot;Luka&quot;, &quot;Maja&quot;}
 friday = {&quot;Maja&quot;, &quot;Tom&quot;, &quot;Ana&quot;}
 print(sorted(monday &amp; friday), &quot;both days&quot;)
 print(sorted(monday | friday), &quot;at least one&quot;)
 print(sorted(monday - friday), &quot;only Monday&quot;)
-print(sorted(monday ^ friday), &quot;exactly one&quot;)</pre></noscript></div></div>
-<p><code>a &amp; b</code> runs through the smaller set and looks in the larger one. So it's O(min(n, m)).</p>
+print(sorted(monday ^ friday), &quot;exactly one&quot;)</pre></noscript></div></div></div>
+<div class="l-c"><p>If there are at most 64 possible members, a set is a single number, and each operation is a single instruction. For larger sets, run through the smaller one and look up each member in the hash table of the larger one: O(min(n, m)).</p></div>
+<div class="l-py"><p><code>a &amp; b</code> runs through the smaller set and looks in the larger one. So it's O(min(n, m)).</p></div>
 <h2 id="the-sum-of-a-stretch">The sum of a stretch</h2>
 <p>Does a list contain a stretch of neighbouring items with the sum 7? Trying all stretches is O(n²). Here's a clever view: a stretch's sum is the difference of two running totals. So remember all running totals you've seen, and ask each time: was there one that's smaller by exactly 7?</p>
-<div class="widget"><h3>A stretch with a given sum</h3><div class="py" data-key="using-hash-tables-3"><script type="application/json">{"code": "def has_stretch(numbers, target):\n    seen, total = {0}, 0\n    for n in numbers:\n        total += n\n        if total - target in seen:\n            return True\n        seen.add(total)\n    return False\n\nprint(has_stretch([3, 1, 4, 2, 8], 7))    # 1 + 4 + 2\nprint(has_stretch([3, 1, 4], 6))"}</script><noscript><pre>def has_stretch(numbers, target):
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>A stretch with a given sum</h3><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-3"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n\n#define SIZE 64                       // a small set of ints with open addressing\ntypedef struct { int value[SIZE]; bool used[SIZE]; } Set;\n\nstatic int place(const Set *s, int x) {\n    int i = (int)((unsigned)x * 2654435769u % SIZE);\n    while (s->used[i] && s->value[i] != x) i = (i + 1) % SIZE;\n    return i;\n}\nvoid add(Set *s, int x) { int i = place(s, x); s->used[i] = true; s->value[i] = x; }\nbool has(const Set *s, int x) { return s->used[place(s, x)]; }\n\nbool has_stretch(const int a[], int n, int target) {\n    Set seen = {0};\n    int total = 0;\n    add(&seen, 0);\n    for (int i = 0; i < n; i++) {\n        total += a[i];\n        if (has(&seen, total - target)) return true;\n        add(&seen, total);\n    }\n    return false;\n}\n\nint main(void) {\n    printf(\"%d\\n\", has_stretch((int[]){3, 1, 4, 2, 8}, 5, 7));    // 1 + 4 + 2\n    printf(\"%d\\n\", has_stretch((int[]){3, 1, 4}, 3, 6));\n    return 0;\n}", "steps": "1ccce7573dee479c"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+#define SIZE 64                       // a small set of ints with open addressing
+typedef struct { int value[SIZE]; bool used[SIZE]; } Set;
+
+static int place(const Set *s, int x) {
+    int i = (int)((unsigned)x * 2654435769u % SIZE);
+    while (s-&gt;used[i] &amp;&amp; s-&gt;value[i] != x) i = (i + 1) % SIZE;
+    return i;
+}
+void add(Set *s, int x) { int i = place(s, x); s-&gt;used[i] = true; s-&gt;value[i] = x; }
+bool has(const Set *s, int x) { return s-&gt;used[place(s, x)]; }
+
+bool has_stretch(const int a[], int n, int target) {
+    Set seen = {0};
+    int total = 0;
+    add(&amp;seen, 0);
+    for (int i = 0; i &lt; n; i++) {
+        total += a[i];
+        if (has(&amp;seen, total - target)) return true;
+        add(&amp;seen, total);
+    }
+    return false;
+}
+
+int main(void) {
+    printf(&quot;%d\n&quot;, has_stretch((int[]){3, 1, 4, 2, 8}, 5, 7));    // 1 + 4 + 2
+    printf(&quot;%d\n&quot;, has_stretch((int[]){3, 1, 4}, 3, 6));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-3"><script type="application/json">{"code": "def has_stretch(numbers, target):\n    seen, total = {0}, 0\n    for n in numbers:\n        total += n\n        if total - target in seen:\n            return True\n        seen.add(total)\n    return False\n\nprint(has_stretch([3, 1, 4, 2, 8], 7))    # 1 + 4 + 2\nprint(has_stretch([3, 1, 4], 6))"}</script><noscript><pre>def has_stretch(numbers, target):
     seen, total = {0}, 0
     for n in numbers:
         total += n
@@ -75,10 +145,41 @@ print(sorted(monday ^ friday), &quot;exactly one&quot;)</pre></noscript></div></
     return False
 
 print(has_stretch([3, 1, 4, 2, 8], 7))    # 1 + 4 + 2
-print(has_stretch([3, 1, 4], 6))</pre></noscript></div></div>
+print(has_stretch([3, 1, 4], 6))</pre></noscript></div></div></div>
 <div class="myth"><p><b>Common mistake:</b> “A hash table is always the best choice.”</p><p>It has no order. "The next larger one", "everything between 10 and 20" and "the smallest" are questions it can't answer quickly. For those you need trees and heaps, in the next two chapters.</p></div>
 <details class="deep"><summary><span><em>Go deeper</em> When memory is short: the Bloom filter</span></summary><div><p>A Bloom filter answers "have I seen this?" with a few bits per key. It may say "yes" by mistake, but its "no" is always right. Each key sets several bits; a lookup checks whether all of them are set.</p>
-<div class="widget"><div class="py" data-key="using-hash-tables-4"><script type="application/json">{"code": "class Bloom:\n    def __init__(self, bits, k):\n        self.bits, self.n, self.k = 0, bits, k\n    def places(self, x):\n        return [hash((i, x)) % self.n for i in range(self.k)]\n    def add(self, x):\n        for p in self.places(x):\n            self.bits |= 1 << p\n    def maybe(self, x):\n        return all(self.bits >> p & 1 for p in self.places(x))\n\nb = Bloom(10_000, 7)\nfor n in range(1000):\n    b.add(n)\nprint(all(b.maybe(n) for n in range(1000)))\nwrong = sum(b.maybe(n) for n in range(1000, 11_000))\nprint(f\"wrongly yes: {wrong / 100:.2f}%, with 10 bits per key\")"}</script><noscript><pre>class Bloom:
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-4"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdint.h>\n#include <stdio.h>\n\n#define BITS 10000\n#define K 7\nstatic uint32_t bits[BITS / 32 + 1];\n\nstatic unsigned place(unsigned x, unsigned i) {\n    unsigned h = (x + 1) * 2654435769u ^ (i + 1) * 3266489917u;\n    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;\n    return h % BITS;\n}\n\nvoid add(unsigned x) {\n    for (unsigned i = 0; i < K; i++) { unsigned p = place(x, i); bits[p / 32] |= 1u << p % 32; }\n}\n\nbool maybe(unsigned x) {\n    for (unsigned i = 0; i < K; i++) { unsigned p = place(x, i); if (!(bits[p / 32] >> p % 32 & 1)) return false; }\n    return true;\n}\n\nint main(void) {\n    for (unsigned n = 0; n < 1000; n++) add(n);\n    int found = 0, wrong = 0;\n    for (unsigned n = 0; n < 1000; n++) found += maybe(n);\n    for (unsigned n = 1000; n < 11000; n++) wrong += maybe(n);\n    printf(\"%d of 1000 found\\n\", found);\n    printf(\"wrongly yes: %.2f%%, with 10 bits per key\\n\", wrong / 100.0);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+#define BITS 10000
+#define K 7
+static uint32_t bits[BITS / 32 + 1];
+
+static unsigned place(unsigned x, unsigned i) {
+    unsigned h = (x + 1) * 2654435769u ^ (i + 1) * 3266489917u;
+    h ^= h &gt;&gt; 15; h *= 2246822519u; h ^= h &gt;&gt; 13;
+    return h % BITS;
+}
+
+void add(unsigned x) {
+    for (unsigned i = 0; i &lt; K; i++) { unsigned p = place(x, i); bits[p / 32] |= 1u &lt;&lt; p % 32; }
+}
+
+bool maybe(unsigned x) {
+    for (unsigned i = 0; i &lt; K; i++) { unsigned p = place(x, i); if (!(bits[p / 32] &gt;&gt; p % 32 &amp; 1)) return false; }
+    return true;
+}
+
+int main(void) {
+    for (unsigned n = 0; n &lt; 1000; n++) add(n);
+    int found = 0, wrong = 0;
+    for (unsigned n = 0; n &lt; 1000; n++) found += maybe(n);
+    for (unsigned n = 1000; n &lt; 11000; n++) wrong += maybe(n);
+    printf(&quot;%d of 1000 found\n&quot;, found);
+    printf(&quot;wrongly yes: %.2f%%, with 10 bits per key\n&quot;, wrong / 100.0);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-4"><script type="application/json">{"code": "class Bloom:\n    def __init__(self, bits, k):\n        self.bits, self.n, self.k = 0, bits, k\n    def places(self, x):\n        return [hash((i, x)) % self.n for i in range(self.k)]\n    def add(self, x):\n        for p in self.places(x):\n            self.bits |= 1 << p\n    def maybe(self, x):\n        return all(self.bits >> p & 1 for p in self.places(x))\n\nb = Bloom(10_000, 7)\nfor n in range(1000):\n    b.add(n)\nprint(all(b.maybe(n) for n in range(1000)))\nwrong = sum(b.maybe(n) for n in range(1000, 11_000))\nprint(f\"wrongly yes: {wrong / 100:.2f}%, with 10 bits per key\")"}</script><noscript><pre>class Bloom:
     def __init__(self, bits, k):
         self.bits, self.n, self.k = 0, bits, k
     def places(self, x):
@@ -94,27 +195,75 @@ for n in range(1000):
     b.add(n)
 print(all(b.maybe(n) for n in range(1000)))
 wrong = sum(b.maybe(n) for n in range(1000, 11_000))
-print(f&quot;wrongly yes: {wrong / 100:.2f}%, with 10 bits per key&quot;)</pre></noscript></div></div>
+print(f&quot;wrongly yes: {wrong / 100:.2f}%, with 10 bits per key&quot;)</pre></noscript></div></div></div>
 <p>Databases use this to avoid looking for things on the disk that aren't there.</p></div></details>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Warm-up</small><h3>The first repeat</h3><p>Write <code>first_repeat(text)</code>: the first character that has occurred before, or None.</p><div class="py" data-key="using-hash-tables-5"><script type="application/json">{"code": "def first_repeat(text):\n    return None", "tests": "first_repeat(\"abcb a\") == \"b\"\nfirst_repeat(\"abc\") == None\nfirst_repeat(\"abba\") == \"b\""}</script><noscript><pre>def first_repeat(text):
-    return None</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def first_repeat(text):
+<div class="ex"><small class="lvl">Warm-up</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The first repeat</h3><div class="l-c"><p>Write <code>first_repeat(text)</code>: the first character that has occurred before, or <code>'\0'</code>. There are only 256 characters, so an array is the perfect set: no hash function is needed.</p></div><div class="l-py"><p>Write <code>first_repeat(text)</code>: the first character that has occurred before, or None.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-5"><script type="application/json">{"code": "char first_repeat(const char *text) {\n    return '\\0';\n}", "tests": "first_repeat(\"abcb a\") == 'b'\nfirst_repeat(\"abc\") == '\\0'\nfirst_repeat(\"abba\") == 'b'"}</script><noscript><pre>char first_repeat(const char *text) {
+    return &#x27;\0&#x27;;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-5"><script type="application/json">{"code": "def first_repeat(text):\n    return None", "tests": "first_repeat(\"abcb a\") == \"b\"\nfirst_repeat(\"abc\") == None\nfirst_repeat(\"abba\") == \"b\""}</script><noscript><pre>def first_repeat(text):
+    return None</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+
+char first_repeat(const char *text) {
+    bool seen[256] = {false};
+    for (; *text != '\0'; text++) {
+        unsigned char c = (unsigned char)*text;
+        if (seen[c]) return *text;
+        seen[c] = true;
+    }
+    return '\0';
+}</pre></div><div class="l-py"><pre class="pycode" data-lang="">def first_repeat(text):
     seen = set()
     for c in text:
         if c in seen:
             return c
         seen.add(c)
-    return None</pre></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>Which two?</h3><p>Write <code>two_sum(numbers, target)</code>. It returns the positions (i, j), i < j, of two numbers with this sum, or None. One loop is enough.</p><div class="py" data-key="using-hash-tables-6"><script type="application/json">{"code": "def two_sum(numbers, target):\n    return None", "tests": "two_sum([2, 7, 11, 15], 9) == (0, 1)\ntwo_sum([3, 2, 4], 6) == (1, 2)\ntwo_sum([3, 3], 6) == (0, 1)\ntwo_sum([1, 2], 9) == None"}</script><noscript><pre>def two_sum(numbers, target):
-    return None</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def two_sum(numbers, target):
+    return None</pre></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Which two?</h3><div class="l-c"><p>Write <code>two_sum(a, n, target, i, j)</code>. It finds the positions i < j of two numbers with this sum and returns true, or returns false. One loop over the numbers is enough. The file <code>map.h</code> holds a small hash table from int to int.</p></div><div class="l-py"><p>Write <code>two_sum(numbers, target)</code>. It returns the positions (i, j), i < j, of two numbers with this sum, or None. One loop is enough.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-6"><script type="application/json">{"code": "#include \"map.h\"\n\nbool two_sum(const int a[], int n, int target, int *i, int *j) {\n    return false;\n}", "tests": "do: int i = 0, j = 0;\n(two_sum((int[]){2, 7, 11, 15}, 4, 9, &i, &j) && i == 0 && j == 1)\n(two_sum((int[]){3, 2, 4}, 3, 6, &i, &j) && i == 1 && j == 2)\n(two_sum((int[]){3, 3}, 2, 6, &i, &j) && i == 0 && j == 1)\n!two_sum((int[]){1, 2}, 2, 9, &i, &j)\nuses: map_has", "files": {"map.h": "/* A small hash table from int to int. Start with: Map m = {0};  (room for 4000 keys) */\n#pragma once\n#include <stdbool.h>\n#define MAP_SIZE 8192\ntypedef struct { int key[MAP_SIZE], value[MAP_SIZE]; bool used[MAP_SIZE]; } Map;\nstatic inline int map_place(const Map *m, int key) {\n    int i = (int)((unsigned)key * 2654435769u >> 19);\n    while (m->used[i] && m->key[i] != key) i = (i + 1) % MAP_SIZE;\n    return i;\n}\n/* Is the key there? */\nstatic inline bool map_has(const Map *m, int key) { return m->used[map_place(m, key)]; }\n/* Its value, or 0 */\nstatic inline int map_get(const Map *m, int key) { return m->value[map_place(m, key)]; }\n/* Store a value */\nstatic inline void map_set(Map *m, int key, int value) { int i = map_place(m, key); m->used[i] = true; m->key[i] = key; m->value[i] = value; }\n"}}</script><noscript><pre>#include &quot;map.h&quot;
+
+bool two_sum(const int a[], int n, int target, int *i, int *j) {
+    return false;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-6"><script type="application/json">{"code": "def two_sum(numbers, target):\n    return None", "tests": "two_sum([2, 7, 11, 15], 9) == (0, 1)\ntwo_sum([3, 2, 4], 6) == (1, 2)\ntwo_sum([3, 3], 6) == (0, 1)\ntwo_sum([1, 2], 9) == None"}</script><noscript><pre>def two_sum(numbers, target):
+    return None</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "map.h"
+
+bool two_sum(const int a[], int n, int target, int *i, int *j) {
+    static Map place;
+    place = (Map){0};
+    for (*j = 0; *j &lt; n; (*j)++) {
+        int partner = target - a[*j];
+        if (map_has(&amp;place, partner)) {
+            *i = map_get(&amp;place, partner);
+            return true;
+        }
+        map_set(&amp;place, a[*j], *j);
+    }
+    return false;
+}</pre><p>The table is <code>static</code> because it's large (72 KB), and would otherwise use up a good part of the stack. So it has to be emptied at each call.</p></div><div class="l-py"><pre class="pycode" data-lang="">def two_sum(numbers, target):
     place = {}
     for j, n in enumerate(numbers):
         if target - n in place:
             return place[target - n], j
         place[n] = j
-    return None</pre></div></details></div>
-<div class="ex"><small class="lvl">Core</small><h3>The longest run of numbers</h3><p>The numbers 4, 1, 100, 3, 2 contain the run 1, 2, 3, 4. Write <code>longest_run(numbers)</code>, the length of the longest run of consecutive whole numbers, in O(n). So don't sort. Hint: begin counting only at numbers whose predecessor isn't there.</p><div class="py" data-key="using-hash-tables-7"><script type="application/json">{"code": "def longest_run(numbers):\n    return 0", "tests": "longest_run([4, 1, 100, 3, 2]) == 4\nlongest_run([]) == 0\nlongest_run([5, 5, 6]) == 2\navoid: sorted\navoid: sort"}</script><noscript><pre>def longest_run(numbers):
-    return 0</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def longest_run(numbers):
+    return None</pre></div></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The longest run of numbers</h3><div class="l-c"><p>The numbers 4, 1, 100, 3, 2 contain the run 1, 2, 3, 4. Write <code>longest_run(a, n)</code>, the length of the longest run of consecutive whole numbers, in O(n). So don't sort. Hint: begin counting only at numbers whose predecessor isn't there.</p></div><div class="l-py"><p>The numbers 4, 1, 100, 3, 2 contain the run 1, 2, 3, 4. Write <code>longest_run(numbers)</code>, the length of the longest run of consecutive whole numbers, in O(n). So don't sort. Hint: begin counting only at numbers whose predecessor isn't there.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-7"><script type="application/json">{"code": "#include \"map.h\"\n\nint longest_run(const int a[], int n) {\n    return 0;\n}", "tests": "longest_run((int[]){4, 1, 100, 3, 2}, 5) == 4\nlongest_run((int[]){1}, 0) == 0\nlongest_run((int[]){5, 5, 6}, 3) == 2\ndo: static int many[4000]; for (int i = 0; i < 4000; i++) many[i] = (i * 7) % 4000;\nlongest_run(many, 4000) == 4000\navoid: qsort", "files": {"map.h": "/* A small hash table from int to int. Start with: Map m = {0};  (room for 4000 keys) */\n#pragma once\n#include <stdbool.h>\n#define MAP_SIZE 8192\ntypedef struct { int key[MAP_SIZE], value[MAP_SIZE]; bool used[MAP_SIZE]; } Map;\nstatic inline int map_place(const Map *m, int key) {\n    int i = (int)((unsigned)key * 2654435769u >> 19);\n    while (m->used[i] && m->key[i] != key) i = (i + 1) % MAP_SIZE;\n    return i;\n}\n/* Is the key there? */\nstatic inline bool map_has(const Map *m, int key) { return m->used[map_place(m, key)]; }\n/* Its value, or 0 */\nstatic inline int map_get(const Map *m, int key) { return m->value[map_place(m, key)]; }\n/* Store a value */\nstatic inline void map_set(Map *m, int key, int value) { int i = map_place(m, key); m->used[i] = true; m->key[i] = key; m->value[i] = value; }\n"}}</script><noscript><pre>#include &quot;map.h&quot;
+
+int longest_run(const int a[], int n) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-7"><script type="application/json">{"code": "def longest_run(numbers):\n    return 0", "tests": "longest_run([4, 1, 100, 3, 2]) == 4\nlongest_run([]) == 0\nlongest_run([5, 5, 6]) == 2\navoid: sorted\navoid: sort"}</script><noscript><pre>def longest_run(numbers):
+    return 0</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "map.h"
+
+int longest_run(const int a[], int n) {
+    static Map there;
+    there = (Map){0};
+    for (int i = 0; i &lt; n; i++) map_set(&amp;there, a[i], 1);
+    int best = 0;
+    for (int i = 0; i &lt; n; i++) {
+        if (map_has(&amp;there, a[i] - 1)) continue;
+        int end = a[i];
+        while (map_has(&amp;there, end + 1)) end++;
+        if (end - a[i] + 1 &gt; best) best = end - a[i] + 1;
+    }
+    return best;
+}</pre><p>It looks like a nested loop, but the inner one only runs from the beginning of each run. If no number appears twice, each is visited once overall, so it's O(n).</p></div><div class="l-py"><pre class="pycode" data-lang="">def longest_run(numbers):
     there, best = set(numbers), 0
     for n in there:
         if n - 1 not in there:
@@ -122,9 +271,26 @@ print(f&quot;wrongly yes: {wrong / 100:.2f}%, with 10 bits per key&quot;)</pre><
             while end + 1 in there:
                 end += 1
             best = max(best, end - n + 1)
-    return best</pre><p>It looks like a nested loop, but the inner one visits each number only once overall. So it's O(n).</p></div></details></div>
-<details class="deep"><summary><span><em>Go deeper</em> A challenge: How many stretches?</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>How many stretches?</h3><p>Write <code>count_stretches(numbers, target)</code>: how many stretches of neighbouring items have exactly this sum? The numbers may be negative.</p><div class="py" data-key="using-hash-tables-8"><script type="application/json">{"code": "def count_stretches(numbers, target):\n    return 0", "tests": "count_stretches([1, 1, 1], 2) == 2\ncount_stretches([3, 4, 7, 2, -3, 1, 4, 2], 7) == 4\ncount_stretches([0, 0], 0) == 3"}</script><noscript><pre>def count_stretches(numbers, target):
-    return 0</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from collections import Counter
+    return best</pre><p>It looks like a nested loop, but the inner one visits each number only once overall. So it's O(n).</p></div></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: How many stretches?</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>How many stretches?</h3><div class="l-c"><p>Write <code>count_stretches(a, n, target)</code>: how many stretches of neighbouring items have exactly this sum? The numbers may be negative.</p></div><div class="l-py"><p>Write <code>count_stretches(numbers, target)</code>: how many stretches of neighbouring items have exactly this sum? The numbers may be negative.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="using-hash-tables-c-8"><script type="application/json">{"code": "#include \"map.h\"\n\nint count_stretches(const int a[], int n, int target) {\n    return 0;\n}", "tests": "count_stretches((int[]){1, 1, 1}, 3, 2) == 2\ncount_stretches((int[]){3, 4, 7, 2, -3, 1, 4, 2}, 8, 7) == 4\ncount_stretches((int[]){0, 0}, 2, 0) == 3", "files": {"map.h": "/* A small hash table from int to int. Start with: Map m = {0};  (room for 4000 keys) */\n#pragma once\n#include <stdbool.h>\n#define MAP_SIZE 8192\ntypedef struct { int key[MAP_SIZE], value[MAP_SIZE]; bool used[MAP_SIZE]; } Map;\nstatic inline int map_place(const Map *m, int key) {\n    int i = (int)((unsigned)key * 2654435769u >> 19);\n    while (m->used[i] && m->key[i] != key) i = (i + 1) % MAP_SIZE;\n    return i;\n}\n/* Is the key there? */\nstatic inline bool map_has(const Map *m, int key) { return m->used[map_place(m, key)]; }\n/* Its value, or 0 */\nstatic inline int map_get(const Map *m, int key) { return m->value[map_place(m, key)]; }\n/* Store a value */\nstatic inline void map_set(Map *m, int key, int value) { int i = map_place(m, key); m->used[i] = true; m->key[i] = key; m->value[i] = value; }\n"}}</script><noscript><pre>#include &quot;map.h&quot;
+
+int count_stretches(const int a[], int n, int target) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="using-hash-tables-8"><script type="application/json">{"code": "def count_stretches(numbers, target):\n    return 0", "tests": "count_stretches([1, 1, 1], 2) == 2\ncount_stretches([3, 4, 7, 2, -3, 1, 4, 2], 7) == 4\ncount_stretches([0, 0], 0) == 3"}</script><noscript><pre>def count_stretches(numbers, target):
+    return 0</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "map.h"
+
+int count_stretches(const int a[], int n, int target) {
+    static Map seen;
+    seen = (Map){0};
+    map_set(&amp;seen, 0, 1);
+    int total = 0, count = 0;
+    for (int i = 0; i &lt; n; i++) {
+        total += a[i];
+        count += map_get(&amp;seen, total - target);
+        map_set(&amp;seen, total, map_get(&amp;seen, total) + 1);
+    }
+    return count;
+}</pre></div><div class="l-py"><pre class="pycode" data-lang="">from collections import Counter
 
 def count_stretches(numbers, target):
     seen, total, count = Counter({0: 1}), 0, 0
@@ -132,16 +298,16 @@ def count_stretches(numbers, target):
         total += n
         count += seen[total - target]
         seen[total] += 1
-    return count</pre></div></details></div></div></details>
+    return count</pre></div></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Ask yourself: what do I want to look up instantly?</li><li>The key decides what belongs together</li><li>Sets do intersections and differences</li><li>Hash tables know no order</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/build-a-hash-table.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Build a hash table</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/checkpoint-3.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/data-structures/outline.js?v=16"></script>
-  <script src="/assets/course-widgets.js?v=16"></script>
-  <script src="/assets/courses.js?v=16"></script>
-  <script src="/assets/course-python.js?v=16"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=17"></script>
+  <script src="/assets/course-widgets.js?v=17"></script>
+  <script src="/assets/courses.js?v=17"></script>
+  <script src="/assets/course-python.js?v=17"></script>
 </body>
 </html>

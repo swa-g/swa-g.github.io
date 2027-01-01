@@ -21,22 +21,22 @@ RUN = r"""async ([worker,jobs,fresh])=>{let w=new Worker(worker,{type:'module'})
   const f=!!(q.err||(q.halt&&m.do==='run'));if(f!==(want==='error')&&want!=='input')out.push([n,JSON.stringify(q.err||q.halt)])}}return [out,slow]}"""
 def jobs_of(folder, conf):
     jobs, lim = [], conf.get("py", {}).get("limit", 400)
-    step = conf.get("py", {}).get("step", True)
+    step = conf.get("py", {}).get("step", True); Bd.LANG["lang"], Bd.LANG["two"] = conf.get("lang", ""), "langs" in conf
     for k in Bd.load(folder):
         for s in k["stops"]:
             Bd.BLOCKS.clear(); Bd.lesson_html(folder, s)
             for x in Bd.BLOCKS:
-                base = {"car": x["maps"], "files": x.get("files"), "limit": lim, "lang": conf.get("lang", "")}
+                base = {"car": x["maps"], "files": x.get("files"), "limit": lim, "lang": x["lang"]}
                 if x["kind"] == "try":
                     for src, tag, ok in ((x["sol"], "", True), (x["code"], " (start)", False)):
                         jobs.append([s["id"] + ": " + x["name"] + tag, {"do": "check", "src": src, "tests": x["tests"], "seed": 7, **base}, ok])
                 else:
                     want = x["flag"]
-                    if conf.get("lang"):
-                        t = HERE / "traces" / (hashlib.sha1((conf["lang"] + "\0" + x["code"].strip("\n")).encode()).hexdigest()[:16] + ".json")
+                    if x["lang"]:
+                        t = HERE / "traces" / (hashlib.sha1((x["lang"] + "\0" + x["code"].strip("\n")).encode()).hexdigest()[:16] + ".json")
                         if x["kind"] == "predict": want = {"says": x["want"], "error": "error" in x["want"].lower() or "compile" in x["want"].lower()}
                         elif not want and t.exists() and "steps" in (rec := json.loads(t.read_text())): want = {"same": rec["out"]}
-                    for do in ("run", "trace") if step and x["flag"] != "pytest" and not conf.get("lang") else ("run",):
+                    for do in ("run", "trace") if step and x["flag"] != "pytest" and not x["lang"] else ("run",):
                         jobs.append(["%s: %s %s" % (s["id"], do, x["code"][:30]), {"do": do, "src": x["code"], "pytest": x["flag"] == "pytest", **base}, want])
     return jobs
 if __name__ == "__main__":
@@ -58,7 +58,10 @@ if __name__ == "__main__":
                         c.close()
             print(folder, len(al) + 1, "pages; problems so far:", bad)
             if "--pages" not in sys.argv:
-                jobs = jobs_of(folder, conf); g = b.new_page(); g.goto(P); r = g.evaluate(RUN, [conf.get("worker", "/assets/py-worker.js") + "?q", jobs, "--fresh" in sys.argv]); bad += len(r[0])
-                print(len(jobs), "runs in the browser; problems:", len(r[0]), "slowest %.1f s: %s" % (r[1][0] / 1000, r[1][1]))
-                for x in r[0][:25]: print("  ", x)
+                every = jobs_of(folder, conf); g = b.new_page(); g.goto(P)
+                for worker, jobs in (("/assets/py-worker.js", [j for j in every if not j[1]["lang"]]), ("/assets/cc-worker.js", [j for j in every if j[1]["lang"]])):
+                    if not jobs: continue
+                    r = g.evaluate(RUN, [worker + "?q", jobs, "--fresh" in sys.argv]); bad += len(r[0])
+                    print(len(jobs), "runs in the browser; problems:", len(r[0]), "slowest %.1f s: %s" % (r[1][0] / 1000, r[1][1]))
+                    for x in r[0][:25]: print("  ", x)
         sys.exit(bool(bad))

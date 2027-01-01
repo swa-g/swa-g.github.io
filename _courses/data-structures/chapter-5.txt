@@ -15,13 +15,23 @@ A **min-heap** is a binary tree with two properties:
 Because of the shape, the tree has no gaps. So it needs no nodes and arrows. It lies in an **array**, level by level, and the positions are calculated:
 
 | From node k | Position
-| parent | `(k - 1) // 2`
+| parent | `{{(k - 1) / 2 ^ (k - 1) // 2}}`
 | left child | `2 * k + 1`
 | right child | `2 * k + 2`
 
 [[predict]]
 k = 7
 print((k - 1) // 2, 2 * k + 1)
+[[opts]]
+*3 15 | 4 14 | 3 14 || Parent 3, left child 15. Check: node 3 has the children 7 and 8.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int k = 7;
+    printf("%d %d\n", (k - 1) / 2, 2 * k + 1);
+    return 0;
+}
 [[opts]]
 *3 15 | 4 14 | 3 14 || Parent 3, left child 15. Check: node 3 has the children 7 and 8.
 [[/predict]]
@@ -94,16 +104,77 @@ while h:
     fine = fine and is_heap(h)
 ---
 With one item left, `h.pop()` already takes the top one, so `h` is empty and there's nothing to sink.
+[[C]]
+Write `push(h, x)` and `pop(h)` for a min-heap in an array.
+[[start]]
+#include <stdbool.h>
+
+typedef struct { int a[100], n; } Heap;
+
+void push(Heap *h, int x) {
+    h->a[h->n++] = x;
+}
+
+int pop(Heap *h) {
+    return h->a[--h->n];
+}
+
+bool is_heap(const Heap *h) {          // a helper for the tests
+    for (int k = 1; k < h->n; k++) if (h->a[(k - 1) / 2] > h->a[k]) return false;
+    return true;
+}
+[[tests]]
+do: Heap h = {0}; int in[] = {5, 3, 8, 1, 9, 2, 7}, fine = 1, out = 0; for (int i = 0; i < 7; i++) { push(&h, in[i]); fine = fine && is_heap(&h); }
+(fine && h.n == 7)
+do: while (h.n > 0) { out = out * 10 + pop(&h); fine = fine && is_heap(&h); }
+out == 1235789
+fine
+avoid: qsort
+[[sol]]
+#include <stdbool.h>
+
+typedef struct { int a[100], n; } Heap;
+
+static void swap(int *x, int *y) { int t = *x; *x = *y; *y = t; }
+
+void push(Heap *h, int x) {
+    int k = h->n++;
+    h->a[k] = x;
+    while (k > 0 && h->a[(k - 1) / 2] > h->a[k]) {
+        swap(&h->a[(k - 1) / 2], &h->a[k]);
+        k = (k - 1) / 2;
+    }
+}
+
+int pop(Heap *h) {
+    int top = h->a[0], k = 0;
+    h->a[0] = h->a[--h->n];
+    while (2 * k + 1 < h->n) {
+        int c = 2 * k + 1;
+        if (c + 1 < h->n && h->a[c + 1] < h->a[c]) c++;
+        if (h->a[k] <= h->a[c]) break;
+        swap(&h->a[k], &h->a[c]);
+        k = c;
+    }
+    return top;
+}
+
+bool is_heap(const Heap *h) {          // a helper for the tests
+    for (int k = 1; k < h->n; k++) if (h->a[(k - 1) / 2] > h->a[k]) return false;
+    return true;
+}
+---
+`c + 1 < h->n` must come before `h->a[c + 1]`: the last parent may have only one child.
 [[/try]]
 
 [[check: Why must the sinking value be swapped with the smaller child? || It's faster | *Otherwise the larger child would end up above the smaller one | It doesn't matter || The one that moves up becomes the parent of the other. So it must be the smaller of the two.]]
 
 [[myth: A heap is a sorted list. || Only each path from top to bottom is in order. The second smallest is somewhere on the second level, and the largest anywhere among the leaves. If you want sorted values, you pop them all.]]
 
-[[deep Turn a list into a heap in O(n)]]
-Pushing n values one by one costs O(n log n). It's faster from below: start at the last parent and let every node sink. Half of the nodes are leaves and do nothing, a quarter sinks at most one level, an eighth two. In total that's less than 2n steps, so O(n). `heapq.heapify` does exactly this.
+[[deep Turn an array into a heap in O(n)]]
+Pushing n values one by one costs O(n log n). It's faster from below: start at the last parent and let every node sink. Half of the nodes are leaves and do nothing, a quarter sinks at most one level, an eighth two. In total that's less than 2n steps, so O(n). {{This is called *heapify* ^ `heapq.heapify` does exactly this}}.
 
-**Heapsort**: make a heap of the list and pop everything. That's O(n log n) in every case and needs no additional memory if the popped values are put at the end that has become free.
+**Heapsort**: make a heap of the array and pop everything. That's O(n log n) in every case and needs no additional memory if the popped values are put at the end that has become free.
 [[/deep]]
 
 ## Exercises
@@ -122,15 +193,37 @@ is_min_heap([2, 2]) == True
 [[sol]]
 def is_min_heap(a):
     return all(a[(k - 1) // 2] <= a[k] for k in range(1, len(a)))
+[[C]]
+Write `is_min_heap(a, n)`.
+[[start]]
+#include <stdbool.h>
+
+bool is_min_heap(const int a[], int n) {
+    return true;
+}
+[[tests]]
+is_min_heap((int[]){1, 4, 2, 9, 5, 3}, 6)
+!is_min_heap((int[]){1, 4, 2, 3, 5, 9}, 6)
+is_min_heap((int[]){1}, 0)
+is_min_heap((int[]){2, 2}, 2)
+[[sol]]
+#include <stdbool.h>
+
+bool is_min_heap(const int a[], int n) {
+    for (int k = 1; k < n; k++) {
+        if (a[(k - 1) / 2] > a[k]) return false;
+    }
+    return true;
+}
 [[/try]]
 
 [[sum: In a min-heap, no parent is greater than its children | The tree lies without gaps in an array | Push rises and pop sinks, both in O(log n) | The smallest is always at the top, and the rest is only half sorted]]
-=== priority-queues | Priority queues | heapq at work | 35+10 | clock
-Python has the heap ready-made in the module `heapq`. Together with one good idea, it solves scheduling, top-ten lists, merging and, in the Algorithms course, shortest paths.
+=== priority-queues | Priority queues | The heap at work | 35+10 | clock
+You've built a heap. Together with one good idea, it solves scheduling, top-ten lists, merging and, in the Algorithms course, shortest paths.
 
-[[goals: Use heapq with priorities | Find the k largest without sorting everything | Simulate events in time]]
+[[goals: Use a heap with priorities | Find the k largest without sorting everything | Simulate events in time]]
 
-## heapq
+## The urgent ones first
 [[run The emergency room]]
 import heapq
 
@@ -141,13 +234,40 @@ heapq.heappush(room, (2, "broken arm"))
 while room:
     priority, case = heapq.heappop(room)
     print(priority, case)
+[[C]]
+#include <stdio.h>
+#include "heap.h"
+
+int main(void) {
+    const char *cases[] = {"sprained ankle", "heart attack", "broken arm"};
+    Heap room = {0};
+    push(&room, 3, 0);                 // priority, number of the case
+    push(&room, 1, 1);
+    push(&room, 2, 2);
+
+    while (room.n > 0) {
+        Item next = pop(&room);
+        printf("%lld %s\n", next.key, cases[next.value]);
+    }
+    return 0;
+}
 [[/run]]
 
-`heapq` works on an ordinary list. The items are tuples, compared by their first value, so the priority goes in front.
+[[in c]]
+`heap.h` is the heap from the last lesson with one extension: each entry has a key, which decides the order, and a value, such as the number of a case. So all details can stay in an array of their own. Open the file and look: it's 30 lines.
+
+**Same priority?** Then the order is left to chance. If first come, first served is to hold within one priority, mix a running number into the key: `priority * 1000000 + number`.
+
+**The largest first?** Store the negative key, and turn the sign round again afterwards.
+[[/in]]
+
+[[in py]]
+Python has the heap ready-made in the module `heapq`. It works on an ordinary list. The items are tuples, compared by their first value, so the priority goes in front.
 
 **Same priority?** Then Python compares the second value, and if that's an object without `<`, an error occurs. Put a running number in between: `(priority, number, item)`. Then first come, first served also holds within one priority.
 
 **The largest first?** `heapq` has min-heaps. Store the negative number, or since Python 3.14 use `heappush_max` and its relatives.
+[[/in]]
 
 [[predict]]
 import heapq
@@ -155,6 +275,22 @@ h = [5, 1, 4]
 heapq.heapify(h)
 heapq.heappush(h, 0)
 print(heapq.heappop(h), heapq.heappop(h))
+[[opts]]
+5 4 | *0 1 | 0 5 || The two smallest, in order.
+[[C]]
+#include <stdio.h>
+#include "heap.h"
+
+int main(void) {
+    Heap h = {0};
+    push(&h, 5, 0);
+    push(&h, 1, 0);
+    push(&h, 4, 0);
+    push(&h, 0, 0);
+    int a = (int)pop(&h).key, b = (int)pop(&h).key;
+    printf("%d %d\n", a, b);
+    return 0;
+}
 [[opts]]
 5 4 | *0 1 | 0 5 || The two smallest, in order.
 [[/predict]]
@@ -177,11 +313,33 @@ def top_k(stream, k):
 random.seed(2)
 print(top_k((random.randint(1, 10**6) for _ in range(50_000)), 5))
 print(heapq.nlargest(3, [5, 1, 9, 7]))       # the ready-made version
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include "heap.h"
+
+int main(void) {
+    enum { K = 5 };
+    static Heap best;
+    srand(2);
+    for (int i = 0; i < 50000; i++) {
+        int x = rand() % 1000000 + 1;
+        if (best.n < K) {
+            push(&best, x, 0);
+        } else if (x > best.item[0].key) {     // better than the weakest of the best?
+            pop(&best);
+            push(&best, x, 0);
+        }
+    }
+    while (best.n > 0) printf("%lld ", pop(&best).key);
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 The cost is O(n log k), and the memory O(k). The values never have to lie in memory all at once.
 
-[[check: For the k largest you use a min-heap. Why not a max-heap? || Python has none | *You must quickly reach the weakest of the best, since it's the one to be thrown out | It's the same || At the top of a min-heap stands the limit that a newcomer has to beat.]]
+[[check: For the k largest you use a min-heap. Why not a max-heap? || It would need more memory | *You must quickly reach the weakest of the best, since it's the one to be thrown out | It's the same || At the top of a min-heap stands the limit that a newcomer has to beat.]]
 
 ## Simulate time
 Put events into a heap, with their time as the priority. Take the earliest, which may create new events, and so on. That's how games, traffic models and network simulators work:
@@ -194,10 +352,27 @@ while events and events[0][0] <= 14:
     time, bus = heapq.heappop(events)
     print(f"{time:>3} min  {bus}")
     heapq.heappush(events, (time + every[bus], bus))
+[[C]]
+#include <stdio.h>
+#include "heap.h"
+
+int main(void) {
+    const char *name[] = {"bus 6", "bus 11"};
+    int every[] = {5, 7};
+    Heap events = {0};
+    push(&events, 0, 0);
+    push(&events, 2, 1);
+    while (events.n > 0 && events.item[0].key <= 14) {
+        Item e = pop(&events);
+        printf("%3lld min  %s\n", e.key, name[e.value]);
+        push(&events, e.key + every[e.value], e.value);
+    }
+    return 0;
+}
 [[/run]]
 
 [[deep Change a priority]]
-`heapq` can't change the priority of an item in the middle. The usual trick is to be lazy: push the item again with the new priority, and remember the valid one in a dictionary. If an outdated entry comes to the top, skip it. Dijkstra's algorithm does exactly this.
+A simple heap can't change the priority of an item in the middle, as it doesn't know where that item is. The usual trick is to be lazy: push the item again with the new priority, and remember the valid one in {{an array ^ a dictionary}}. If an outdated entry comes to the top, skip it. Dijkstra's algorithm does exactly this.
 [[/deep]]
 
 [[myth: If I need a priority queue, I sort the list after every new item. || Each sort costs at least O(n), and a heap only O(log n). With 100,000 items, that's 100,000 steps or 17.]]
@@ -227,9 +402,40 @@ def cheapest(ropes):
     return cost
 ---
 The same idea compresses files: Huffman codes, in the Algorithms course.
+[[C]]
+Tying two ropes together costs the sum of their lengths. Write `cheapest(ropes, n)`, the smallest total cost of tying all of them into one. Always take the two shortest.
+[[start]]
+#include "heap.h"
+
+int cheapest(const int ropes[], int n) {
+    int sum = 0;
+    for (int i = 0; i < n; i++) sum += ropes[i];
+    return sum;
+}
+[[tests]]
+cheapest((int[]){4, 3, 2, 6}, 4) == 29
+cheapest((int[]){5}, 1) == 0
+cheapest((int[]){1, 1, 1, 1}, 4) == 8
+[[sol]]
+#include "heap.h"
+
+int cheapest(const int ropes[], int n) {
+    static Heap h;
+    h.n = 0;
+    for (int i = 0; i < n; i++) push(&h, ropes[i], 0);
+    int cost = 0;
+    while (h.n > 1) {
+        int a = (int)pop(&h).key, b = (int)pop(&h).key;
+        cost += a + b;
+        push(&h, a + b, 0);
+    }
+    return cost;
+}
+---
+The same idea compresses files: Huffman codes, in the Algorithms course.
 [[/try]]
 
-[[try Core | Merge k sorted lists]]
+[[try Core | Merge k sorted rows]]
 Write `merge(lists)`, which makes one sorted list out of several sorted ones. Keep the next item of each list in a heap, as a tuple (value, list number, position).
 [[start]]
 import heapq
@@ -253,6 +459,39 @@ def merge(lists):
         if k + 1 < len(lists[i]):
             heapq.heappush(heap, (lists[i][k + 1], i, k + 1))
     return out
+---
+For n items in k lists, that's O(n log k). Databases sort data this way that is larger than the memory.
+[[C]]
+Write `merge(lists, length, k, out)`, which makes one sorted array out of k sorted ones and returns how many numbers it has. Keep the next item of each list in a heap, with the value as the key and the number of the list as the value.
+[[start]]
+#include "heap.h"
+#include "show.h"
+
+int merge(const int *lists[], const int length[], int k, int out[]) {
+    return 0;
+}
+[[tests]]
+do: const int *l[] = {(int[]){1, 4, 9}, (int[]){2, 3}, NULL, (int[]){5}}; int len[] = {3, 2, 0, 1}, o[10], n = merge(l, len, 4, o);
+show(o, n) == "[1, 2, 3, 4, 5, 9]"
+merge(l, len, 0, o) == 0
+avoid: qsort
+[[sol]]
+#include "heap.h"
+#include "show.h"
+
+int merge(const int *lists[], const int length[], int k, int out[]) {
+    static Heap h;
+    int at[100] = {0}, n = 0;               // at[i]: how far are we in list i?
+    h.n = 0;
+    for (int i = 0; i < k; i++) if (length[i] > 0) push(&h, lists[i][0], i);
+    while (h.n > 0) {
+        Item next = pop(&h);
+        int i = next.value;
+        out[n++] = (int)next.key;
+        if (++at[i] < length[i]) push(&h, lists[i][at[i]], i);
+    }
+    return n;
+}
 ---
 For n items in k lists, that's O(n log k). Databases sort data this way that is larger than the memory.
 [[/try]]
@@ -280,6 +519,45 @@ def rooms(meetings):
         heapq.heappush(ends, end)
         most = max(most, len(ends))
     return most
+[[C]]
+Meetings have a start and an end. Write `rooms(m, n)`: how many rooms do you need, so that all can take place? A room is free again exactly at the end. Sort by the start with `qsort`, and keep the end times of the occupied rooms in a heap.
+[[start]]
+#include <stdlib.h>
+#include "heap.h"
+
+typedef struct { int start, end; } Meeting;
+
+int rooms(Meeting m[], int n) {
+    return n;
+}
+[[tests]]
+rooms((Meeting[]){{9, 11}, {10, 12}, {11, 13}}, 3) == 2
+rooms((Meeting[]){{9, 10}, {10, 11}}, 2) == 1
+rooms((Meeting[]){{0, 0}}, 0) == 0
+rooms((Meeting[]){{1, 9}, {2, 3}, {3, 4}, {2, 8}}, 4) == 3
+[[sol]]
+#include <stdlib.h>
+#include "heap.h"
+
+typedef struct { int start, end; } Meeting;
+
+static int by_start(const void *a, const void *b) {
+    const Meeting *x = a, *y = b;
+    return (x->start > y->start) - (x->start < y->start);
+}
+
+int rooms(Meeting m[], int n) {
+    static Heap ends;
+    ends.n = 0;
+    int most = 0;
+    qsort(m, n, sizeof *m, by_start);
+    for (int i = 0; i < n; i++) {
+        while (ends.n > 0 && ends.item[0].key <= m[i].start) pop(&ends);
+        push(&ends, m[i].end, 0);
+        if (ends.n > most) most = ends.n;
+    }
+    return most;
+}
 [[/try]]
 
 [[try Challenge | The median of a stream]]
@@ -324,18 +602,54 @@ for x in [5, 1, 9, 2, 7]:
     seen.append(m.median())
 ---
 Each value first passes through the lower half and hands its largest upwards. So the two halves are always properly separated, without a single comparison of your own.
+[[C]]
+Write `add(m, x)` and `median(m)`. Use two heaps: the smaller half with its largest on top, and the larger half with its smallest on top. Keep them equally large, give or take one. For "the largest on top", store the negative numbers.
+[[start]]
+#include "heap.h"
+
+typedef struct { Heap low, high; } Median;
+
+void add(Median *m, int x) {
+
+}
+
+double median(const Median *m) {
+    return 0;
+}
+[[tests]]
+do: static Median m; double s[5]; int in[] = {5, 1, 9, 2, 7}; for (int i = 0; i < 5; i++) { add(&m, in[i]); s[i] = median(&m); }
+(s[0] == 5 && s[1] == 3 && s[2] == 5)
+s[3] == 3.5
+s[4] == 5
+[[sol]]
+#include "heap.h"
+
+typedef struct { Heap low, high; } Median;
+
+void add(Median *m, int x) {
+    push(&m->low, -x, 0);
+    push(&m->high, -pop(&m->low).key, 0);
+    if (m->high.n > m->low.n) push(&m->low, -pop(&m->high).key, 0);
+}
+
+double median(const Median *m) {
+    if (m->low.n > m->high.n) return -m->low.item[0].key;
+    return (m->high.item[0].key - m->low.item[0].key) / 2.0;
+}
+---
+Each value first passes through the lower half and hands its largest upwards. So the two halves are always properly separated, without a single comparison of your own.
 [[/try]]
 
-[[sum: heapq turns a list into a priority queue | Use tuples with the priority in front | A min-heap with k places finds the k largest | Events with their time as the priority simulate a system]]
+[[sum: A heap is a priority queue | {{The key decides the order, and the value says who it is ^ Use tuples with the priority in front}} | A min-heap with k places finds the k largest | Events with their time as the priority simulate a system]]
 === checkpoint-5 | Checkpoint | Questions on the whole chapter | 10 | flag
 Half sorted, and that's the whole strength of it.
 
 [[quiz]]
 Where's the smallest value in a min-heap? || At the end | *At position 0 | In the middle | You have to search || It's the root.
 What are the children of position 4? || 5 and 6 | 8 and 9 | *9 and 10 | 2 and 3 || 2k + 1 and 2k + 2.
-What does heappop cost? || O(1) | *O(log n) | O(n) | O(n log n) || The last value sinks along one path.
+What does pop cost? || O(1) | *O(log n) | O(n) | O(n log n) || The last value sinks along one path.
 Which value fills the gap after a pop? || The second smallest | *The last one in the array | A child | None || Then the shape has no gaps. After that, it sinks to its place.
 You want the 10 largest of a million numbers. What's best? || Sort everything | A set | *A min-heap with 10 places | A stack || O(n log 10) with memory for only 10 values.
-How do you get a max-heap with heappush? || Turn the list round | *Store negative numbers | Use reverse=True | Pop from the end || The smallest negative number belongs to the largest value.
-Two entries have the same priority. How do you keep their order of arrival? || By luck | *With a running number as the second item of the tuple | Sort again | You can't || (priority, number, item)
+You have only a min-heap. How do you get the largest first? || Turn the array round | *Store negative numbers | Pop twice | Pop from the end || The smallest negative number belongs to the largest value.
+Two entries have the same priority. How do you keep their order of arrival? || By luck | *With a running number that decides between equal priorities | Sort again | You can't || {{Mix it into the key ^ (priority, number, item)}}.
 [[/quiz]]

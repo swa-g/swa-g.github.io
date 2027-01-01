@@ -8,19 +8,19 @@ You now have a well-filled toolbox. What counts is reaching for the right thing.
 Write down which operations you need and how often. Then read off the table:
 
 | I often need … | Take | Cost
-| the item at position i | list | O(1)
-| add or remove at both ends | deque | O(1)
-| is x there? what belongs to x? | set, dict | O(1)
+| the item at position i | array {{ ^ (list)}} | O(1)
+| add or remove at both ends | {{ring buffer, or linked list with two ends ^ deque}} | O(1)
+| is x there? what belongs to x? | hash table {{ ^ (set, dict)}} | O(1)
 | always the smallest next | heap | O(log n)
-| sorted order and ranges | balanced tree, or sorted list with bisect | O(log n), insert into a list O(n)
+| sorted order and ranges | balanced tree, or sorted array with binary search | O(log n), insert into an array O(n)
 | words with a beginning | trie | O(length)
 | who is connected to whom? | graph | O(n + m)
 | same group? | union-find | about O(1)
 
-[[check: A leaderboard: points change all the time, and the top 10 are shown every second. What would you store? || Only a sorted list | *A dictionary from player to points, and the top 10 with heapq.nlargest | A stack || Changes are O(1), and the top 10 cost O(n log 10) once a second. For millions of players, take a balanced tree.]]
+[[check: A leaderboard: points change all the time, and the top 10 are shown every second. What would you store? || Only a sorted array | *A hash table from player to points, and the top 10 with a heap of 10 places | A stack || Changes are O(1), and the top 10 cost O(n log 10) once a second. For millions of players, take a balanced tree.]]
 
 ## Combine
-If one structure isn't enough, take two and keep them in step. Real systems do this all the time: a dictionary for finding, plus a second structure for the order.
+If one structure isn't enough, take two and keep them in step. Real systems do this all the time: a hash table for finding, plus a second structure for the order.
 
 [[run Insert, delete and pick at random, all O(1)]]
 import random
@@ -47,20 +47,53 @@ for x in "abcde":
     b.add(x)
 b.remove("b")
 print(b.items, b.place, b.pick())
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+#define MAX 256
+typedef struct {
+    int items[MAX], n;        // the items, without gaps
+    int place[MAX];           // place[x]: where x is, plus 1; 0 means not there
+} Bag;
+
+void add(Bag *b, int x) {
+    if (b->place[x]) return;
+    b->items[b->n++] = x;
+    b->place[x] = b->n;
+}
+
+void drop(Bag *b, int x) {
+    int i = b->place[x] - 1, last = b->items[--b->n];
+    b->items[i] = last;       // the last one fills the gap
+    b->place[last] = i + 1;
+    b->place[x] = 0;
+}
+
+int pick(const Bag *b) { return b->items[rand() % b->n]; }
+
+int main(void) {
+    Bag b = {0};
+    for (int c = 'a'; c <= 'e'; c++) add(&b, c);
+    drop(&b, 'b');
+    for (int i = 0; i < b.n; i++) printf("%c ", b.items[i]);
+    printf("\nb was picked: %s\n", pick(&b) == 'b' ? "yes" : "no");
+    return 0;
+}
 [[/run]]
 
-The list alone can't find, and the dictionary alone can't pick at random. Together they can do everything.
+The array of items alone can't find quickly, and a table of places alone can't pick at random. Together they can do everything.{{ Here `place` is a simple array, because the members are small numbers. For other keys it would be a hash table ^ }}
 
-[[myth: The structure with the best O is the best choice. || For 50 items, a simple list is usually the fastest, and it's the easiest to read. Start simple, measure, and switch when it matters.]]
+[[myth: The structure with the best O is the best choice. || For 50 items, a simple array is usually the fastest, and it's the easiest to read. Start simple, measure, and switch when it matters.]]
 
 [[deep Persistent structures]]
 Some programs need *old versions* as well: an editor with undo, a database in which someone is reading while another one writes. *Persistent* data structures never change anything. A change makes a new version that shares almost everything with the old one. In a tree, only the path from the root to the changed leaf is new: O(log n) new nodes per change. Git works like this.
 [[/deep]]
 
 ## Exercises
-[[ex Core]]Choose a structure: a) spelling check with 300,000 words, b) the 50 most recent searches, c) a calendar that shows all appointments of a week, d) the next train from a platform, with delays coming in, e) which files are identical copies.[[sol]]a) A set; if you also want suggestions, a trie. b) `deque(maxlen=50)`. c) Sorted by start, with bisect, or a tree in a database index. d) A heap with the departure time; for a delay, push the train again and skip the outdated entry. e) A dictionary from the hash of the content to a list of files.[[/ex]]
+[[ex Core]]Choose a structure: a) spelling check with 300,000 words, b) the 50 most recent searches, c) a calendar that shows all appointments of a week, d) the next train from a platform, with delays coming in, e) which files are identical copies.[[sol]]a) A hash table without values; if you also want suggestions, a trie. b) A ring with 50 places{{ ^ : `deque(maxlen=50)`}}. c) Sorted by start, with binary search, or a tree in a database index. d) A heap with the departure time; for a delay, push the train again and skip the outdated entry. e) A hash table from the hash of the content to a list of files.[[/ex]]
 
-[[try Core | A dictionary that remembers the time]]
+[[try Core | A store that remembers the time]]
 Write `TimeMap` with `set(key, value, time)` (times only grow) and `get(key, time)`: the value that was valid at this time, or None. Use a dictionary of lists and `bisect_right`.
 [[start]]
 from bisect import bisect_right
@@ -98,20 +131,58 @@ t.set("price", 10, 1)
 t.set("price", 12, 5)
 ---
 `bisect_right` finds how many times are not later than the one asked for. The last of them is the valid one.
+[[C]]
+A price changes now and then. Write `set_value(h, value, time)` (times only grow) and `value_at(h, time, otherwise)`: the value that was valid at this time, or `otherwise`. Use binary search for the last entry that isn't later. In a full program there'd be one such history for each key of a hash table.
+[[start]]
+typedef struct { int time[100], value[100], n; } History;
+
+void set_value(History *h, int value, int time) {
+
+}
+
+int value_at(const History *h, int time, int otherwise) {
+    return otherwise;
+}
+[[tests]]
+do: History h = {0}; set_value(&h, 10, 1); set_value(&h, 12, 5); set_value(&h, 15, 6);
+value_at(&h, 1, -1) == 10
+value_at(&h, 4, -1) == 10
+value_at(&h, 5, -1) == 12
+value_at(&h, 99, -1) == 15
+value_at(&h, 0, -1) == -1
+[[sol]]
+typedef struct { int time[100], value[100], n; } History;
+
+void set_value(History *h, int value, int time) {
+    h->time[h->n] = time;
+    h->value[h->n++] = value;
+}
+
+int value_at(const History *h, int time, int otherwise) {
+    int lo = 0, hi = h->n;                 // how many entries aren't later than time?
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (h->time[mid] <= time) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo == 0 ? otherwise : h->value[lo - 1];
+}
+---
+The search counts how many times are not later than the one asked for. The last of them is the valid one.
 [[/try]]
 
 [[sum: First the operations, then the structure | Two structures together can do what neither can alone | Start simple and measure]]
 === lru-cache | Project: a cache | Hash table plus linked list | 50 | disk
 A browser keeps pictures so as not to load them again. But space is limited. When it's full, what hasn't been used for the longest time goes out: *least recently used*, or **LRU** for short. Every operation should be O(1). That sounds impossible, and it works with two structures from this course.
 
-[[goals: Combine a dictionary with a doubly linked list | Keep the class correct in every case | Test against a simple version]]
+[[goals: Combine a hash table with a doubly linked list | Keep it correct in every case | Test against a simple version]]
 
 ## The idea
-- We need to **find** quickly: a dictionary from the key to a node.
+- We need to **find** quickly: a hash table from the key to a node.
 - We need to know what was used **longest ago**, and move something to the front in O(1). A doubly linked list can do that, because a node can be unhooked without looking for its neighbours.
 
 [[code plain]]
-  dictionary:  a ──┐     b ──┐     c ──┐
+  hash table:  a ──┐     b ──┐     c ──┐
                    v         v         v
   new  [first] <-> c  <->  a  <->  b <-> [last]  old
 [[/code]]
@@ -203,6 +274,117 @@ c.put("d", 4)                    # now c goes out
 log += [c.get("c"), c.get("a"), c.get("d")]
 ---
 The node stores its key, too. Without it, you'd know the oldest node but not which entry of the dictionary to delete.
+[[C]]
+Complete the cache. `get(c, key)` returns the value and makes the key the most recent one, or returns −1. `put(c, key, value)` stores it as the most recent one. If there are then more than `capacity` keys, the oldest one goes out, and its memory is freed. The keys are numbers from 0 to 99, so the "hash table" is a simple array of pointers. Write the helpers `unhook` and `to_front` first.
+[[start]]
+#include <stdlib.h>
+
+typedef struct node {
+    int key, value;
+    struct node *prev, *next;
+} Node;
+
+typedef struct {
+    int capacity, size;
+    Node *nodes[100];
+    Node first, last;              // two dummy nodes
+} Cache;
+
+void start(Cache *c, int capacity) {
+    *c = (Cache){.capacity = capacity};
+    c->first.next = &c->last;
+    c->last.prev = &c->first;
+}
+
+void unhook(Node *n) {
+
+}
+
+void to_front(Cache *c, Node *n) {
+
+}
+
+int get(Cache *c, int key) {
+    return -1;
+}
+
+void put(Cache *c, int key, int value) {
+
+}
+[[tests]]
+do: static Cache c; start(&c, 2); put(&c, 1, 10); put(&c, 2, 20);
+get(&c, 1) == 10
+do: put(&c, 3, 30);
+get(&c, 2) == -1
+get(&c, 1) == 10
+get(&c, 3) == 30
+do: put(&c, 1, 90); put(&c, 4, 40);
+get(&c, 3) == -1
+get(&c, 1) == 90
+get(&c, 4) == 40
+c.size == 2
+[[sol]]
+#include <stdlib.h>
+
+typedef struct node {
+    int key, value;
+    struct node *prev, *next;
+} Node;
+
+typedef struct {
+    int capacity, size;
+    Node *nodes[100];
+    Node first, last;              // two dummy nodes
+} Cache;
+
+void start(Cache *c, int capacity) {
+    *c = (Cache){.capacity = capacity};
+    c->first.next = &c->last;
+    c->last.prev = &c->first;
+}
+
+void unhook(Node *n) {
+    n->prev->next = n->next;
+    n->next->prev = n->prev;
+}
+
+void to_front(Cache *c, Node *n) {
+    n->prev = &c->first;
+    n->next = c->first.next;
+    n->prev->next = n;
+    n->next->prev = n;
+}
+
+int get(Cache *c, int key) {
+    Node *n = c->nodes[key];
+    if (n == NULL) return -1;
+    unhook(n);
+    to_front(c, n);
+    return n->value;
+}
+
+void put(Cache *c, int key, int value) {
+    Node *n = c->nodes[key];
+    if (n != NULL) {
+        unhook(n);
+    } else {
+        if (c->size == c->capacity) {          // make room first
+            Node *oldest = c->last.prev;
+            unhook(oldest);
+            c->nodes[oldest->key] = NULL;
+            free(oldest);
+            c->size--;
+        }
+        n = c->nodes[key] = malloc(sizeof *n);
+        if (n == NULL) exit(1);
+        c->size++;
+    }
+    n->key = key;
+    n->value = value;
+    to_front(c, n);
+}
+---
+The node stores its key, too. Without it, you'd know the oldest node but not which entry of the table to delete.
 [[/try]]
 
 [[check: Why doesn't a singly linked list do? || It's too slow to print | *To unhook a node, you need the one before it, and finding that costs O(n) | It has no end || The arrow back is worth its memory here.]]
@@ -245,23 +427,96 @@ for step in range(20_000):
     else:
         a.put(k, step); b.put(k, step)
 print("no difference found")
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CAP 5
+typedef struct { int key[CAP], value[CAP], n; } Slow;      // an array, newest at the end
+
+int slow_get(Slow *s, int key) {
+    for (int i = 0; i < s->n; i++) {
+        if (s->key[i] != key) continue;
+        int value = s->value[i];
+        for (int k = i; k + 1 < s->n; k++) { s->key[k] = s->key[k + 1]; s->value[k] = s->value[k + 1]; }
+        s->key[s->n - 1] = key;
+        s->value[s->n - 1] = value;
+        return value;
+    }
+    return -1;
+}
+
+void slow_put(Slow *s, int key, int value) {
+    if (slow_get(s, key) >= 0) { s->value[s->n - 1] = value; return; }
+    if (s->n == CAP) {
+        memmove(s->key, s->key + 1, (CAP - 1) * sizeof(int));
+        memmove(s->value, s->value + 1, (CAP - 1) * sizeof(int));
+        s->n--;
+    }
+    s->key[s->n] = key;
+    s->value[s->n++] = value;
+}
+
+typedef struct { int value[10], used[10], clock; } Other;  // a second way: remember when each was used
+
+int other_get(Other *o, int key) {
+    if (!o->used[key]) return -1;
+    o->used[key] = ++o->clock;
+    return o->value[key];
+}
+
+void other_put(Other *o, int key, int value) {
+    int count = 0, oldest = -1;
+    for (int k = 0; k < 10; k++) {
+        if (!o->used[k]) continue;
+        count++;
+        if (oldest < 0 || o->used[k] < o->used[oldest]) oldest = k;
+    }
+    if (!o->used[key] && count == CAP) o->used[oldest] = 0;
+    o->value[key] = value;
+    o->used[key] = ++o->clock;
+}
+
+int main(void) {
+    Slow a = {0};
+    Other b = {0};
+    srand(1);
+    for (int step = 0; step < 20000; step++) {
+        int k = rand() % 10;
+        if (rand() % 2) {
+            if (slow_get(&a, k) != other_get(&b, k)) { printf("different at step %d\n", step); return 1; }
+        } else {
+            slow_put(&a, k, step);
+            other_put(&b, k, step);
+        }
+    }
+    printf("no difference found\n");
+    return 0;
+}
 [[/run]]
 
+[[in c]]
+Paste your own cache in place of `Other` and run the comparison with it. If a difference shows up, print the last ten steps before it, and you nearly always see the reason.
+[[/in]]
+
+[[in py]]
 `OrderedDict` is such a hash table with a doubly linked list inside, and `functools.lru_cache` is built in the same way. Paste your own class in place of `Quick` and run the comparison with it.
+[[/in]]
 
 ## You've finished Data Structures
 Arrays, linked lists, stacks, queues, hash tables, trees, tries, heaps, graphs: you've built each of them yourself, and you know its price. Now it's the turn of the methods that work on them. In **Algorithms** you'll find shortest paths, schedule plans, compare texts, and learn four ways of thinking that solve new problems.
 
-[[sum: A dictionary finds, and a doubly linked list keeps the order | Dummy nodes at both ends remove special cases | Test a clever version against a simple one with random input]]
+[[sum: A hash table finds, and a doubly linked list keeps the order | Dummy nodes at both ends remove special cases | Test a clever version against a simple one with random input]]
 === checkpoint-7 | Final test | Questions on the whole course | 15+5 | star
 The whole toolbox once more.
 
 [[quiz]]
 Which structure is behind undo? || A queue | *A stack | A heap | A graph || The last change is the first to be undone.
-Which one answers "is x there?" fastest, on average? || A list | A search tree | *A hash table | A heap || O(1) against O(n) and O(log n).
+Which one answers "is x there?" fastest, on average? || An array | A search tree | *A hash table | A heap || O(1) against O(n) and O(log n).
 Which one always has the most urgent task ready? || A stack | A set | *A heap | A trie || The root is always the smallest.
 Which one is good at "all entries from 1 to 31 March"? || A hash table | *A sorted structure such as a balanced tree | A stack | A heap || It finds the first one and walks on from there.
-What makes append on a Python list cheap? || It never copies | *It reserves extra space that grows by a factor | It uses links | It sorts || Amortised O(1).
+What makes adding to the end of a growing array cheap? || It never copies | *It reserves extra space that grows by a factor | It uses links | It sorts || Amortised O(1).
 What does deleting a known node in a doubly linked list cost? || *O(1) | O(log n) | O(n) | O(n²) || Two arrows are changed.
 A network of friends. "How many steps from Ana to Tom?" || DFS | *BFS | A heap | Sorting || It reaches the nodes in the order of distance.
 What's an LRU cache made of? || Two stacks | A heap and a set | *A hash table and a doubly linked list | A trie || One finds, the other one keeps the order of use.

@@ -23,6 +23,28 @@ def show(node, level=0):
         show(node.left, level + 1)
 
 show(root)
+[[C]]
+#include <stdio.h>
+
+typedef struct node {
+    char value;
+    struct node *left, *right;
+} Node;
+
+void show(const Node *n, int level) {
+    if (n == NULL) return;
+    show(n->right, level + 1);
+    printf("%*s%c\n", 4 * level, "", n->value);
+    show(n->left, level + 1);
+}
+
+int main(void) {
+    Node a = {'A'}, d = {'D'}, i = {'I'};
+    Node b = {'B', &a, &d}, g = {'G', NULL, &i};
+    Node f = {'F', &b, &g};
+    show(&f, 0);
+    return 0;
+}
 [[/run]]
 
 The tree lies on its side: the root F is on the left, and the right half is at the top.
@@ -47,6 +69,28 @@ def height(node):
 
 root = Node(6, Node(2, Node(1), Node(4)), Node(7, None, Node(9)))
 print(size(root), "nodes, height", height(root))
+[[C]]
+#include <stdio.h>
+
+typedef struct node { int value; struct node *left, *right; } Node;
+
+int size(const Node *n) {
+    return n == NULL ? 0 : size(n->left) + 1 + size(n->right);
+}
+
+int height(const Node *n) {
+    if (n == NULL) return 0;
+    int l = height(n->left), r = height(n->right);
+    return 1 + (l > r ? l : r);
+}
+
+int main(void) {
+    Node n1 = {1}, n4 = {4}, n9 = {9};
+    Node n2 = {2, &n1, &n4}, n7 = {7, NULL, &n9};
+    Node root = {6, &n2, &n7};
+    printf("%d nodes, height %d\n", size(&root), height(&root));
+    return 0;
+}
 [[/run]]
 
 ## Ways through the tree
@@ -73,12 +117,33 @@ def walk(n):
 walk(N(1, N(2), N(3, N(4))))
 [[opts]]
 1 2 3 4 | 2 1 4 3 | *2 4 3 1 || The node comes last, so it's postorder. Before the 3 comes its child 4.
+[[C]]
+#include <stdio.h>
+
+typedef struct node { int v; struct node *l, *r; } Node;
+
+void walk(const Node *n) {
+    if (n == NULL) return;
+    walk(n->l);
+    walk(n->r);
+    printf("%d ", n->v);
+}
+
+int main(void) {
+    Node four = {4}, two = {2}, three = {3, &four, NULL};
+    Node one = {1, &two, &three};
+    walk(&one);
+    printf("\n");
+    return 0;
+}
+[[opts]]
+1 2 3 4 | 2 1 4 3 | *2 4 3 1 || The node comes last, so it's postorder. Before the 3 comes its child 4.
 [[/predict]]
 
 [[check: A perfectly full binary tree has height 20. About how many nodes does it have? || 20 | 400 | *1 million || Each level doubles: 1 + 2 + 4 + … = 2²⁰ − 1. The other way round: a million nodes need only 20 levels.]]
 
 [[deep Trees with any number of children]]
-A folder can contain as much as it likes. Then each node has a list of children. In Python, nested dictionaries often do as well:
+A folder can contain as much as it likes. Then each node has a list of children. {{In C, two pointers are enough: one to the first child, and one to the next sibling ^ In Python, nested dictionaries often do as well}}:
 
 [[run]]
 def total(folder):
@@ -86,10 +151,32 @@ def total(folder):
 
 disk = {"photos": {"bled": 300, "koper": {"a": 120, "b": 80}}, "notes": 5}
 print(total(disk))
+[[C]]
+#include <stdio.h>
+
+// "first child, next sibling": any number of children with two pointers
+typedef struct item {
+    const char *name;
+    int size;
+    struct item *child, *sibling;
+} Item;
+
+int total(const Item *i) {
+    if (i == NULL) return 0;
+    return i->size + total(i->child) + total(i->sibling);
+}
+
+int main(void) {
+    Item b = {"b", 80}, a = {"a", 120, NULL, &b};
+    Item koper = {"koper", 0, &a, NULL}, bled = {"bled", 300, NULL, &koper};
+    Item notes = {"notes", 5}, photos = {"photos", 0, &bled, &notes};
+    printf("%d\n", total(&photos));
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
-[[myth: Recursion on trees is slow because of the many calls. || Each node is visited once, so it's O(n). Only very lopsided trees with thousands of levels reach Python's recursion limit.]]
+[[myth: Recursion on trees is slow because of the many calls. || Each node is visited once, so it's O(n). Only very lopsided trees with {{a hundred thousand levels can fill the stack ^ thousands of levels reach Python's recursion limit}}.]]
 
 ## Exercises
 [[try Warm-up | Sum and leaves]]
@@ -127,6 +214,36 @@ def leaves(node):
     return leaves(node.left) + leaves(node.right)
 
 root = Node(5, Node(3, Node(1)), Node(8))
+[[C]]
+Write `total(n)`, the sum of all values, and `leaves(n)`, the number of leaves. The file `tree.h` has the struct `Node`, and the helpers `node` and `leaf` that make new ones.
+[[start]]
+#include "tree.h"
+
+int total(const Node *n) {
+    return 0;
+}
+
+int leaves(const Node *n) {
+    return 0;
+}
+[[tests]]
+do: Node *root = node(5, node(3, leaf(1), NULL), leaf(8));
+total(root) == 17
+leaves(root) == 2
+total(NULL) == 0
+leaves(NULL) == 0
+[[sol]]
+#include "tree.h"
+
+int total(const Node *n) {
+    return n == NULL ? 0 : n->value + total(n->left) + total(n->right);
+}
+
+int leaves(const Node *n) {
+    if (n == NULL) return 0;
+    if (n->left == NULL && n->right == NULL) return 1;
+    return leaves(n->left) + leaves(n->right);
+}
 [[/try]]
 
 [[try Core | Level by level]]
@@ -164,6 +281,59 @@ def levels(root):
 root = Node(1, Node(2, None, Node(4)), Node(3))
 ---
 At the start of each round, the queue contains exactly one level. `range(len(queue))` is calculated before the new children join.
+[[C]]
+Write `levels(root, out)`, which writes the values level by level into `out`, each level from left to right, and returns how many there are. Then `width(root)`: how many nodes does the fullest level have? An array of 100 pointers is enough as the queue.
+[[start]]
+#include "show.h"
+#include "tree.h"
+
+int levels(const Node *root, int out[]) {
+    return 0;
+}
+
+int width(const Node *root) {
+    return 0;
+}
+[[tests]]
+do: Node *root = node(1, node(2, NULL, leaf(4)), leaf(3)); int o[10], n = levels(root, o);
+show(o, n) == "[1, 2, 3, 4]"
+width(root) == 2
+levels(NULL, o) == 0
+width(NULL) == 0
+width(node(1, node(2, leaf(4), leaf(5)), node(3, leaf(6), NULL))) == 3
+[[sol]]
+#include "show.h"
+#include "tree.h"
+
+int levels(const Node *root, int out[]) {
+    const Node *queue[100];
+    int from = 0, to = 0;
+    if (root != NULL) queue[to++] = root;
+    while (from < to) {
+        const Node *n = queue[from];
+        out[from++] = n->value;
+        if (n->left != NULL) queue[to++] = n->left;
+        if (n->right != NULL) queue[to++] = n->right;
+    }
+    return to;
+}
+
+int width(const Node *root) {
+    const Node *queue[100];
+    int from = 0, to = 0, best = 0;
+    if (root != NULL) queue[to++] = root;
+    while (from < to) {
+        int end = to;                        // from here to end: exactly one level
+        if (end - from > best) best = end - from;
+        for (; from < end; from++) {
+            if (queue[from]->left != NULL) queue[to++] = queue[from]->left;
+            if (queue[from]->right != NULL) queue[to++] = queue[from]->right;
+        }
+    }
+    return best;
+}
+---
+At the start of each round, the queue contains exactly one level. `end` is noted before the new children join. Nobody is removed from this array: the queue just moves through it.
 [[/try]]
 
 [[try Core | Mirror image]]
@@ -196,6 +366,25 @@ def flat(n):                     # a helper for the tests
     return None if n is None else (n.value, flat(n.left), flat(n.right))
 
 root = Node(1, Node(2, Node(3)))
+[[C]]
+Write `mirrored(n)`, which returns a new tree with left and right swapped everywhere. The old tree stays as it is. `tree_text` shows a tree as a text, for the tests.
+[[start]]
+#include "tree.h"
+
+Node *mirrored(const Node *n) {
+    return NULL;
+}
+[[tests]]
+do: Node *root = node(1, node(2, leaf(3), NULL), NULL);
+tree_text(mirrored(root)) == "(- 1 (- 2 (- 3 -)))"
+tree_text(root) == "(((- 3 -) 2 -) 1 -)"
+mirrored(NULL) == NULL
+[[sol]]
+#include "tree.h"
+
+Node *mirrored(const Node *n) {
+    return n == NULL ? NULL : node(n->value, mirrored(n->right), mirrored(n->left));
+}
 [[/try]]
 
 [[sum: Root, parent, child, leaf, height: the words of trees | Empty tree, trust the subtrees, put it together | Pre-, in- and postorder differ in when the node is treated | A queue goes level by level]]
@@ -264,9 +453,47 @@ for x in [50, 30, 70, 20, 40, 60, 30]:
     root = insert(root, x)
 ---
 `node.left = insert(node.left, value)` is a common trick: if the subtree was empty, the new node is hung in at exactly the right place.
+[[C]]
+Write `insert(n, value)`, which returns the (possibly new) root of the subtree, and `contains(n, value)`. Values that are already there aren't inserted again.
+[[start]]
+#include <stdbool.h>
+#include "tree.h"
+
+Node *insert(Node *n, int value) {
+    return n;
+}
+
+bool contains(const Node *n, int value) {
+    return false;
+}
+[[tests]]
+do: Node *root = NULL; int in[] = {50, 30, 70, 20, 40, 60, 30}; for (int i = 0; i < 7; i++) root = insert(root, in[i]);
+tree_text(root) == "(((- 20 -) 30 (- 40 -)) 50 ((- 60 -) 70 -))"
+contains(root, 60)
+!contains(root, 65)
+!contains(NULL, 1)
+[[sol]]
+#include <stdbool.h>
+#include "tree.h"
+
+Node *insert(Node *n, int value) {
+    if (n == NULL) return leaf(value);
+    if (value < n->value) n->left = insert(n->left, value);
+    else if (value > n->value) n->right = insert(n->right, value);
+    return n;
+}
+
+bool contains(const Node *n, int value) {
+    while (n != NULL && n->value != value) {
+        n = value < n->value ? n->left : n->right;
+    }
+    return n != NULL;
+}
+---
+`n->left = insert(n->left, value)` is a common trick: if the subtree was empty, the new node is hung in at exactly the right place.
 [[/try]]
 
-Notice the function `inorder`: on a search tree it gives the values **sorted**. Left is smaller, right is greater, so that had to come out.
+Walk through a search tree **inorder**, and you get the values **sorted**. Left is smaller, right is greater, so that had to come out.
 
 ## As fast as it is flat
 Every step goes down one level. So the cost is O(height). If the tree is well filled, the height is about log₂ n: 20 steps for a million values. If the values arrive in sorted order, every node hangs on the right of the one before. The tree is then a linked list, and the cost is O(n).
@@ -294,6 +521,45 @@ n = 2000
 print("random order:", height_after(random.sample(range(n), n)))
 print("sorted order:", height_after(range(n)))
 print("best possible: 11")
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+#define N 2000
+typedef struct { int value, left, right; } Node;      // positions instead of pointers
+
+int height_after(const int v[]) {
+    static Node t[N];
+    int best = 1;
+    t[0] = (Node){v[0], -1, -1};
+    for (int i = 1; i < N; i++) {
+        int at = 0, depth = 1;
+        while (1) {
+            int *side = v[i] < t[at].value ? &t[at].left : &t[at].right;
+            depth++;
+            if (*side < 0) { *side = i; break; }
+            at = *side;
+        }
+        t[i] = (Node){v[i], -1, -1};
+        if (depth > best) best = depth;
+    }
+    return best;
+}
+
+int main(void) {
+    static int v[N];
+    for (int i = 0; i < N; i++) v[i] = i;
+    printf("sorted order: %d\n", height_after(v));
+    srand(4);
+    for (int i = N - 1; i > 0; i--) {                 // shuffle
+        int j = rand() % (i + 1), t = v[i];
+        v[i] = v[j];
+        v[j] = t;
+    }
+    printf("random order: %d\n", height_after(v));
+    printf("best possible: 11\n");
+    return 0;
+}
 [[/run]]
 
 [[check: Where's the smallest value in a search tree? || At the root | *Go left until there's nothing left of you | In the last leaf || It needn't be a leaf: it may have a right child.]]
@@ -323,6 +589,36 @@ def show(n): return "-" if n is None else f"({show(n.l)} {n.v} {show(n.r)})"
 t = Node(50, Node(30, Node(20), Node(40)), Node(70, Node(60)))
 print(show(t))
 print(show(delete(t, 50)))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include "tree.h"
+
+Node *delete(Node *n, int v) {
+    if (n == NULL) return NULL;
+    if (v < n->value) n->left = delete(n->left, v);
+    else if (v > n->value) n->right = delete(n->right, v);
+    else if (n->left != NULL && n->right != NULL) {
+        Node *m = n->right;                       // the smallest one on the right
+        while (m->left != NULL) m = m->left;
+        n->value = m->value;
+        n->right = delete(n->right, m->value);
+    } else {
+        Node *child = n->left != NULL ? n->left : n->right;
+        free(n);
+        return child;
+    }
+    return n;
+}
+
+int main(void) {
+    Node *t = node(50, node(30, leaf(20), leaf(40)), node(70, leaf(60), NULL));
+    printf("%s\n", tree_text(t));
+    t = delete(t, 50);
+    printf("%s\n", tree_text(t));
+    free_tree(t);
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -354,6 +650,32 @@ def valid(node, low=float("-inf"), high=float("inf")):
     return (low < node.value < high
             and valid(node.left, low, node.value)
             and valid(node.right, node.value, high))
+[[C]]
+Write `valid(n, low, high)`: is this a search tree whose values all lie *between* low and high? Hand down the limits. The limits are `long`, or better `long long`, so that even INT_MIN has something below it.
+[[start]]
+#include <stdbool.h>
+#include "tree.h"
+
+bool valid(const Node *n, long long low, long long high) {
+    return true;
+}
+[[tests]]
+do: long long a = -1000000000000, b = 1000000000000;
+valid(node(50, node(30, NULL, leaf(40)), leaf(70)), a, b)
+!valid(node(50, node(30, NULL, leaf(60)), leaf(70)), a, b)
+!valid(node(5, leaf(5), NULL), a, b)
+valid(NULL, a, b)
+valid(leaf(-2147483647 - 1), a, b)
+[[sol]]
+#include <stdbool.h>
+#include "tree.h"
+
+bool valid(const Node *n, long long low, long long high) {
+    if (n == NULL) return true;
+    return low < n->value && n->value < high
+        && valid(n->left, low, n->value)
+        && valid(n->right, n->value, high);
+}
 [[/try]]
 
 [[try Core | Everything in a range]]
@@ -389,6 +711,34 @@ def between(node, low, high):
     return out
 
 root = Node(50, Node(30, Node(20), Node(40)), Node(70, Node(60), Node(80)))
+---
+This is the question that a hash table can't answer. Databases ask it all the time: all orders from March.
+[[C]]
+Write `between(n, low, high, out, count)`, which appends all values from low to high to `out`, sorted. `*count` says how many are in there. Don't enter subtrees that can't contain anything suitable.
+[[start]]
+#include "show.h"
+#include "tree.h"
+
+void between(const Node *n, int low, int high, int out[], int *count) {
+
+}
+[[tests]]
+do: Node *root = node(50, node(30, leaf(20), leaf(40)), node(70, leaf(60), leaf(80))); int o[10], c = 0; between(root, 35, 60, o, &c);
+show(o, c) == "[40, 50, 60]"
+do: c = 0; between(root, 1, 5, o, &c);
+c == 0
+do: c = 0; between(root, 20, 80, o, &c);
+show(o, c) == "[20, 30, 40, 50, 60, 70, 80]"
+[[sol]]
+#include "show.h"
+#include "tree.h"
+
+void between(const Node *n, int low, int high, int out[], int *count) {
+    if (n == NULL) return;
+    if (low < n->value) between(n->left, low, high, out, count);
+    if (low <= n->value && n->value <= high) out[(*count)++] = n->value;
+    if (n->value < high) between(n->right, low, high, out, count);
+}
 ---
 This is the question that a hash table can't answer. Databases ask it all the time: all orders from March.
 [[/try]]
@@ -445,6 +795,26 @@ def show(n):
 
 tree = Node("y", Node("x", Node("A"), Node("B")), Node("C"))
 result = show(rotate_right(tree))
+[[C]]
+Write `rotate_right(y)`. It returns the new root x. In the test, the numbers 1 to 5 stand for A, x, B, y, C.
+[[start]]
+#include "tree.h"
+
+Node *rotate_right(Node *y) {
+    return y;
+}
+[[tests]]
+do: Node *t = node(4, node(2, leaf(1), leaf(3)), leaf(5));
+tree_text(rotate_right(t)) == "((- 1 -) 2 ((- 3 -) 4 (- 5 -)))"
+[[sol]]
+#include "tree.h"
+
+Node *rotate_right(Node *y) {
+    Node *x = y->left;
+    y->left = x->right;
+    x->right = y;
+    return x;
+}
 [[/try]]
 
 ## The AVL tree
@@ -463,7 +833,7 @@ There are four cases. If the left side is too heavy and its left child is the he
 
 **B-trees** have hundreds of children per node, so that one node fills exactly one block on the disk. With 500 children per node, three levels are enough for 125 million entries. So a database finds any record with three or four disk accesses. Almost every database index is a B-tree.
 
-Python has no balanced tree in its standard library. Often a sorted list with the module `bisect` is enough, or the package `sortedcontainers`:
+{{Neither C nor Python has a balanced tree in its standard library. Often a sorted array with binary search is enough ^ Python has no balanced tree in its standard library. Often a sorted list with the module `bisect` is enough, or the package `sortedcontainers`}}:
 
 [[run]]
 import bisect
@@ -471,6 +841,31 @@ scores = [20, 30, 50, 70]
 bisect.insort(scores, 40)                     # find in O(log n), insert in O(n)
 print(scores)
 print(bisect.bisect_left(scores, 50))         # how many are below 50?
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+// how many of the n sorted values are below x? So also: where does x belong?
+int lower(const int a[], int n, int x) {
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (a[mid] < x) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+int main(void) {
+    int scores[10] = {20, 30, 50, 70}, n = 4;
+    int i = lower(scores, n, 40);                                 // find in O(log n)
+    memmove(scores + i + 1, scores + i, (n - i) * sizeof *scores); // insert in O(n)
+    scores[i] = 40;
+    n++;
+    for (int k = 0; k < n; k++) printf("%d ", scores[k]);
+    printf("\n%d are below 50\n", lower(scores, n, 50));
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -503,6 +898,34 @@ def balanced(node):
             return -1
         return 1 + max(l, r)
     return height(node) >= 0
+[[C]]
+Write `balanced(n)`: at every node, the heights of the subtrees differ by at most 1. Do it in O(n): one function that returns the height, or −1 as soon as something below is out of balance.
+[[start]]
+#include <stdbool.h>
+#include "tree.h"
+
+bool balanced(const Node *n) {
+    return true;
+}
+[[tests]]
+balanced(node(1, leaf(2), node(3, leaf(4), NULL)))
+!balanced(node(1, node(2, leaf(3), NULL), NULL))
+!balanced(node(1, node(2, node(3, leaf(4), NULL), NULL), node(5, NULL, node(6, NULL, leaf(7)))))
+balanced(NULL)
+[[sol]]
+#include <stdbool.h>
+#include "tree.h"
+
+static int height(const Node *n) {
+    if (n == NULL) return 0;
+    int l = height(n->left), r = height(n->right);
+    if (l < 0 || r < 0 || abs(l - r) > 1) return -1;
+    return 1 + (l > r ? l : r);
+}
+
+bool balanced(const Node *n) {
+    return height(n) >= 0;
+}
 [[/try]]
 
 [[try Core | Perfect from the start]]
@@ -534,9 +957,44 @@ def build(values):
 
 def height(n): return 0 if n is None else 1 + max(height(n.left), height(n.right))
 def inorder(n): return [] if n is None else inorder(n.left) + [n.value] + inorder(n.right)
+[[C]]
+Write `build(a, n)`, which makes a search tree with the smallest possible height from a sorted array. The middle item becomes the root.
+[[start]]
+#include "tree.h"
+
+Node *build(const int a[], int n) {
+    return NULL;
+}
+
+int height(const Node *n) {
+    if (n == NULL) return 0;
+    int l = height(n->left), r = height(n->right);
+    return 1 + (l > r ? l : r);
+}
+[[tests]]
+do: int a[1000]; for (int i = 0; i < 1000; i++) a[i] = i;
+height(build(a, 1000)) == 10
+tree_text(build((int[]){1, 2, 3}, 3)) == "((- 1 -) 2 (- 3 -))"
+build(a, 0) == NULL
+[[sol]]
+#include "tree.h"
+
+Node *build(const int a[], int n) {
+    if (n == 0) return NULL;
+    int middle = n / 2;
+    return node(a[middle], build(a, middle), build(a + middle + 1, n - middle - 1));
+}
+
+int height(const Node *n) {
+    if (n == NULL) return 0;
+    int l = height(n->left), r = height(n->right);
+    return 1 + (l > r ? l : r);
+}
+---
+`a + middle + 1` is the address of the right half. Nothing is copied, so the whole thing costs O(n).
 [[/try]]
 
-[[sum: A rotation changes the height but not the order | AVL trees repair themselves and always stay O(log n) | Databases use B-trees with hundreds of children per node | In Python, bisect on a sorted list is often enough]]
+[[sum: A rotation changes the height but not the order | AVL trees repair themselves and always stay O(log n) | Databases use B-trees with hundreds of children per node | Binary search in a sorted array is often enough]]
 === tries | Tries | A tree of letters | 30+10 | letters
 You type "alg", and the search field suggests "algebra" and "algorithm". It has known every beginning in advance: in a tree in which every edge is a letter.
 
@@ -566,6 +1024,54 @@ def contains(t, word):
     return "." in t
 
 print(contains(t, "tea"), contains(t, "te"), contains(t, "inn"))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node {
+    struct node *next[26];        // one arrow for each letter a to z
+    bool word;                    // a word ends here
+} Node;
+
+Node *new_node(void) {
+    Node *n = calloc(1, sizeof *n);
+    if (n == NULL) exit(1);
+    return n;
+}
+
+void insert(Node *t, const char *word) {
+    for (; *word != '\0'; word++) {
+        Node **to = &t->next[*word - 'a'];
+        if (*to == NULL) *to = new_node();      // go there, or make it
+        t = *to;
+    }
+    t->word = true;
+}
+
+bool contains(const Node *t, const char *word) {
+    for (; *word != '\0'; word++) {
+        t = t->next[*word - 'a'];
+        if (t == NULL) return false;
+    }
+    return t->word;
+}
+
+int clear(Node *t) {                            // returns the number of nodes
+    int count = 1;
+    for (int i = 0; i < 26; i++) if (t->next[i] != NULL) count += clear(t->next[i]);
+    free(t);
+    return count;
+}
+
+int main(void) {
+    const char *words[] = {"to", "tea", "ten", "in", "inn"};
+    Node *t = new_node();
+    for (int i = 0; i < 5; i++) insert(t, words[i]);
+    printf("%d %d %d\n", contains(t, "tea"), contains(t, "te"), contains(t, "inn"));
+    printf("%d nodes\n", clear(t));
+    return 0;
+}
 [[/run]]
 
 [[check: What's the cost of finding a word with 8 letters among 500,000 words? || O(500,000) | *8 steps | log₂ 500,000, so 19 steps || The cost depends on the length of the word and not on the number of words.]]
@@ -620,9 +1126,56 @@ def complete(t, start):
 t = make(["algebra", "algorithm", "all", "bob", "al"])
 ---
 `"."` comes before all letters in the order of characters, so "al" comes before "algebra".
+[[C]]
+Write `complete(t, start, out)`. It writes all words in the trie that begin with `start` into `out`, in alphabetical order, each followed by a space. First go to the node of the beginning, and then collect everything below it. `trie.h` has the struct and `insert`. No word is longer than 30 letters.
+[[start]]
+#include "trie.h"
+
+void complete(const Node *t, const char *start, char *out) {
+    out[0] = '\0';
+}
+[[tests]]
+do: const char *w[] = {"algebra", "algorithm", "all", "bob", "al"}; Node *t = new_node(); for (int i = 0; i < 5; i++) insert(t, w[i]); char o[200];
+do: complete(t, "alg", o);
+o == "algebra algorithm "
+do: complete(t, "al", o);
+o == "al algebra algorithm all "
+do: complete(t, "x", o);
+o == ""
+do: complete(t, "", o);
+o == "al algebra algorithm all bob "
+[[sol]]
+#include <string.h>
+#include "trie.h"
+
+static void collect(const Node *t, char *word, int length, char *out) {
+    if (t->word) {
+        word[length] = '\0';
+        strcat(strcat(out, word), " ");
+    }
+    for (int i = 0; i < 26; i++) {
+        if (t->next[i] == NULL) continue;
+        word[length] = (char)('a' + i);
+        collect(t->next[i], word, length + 1, out);
+    }
+}
+
+void complete(const Node *t, const char *start, char *out) {
+    char word[31];
+    int length = 0;
+    out[0] = '\0';
+    for (; start[length] != '\0'; length++) {
+        word[length] = start[length];
+        t = t->next[start[length] - 'a'];
+        if (t == NULL) return;
+    }
+    collect(t, word, length, out);
+}
+---
+`word` is a single array for the whole search. Each level writes only its own letter, and the next one overwrites it. The alphabetical order comes by itself, since the loop goes from a to z.
 [[/try]]
 
-[[myth: A trie is always smaller than a list of words, because beginnings are shared. || Each node is a structure of its own, with overhead. For a few words, a set needs far less. The trie wins through the questions it can answer.]]
+[[myth: A trie is always smaller than a list of words, because beginnings are shared. || Each node is a structure of its own, with overhead. For a few words, a hash table needs far less. The trie wins through the questions it can answer.]]
 
 [[deep The same idea elsewhere]]
 Internet routers find the way for a packet with a trie over the bits of the address: the longest matching beginning wins. Spelling checkers walk through a trie and allow one or two wrong letters on the way. And if you put long chains without branches together into one edge, you get a *radix tree*, which needs far fewer nodes.
@@ -656,6 +1209,55 @@ def shortcuts(words):
                 break
         result[word] = start
     return result
+[[C]]
+Write `shortcut(words, n, which, out)`: the shortest beginning of `words[which]` that belongs to no other word; if there's none, the whole word. Count in each node how many words pass through it. The words are all different, and there are at most 50, with at most 10 letters each.
+[[start]]
+#include <string.h>
+
+typedef struct { int next[26], count; } Node;      // positions in the array instead of pointers; 0 means: none
+
+void shortcut(const char *words[], int n, int which, char *out) {
+    strcpy(out, words[which]);
+}
+[[tests]]
+do: const char *w[] = {"dog", "deer", "duck"}; char o[20]; shortcut(w, 3, 0, o);
+o == "do"
+do: shortcut(w, 3, 1, o);
+o == "de"
+do: const char *v[] = {"in", "inn"}; shortcut(v, 2, 0, o);
+o == "in"
+do: shortcut(v, 2, 1, o);
+o == "inn"
+do: shortcut(w, 1, 0, o);
+o == "d"
+[[sol]]
+#include <string.h>
+
+typedef struct { int next[26], count; } Node;      // positions in the array instead of pointers; 0 means: none
+
+void shortcut(const char *words[], int n, int which, char *out) {
+    static Node t[501];
+    memset(t, 0, sizeof t);
+    int used = 1;
+    for (int i = 0; i < n; i++) {
+        int at = 0;
+        for (const char *c = words[i]; *c != '\0'; c++) {
+            int *to = &t[at].next[*c - 'a'];
+            if (*to == 0) *to = used++;
+            at = *to;
+            t[at].count++;
+        }
+    }
+    int at = 0, k = 0;
+    for (const char *c = words[which]; *c != '\0'; c++) {
+        at = t[at].next[*c - 'a'];
+        out[k++] = *c;
+        if (t[at].count == 1) break;
+    }
+    out[k] = '\0';
+}
+---
+All nodes lie in one array, and the "pointers" are positions in it. So there's nothing to free, and the nodes are close together in memory. Many fast programs do it like this.
 [[/try]]
 
 [[try Challenge | Words with a gap]]
@@ -699,6 +1301,33 @@ def matches(t, pattern):
     return first in t and matches(t[first], rest)
 
 t = make(["tea", "ten", "to"])
+[[C]]
+Write `matches(t, pattern)`. A `?` in the pattern stands for any one letter. Return true if at least one word fits.
+[[start]]
+#include "trie.h"
+
+bool matches(const Node *t, const char *pattern) {
+    return false;
+}
+[[tests]]
+do: Node *t = new_node(); insert(t, "tea"); insert(t, "ten"); insert(t, "to");
+matches(t, "te?")
+matches(t, "?o")
+matches(t, "??")
+!matches(t, "?x?")
+!matches(t, "t")
+[[sol]]
+#include "trie.h"
+
+bool matches(const Node *t, const char *pattern) {
+    if (t == NULL) return false;
+    if (*pattern == '\0') return t->word;
+    if (*pattern != '?') return matches(t->next[*pattern - 'a'], pattern + 1);
+    for (int i = 0; i < 26; i++) {
+        if (matches(t->next[i], pattern + 1)) return true;
+    }
+    return false;
+}
 [[/try]]
 
 [[sum: In a trie, every edge is a letter and shared beginnings are stored once | Finding costs as many steps as the word has letters | It's the structure for autocomplete and for longest beginnings]]
@@ -709,7 +1338,7 @@ Trees are the first structure that isn't a line. Check your picture of them.
 How many parents does the root have? || *0 | 1 | 2 | Any number || Every other node has exactly one.
 Which order gives the values of a search tree sorted? || Preorder | *Inorder | Postorder | Level by level || Left (smaller), node, right (greater).
 What does a lookup in a search tree cost? || O(1) | *O(height) | O(n log n) | O(n²) || Between log n and n, depending on the shape.
-When does a simple search tree degenerate into a list? || With too many values | *If the values arrive in sorted order | With negative numbers | Never || Each new node hangs on the same side.
+When does a simple search tree degenerate into a linked list? || With too many values | *If the values arrive in sorted order | With negative numbers | Never || Each new node hangs on the same side.
 What belongs at the beginning of a recursive tree function? || A loop | *The case of the empty tree | The right subtree | A counter || Otherwise the recursion never ends.
 Which structure goes through a tree level by level? || A stack | *A queue | A set | A heap || First in, first out keeps the levels together.
 What does a trie lookup depend on? || The number of words | *The length of the word | The alphabet | The height of a balanced tree || One step for each letter.

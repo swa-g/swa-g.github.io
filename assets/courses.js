@@ -19,6 +19,14 @@
   }
   $$("[data-mode-set]").forEach(function (b) { b.addEventListener("click", function () { setMode(b.getAttribute("data-mode-set")); }); });
 
+  /* C or Python: some courses show their code in both */
+  function setCode(g, quiet) {
+    root.setAttribute("data-code", g); if (!quiet) try { localStorage.setItem("courseCode", g); } catch (e) {}
+    $$("[data-code-set]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-code-set") === g)); });
+  }
+  $$("[data-code-set]").forEach(function (b) { b.addEventListener("click", function () { var box = b.closest(".l-c, .l-py"), y = b.getBoundingClientRect().top, g = b.getAttribute("data-code-set"); setCode(g); if (box) { var o = (box.classList.contains("l-c") ? box.nextElementSibling : box.previousElementSibling), t = box.getBoundingClientRect().height ? b : o && o.querySelector('[data-code-set="' + g + '"]'); if (t) b = t; } scrollBy({ top: b.getBoundingClientRect().top - y, behavior: "instant" }); b.focus({ preventScroll: true }); }); });
+  setCode(root.getAttribute("data-code") || "c", true);
+
   /* ---------- Progress ---------- */
   var KEY = "course:" + course, state = { done: [], car: "" };
   try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && Array.isArray(saved.done)) state = { done: saved.done, car: saved.car || "" }; } catch (e) {}
