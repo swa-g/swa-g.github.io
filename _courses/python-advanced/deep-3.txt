@@ -1,0 +1,299 @@
+=== first-plot
+[[deep Everything in the picture is an object]]
+Matplotlib seems arbitrary until you know how it's built. A figure is a tree of objects (*artists*), and each of them can be addressed and changed afterwards:
+
+[[code plain]]
+Figure
+└── Axes                  one coordinate system
+    ├── XAxis, YAxis      ticks, labels, scale
+    ├── Spines            the four edges
+    ├── Line2D, Patch …   the data
+    ├── Text              title, annotations
+    └── Legend
+[[/code]]
+
+[[run Change what's there]]
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(figsize=(6, 3))
+line, = ax.plot([1, 2, 3, 4], [2, 5, 3, 6])
+bars = ax.bar([1, 2, 3, 4], [1, 2, 1, 3], alpha=0.3)
+
+line.set(linewidth=3, linestyle="--", marker="o")       # the line is an object ...
+bars[3].set_color("crimson")                             # ... and so is each bar
+ax.spines[["top", "right"]].set_visible(False)
+ax.set_xticks([1, 2, 3, 4], ["Mon", "Tue", "Wed", "Thu"])
+plt.show()
+print([type(a).__name__ for a in ax.get_children()][:8])
+[[/run]]
+
+Two ways of writing exist side by side: `plt.plot(...)` always works on the "current" picture, `ax.plot(...)` on a certain one. Use the second one. As soon as there are two pictures, or a function draws, the first one leads to mix-ups.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Write on the line instead of a legend]]
+Write `labelled(ax, x, series)`: `series` is a dictionary name → values. Draw each one as a line, and write its name at the *end* of the line (at the last point, moved a little to the right) in the colour of the line. No legend.
+[[start]]
+import matplotlib.pyplot as plt
+
+def labelled(ax, x, series):
+    for name, y in series.items():
+        ax.plot(x, y, label=name)
+    ax.legend()
+
+fig, ax = plt.subplots(figsize=(6, 3))
+labelled(ax, [1, 2, 3], {"tea": [3, 4, 6], "coffee": [5, 4, 3]})
+plt.show()
+[[tests]]
+ax.get_legend() is None
+len(ax.lines) == 2
+sorted(t.get_text().strip() for t in ax.texts) == ["coffee", "tea"]
+{t.get_text().strip(): t.get_color() for t in ax.texts} == dict(zip(["tea", "coffee"], [l.get_color() for l in ax.lines]))
+[[sol]]
+import matplotlib.pyplot as plt
+
+def labelled(ax, x, series):
+    for name, y in series.items():
+        line, = ax.plot(x, y)
+        ax.annotate(name, (x[-1], y[-1]), xytext=(6, 0), textcoords="offset points", va="center", color=line.get_color())
+
+fig, ax = plt.subplots(figsize=(6, 3))
+labelled(ax, [1, 2, 3], {"tea": [3, 4, 6], "coffee": [5, 4, 3]})
+plt.show()
+---
+Nobody has to look back and forth between the legend and the lines any more. `offset points` moves the text by a fixed distance on paper, whatever the scale of the axes.
+[[/try]]
+[[/deep]]
+=== good-charts
+[[deep What the eye can judge, and what it can't]]
+In 1984, William Cleveland and Robert McGill measured how accurately people read values from graphics. The order, from accurate to inaccurate:
+
+1. Position along a common axis (points, bars from the same baseline)
+2. Position along separate but equal axes (small multiples)
+3. Length
+4. Angle and slope (pie charts)
+5. Area (bubbles)
+6. Brightness and colour
+
+So show the most important thing with *position*. A pie chart makes you compare angles, and a bar chart positions. Colour is excellent for *groups*, and bad for *amounts*. And areas are underestimated: a circle that should look twice as large needs more than twice the area.
+
+[[run Which one is the largest?]]
+import matplotlib.pyplot as plt
+
+values = {"A": 23, "B": 21, "C": 19, "D": 20, "E": 17}
+fig, ax = plt.subplots(1, 2, figsize=(8, 3))
+ax[0].pie(values.values(), labels=values.keys())
+ordered = dict(sorted(values.items(), key=lambda v: v[1]))
+ax[1].barh(list(ordered), list(ordered.values()))
+ax[1].spines[["top", "right"]].set_visible(False)
+plt.show()
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]A chart shows the turnover of eight shops as a three-dimensional pie, each in a different colour, with a legend, and with the title "Turnover". Name five mistakes, and describe a better version.[[sol]]1. 3D distorts: the pieces at the front look larger. 2. Angles are hard to compare. 3. Eight colours can hardly be told apart, and some people can't tell them apart at all. 4. The legend forces the eye to jump back and forth. 5. The title says what it is, and not what one should see. Better: a horizontal bar chart, sorted, all bars in the same grey, the one that matters in a strong colour, the number at the end of each bar, no legend. And the title: "Koper sells twice as much as any other shop".[[/ex]]
+[[/deep]]
+=== show-distributions | More than an average | Show distributions | 0 | scale | after:good-charts
+In 1973, Francis Anscombe invented four small data sets with the same mean, the same variance and the same correlation. Drawn, they look completely different. An average hides almost everything. This lesson shows how to make it visible again.
+
+[[goals: Choose between histogram, box plot, strip and cumulative curve | Recognise typical shapes | Use logarithmic axes properly]]
+
+## Same numbers, different stories
+[[run Two groups with the same mean]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(0)
+one = rng.normal(50, 8, 400)
+two = np.concatenate([rng.normal(38, 4, 200), rng.normal(62, 4, 200)])
+two += one.mean() - two.mean()
+print(f"means: {one.mean():.1f} and {two.mean():.1f}")
+
+fig, ax = plt.subplots(1, 3, figsize=(9, 2.8))
+ax[0].bar(["A", "B"], [one.mean(), two.mean()], color="grey"); ax[0].set_title("bars of the means", fontsize=9)
+ax[1].boxplot([one, two], tick_labels=["A", "B"]); ax[1].set_title("box plots", fontsize=9)
+ax[2].hist([one, two], bins=30, histtype="step", label=["A", "B"]); ax[2].legend(); ax[2].set_title("histograms", fontsize=9)
+plt.show()
+[[/run]]
+
+The bars say: "No difference". The box plot: "B is spread more widely". Only the histogram shows the truth: B consists of two groups, and *nobody* lies near the mean.
+
+| Form | Good for | Careful
+| Histogram | the shape | the number of bins changes the picture
+| Box plot | comparing many groups | hides two peaks
+| Strip plot (every point) | up to about 200 values | points on top of each other: scatter them a little
+| Cumulative curve (ECDF) | exact reading, comparing | unfamiliar at first
+| Density curve (KDE) | a smooth shape | invents values where there are none
+
+## The bins decide
+[[run One data set, three widths]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(1)
+ages = np.concatenate([rng.normal(24, 3, 300), rng.normal(45, 9, 300)]).round()
+fig, ax = plt.subplots(1, 3, figsize=(9, 2.5))
+for a, width in zip(ax, (20, 3, 0.7)):
+    a.hist(ages, bins=np.arange(10, 80, width)); a.set_title(f"width {width}", fontsize=9)
+plt.show()
+[[/run]]
+
+Too wide: the two groups disappear. Too narrow: gaps appear that come only from rounding. Always try several, and choose borders that suit the data (whole years).
+
+## The honest curve: ECDF
+The cumulative curve has no setting at all. At each x, it tells what *share* of the values is at most x. Steep means: many values here. It makes percentiles readable:
+
+[[run Waiting times]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(2)
+old, new = rng.gamma(4, 30, 500), np.where(rng.random(500) < 0.94, rng.gamma(4, 18, 500), rng.gamma(9, 60, 500))
+fig, ax = plt.subplots(figsize=(6.5, 3.2))
+for name, t in (("old", old), ("new", new)):
+    ax.ecdf(t, label=f"{name}: mean {t.mean():.0f} ms")
+ax.axhline(0.95, color="grey", lw=0.8, ls=":"); ax.text(620, 0.9, "95%", color="grey")
+ax.set(xlabel="waiting time in ms", ylabel="share of the requests"); ax.legend(loc="lower right")
+plt.show()
+print("95% are faster than:", round(np.percentile(old, 95)), "and", round(np.percentile(new, 95)), "ms")
+print("99% are faster than:", round(np.percentile(old, 99)), "and", round(np.percentile(new, 99)), "ms")
+[[/run]]
+
+The new version is faster on average and for almost everybody. But its slowest few percent are much worse than before. In services, people therefore look at the 95th or 99th percentile, and not at the mean: whoever loads a page with 50 parts nearly always gets one of the slow ones.
+
+[[check: In an ECDF, the curve is flat between 30 and 50. What does this mean? || Many values lie there | *No values lie there | The values are constant || The share doesn't grow, so nothing is added.]]
+
+## Logarithmic axes
+Incomes, sizes of cities, numbers of followers: a few are a thousand times larger than most. On an ordinary axis, one sees a single giant, and the rest stuck to the edge. On a logarithmic axis, equal *distances* mean equal *factors*: from 10 to 100 is as far as from 100 to 1,000.
+
+[[run Cities]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(4)
+size = np.sort(5000 * rng.pareto(1.1, 300) + 5000)[::-1]
+fig, ax = plt.subplots(1, 2, figsize=(8, 2.8))
+ax[0].plot(size); ax[0].set_title("ordinary", fontsize=9)
+ax[1].plot(np.arange(1, 301), size, "."); ax[1].set(xscale="log", yscale="log"); ax[1].set_title("both axes logarithmic", fontsize=9)
+for a in ax: a.set_xlabel("place"); a.set_ylabel("inhabitants")
+plt.show()
+[[/run]]
+
+A straight line on two logarithmic axes means a **power law**. With one logarithmic axis (y), a straight line means exponential growth. Bars don't belong on a logarithmic axis: they have to begin at 0, and there is no 0. And write clearly that it's logarithmic, as many readers overlook it.
+
+[[deep Too many points: when everything is black]]
+A scatter plot with 100,000 points is a black spot. Ways out: make the points transparent (`alpha=0.05`), very small, or count them in little hexagons (`ax.hexbin`) and show the number as brightness. Or draw a random sample of 2,000: often, that shows more than all of them.
+
+[[run From the blot to the structure]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(5)
+x = rng.normal(0, 1, 40_000); y = np.where(rng.random(40_000) < 0.15, rng.normal(1.5, 0.15, 40_000), 0.5 * x + rng.normal(0, 0.8, 40_000))
+fig, ax = plt.subplots(1, 3, figsize=(9, 2.8), sharex=True, sharey=True)
+ax[0].plot(x, y, "."); ax[0].set_title("all the same", fontsize=9)
+ax[1].plot(x, y, ".", ms=2, alpha=0.05); ax[1].set_title("transparent", fontsize=9)
+ax[2].hexbin(x, y, gridsize=40, cmap="Greens", bins="log"); ax[2].set_title("counted", fontsize=9)
+plt.show()
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | Draw your own ECDF]]
+Write `ecdf(values)`, which returns two arrays: the sorted values, and for each the share of the values that are at most as large. With equal values, each of them gets the *same* (the highest) share. Without `ax.ecdf`.
+[[start]]
+import numpy as np
+
+def ecdf(values):
+    return np.sort(values), np.linspace(0, 1, len(values))
+[[tests]]
+[a.tolist() for a in ecdf(np.array([3, 1, 2, 4]))] == [[1, 2, 3, 4], [0.25, 0.5, 0.75, 1.0]]
+[a.tolist() for a in ecdf(np.array([5, 1, 5, 9]))] == [[1, 5, 5, 9], [0.25, 0.75, 0.75, 1.0]]
+[[sol]]
+import numpy as np
+
+def ecdf(values):
+    x = np.sort(values)
+    return x, np.searchsorted(x, x, side="right") / len(x)
+---
+`searchsorted(..., side="right")` counts how many values are at most as large. Read the other way round (which value belongs to the share 0.95?), the same curve gives the percentiles.
+[[/try]]
+
+[[ex Core]]Salaries in a company with 9 employees at 2,000 and one boss at 22,000. Calculate the mean and the median. Which form would you choose to show it, and which title?[[sol]]Mean: (9 · 2,000 + 22,000) / 10 = 4,000. Nobody earns that. Median: 2,000. With ten values, show *every single one* as a point on one line (a strip plot), perhaps with the median as a small mark. Title: "Nine of ten earn 2,000". An average, a box plot or a histogram would all hide more than they show. The smaller the data set, the more right has each single value to be seen.[[/ex]]
+
+[[read: Francis Anscombe: *Graphs in Statistical Analysis*, 1973 | Claus Wilke: *Fundamentals of Data Visualization*, free online]]
+
+[[sum: An average hides the shape, so draw the distribution | Try several widths of bins; the ECDF has no setting at all | Look at high percentiles, and not only at the mean | Logarithmic axes show factors, and aren't for bars]]
+=== combine-plots
+[[deep A style for everything]]
+If all the charts in a report look the same, the reader only has to learn once. So put the decisions into one place, and not into every plot:
+
+[[run One setting for all]]
+import matplotlib.pyplot as plt
+
+MY_STYLE = {"axes.spines.top": False, "axes.spines.right": False, "axes.titlelocation": "left", "axes.titleweight": "bold",
+            "axes.prop_cycle": plt.cycler(color=["#1f6f5c", "#e0902f", "#7a7a7a"]), "figure.figsize": (6, 3), "font.size": 10}
+
+with plt.rc_context(MY_STYLE):
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3, 4], [3, 5, 4, 7]); ax.plot([1, 2, 3, 4], [2, 2, 3, 3])
+    ax.set_title("Sales have doubled since spring")
+    plt.show()
+print("outside, everything is as before:", plt.rcParams["axes.spines.top"])
+[[/run]]
+
+In a project, one puts such settings into a file `report.mplstyle`, and loads it with `plt.style.use`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Small multiples for any table]]
+Write `facets(df, by, x, y, columns=3)`: for each value of the column `by` (sorted) one plot with the line of y over x, its value as the title, and the same axes for all. Unused plots are made invisible. Return the figure.
+[[start]]
+import matplotlib.pyplot as plt
+import pandas as pd
+
+def facets(df, by, x, y, columns=3):
+    fig, ax = plt.subplots()
+    ax.plot(df[x], df[y])
+    return fig
+
+D = pd.DataFrame({"city": list("ddaabbcc"), "t": [1, 2] * 4, "v": [1, 5, 2, 2, 3, 1, 9, 8]})
+fig = facets(D, "city", "t", "v")
+plt.show()
+shown = [a for a in fig.axes if a.get_visible()]
+[[tests]]
+len(fig.axes) == 6
+[a.get_title() for a in shown] == ["a", "b", "c", "d"]
+len({a.get_ylim() for a in shown}) == 1
+shown[2].lines[0].get_ydata().tolist() == [9, 8]
+[[sol]]
+import math
+import matplotlib.pyplot as plt
+import pandas as pd
+
+def facets(df, by, x, y, columns=3):
+    groups = list(df.groupby(by))
+    rows = math.ceil(len(groups) / columns)
+    fig, axes = plt.subplots(rows, columns, figsize=(3 * columns, 2.2 * rows), sharex=True, sharey=True, squeeze=False)
+    for ax in axes.flat[len(groups):]:
+        ax.set_visible(False)
+    for ax, (name, part) in zip(axes.flat, groups):
+        ax.plot(part[x], part[y])
+        ax.set_title(name)
+    return fig
+
+D = pd.DataFrame({"city": list("ddaabbcc"), "t": [1, 2] * 4, "v": [1, 5, 2, 2, 3, 1, 9, 8]})
+fig = facets(D, "city", "t", "v")
+plt.show()
+shown = [a for a in fig.axes if a.get_visible()]
+---
+`squeeze=False` always gives a two-dimensional array of plots, even if there's only one. Without it, the function would crash for a single group. Small multiples are what Edward Tufte called the best answer to most questions of design.
+[[/try]]
+[[/deep]]
+=== checkpoint-3
+What does the eye judge most accurately? || Areas | Colours | *Positions along a common axis | Angles || That's why bars beat pies.
+Two groups have the same mean and the same spread. Are their distributions equal? || Yes | *Not necessarily: one could have two peaks | Only if n is large | Always for normal data || Draw them.
+Which plot has no setting that changes the picture? || Histogram | KDE | *ECDF | Hexbin || Every value is shown exactly.
+A straight line on a chart with a logarithmic y-axis means || linear growth | *exponential growth | no growth | a mistake || Equal factors in equal times.
+Why does one look at the 99th percentile of waiting times? || It's easier to calculate | *The mean hides the few very slow ones, and a page with many parts nearly always meets one | It's always smaller | By tradition || Whoever has to wait doesn't care about the average.
+Why `ax.plot` and not `plt.plot`? || It's faster | *It says clearly which plot is meant | It looks better | There's no difference || `plt` always works on the "current" one.

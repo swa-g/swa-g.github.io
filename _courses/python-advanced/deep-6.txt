@@ -1,0 +1,641 @@
+=== first-model
+[[deep Three questions before every model]]
+1. **What exactly is being predicted, and when?** "Will the customer leave?" becomes: "On the first day of the month, with everything that's known by then, whether he'll cancel within the next 30 days." Most useless models fail here.
+2. **What happens with the prediction?** If nobody does anything with it, you don't need it. If a wrong alarm costs 5 euros and a missed one 500, this decides which model is best.
+3. **How good is the simplest solution?** Always predict the most frequent class, or the mean, or the rule that the experts already use. `DummyClassifier` and `DummyRegressor` do the first two.
+
+[[run First beat the dummy]]
+from sklearn.datasets import load_breast_cancer
+from sklearn.dummy import DummyClassifier
+from sklearn.model_selection import cross_val_score
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = load_breast_cancer(return_X_y=True)
+for name, m in (("always the most frequent", DummyClassifier()), ("one single question", DecisionTreeClassifier(max_depth=1)),
+                ("a small tree", DecisionTreeClassifier(max_depth=4, random_state=0))):
+    print(f"{name:<25} {cross_val_score(m, X, y, cv=5).mean():.0%}")
+[[/run]]
+
+A single question ("Is the largest radius above about 17?") already gets most of them right. If a complicated model gains only one percent more, ask yourself whether it's worth the price: harder to understand, to maintain and to explain.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The best question]]
+Write `best_question(x, y)` for *one* feature x (numbers) and classes y (0/1): find the limit t for which "x ≤ t" separates the classes best. Measure: the weighted Gini impurity of both sides, 2p(1 − p) each, where p is the share of ones. Possible limits are the middles between neighbouring different values. Return (t, impurity), both rounded to 4 digits; in case of a tie, the smaller t.
+[[start]]
+import numpy as np
+
+def best_question(x, y):
+    return (0.0, 1.0)
+[[tests]]
+best_question(np.array([1, 2, 3, 4]), np.array([0, 0, 1, 1])) == (2.5, 0.0)
+best_question(np.array([1, 2, 3, 4]), np.array([0, 1, 0, 1])) == (1.5, 0.3333)
+best_question(np.array([5, 1, 5, 2]), np.array([1, 0, 1, 1])) == (1.5, 0.0)
+[[sol]]
+import numpy as np
+
+def best_question(x, y):
+    def gini(part):
+        p = part.mean()
+        return 2 * p * (1 - p)
+    values = np.unique(x)
+    best = (None, np.inf)
+    for t in (values[1:] + values[:-1]) / 2:
+        left = x <= t
+        g = (gini(y[left]) * left.sum() + gini(y[~left]) * (~left).sum()) / len(y)
+        if g < best[1] - 1e-12:
+            best = (t, g)
+    return round(float(best[0]), 4), round(float(best[1]), 4)
+---
+A decision tree does just that: for all the features, find the best question, divide the data, and go on recursively with both halves. You've now written its heart.
+[[/try]]
+[[/deep]]
+=== models-from-scratch | Learn by descending | Linear and logistic regression, built by hand | 0 | fn | after:first-model
+`fit` hides the most interesting part. In this lesson you train two models yourself, with the gradient descent from chapter 4. The second one is, strictly speaking, already a neural network with a single neuron.
+
+[[goals: Derive the gradient of the squared error | Build logistic regression | Stack neurons into a small neural network]]
+
+## Linear regression
+Model: ŷ = X · w + b. Error: the mean of (ŷ − y)². The gradient is beautifully simple: the errors, weighted with the inputs.
+
+[[run Trained by yourself]]
+import numpy as np
+from sklearn.linear_model import LinearRegression
+
+rng = np.random.default_rng(0)
+X = rng.normal(0, 1, (200, 2))
+y = X @ [3, -2] + 5 + rng.normal(0, 0.5, 200)
+
+w, b = np.zeros(2), 0.0
+for step in range(201):
+    error = X @ w + b - y
+    if step % 50 == 0:
+        print(f"step {step:>3}: error {np.mean(error**2):7.3f}   w = {w.round(2)}, b = {b:.2f}")
+    w -= 0.1 * X.T @ error / len(y)
+    b -= 0.1 * error.mean()
+
+m = LinearRegression().fit(X, y)
+print("scikit-learn:             ", m.coef_.round(2), m.intercept_.round(2))
+[[/run]]
+
+There's a direct formula for linear regression (`lstsq`), so nobody would really do it this way. But the same loop also works for models without a formula, and those are nearly all of them.
+
+## Logistic regression: predicting a probability
+For yes or no, we need a number between 0 and 1. The **sigmoid** function bends any number into this range: σ(z) = 1 / (1 + e⁻ᶻ). And the error is no longer measured with squares, but with the *logarithm*: whoever says "99 percent yes" and is wrong pays a great deal (**log loss**).
+
+The wonderful thing: if you work out the gradient, *exactly the same* expression comes out: Xᵀ · (prediction − truth).
+
+[[run One line more]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(1)
+X = np.vstack([rng.normal([-1, -0.5], 1, (100, 2)), rng.normal([1.2, 1], 1, (100, 2))])
+y = np.repeat([0, 1], 100)
+
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+w, b = np.zeros(2), 0.0
+for step in range(2000):
+    p = sigmoid(X @ w + b)                        # this is the only new thing
+    w -= 0.1 * X.T @ (p - y) / len(y)
+    b -= 0.1 * (p - y).mean()
+print("correct:", ((sigmoid(X @ w + b) > 0.5) == y).mean(), "  w =", w.round(2))
+
+gx, gy = np.meshgrid(np.linspace(-4, 4, 200), np.linspace(-4, 4, 200))
+fig, ax = plt.subplots(figsize=(5, 4))
+c = ax.contourf(gx, gy, sigmoid(w[0] * gx + w[1] * gy + b), levels=10, cmap="RdYlGn", alpha=0.6); fig.colorbar(c, label="probability of class 1")
+ax.scatter(*X.T, c=y, cmap="RdYlGn", edgecolor="black", s=18); plt.show()
+[[/run]]
+
+The model doesn't just answer yes or no, but says how sure it is. Near the border it's yellow: "don't know". A weight can be read, too: if the feature rises by 1, the *odds* are multiplied by eʷ. That's why medicine loves this model.
+
+[[check: A model predicts "90 percent" for a patient who turns out to be healthy, another one says "60 percent". Which one pays more with log loss? || Both the same | *The first one, much more: −ln(0.1) = 2.3 against −ln(0.4) = 0.9 | The second one || Being sure and wrong is expensive.]]
+
+## Several neurons: a neural network
+A straight border isn't always enough. So calculate several such units side by side, and feed their outputs into another one. Between them you need something *not linear*, otherwise everything would collapse into a single line.
+
+[[run A network with 8 neurons]]
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_moons
+
+X, y = make_moons(300, noise=0.2, random_state=0)
+rng = np.random.default_rng(0)
+W1, b1, W2, b2 = rng.normal(0, 1, (2, 8)), np.zeros(8), rng.normal(0, 1, 8), 0.0
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+
+def forward(X):
+    H = np.tanh(X @ W1 + b1)                      # the hidden layer: 8 curved "questions"
+    return H, sigmoid(H @ W2 + b2)                # the last neuron combines them
+
+for step in range(3001):
+    H, p = forward(X)
+    d = (p - y) / len(y)                          # the error at the exit ...
+    dH = np.outer(d, W2) * (1 - H**2)             # ... is passed back through the layer (the chain rule)
+    W2 -= 2 * H.T @ d; b2 -= 2 * d.sum()
+    W1 -= 2 * X.T @ dH; b1 -= 2 * dH.sum(axis=0)
+    if step % 1000 == 0:
+        print(f"step {step}: correct {((p > 0.5) == y).mean():.0%}")
+
+gx, gy = np.meshgrid(np.linspace(-1.8, 2.8, 200), np.linspace(-1.3, 1.8, 200))
+Z = forward(np.c_[gx.ravel(), gy.ravel()])[1].reshape(gx.shape)
+fig, ax = plt.subplots(figsize=(6, 3.6))
+ax.contourf(gx, gy, Z, levels=10, cmap="RdYlGn", alpha=0.6); ax.scatter(*X.T, c=y, cmap="RdYlGn", edgecolor="black", s=14); plt.show()
+[[/run]]
+
+That's a complete neural network, with backpropagation, in 15 lines. The models behind chatbots work on the same principle, with around a hundred or more layers, and with hundreds of billions of weights.
+
+[[deep Regularisation: a price for complexity]]
+If there are many features and little data, the weights grow huge, in order to follow every chance fluctuation. So add a *penalty* to the error: λ · Σ w² (**ridge**) or λ · Σ |w| (**lasso**). The model then has to weigh up: is this weight worth its price?
+
+[[run 30 features, and only 3 matter]]
+import numpy as np
+from sklearn.linear_model import Lasso, LinearRegression, Ridge
+
+rng = np.random.default_rng(0)
+truth = np.zeros(30); truth[:3] = [4, -3, 2]
+X, Xt = rng.normal(0, 1, (40, 30)), rng.normal(0, 1, (1000, 30))
+y, yt = X @ truth + rng.normal(0, 2, 40), Xt @ truth + rng.normal(0, 2, 1000)
+for m in (LinearRegression(), Ridge(5), Lasso(0.4)):
+    m.fit(X, y)
+    print(f"{type(m).__name__:<17} error in training {np.mean((m.predict(X) - y)**2):5.1f}, on new data {np.mean((m.predict(Xt) - yt)**2):5.1f}, weights that aren't 0: {(abs(m.coef_) > 1e-9).sum()}")
+[[/run]]
+
+The ordinary regression is almost perfect in training, and the worst on new data. Lasso sets most weights to *exactly* 0, so it selects features by itself. In a picture: the penalty Σ|w| is a diamond with corners on the axes, and the best solution likes to sit in a corner.
+[[/deep]]
+
+## Exercises
+[[try Core | Your own logistic regression]]
+Write the class `Logistic` with `fit(X, y)` (returns self), `proba(X)` and `predict(X)`. Scale the features inside (mean 0, spread 1, with the values from the training). 2,000 steps with the step size 0.5 are enough.
+[[start]]
+import numpy as np
+
+class Logistic:
+    def fit(self, X, y):
+        return self
+    def proba(self, X):
+        return np.zeros(len(X))
+    def predict(self, X):
+        return (self.proba(X) > 0.5).astype(int)
+
+from sklearn.datasets import load_breast_cancer
+X, y = load_breast_cancer(return_X_y=True)
+m = Logistic().fit(X[::2], y[::2])
+[[tests]]
+(m.predict(X[1::2]) == y[1::2]).mean() > 0.95
+bool(((m.proba(X) >= 0) & (m.proba(X) <= 1)).all()) == True
+Logistic().fit(np.array([[1000.], [1001], [1002], [1003]]), np.array([0, 0, 1, 1])).predict(np.array([[999.], [1004]])).tolist() == [0, 1]
+avoid: LogisticRegression
+[[sol]]
+import numpy as np
+
+class Logistic:
+    def fit(self, X, y):
+        self.mean, self.spread = X.mean(axis=0), X.std(axis=0)
+        Z = (X - self.mean) / self.spread
+        self.w, self.b = np.zeros(X.shape[1]), 0.0
+        for _ in range(2000):
+            d = 1 / (1 + np.exp(-(Z @ self.w + self.b))) - y
+            self.w -= 0.5 * Z.T @ d / len(y)
+            self.b -= 0.5 * d.mean()
+        return self
+    def proba(self, X):
+        return 1 / (1 + np.exp(-((X - self.mean) / self.spread @ self.w + self.b)))
+    def predict(self, X):
+        return (self.proba(X) > 0.5).astype(int)
+
+from sklearn.datasets import load_breast_cancer
+X, y = load_breast_cancer(return_X_y=True)
+m = Logistic().fit(X[::2], y[::2])
+---
+Without scaling, it wouldn't work: some features have values around 1,000, others around 0.01, so the valley is extremely long and narrow. And the *training* values of mean and spread must be used for new data as well, otherwise you'd be measuring with two different rulers.
+[[/try]]
+
+[[ex Core]]Why does a network need something not linear between the layers? What would happen with `H = X @ W1 + b1` without `tanh`?[[sol]]Then (X · W1 + b1) · W2 + b2 = X · (W1 · W2) + (b1 · W2 + b2). That's a single linear model with other numbers. However many layers you stack, they collapse into one, and the border stays straight. Only the bend makes the combination more than its parts. Today one mostly uses ReLU, max(0, z): a single kink. It's enough: with sufficiently many kinks, every continuous function can be approximated.[[/ex]]
+
+[[read: Michael Nielsen: *Neural Networks and Deep Learning*, free online, with everything built by hand]]
+
+[[sum: The gradient is "errors, weighted with the inputs" | Logistic regression: a sigmoid at the end, and log loss as the error | Several neurons with a bend between them form a neural network | A penalty for large weights protects against overfitting]]
+=== evaluate-models
+[[deep One threshold, many models]]
+Most classifiers give a probability. That "yes" begins at 50 percent is just a habit. With a lower threshold you find more sick people (*recall*), and alarm more healthy ones (less *precision*). The **ROC curve** shows all thresholds at once, and the area under it (AUC) has a beautiful meaning: the probability that a random sick person gets a higher value than a random healthy one.
+
+[[run Choose the threshold by the costs]]
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+sick = 1 - y                                                    # in this data set, 0 means malignant
+p = cross_val_predict(make_pipeline(StandardScaler(), LogisticRegression()), X[:, :3], sick, cv=5, method="predict_proba")[:, 1]
+print("AUC:", round(roc_auc_score(sick, p), 3))
+
+def cost(t, missed=500, alarm=20):
+    return missed * ((p < t) & (sick == 1)).sum() + alarm * ((p >= t) & (sick == 0)).sum()
+best = min(np.linspace(0.01, 0.99, 99), key=cost)
+for t in (0.5, best):
+    print(f"threshold {t:.2f}: {((p < t) & (sick == 1)).sum():>3} missed, {((p >= t) & (sick == 0)).sum():>3} false alarms, cost {cost(t)}")
+[[/run]]
+
+The model is the same. Only the decision is different, and it costs a fraction. So always clarify the costs, and don't leave it to the default.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | AUC by its meaning]]
+Write `auc(y, score)` directly by the definition: the share of all pairs (one with y = 1, one with y = 0) in which the one has the higher score. Equal scores count half. Without a loop and without scikit-learn.
+[[start]]
+import numpy as np
+
+def auc(y, score):
+    return 0.5
+[[tests]]
+auc(np.array([0, 0, 1, 1]), np.array([0.1, 0.4, 0.35, 0.8])) == 0.75
+auc(np.array([0, 1]), np.array([0.5, 0.5])) == 0.5
+auc(np.array([1, 0, 1]), np.array([3, 1, 2])) == 1.0
+auc(np.array([1, 0]), np.array([0.2, 0.9])) == 0.0
+avoid: sklearn
+avoid: for
+[[sol]]
+import numpy as np
+
+def auc(y, score):
+    d = score[y == 1][:, None] - score[y == 0][None, :]
+    return float(((d > 0) + 0.5 * (d == 0)).mean())
+---
+Everybody against everybody, by broadcasting. Since only the *order* counts, the AUC doesn't say whether the probabilities themselves are right. A model that says 0.51 for all the sick and 0.50 for all the healthy has the AUC 1.
+[[/try]]
+[[/deep]]
+=== forests | Many trees know more than one | Random forests and boosting | 0 | tree | after:evaluate-models
+A single tree is easy to understand, and unreliable: change a few rows, and it looks completely different. But what if you ask 300 trees, each of which has seen something slightly different? This idea wins most competitions with tables to this day.
+
+[[goals: Explain why averaging helps | Build a random forest yourself | Tell bagging from boosting]]
+
+## The wisdom of the crowd
+In 1906, at a fair in Plymouth, 787 people guessed the weight of an ox. The statistician Francis Galton worked out the mean of all guesses: 1,197 pounds. The truth was 1,198. Errors in all directions cancel each other out, *provided that* they're independent. If all make the same mistake, a million of them don't help.
+
+Average of n estimates, each with the variance σ² and a mutual correlation ρ: variance = ρσ² + (1 − ρ)σ²/n. The second part disappears with many trees. The first one stays. So the trees have to be as *different* as possible.
+
+[[run One tree, many trees]]
+import numpy as np
+from sklearn.datasets import make_moons
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_moons(300, noise=0.35, random_state=1)
+Xt, yt = make_moons(3000, noise=0.35, random_state=2)
+rng = np.random.default_rng(0)
+
+votes = np.zeros(len(Xt))
+for n in range(1, 201):
+    rows = rng.integers(0, len(X), len(X))                     # draw rows, with repetition (bootstrap)
+    tree = DecisionTreeClassifier(max_features=1, random_state=n).fit(X[rows], y[rows])
+    votes += tree.predict(Xt)
+    if n in (1, 5, 25, 200):
+        print(f"{n:>3} trees: {((votes / n > 0.5) == yt).mean():.1%} correct")
+[[/run]]
+
+That's a **random forest** (Leo Breiman, 2001), and it has just two tricks for making the trees different: each one gets other *rows* (drawn with repetition), and for each question it may choose only among a few random *features*.
+
+[[check: Why are the trees in a forest allowed to grow deep, although a deep tree overfits? || It's a mistake | *Each overfits in a different way, and the average cancels it out | They're pruned afterwards || Deep trees have little bias and much variance, and averaging removes the variance.]]
+
+## Boosting: learn from mistakes
+The other idea: one after the other. The first small tree makes a rough guess. The second one learns only the *errors* of the first. The third one learns what's still wrong then. Each contributes a little.
+
+[[run Correct what's left over]]
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.tree import DecisionTreeRegressor
+
+rng = np.random.default_rng(0)
+x = np.sort(rng.uniform(0, 10, 120)); y = np.sin(x) + 0.2 * x + rng.normal(0, 0.25, 120)
+guess = np.full(120, y.mean())
+fig, ax = plt.subplots(1, 3, figsize=(9, 2.6), sharey=True)
+for n in range(1, 101):
+    tree = DecisionTreeRegressor(max_depth=2).fit(x[:, None], y - guess)     # learn the rest
+    guess += 0.2 * tree.predict(x[:, None])                                  # and add a little of it
+    if n in (1, 10, 100):
+        a = ax[{1: 0, 10: 1, 100: 2}[n]]
+        a.plot(x, y, ".", color="lightgrey"); a.plot(x, guess, color="#1f6f5c"); a.set_title(f"{n} trees", fontsize=9)
+plt.show()
+[[/run]]
+
+This is **gradient boosting** (Jerome Friedman, around 2000): in each round one step of gradient descent, but the "step" is a tree. XGBoost, LightGBM and `HistGradientBoosting…` in scikit-learn are refined versions of it.
+
+| | Random forest | Boosting
+| Trees | deep, independent, parallel | small, one after the other
+| Fights against | variance | bias
+| Too many trees | does no harm | overfits: stop early
+| Settings | hardly any | step size, number, depth: worth tuning
+| Result | very good at once | often a little better, with care
+
+[[deep Which features matter?]]
+A forest can't be drawn any more. But one can ask it. The most honest way is **permutation importance**: shuffle *one* column of the test data, and see how much worse the model gets. If nothing changes, it didn't need this column.
+
+[[run Shuffle and see]]
+import numpy as np
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.inspection import permutation_importance
+
+rng = np.random.default_rng(0)
+n = 400
+area, age, luck = rng.uniform(30, 120, n), rng.uniform(0, 60, n), rng.random(n)
+twin = area + rng.normal(0, 1, n)                                   # nearly the same as area
+price = 3 * area - 1.5 * age + rng.normal(0, 10, n)
+for names, X in ((["area", "age", "luck"], np.c_[area, age, luck]), (["area", "twin", "age", "luck"], np.c_[area, twin, age, luck])):
+    m = RandomForestRegressor(60, random_state=0).fit(X[:300], price[:300])
+    r = permutation_importance(m, X[300:], price[300:], n_repeats=5, random_state=0)
+    print({k: round(v.item(), 2) for k, v in zip(names, r.importances_mean)})
+[[/run]]
+
+Look at the second line: as soon as there's a twin, `area` seems much less important, because the model can fall back on the other one. So "unimportant" only means "the model can do without it". And it never means "has no influence in reality": for causes, you need an experiment.
+[[/deep]]
+
+[[deep Trees can't look beyond the edge]]
+A tree predicts means of training data. So it can never predict a value larger than the largest it has seen. If prices rise every year, a forest will always forecast last year's level. Ways out: predict the *change* instead of the value, or take the trend out first and let the forest learn the rest. Linear models do continue a trend, often far too happily.
+[[/deep]]
+
+## Exercises
+[[try Core | Build the forest]]
+Write `Forest(n, seed)` with `fit(X, y)` (returns self) and `predict(X)` for classes 0/1. Each tree: a bootstrap sample, `max_features="sqrt"`, and its own `random_state`. Additionally the attribute `oob`: the share of correct answers on the training data, where each row is judged *only by those trees that haven't seen it* (out of bag). Rows that every tree has seen are left out.
+[[start]]
+import numpy as np
+from sklearn.tree import DecisionTreeClassifier
+
+class Forest:
+    def __init__(self, n=50, seed=0):
+        self.n, self.seed = n, seed
+    def fit(self, X, y):
+        self.trees = [DecisionTreeClassifier(random_state=0).fit(X, y)]
+        self.oob = float((self.predict(X) == y).mean())
+        return self
+    def predict(self, X):
+        return (np.mean([t.predict(X) for t in self.trees], axis=0) > 0.5).astype(int)
+
+from sklearn.datasets import make_moons
+X, y = make_moons(300, noise=0.35, random_state=1)
+Xt, yt = make_moons(2000, noise=0.35, random_state=2)
+f = Forest(60).fit(X, y)
+[[tests]]
+len(f.trees) == 60
+(f.predict(Xt) == yt).mean() > 0.84
+0.8 < f.oob < 0.93
+avoid: RandomForestClassifier
+[[sol]]
+import numpy as np
+from sklearn.tree import DecisionTreeClassifier
+
+class Forest:
+    def __init__(self, n=50, seed=0):
+        self.n, self.seed = n, seed
+    def fit(self, X, y):
+        rng = np.random.default_rng(self.seed)
+        self.trees, votes, count = [], np.zeros(len(X)), np.zeros(len(X))
+        for i in range(self.n):
+            rows = rng.integers(0, len(X), len(X))
+            tree = DecisionTreeClassifier(max_features="sqrt", random_state=i).fit(X[rows], y[rows])
+            self.trees.append(tree)
+            unseen = np.setdiff1d(np.arange(len(X)), rows)
+            votes[unseen] += tree.predict(X[unseen])
+            count[unseen] += 1
+        judged = count > 0
+        self.oob = float(((votes[judged] / count[judged] > 0.5) == y[judged]).mean())
+        return self
+    def predict(self, X):
+        return (np.mean([t.predict(X) for t in self.trees], axis=0) > 0.5).astype(int)
+
+from sklearn.datasets import make_moons
+X, y = make_moons(300, noise=0.35, random_state=1)
+Xt, yt = make_moons(2000, noise=0.35, random_state=2)
+f = Forest(60).fit(X, y)
+---
+Each tree misses about 37 percent of the rows: (1 − 1/n)ⁿ tends to 1/e. So the forest gets an honest test for free, without any data being put aside. Compare `oob` with the result on `Xt`.
+[[/try]]
+
+[[ex Core]]A colleague averages the predictions of five copies of the same model, trained on the same data. He's surprised that it doesn't get better. Explain it, and suggest something.[[sol]]Five equal models make five equal errors, so the correlation is 1 and nothing cancels out. He needs differences: other samples of the rows, other features, other kinds of model (a linear one, a forest, nearest neighbours), or, for neural networks, other random starting weights. Averaging models that are about equally good but make *different* mistakes nearly always helps.[[/ex]]
+
+[[read: Leo Breiman: *Random Forests*, 2001, and his essay *Statistical Modeling: The Two Cultures*]]
+
+[[sum: Averaging removes independent errors, so the trees must be different | Forest: other rows and other features per tree, deep and parallel | Boosting: each small tree learns what the earlier ones got wrong | Shuffle a column to see whether the model needs it]]
+=== pipelines
+[[deep Tune without fooling yourself]]
+Settings such as the depth or the number of neighbours (**hyperparameters**) are tried out with cross-validation. But if you try 500 combinations and report the best result, that's too optimistic: one of them was also *lucky*. Therefore the winner has to prove itself on data that took no part in the choice:
+
+[[run Search, then test honestly]]
+import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.model_selection import RandomizedSearchCV, train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_digits(return_X_y=True)
+X, Xt, y, yt = train_test_split(X[:900], y[:900], test_size=0.3, random_state=0, stratify=y[:900])
+search = RandomizedSearchCV(make_pipeline(StandardScaler(), KNeighborsClassifier()),
+                            {"kneighborsclassifier__n_neighbors": range(1, 30), "kneighborsclassifier__weights": ["uniform", "distance"]},
+                            n_iter=12, cv=4, random_state=0)
+search.fit(X, y)
+print("best settings:", {k.split("__")[1]: v for k, v in search.best_params_.items()})
+print(f"in the search {search.best_score_:.1%}, on untouched data {search.score(Xt, yt):.1%}")
+[[/run]]
+
+Random combinations are usually better than a grid: with the same number of attempts, each single setting is tried with more different values. And a tip from practice: the first ten attempts bring most of it. After that, better *features* are worth more than better settings.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Encode without leaking]]
+A column with hundreds of cities can't become hundreds of columns. *Target encoding* replaces each city by the mean of y there. But if a row's own y is included in it, the answer leaks in. Write `encode(city, y, fold, strength=5)`: for each row, the mean of y of the same city in *all other folds*, pulled towards the overall mean m of the other folds: (sum + strength · m) / (count + strength).
+[[start]]
+import numpy as np
+import pandas as pd
+
+def encode(city, y, fold, strength=5):
+    return y.groupby(city).transform("mean")
+
+C = pd.Series(list("aaabbc"))
+Y = pd.Series([1., 2, 3, 10, 20, 7])
+F = pd.Series([0, 1, 2, 0, 1, 2])
+[[tests]]
+encode(C, Y, F, 0).round(4).tolist()[:5] == [2.5, 2.0, 1.5, 20.0, 10.0]
+encode(C, Y, F, 5).round(4).tolist() == [6.4286, 4.3214, 6.3214, 10.0, 6.0417, 8.25]
+[[sol]]
+import numpy as np
+import pandas as pd
+
+def encode(city, y, fold, strength=5):
+    out = pd.Series(0.0, index=y.index)
+    for f in fold.unique():
+        here = fold == f
+        other = y[~here].groupby(city[~here]).agg(["sum", "count"])
+        s = city[here].map(other["sum"]).fillna(0)
+        n = city[here].map(other["count"]).fillna(0)
+        out[here] = (s + strength * y[~here].mean()) / (n + strength)
+    return out
+
+C = pd.Series(list("aaabbc"))
+Y = pd.Series([1., 2, 3, 10, 20, 7])
+F = pd.Series([0, 1, 2, 0, 1, 2])
+---
+City c occurs only in one fold, so for it there's nothing but the overall mean. And the pull towards the mean protects against cities with two rows. scikit-learn has it as `TargetEncoder`, with exactly these precautions.
+[[/try]]
+[[/deep]]
+=== without-labels | Learning without answers | Groups, maps and oddities | 0 | search | after:pipelines
+Up to now, somebody knew the right answers. Often, nobody does: you have 10,000 customers, and want to know whether there are types. Or 50 columns, and want to *see* something. Or a million payments, a few of which are strange. This is **unsupervised** learning.
+
+[[goals: Build k-means and choose the number of groups | Draw high-dimensional data with PCA | Judge results for which there's no right answer]]
+
+## k-means
+Choose k centres. Repeat: (1) each point goes to the nearest centre, (2) each centre moves to the mean of its points. That's all.
+
+[[run Watch it settle]]
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_blobs
+
+X, _ = make_blobs(300, centers=[(0, 0), (4, 1), (1, 4)], cluster_std=0.9, random_state=3)
+centres = X[[0, 1, 2]].astype(float)
+fig, ax = plt.subplots(1, 4, figsize=(10, 2.6), sharex=True, sharey=True)
+for step in range(8):
+    nearest = ((X[:, None] - centres[None]) ** 2).sum(axis=2).argmin(axis=1)           # (1)
+    if step in (0, 1, 3, 7):
+        a = ax[[0, 1, 3, 7].index(step)]
+        a.scatter(*X.T, c=nearest, s=8, cmap="Set2"); a.scatter(*centres.T, marker="X", s=120, c="black"); a.set_title(f"round {step + 1}", fontsize=9)
+    centres = np.array([X[nearest == k].mean(axis=0) for k in range(3)])                # (2)
+plt.show()
+[[/run]]
+
+Both steps make the sum of the squared distances smaller (never larger), so it always ends. But perhaps in a bad place, depending on the start. So one starts several times, with starting points that lie far apart (*k-means++*, the default in scikit-learn).
+
+**How many groups?** The error always gets smaller with more groups: with one group per point, it's 0. So look for the bend from which on it hardly helps any more, or use the **silhouette**: how much closer is each point to its own group than to the next one (1 is perfect, 0 on the border)?
+
+[[run Choose k]]
+from sklearn.cluster import KMeans
+from sklearn.datasets import make_blobs, make_moons
+from sklearn.metrics import silhouette_score
+
+X, _ = make_blobs(300, centers=[(0, 0), (4, 1), (1, 4)], cluster_std=0.9, random_state=3)
+for k in range(2, 7):
+    m = KMeans(k, n_init=5, random_state=0).fit(X)
+    print(f"k = {k}: error {m.inertia_:6.0f}   silhouette {silhouette_score(X, m.labels_):.2f}")
+M, t = make_moons(300, noise=0.05, random_state=0)
+labels = KMeans(2, n_init=5, random_state=0).fit_predict(M)
+print("two moons: agreement with the truth", max((labels == t).mean(), (labels != t).mean()).round(2))
+[[/run]]
+
+At the two moons, k-means fails: it believes in round groups of about the same size. `DBSCAN` is better there: it follows dense areas of any shape, and calls lonely points noise. You don't have to give it k, but a distance instead.
+
+## PCA: from many dimensions to two
+Find the direction in which the data is spread the most. Then the next one, perpendicular to it. Draw the data in these two directions: that's the most informative shadow that it can cast. (Technically, it's the SVD from chapter 1.)
+
+[[run 64 dimensions on paper]]
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA
+
+X, y = load_digits(return_X_y=True)                       # pictures of digits with 8 x 8 = 64 pixels
+p = PCA(20).fit(X)
+Z = p.transform(X)
+fig, ax = plt.subplots(1, 2, figsize=(10, 3.8), width_ratios=(1.5, 1))
+s = ax[0].scatter(Z[:, 0], Z[:, 1], c=y, cmap="tab10", s=6); fig.colorbar(s, ax=ax[0]); ax[0].set_title("each point is a picture", fontsize=9)
+ax[1].plot(range(1, 21), p.explained_variance_ratio_.cumsum(), ".-"); ax[1].set(ylim=(0, 1), xlabel="directions", title="share of the variance"); ax[1].title.set_fontsize(9)
+plt.show()
+print(f"2 directions keep {p.explained_variance_ratio_[:2].sum():.0%}, 20 keep {p.explained_variance_ratio_.sum():.0%}")
+[[/run]]
+
+Nobody has told the computer which digit it is, and still some of them already stand in groups. For prettier maps, there are t-SNE and UMAP, which keep *neighbours* together. Careful with reading them: distances between groups and sizes of groups mean nothing there.
+
+[[check: Before PCA, one column is given in metres and another in millimetres. What happens without scaling? || Nothing | *The column in millimetres has the largest numbers and dominates the first direction | PCA fails || PCA looks for spread, and the spread depends on the unit. So standardise first.]]
+
+[[deep What's strange? Anomalies]]
+In fraud, broken machines or measuring errors, one looks for the rare. An elegant method, the **isolation forest**: divide the data with *random* questions until each point stands alone. Ordinary points, in the middle of the crowd, need many questions. Odd ones are alone after a few.
+
+[[run Alone after a few questions]]
+import numpy as np
+
+rng = np.random.default_rng(0)
+X = np.vstack([rng.normal(0, 1, (300, 2)), [[6, 6], [0, 7], [-5, 1]]])
+
+def depth(x, X, d=0):
+    if len(X) <= 1 or d > 20:
+        return d
+    k = rng.integers(X.shape[1])
+    low, high = X[:, k].min(), X[:, k].max()
+    t = rng.uniform(low, high)
+    return depth(x, X[X[:, k] < t] if x[k] < t else X[X[:, k] >= t], d + 1)
+
+score = np.array([np.mean([depth(x, X) for _ in range(40)]) for x in X])
+odd = score.argsort()[:3]
+print("the three oddest:", sorted(odd.tolist()), "  questions needed:", score[odd].round(1), "  usual:", np.median(score).round(1))
+[[/run]]
+
+The three planted points (300 to 302) are found, without our having said what "odd" means.
+[[/deep]]
+
+[[deep Is there anything there at all?]]
+k-means finds k groups in *any* data, even in pure noise. So before you give your customer types beautiful names ("Savvy Saver"), test:
+
+1. **Stability**: do it again with another half of the data. Do the same groups come out?
+2. **Comparison with chance**: shuffle each column separately (which destroys all connections), and cluster again. Is the silhouette of the real data clearly better?
+3. **Usefulness**: do the groups differ in something that you *didn't* use for clustering?
+
+Very often, the honest answer is: there are no types, but a smooth transition. Then a picture with two axes is more useful than five drawers.
+[[/deep]]
+
+## Exercises
+[[try Core | k-means as a function]]
+Write `kmeans(X, k, seed=0, starts=5)`: several starts with k random different points as centres, at most 100 rounds each, stop when nothing changes. Return (labels, centres, error) of the best start. If a centre loses all its points, it stays where it is.
+[[start]]
+import numpy as np
+
+def kmeans(X, k, seed=0, starts=5):
+    return np.zeros(len(X), int), X[:k], 0.0
+
+P = np.array([[0., 0], [0, 1], [10, 10], [10, 11], [20, 0], [21, 0]])
+labels, centres, error = kmeans(P, 3)
+[[tests]]
+bool(labels[0] == labels[1] and labels[2] == labels[3] and labels[4] == labels[5]) == True
+len(set(labels.tolist())) == 3
+round(float(error), 6) == 1.5
+sorted(centres.round(2).tolist()) == [[0.0, 0.5], [10.0, 10.5], [20.5, 0.0]]
+avoid: KMeans
+[[sol]]
+import numpy as np
+
+def kmeans(X, k, seed=0, starts=5):
+    rng = np.random.default_rng(seed)
+    best = None
+    for _ in range(starts):
+        centres = X[rng.choice(len(X), k, replace=False)].astype(float)
+        for _ in range(100):
+            d = ((X[:, None] - centres[None]) ** 2).sum(axis=2)
+            labels = d.argmin(axis=1)
+            new = np.array([X[labels == i].mean(axis=0) if (labels == i).any() else centres[i] for i in range(k)])
+            if np.allclose(new, centres):
+                break
+            centres = new
+        error = d.min(axis=1).sum()
+        if best is None or error < best[2]:
+            best = (labels, centres, error)
+    return best
+
+P = np.array([[0., 0], [0, 1], [10, 10], [10, 11], [20, 0], [21, 0]])
+labels, centres, error = kmeans(P, 3)
+---
+Stuart Lloyd invented the method in 1957 for transmitting telephone signals with few levels. The same method reduces the colours of a picture: the pixels are points in the space of red, green and blue, and the k centres become the palette.
+[[/try]]
+
+[[ex Core]]A marketing department wants "exactly 5 types of customer". The silhouette is 0.12 for every k from 2 to 10. What do you say?[[sol]]That the data shows no clear groups: with 0.12, most customers lie near a border between two of them. Five drawers can be made, but the borders are arbitrary, and a small change in the data would move many customers into another one. Alternatives: describe customers by two or three continuous axes (how often, how much, since when). Or ask what the types are *for*. If it's about who gets which letter, one should predict the reaction to the letter directly, and that's supervised learning.[[/ex]]
+
+[[read: The chapter *Clustering* in the scikit-learn user guide, with a famous picture comparing ten methods on six shapes]]
+
+[[sum: k-means: assign, move the centres, repeat; start several times | Choose k with the silhouette, and doubt whether there are groups at all | PCA shows the directions with the largest spread, so scale first | Odd points are isolated after a few random questions]]
+=== checkpoint-6
+What should every model be compared with first? || A neural network | *The simplest solution, such as the most frequent class | Last year's model | A forest || Otherwise you don't know whether it has learned anything.
+The gradient of logistic regression is || Xᵀ · y | *Xᵀ · (prediction − truth) | the sigmoid | unknown || The same form as in linear regression.
+Why is something not linear needed between two layers? || For speed | *Otherwise they collapse into a single linear layer | Against overfitting | For the memory || The bend makes the difference.
+Averaging models helps most if their errors are || small | *independent of one another | equal | positive || Equal errors don't cancel out.
+What does the third tree learn in boosting? || The same as the first | *What the first two still get wrong | Random rows | The features || The rest, step by step.
+k-means with k = 4 on pure noise finds || nothing | *four groups | one group | an error || It always finds as many as you ask for. So check.
+You try 200 settings and report the best cross-validation result. This is || correct | *too optimistic, as some of it was luck | too pessimistic | forbidden || Keep untouched data for the end.

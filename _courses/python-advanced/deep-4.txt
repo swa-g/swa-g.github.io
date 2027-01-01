@@ -1,0 +1,603 @@
+=== curve-fitting
+[[deep How sure are the numbers?]]
+`curve_fit` returns two things: the best parameters and their **covariance matrix**. The roots of its diagonal are the uncertainties. A parameter without an uncertainty is only half a result:
+
+[[run Parameters with error bars]]
+import numpy as np
+from scipy.optimize import curve_fit
+
+rng = np.random.default_rng(1)
+t = np.linspace(0, 20, 15)
+def cooling(t, room, start, k): return room + (start - room) * np.exp(-k * t)
+measured = cooling(t, 21, 90, 0.15) + rng.normal(0, 1.5, t.size)
+
+p, cov = curve_fit(cooling, t, measured, p0=(20, 80, 0.1))
+for name, value, error, true in zip(("room", "start", "k"), p, np.sqrt(np.diag(cov)), (21, 90, 0.15)):
+    print(f"{name:<6} {value:7.3f} ± {error:.3f}   (true: {true})")
+
+rest = measured - cooling(t, *p)
+print("residuals:", rest.round(1))
+[[/run]]
+
+Then look at the **residuals**, what's left over. If the model is right, they're pure chance: no pattern, no trend. A bow in them says: a term is missing in the model. This look is worth more than any single number for the quality of a fit.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A robust line]]
+A single wrong measurement can pull a fitted line far away, because errors are squared. Write `theil_sen(x, y)`, which returns (slope, intercept): the slope is the *median* of the slopes of all pairs of points, and the intercept the median of y − slope · x. Without a loop. All x are different.
+[[start]]
+import numpy as np
+
+def theil_sen(x, y):
+    b, a = np.polyfit(x, y, 1)
+    return float(b), float(a)
+
+x = np.arange(10.)
+y = 2 * x + 1
+bad = y.copy()
+bad[9] = 200
+[[tests]]
+theil_sen(x, y) == (2.0, 1.0)
+theil_sen(x, bad) == (2.0, 1.0)
+theil_sen(np.array([0., 1, 2]), np.array([1., 1, 4])) == (1.5, 1.0)
+avoid: for
+[[sol]]
+import numpy as np
+
+def theil_sen(x, y):
+    i, j = np.triu_indices(len(x), 1)
+    slope = np.median((y[j] - y[i]) / (x[j] - x[i]))
+    return float(slope), float(np.median(y - slope * x))
+
+x = np.arange(10.)
+y = 2 * x + 1
+bad = y.copy()
+bad[9] = 200
+---
+It works with up to 29 percent bad data. `scipy.stats.theilslopes` does the same. `curve_fit(..., loss="soft_l1", method="trf")` is another way: large errors then count linearly instead of quadratically.
+[[/try]]
+[[/deep]]
+=== find-the-minimum | How a computer finds the best | Gradient descent and Newton | 0 | scale | after:curve-fitting
+`minimize` finds the lowest point of a function. How? It can't see the landscape, and can only ask for the height at single points. This lesson builds the two most important methods. With one of them, every large neural network in the world is trained.
+
+[[goals: Explain and program gradient descent | Say what the step size does | Know why Newton is faster and when it fails]]
+
+## Downhill in the fog
+The **gradient** points in the direction in which it goes up most steeply. So take a step in the opposite direction, and again, and again:
+
+x ← x − η · gradient(x)
+
+η (eta) is the **step size**, in machine learning the *learning rate*. It decides everything:
+
+[[run Three step sizes]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+def f(x, y): return x**2 + 8 * y**2                     # a long valley
+def gradient(p): return np.array([2 * p[0], 16 * p[1]])
+
+fig, ax = plt.subplots(1, 3, figsize=(9, 2.8), sharey=True)
+X, Y = np.meshgrid(np.linspace(-5, 5, 100), np.linspace(-2.5, 2.5, 100))
+for a, eta in zip(ax, (0.01, 0.1, 0.126)):
+    p = np.array([-4.5, 1.5]); path = [p]
+    for _ in range(25):
+        p = p - eta * gradient(p); path.append(p)
+    path = np.clip(np.array(path), -9, 9)
+    a.contour(X, Y, f(X, Y), levels=12, colors="lightgrey"); a.plot(*path.T, ".-", color="#1f6f5c")
+    a.set(title=f"step size {eta}: {f(*p):.2g}", xlim=(-5, 5), ylim=(-2.5, 2.5))
+plt.show()
+[[/run]]
+
+Too small: it takes forever. Too large: it jumps from one side of the valley to the other, and climbs out. In a long narrow valley, every step size is wrong for one of the directions. That's why one *scales* the data beforehand: round valleys are easy.
+
+[[check: After each step, the value gets larger instead of smaller. What's the most likely cause? || A local minimum | *The step size is too large | Too little data || Halve it, and try again.]]
+
+## When you don't know the derivative
+Three ways to a gradient:
+
+1. By hand, with paper and pencil. Exact, and prone to mistakes.
+2. By trying: (f(x + h) − f(x − h)) / 2h. Simple, but with a million parameters you need two million calls.
+3. **Automatic differentiation**: the computer knows the derivative of each elementary operation, and connects them with the chain rule. PyTorch and JAX do this, and it's only about three times as expensive as the function itself.
+
+The idea of the third one fits into a few lines. Each number remembers what it was made of:
+
+[[run Derivatives for free]]
+class Number:
+    def __init__(self, value, parents=()):
+        self.value, self.parents, self.grad = value, parents, 0.0       # parents: (number, local derivative)
+    def __add__(self, o): return Number(self.value + o.value, [(self, 1), (o, 1)])
+    def __mul__(self, o): return Number(self.value * o.value, [(self, o.value), (o, self.value)])
+    def backward(self):
+        order, seen = [], set()
+        def visit(n):
+            if n not in seen:
+                seen.add(n)
+                for p, _ in n.parents: visit(p)
+                order.append(n)
+        visit(self)
+        self.grad = 1.0
+        for n in reversed(order):                       # from the result back to the inputs
+            for p, local in n.parents:
+                p.grad += n.grad * local                # the chain rule
+
+x, y = Number(3.0), Number(2.0)
+z = x * x * y + y                                       # by hand: dz/dx = 2xy = 12, dz/dy = x^2 + 1 = 10
+z.backward()
+print(z.value, x.grad, y.grad)
+[[/run]]
+
+That's **backpropagation**. The rest of deep learning is large tables, and a great many of these steps.
+
+## Newton: look at the curvature as well
+Gradient descent knows only the slope. Newton's method also uses the *curvature*: it places a parabola at the present point and jumps right to its lowest point. x ← x − f′(x) / f″(x).
+
+[[run A race]]
+import numpy as np
+
+f1 = lambda x: np.exp(x) - 2                # the derivative of exp(x) - 2x, minimum at ln 2
+f2 = lambda x: np.exp(x)
+slow = fast = 0.0
+for i in range(1, 7):
+    slow -= 0.1 * f1(slow)
+    fast -= f1(fast) / f2(fast)
+    print(f"step {i}: descent off by {abs(slow - np.log(2)):.1e}   Newton off by {abs(fast - np.log(2)):.1e}")
+[[/run]]
+
+With Newton, the number of correct digits *doubles* in each step. The price: with n parameters, the curvature is a table of n × n numbers, and one has to solve a system of equations with it. That works for hundreds of parameters, but not for billions. Methods such as BFGS, which SciPy uses, estimate the curvature from the last steps, and lie in between.
+
+[[deep The tricks for large networks]]
+- **Stochastic**: don't calculate the gradient over all data, but over a small random sample (*batch*). It's noisy, but a thousand times cheaper, and the noise even helps to get out of bad places.
+- **Momentum**: keep part of the last step, like a ball that rolls. This averages out the zigzag in the long valley.
+- **Adam** (2014): a step size of its own for each parameter, adapted to how large its gradients have been so far. The usual choice today.
+
+[[run The ball in the long valley]]
+import numpy as np
+
+gradient = lambda p: np.array([2 * p[0], 60 * p[1]])
+for name, memory in (("plain", 0.0), ("with momentum", 0.8)):
+    p, v, steps = np.array([-4.5, 1.5]), np.zeros(2), 0
+    while np.hypot(*p) > 0.001:
+        v = memory * v - 0.03 * gradient(p)
+        p = p + v
+        steps += 1
+    print(f"{name:<14} {steps} steps")
+[[/run]]
+[[/deep]]
+
+[[deep Many valleys]]
+Gradient descent finds *a* valley, not necessarily the deepest one. For functions with one valley (**convex** ones, such as least squares), it doesn't matter: there, every local minimum is the global one. For others, one starts from many random places, or uses methods that jump (`scipy.optimize.differential_evolution`, `basinhopping`).
+
+Neural networks have countless valleys. Surprisingly, it hardly ever hurts: with millions of parameters there's nearly always some direction that still goes down, and most valleys are about equally deep.
+[[/deep]]
+
+## Exercises
+[[try Core | Descend by yourself]]
+Write `descend(f, x0, eta=0.1, steps=1000, h=1e-6)`, which finds the minimum of f (takes an array, returns a number) with gradient descent. Work out the gradient by trying in both directions, for each coordinate. Stop early if the largest entry of the gradient is smaller than 1e-6.
+[[start]]
+import numpy as np
+
+def gradient(f, x, h=1e-6):
+    return np.zeros(len(x))
+
+def descend(f, x0, eta=0.1, steps=1000, h=1e-6):
+    return np.array(x0, float)
+
+bowl = lambda p: (p[0] - 3)**2 + 2 * (p[1] + 1)**2 + 5
+[[tests]]
+gradient(bowl, np.array([0., 0.])).round(3).tolist() == [-6.0, 4.0]
+descend(bowl, [0, 0]).round(3).tolist() == [3.0, -1.0]
+descend(lambda p: np.cosh(p[0] - 1), [4.0]).round(3).tolist() == [1.0]
+[[sol]]
+import numpy as np
+
+def gradient(f, x, h=1e-6):
+    steps = h * np.eye(len(x))
+    return np.array([(f(x + s) - f(x - s)) / (2 * h) for s in steps])
+
+def descend(f, x0, eta=0.1, steps=1000, h=1e-6):
+    x = np.array(x0, float)
+    for _ in range(steps):
+        g = gradient(f, x, h)
+        if abs(g).max() < 1e-6:
+            break
+        x -= eta * g
+    return x
+
+bowl = lambda p: (p[0] - 3)**2 + 2 * (p[1] + 1)**2 + 5
+---
+Trying in both directions is much more accurate than in only one: the error is proportional to h² instead of h. And `h` mustn't be too small, otherwise the difference drowns in rounding errors. About 1e-6 is a good compromise.
+[[/try]]
+
+[[ex Core]]A warehouse is to be built so that the sum of the distances to five shops is smallest. Is the mean of the coordinates the best place? What would be the function, and how do you find the minimum?[[sol]]No. The mean minimises the sum of the *squared* distances. For the plain distances, it's the *geometric median*: f(p) = Σ |p − shopᵢ|. There's no formula for it. But f is convex, so descent leads to the best place for certain. The gradient is beautiful: each shop pulls with the same force 1, no matter how far away it is. So at the best place, five equally strong ropes are in balance. One distant shop hardly changes it, in contrast to the mean.[[/ex]]
+
+[[read: 3Blue1Brown: *Gradient descent, how neural networks learn*, a video | Andrej Karpathy: *micrograd*, backpropagation in 100 lines of Python]]
+
+[[sum: Take steps against the gradient, and the step size decides | Automatic differentiation follows the chain rule backwards | Newton uses the curvature, and doubles the correct digits with each step | Scaling the data makes valleys round]]
+=== statistics
+[[deep What a p-value is, and what it isn't]]
+p = 0.03 means: *if there were no difference in reality*, a result at least as extreme as this one would occur by chance in 3 percent of all experiments. It does **not** mean:
+
+- "With a probability of 97 percent, the difference is real." For that, you'd need to know how likely it was beforehand.
+- "The difference is important." With a million users, a difference of 0.01 percent gets a tiny p-value.
+- "p = 0.06 means no difference." Nothing magical happens at 0.05.
+
+[[run Of 1,000 ideas, 100 are good]]
+import numpy as np
+from scipy import stats
+
+rng = np.random.default_rng(0)
+good = np.arange(1000) < 100                                    # only these 100 ideas have a real effect
+a = rng.normal(0, 1, (1000, 50))
+b = rng.normal(np.where(good, 0.5, 0)[:, None], 1, (1000, 50))
+p = stats.ttest_ind(a, b, axis=1).pvalue
+found = p < 0.05
+print(f"{found.sum()} are 'significant', of which {(found & ~good).sum()} are false: {(found & ~good).sum() / found.sum():.0%}")
+print(f"of the 100 good ones, {(found & good).sum()} were found")
+[[/run]]
+
+Although every single test "is wrong in only 5 percent of cases", more than a third of the discoveries are false! Because there are so many bad ideas, 5 percent of them is a lot. John Ioannidis wrote the famous paper on this in 2005: *Why Most Published Research Findings Are False*.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Correct for many tests]]
+If you carry out 20 tests, one of them will be "significant" by chance. Write `holm(p, alpha=0.05)`: a list of Booleans saying which ones still count after the correction by Holm. Method: sort the p-values in rising order. The smallest is compared with alpha / m, the next one with alpha / (m − 1), and so on. At the first one that fails, stop: it and all the larger ones don't count.
+[[start]]
+def holm(p, alpha=0.05):
+    return [x < alpha for x in p]
+[[tests]]
+holm([0.01, 0.04, 0.03]) == [True, False, False]
+holm([0.001, 0.02, 0.04]) == [True, True, True]
+holm([0.04, 0.001]) == [True, True]
+holm([0.03, 0.03]) == [False, False]
+holm([]) == []
+[[sol]]
+def holm(p, alpha=0.05):
+    counts = [False] * len(p)
+    for k, i in enumerate(sorted(range(len(p)), key=p.__getitem__)):
+        if p[i] > alpha / (len(p) - k):
+            break
+        counts[i] = True
+    return counts
+---
+It guarantees that the probability of even *one* false alarm stays below 5 percent. If you're looking for candidates among thousands of genes, that's too strict. Then one controls the *share* of false ones among the discoveries (Benjamini and Hochberg, `scipy.stats.false_discovery_control`).
+[[/try]]
+[[/deep]]
+=== experiments | Plan an experiment | How much data do I need? | 0 | flag | after:statistics
+"Does the green button sell more than the blue one?" Every large website asks such questions thousands of times a year, and medicine has done so for 80 years. The evaluation is easy. The planning decides whether the answer is worth anything.
+
+[[goals: Explain why chance has to decide who belongs to which group | Calculate the necessary size in advance | Avoid the five classic mistakes]]
+
+## Why chance?
+In a hospital, patients with an expensive new medicine die less often. Does it help? Perhaps it's only given to younger or richer people. However much data you have, such a hidden third factor (a **confounder**) can't be seen. If a *coin* decides who gets it, both groups are equal in everything on average: age, income, hope, and everything nobody thought of. That's the whole secret of the **randomised experiment**.
+
+[[run With and without the coin]]
+import numpy as np
+
+rng = np.random.default_rng(1)
+n = 20_000
+age = rng.uniform(20, 90, n)
+def survive(treated): return rng.random(n) < 0.99 - 0.008 * (age - 20) + 0.05 * treated          # the true effect: +5%
+
+by_doctor = rng.random(n) < np.clip(1.1 - age / 80, 0, 1)            # younger people get it more often
+by_coin = rng.random(n) < 0.5
+for name, treated in (("the doctor decides", by_doctor), ("the coin decides", by_coin)):
+    alive = survive(treated)
+    print(f"{name:<19} effect seems to be {alive[treated].mean() - alive[~treated].mean():+.1%}   mean age {age[treated].mean():.0f} against {age[~treated].mean():.0f}")
+[[/run]]
+
+## How many participants?
+Before you begin, decide on four things, of which three fix the fourth:
+
+- **Effect**: what's the smallest difference that would interest you?
+- **Error of the first kind** (α, usually 5%): seeing an effect where there is none.
+- **Power** (usually 80%): finding an effect that's there.
+- **Size** of the groups.
+
+For shares, a rule of thumb: n per group ≈ 16 · p(1 − p) / difference². Check it by *simulation*, which works for any experiment, even one for which there's no formula:
+
+[[run Power by simulation]]
+import numpy as np
+
+def power(n, p_old, p_new, repeats=4000, seed=0):
+    rng = np.random.default_rng(seed)
+    a, b = rng.binomial(n, p_old, repeats) / n, rng.binomial(n, p_new, repeats) / n
+    m = (a + b) / 2
+    z = (b - a) / np.sqrt(2 * m * (1 - m) / n)
+    return (np.abs(z) > 1.96).mean()
+
+print("buyers: 5% before, hoped for 6%")
+for n in (500, 2000, 8000, 16000):
+    print(f"  {n:>6} per group: found in {power(n, 0.05, 0.06):.0%} of the cases")
+print("rule of thumb:", round(16 * 0.055 * 0.945 / 0.01**2))
+print("without any effect, a false alarm in", f"{power(8000, 0.05, 0.05):.1%}")
+[[/run]]
+
+With 500 people per group, the experiment is a waste of time: it would find the effect in only about one of ten cases. And if it does, it *overestimates* it, as only exaggerated results are significant. Half the effect needs *four times* as many people.
+
+[[check: An experiment needs 8,000 people to find a difference of 1%. How many does it need for 0.5%? || 16,000 | *32,000 | 8,000 || The difference is squared in the denominator.]]
+
+## The most popular mistake: looking too often
+You start the test and look every morning: "Significant yet?" On the fifth day, p = 0.04. Stop! Winner! What's wrong with that?
+
+[[run Peeking]]
+import numpy as np
+
+rng = np.random.default_rng(0)
+days, per_day, experiments = 20, 200, 3000
+a = rng.binomial(per_day, 0.1, (experiments, days)).cumsum(axis=1)           # both groups are exactly equal!
+b = rng.binomial(per_day, 0.1, (experiments, days)).cumsum(axis=1)
+n = per_day * np.arange(1, days + 1)
+m = (a + b) / (2 * n)
+z = np.abs(a - b) / n / np.sqrt(2 * m * (1 - m) / n)
+print(f"look once, at the end:         {(z[:, -1] > 1.96).mean():.1%} false alarms")
+print(f"look every day, stop at once:  {(z > 1.96).any(axis=1).mean():.1%} false alarms")
+[[/run]]
+
+With 20 looks, the 5 percent become more than 20, although there's no difference at all. Each look is a new chance to be lucky. Therefore fix the size beforehand, and evaluate once. (Or use *sequential* methods, which are made for looking in between and pay for it with a stricter limit.)
+
+[[deep Five classic mistakes]]
+1. **Peeking**, and stopping when it suits.
+2. **Choosing afterwards**: 20 measures, and reporting the one that worked. Write down the *one* main measure before you start.
+3. **Groups that influence each other**: if Ana gets the new chat and Ben doesn't, both are affected. Then draw whole cities or schools by lot.
+4. **The charm of novelty**: everything new gets clicked at first. Wait two weeks.
+5. **Uneven groups**: you planned 50:50 and got 10,000 against 9,500? That's nearly impossible by chance, so the technology has lost people, and perhaps not at random. Such a check (*sample ratio mismatch*) should be made before every evaluation.
+[[/deep]]
+
+[[deep The other school: Bayes]]
+Instead of "how unlikely would this be without an effect?", one can ask directly: "how likely is it that B is better?" For this you need an assumption *before* the data (the **prior**), and the data then changes it. For shares, it's a few lines:
+
+[[run Directly to the question]]
+import numpy as np
+
+rng = np.random.default_rng(0)
+visitors, buyers = {"A": 1000, "B": 1000}, {"A": 52, "B": 67}
+# prior: shares of a few percent, as strong as 100 earlier visitors
+draws = {g: rng.beta(5 + buyers[g], 95 + visitors[g] - buyers[g], 100_000) for g in "AB"}
+gain = draws["B"] - draws["A"]
+print(f"probability that B is better: {(gain > 0).mean():.0%}")
+print(f"gain: probably between {np.percentile(gain, 5):+.1%} and {np.percentile(gain, 95):+.1%}")
+print(f"if B is worse after all, we lose {-np.minimum(gain, 0).mean():.2%} on average")
+[[/run]]
+
+The answers sound the way people think. In return, one has to justify the prior. With a lot of data, both schools come to practically the same result.
+[[/deep]]
+
+## Exercises
+[[try Core | How large must it be?]]
+Write `size_needed(p_old, p_new, z_alpha=1.96, z_power=0.84)`: the number per group, rounded up, by the formula n = (z_alpha + z_power)² · (p_old(1 − p_old) + p_new(1 − p_new)) / (p_new − p_old)². And `days_needed(n, visitors, share)`: how many full days it takes if only `share` of the visitors take part, divided into two groups.
+[[start]]
+import math
+
+def size_needed(p_old, p_new, z_alpha=1.96, z_power=0.84):
+    return 1000
+
+def days_needed(n, visitors, share):
+    return 1
+[[tests]]
+size_needed(0.05, 0.06) == 8146
+size_needed(0.5, 0.6) == 385
+size_needed(0.06, 0.05) == 8146
+days_needed(8146, 2000, 1.0) == 9
+days_needed(8146, 2000, 0.1) == 82
+[[sol]]
+import math
+
+def size_needed(p_old, p_new, z_alpha=1.96, z_power=0.84):
+    spread = p_old * (1 - p_old) + p_new * (1 - p_new)
+    return math.ceil((z_alpha + z_power)**2 * spread / (p_new - p_old)**2)
+
+def days_needed(n, visitors, share):
+    return math.ceil(2 * n / (visitors * share))
+---
+(1.96 + 0.84)² = 7.84, and two groups with about the same spread give the factor 16 of the rule of thumb. If the answer is "400 days", you've learned something valuable: don't even begin, but test a bolder idea.
+[[/try]]
+
+[[ex Core]]A coffee chain wants to know whether music raises sales. It plays music in the 30 shops whose managers volunteered, and compares them with the other 70. What's wrong, and how would you do it?[[sol]]Managers who volunteer are probably more committed: their shops might sell more even without music. Draw lots: choose 50 of the 100 shops at random. Even better: *pairs* of similar shops (size, location), and toss a coin within each pair. Or each shop is its own comparison: music in random weeks. Measure the sales of the weeks before as well, and compare the *changes*, since that removes the large fixed differences between the shops. And decide beforehand how long it runs and what's measured.[[/ex]]
+
+[[read: Ronald A. Fisher: *The Design of Experiments*, 1935, with the famous lady tasting tea | Ron Kohavi, Diane Tang, Ya Xu: *Trustworthy Online Controlled Experiments*]]
+
+[[sum: A coin makes the groups equal, also in what nobody thought of | Half the effect needs four times as many participants | Fix the size and the one main measure beforehand, and evaluate once | By simulation, one can plan any experiment]]
+=== simulate-and-integrate
+[[deep What solve_ivp does inside]]
+"You know the change" means: y′ = f(t, y). The simplest method (Euler, 1768): take a small step in the present direction. It's easy to understand, and not accurate. Runge and Kutta look at the slope in the middle and at the end as well, before they take the step:
+
+[[run Three ways to walk along a curve]]
+import numpy as np
+
+def solve(f, y, t_end, n, method):
+    t, h = 0.0, t_end / n
+    for _ in range(n):
+        if method == "Euler":
+            y = y + h * f(t, y)
+        else:                                            # Runge-Kutta, 4th order
+            k1 = f(t, y); k2 = f(t + h / 2, y + h / 2 * k1)
+            k3 = f(t + h / 2, y + h / 2 * k2); k4 = f(t + h, y + h * k3)
+            y = y + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6
+        t += h
+    return y
+
+growth = lambda t, y: y                                  # y' = y, so y(1) = e
+for n in (10, 20, 40):
+    e = [abs(solve(growth, 1.0, 1.0, n, m) - np.e) for m in ("Euler", "RK4")]
+    print(f"{n} steps: Euler off by {e[0]:.1e}, Runge-Kutta off by {e[1]:.1e}")
+[[/run]]
+
+Twice as many steps: with Euler, the error halves. With Runge-Kutta, it falls to a sixteenth (order 4). `solve_ivp` uses a relative of it, and also adapts the step size by itself: large steps where it's calm, small ones where it gets wild.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Rabbits and foxes]]
+Rabbits multiply, foxes eat them: r′ = 1.0 · r − 0.1 · r · f and f′ = −1.5 · f + 0.075 · r · f. Write `hunt(r, f, t_end)` with `solve_ivp`, which returns (r, f) at the end, accurate to at least 4 digits (`rtol=1e-8`). Then find out with it: `calm`, the pair of whole numbers (r, f) greater than 0 at which *nothing* changes.
+[[start]]
+import numpy as np
+from scipy.integrate import solve_ivp
+
+def hunt(r, f, t_end):
+    return r, f
+
+calm = (1, 1)
+[[tests]]
+np.round(hunt(10, 5, 15), 2).tolist() == [9.78, 17.17]
+np.round(hunt(*calm, 7), 4).tolist() == list(calm)
+calm != (1, 1)
+[[sol]]
+import numpy as np
+from scipy.integrate import solve_ivp
+
+def hunt(r, f, t_end):
+    change = lambda t, y: [y[0] - 0.1 * y[0] * y[1], -1.5 * y[1] + 0.075 * y[0] * y[1]]
+    return solve_ivp(change, (0, t_end), (r, f), rtol=1e-8, atol=1e-8).y[:, -1]
+
+calm = (20, 10)
+---
+Nothing changes if both right-hand sides are 0: 1 − 0.1 f = 0 gives f = 10, and −1.5 + 0.075 r = 0 gives r = 20. Everywhere else, both numbers swing round this point forever. Alfred Lotka and Vito Volterra found these equations independently in the 1920s, when fishermen in the Adriatic wondered why there were more sharks after the war.
+[[/try]]
+[[/deep]]
+=== waves-and-frequencies | What's hidden in a signal | Frequencies and filters | 0 | flow | after:simulate-and-integrate
+Noise from a machine, a voice, a heartbeat: on the screen, it's a confused zigzag. But every signal is a sum of simple waves. If one knows which ones, one can hear the faulty bearing, remove the hum, or recognise the note.
+
+[[goals: Read a spectrum | Remove a disturbance with a filter | Explain aliasing]]
+
+## Take it apart into waves
+The Fourier transform answers: how strongly is each frequency contained? (How it works so quickly is explained in the course Algorithms.)
+
+[[run What's in there?]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rate = 500                                                # measurements per second
+t = np.arange(0, 2, 1 / rate)
+rng = np.random.default_rng(0)
+signal = np.sin(2 * np.pi * 5 * t) + 0.5 * np.sin(2 * np.pi * 50 * t) + rng.normal(0, 0.8, t.size)
+
+strength = np.abs(np.fft.rfft(signal)) * 2 / t.size
+frequency = np.fft.rfftfreq(t.size, 1 / rate)
+fig, ax = plt.subplots(1, 2, figsize=(9, 2.8))
+ax[0].plot(t[:250], signal[:250], lw=0.8); ax[0].set_xlabel("seconds")
+ax[1].plot(frequency, strength); ax[1].set_xlabel("frequency in Hz")
+plt.show()
+top = np.argsort(strength)[-2:][::-1]
+print("strongest:", [(frequency[i].item(), strength[i].round(2).item()) for i in top])
+[[/run]]
+
+In the noise, one can see almost nothing on the left. On the right, two needles stand out: 5 Hz, and 50 Hz, the hum of the mains. The noise is spread over all frequencies, and so it's small everywhere.
+
+Two rules for reading: the highest frequency that can be seen is *half* the measuring rate (here 250 Hz). And the finest distance between two frequencies is 1 / duration (here 0.5 Hz). Whoever wants to distinguish more finely has to measure for longer.
+
+## Filters
+Once you know the disturbance, you can take it out. A **low-pass** lets through everything below a certain frequency:
+
+[[run Remove hum and noise]]
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.signal import butter, sosfiltfilt
+
+rate = 500
+t = np.arange(0, 2, 1 / rate)
+rng = np.random.default_rng(0)
+clean = np.sin(2 * np.pi * 5 * t)
+signal = clean + 0.5 * np.sin(2 * np.pi * 50 * t) + rng.normal(0, 0.8, t.size)
+
+filtered = sosfiltfilt(butter(4, 10, "lowpass", fs=rate, output="sos"), signal)     # everything above 10 Hz goes
+fig, ax = plt.subplots(figsize=(8, 2.8))
+ax.plot(t, signal, lw=0.5, color="lightgrey"); ax.plot(t, filtered, label="filtered"); ax.plot(t, clean, ":", label="the truth")
+ax.legend(); plt.show()
+print(f"error before {np.std(signal - clean):.2f}, after {np.std(filtered - clean):.2f}")
+[[/run]]
+
+`sosfiltfilt` runs forwards and then backwards over the signal, so that nothing is delayed. That only works afterwards. In real time (a hearing aid), every filter brings a small delay.
+
+[[check: You want to see the heartbeat (about 1 Hz) and remove slow movements of the body (below 0.3 Hz). Which filter? || Low-pass | *High-pass | None || A high-pass lets through what's above the limit. Both together are called a band-pass.]]
+
+## Too few measurements: aliasing
+In old films, carriage wheels sometimes turn backwards. The camera takes 24 pictures per second. If the wheel turns 23 times per second, it's always a little *short* of a full turn in the next picture. So a fast movement looks like a slow one, and afterwards nobody can tell them apart:
+
+[[run A wave in disguise]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+fine = np.linspace(0, 1, 1000)
+coarse = np.arange(0, 1, 1 / 10)                                  # 10 measurements per second
+fig, ax = plt.subplots(figsize=(8, 2.5))
+ax.plot(fine, np.sin(2 * np.pi * 9 * fine), lw=0.8, color="lightgrey", label="really: 9 Hz")
+ax.plot(fine, -np.sin(2 * np.pi * 1 * fine), label="seems to be: 1 Hz")
+ax.plot(coarse, np.sin(2 * np.pi * 9 * coarse), "o", color="crimson", label="measured"); ax.legend(loc="upper right", fontsize=8)
+plt.show()
+[[/run]]
+
+The **sampling theorem** (Nyquist, Shannon): one has to measure *more than twice* as often as the highest frequency in the signal. Music is stored with 44,100 values per second because people hear up to about 20,000 Hz. And what's above has to be filtered out *before* the measurement, since afterwards it's too late.
+
+[[deep When frequencies change: the spectrogram]]
+Music isn't a mixture of fixed notes, but a sequence. So cut the signal into short overlapping pieces, and take the spectrum of each. The result is a picture: time to the right, frequency upwards, brightness for the strength.
+
+[[run A melody as a picture]]
+import numpy as np
+import matplotlib.pyplot as plt
+
+rate = 4000
+notes = [262, 330, 392, 523, 392, 330]
+t = np.arange(0, 0.25, 1 / rate)
+melody = np.concatenate([np.sin(2 * np.pi * f * t) * np.exp(-6 * t) + 0.4 * np.sin(4 * np.pi * f * t) * np.exp(-6 * t) for f in notes])
+fig, ax = plt.subplots(figsize=(8, 3))
+ax.specgram(melody, NFFT=512, Fs=rate, noverlap=384, cmap="magma", vmin=-90); ax.set(ylim=(0, 1400), xlabel="seconds", ylabel="Hz")
+plt.show()
+[[/run]]
+
+There's a limit here that no technique can get round: short pieces show exactly *when*, but not exactly which frequency, and long ones the other way round. It's the same mathematics as in Heisenberg's uncertainty principle. Speech recognition, apps that recognise songs, and those that identify birds all begin with this picture.
+[[/deep]]
+
+## Exercises
+[[try Core | Which note is it?]]
+Write `dominant(signal, rate)`: the strongest frequency in Hz (without the constant part at 0). And `note(f)`: the nearest note of the twelve `C C# D D# E F F# G G# A A# B`, knowing that A has 440 Hz and that each semitone is a factor of 2^(1/12).
+[[start]]
+import numpy as np
+
+NAMES = "C C# D D# E F F# G G# A A# B".split()
+
+def dominant(signal, rate):
+    return 0.0
+
+def note(f):
+    return "A"
+
+t = np.arange(0, 1, 1 / 2000)
+chord = 3 + np.sin(2 * np.pi * 330 * t) + 0.5 * np.sin(2 * np.pi * 440 * t)
+[[tests]]
+dominant(chord, 2000) == 330.0
+note(440) == "A"
+note(330) == "E"
+note(262) == "C"
+note(880 * 2 ** (1 / 12)) == "A#"
+note(dominant(chord, 2000)) == "E"
+[[sol]]
+import numpy as np
+
+NAMES = "C C# D D# E F F# G G# A A# B".split()
+
+def dominant(signal, rate):
+    strength = np.abs(np.fft.rfft(signal - np.mean(signal)))
+    return float(np.fft.rfftfreq(len(signal), 1 / rate)[strength.argmax()])
+
+def note(f):
+    semitones = round(12 * np.log2(f / 440))
+    return NAMES[(9 + semitones) % 12]
+
+t = np.arange(0, 1, 1 / 2000)
+chord = 3 + np.sin(2 * np.pi * 330 * t) + 0.5 * np.sin(2 * np.pi * 440 * t)
+---
+Our ear works logarithmically: an octave is a *factor* of 2, no matter at what height. In real instruments, overtones are often stronger than the basic note, so tuning apps look for the common divisor of the peaks.
+[[/try]]
+
+[[ex Core]]An earthquake sensor measures 100 times per second. A train passes by with vibrations of 130 Hz. What will you see in the spectrum, and how could it have been avoided?[[sol]]Everything above 50 Hz is folded back: 130 Hz appears at |130 − 100| = 30 Hz. So you see a vibration of 30 Hz that doesn't exist, and nothing tells you that it's false. Afterwards, it can't be repaired. It would have been avoided by an analogue low-pass at about 40 Hz *in front of* the converter, or by measuring faster (more than 260 times per second) and then filtering and thinning out in the computer (`scipy.signal.decimate`).[[/ex]]
+
+[[read: Steven Smith: *The Scientist and Engineer's Guide to Digital Signal Processing*, free online]]
+
+[[sum: Every signal is a sum of waves, and the spectrum shows their strength | Filters let through low, high or middle frequencies | Measure more than twice as often as the highest frequency | A spectrogram shows how frequencies change over time]]
+=== checkpoint-4
+The residuals of a fit form a clear bow. What follows? || The fit is good | *The model lacks something | Too little data | The step size is wrong || Only pure chance should remain.
+Gradient descent jumps higher and higher. You should || take more steps | *make the step size smaller | add more data | use float32 || It jumps over the valley.
+What's the point of automatic differentiation? || It replaces the function | *It gives the exact gradient for about the price of a few calls of the function | It finds the global minimum | It saves memory || The chain rule, from back to front.
+p = 0.03 means || The effect is real with 97% | *Without an effect, such an extreme result would occur in 3% of cases | The effect is 3% | The test was wrong in 3% || It's a statement about the data, not about the hypothesis.
+Why does chance decide who belongs to which group? || It's fairer | *So that the groups are equal also in what nobody has thought of | To save time | It's the law || Otherwise a hidden third factor could be behind it.
+You look at a running experiment every day and stop at the first p < 0.05. The false alarms || stay at 5% | become fewer | *become many more | disappear || Each look is a new chance to be lucky.
+A signal contains frequencies up to 80 Hz. How often must one measure at least? || 80 times per second | 40 times | *more than 160 times | 1,000 times || More than twice the highest frequency.

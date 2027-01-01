@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One form for all tables, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Tidy data.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/tidy-data.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=22">
+</head>
+<body data-course="python-advanced" data-stop="tidy-data">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-dataframe" class=""></i><i data-stop="select-rows" class=""></i><i data-stop="clean-data" class=""></i><i data-stop="tidy-data" class="now opt"></i><i data-stop="group-and-summarise" class=""></i><i data-stop="merge-and-time" class=""></i><i data-stop="time-series" class="opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/clean-data.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/group-and-summarise.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: pandas: working with tables<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>One form for all tables</h1>
+<p class="lead">Two tables with the same content. With one of them, every analysis is a single line. With the other, you fight for half an hour. The difference has a name and three rules, set down by Hadley Wickham in 2014.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Recognise the five usual kinds of untidy table</li><li>Bring a table into long form and back</li><li>Write analyses as a readable chain</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#three-rules">Three rules</a></li><li><a href="#the-five-usual-sins">The five usual sins</a></li><li><a href="#write-it-as-a-chain">Write it as a chain</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="three-rules">Three rules</h2>
+<ol class="steps"><li>Each <b>variable</b> is a column.</li><li>Each <b>observation</b> is a row.</li><li>Each table contains <b>one kind</b> of thing.</li></ol>
+<p>Sounds obvious? Look at this table, as it comes from most offices:</p>
+<div class="widget"><h3>From wide to long</h3><div class="py" data-key="tidy-data-1"><script type="application/json">{"code": "import pandas as pd\nfrom io import StringIO\n\nwide = pd.read_csv(StringIO(\"\"\"country,2023_m,2023_f,2024_m,2024_f\nSlovenia,1060,1055,1065,1058\nCroatia,1890,1980,1880,1975\"\"\"))\n\nlong = (wide\n        .melt(id_vars=\"country\", var_name=\"key\", value_name=\"people\")\n        .assign(year=lambda d: d.key.str[:4].astype(int), sex=lambda d: d.key.str[5:])\n        .drop(columns=\"key\"))\nprint(long.sort_values([\"country\", \"year\", \"sex\"]).head(5).to_string(index=False))\n\nprint(long.groupby(\"year\").people.sum().to_dict())                         # now every question is a groupby\nprint(long.pivot_table(index=\"country\", columns=\"year\", values=\"people\", aggfunc=\"sum\"))"}</script><noscript><pre>import pandas as pd
+from io import StringIO
+
+wide = pd.read_csv(StringIO(&quot;&quot;&quot;country,2023_m,2023_f,2024_m,2024_f
+Slovenia,1060,1055,1065,1058
+Croatia,1890,1980,1880,1975&quot;&quot;&quot;))
+
+long = (wide
+        .melt(id_vars=&quot;country&quot;, var_name=&quot;key&quot;, value_name=&quot;people&quot;)
+        .assign(year=lambda d: d.key.str[:4].astype(int), sex=lambda d: d.key.str[5:])
+        .drop(columns=&quot;key&quot;))
+print(long.sort_values([&quot;country&quot;, &quot;year&quot;, &quot;sex&quot;]).head(5).to_string(index=False))
+
+print(long.groupby(&quot;year&quot;).people.sum().to_dict())                         # now every question is a groupby
+print(long.pivot_table(index=&quot;country&quot;, columns=&quot;year&quot;, values=&quot;people&quot;, aggfunc=&quot;sum&quot;))</pre></noscript></div></div>
+<p>The names of the columns contained two variables (year and sex)! In the long form, both are columns, and each question becomes a <code>groupby</code>. <code>melt</code> leads from wide to long, <code>pivot</code> back. Long is for <i>calculating</i>, wide for <i>reading</i>.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> A table has one column per month with the sales. Which rule does it break?</p><div class="opts"><button type="button">The third</button><button type="button">The first: "month" is a variable, but it's in the names of the columns</button><button type="button">None</button></div><p class="why" aria-live="polite" hidden>In the long form there's a column month and a column sales.</p></div>
+<h2 id="the-five-usual-sins">The five usual sins</h2>
+<div class="scroll"><table><thead><tr><th>What you see</th><th>Repair</th></tr></thead><tbody><tr><td>Values as names of columns (2023, 2024 …)</td><td><code>melt</code></td></tr><tr><td>Several variables in one column ("Koper, SI")</td><td><code>str.split(expand=True)</code>, <code>str.extract</code></td></tr><tr><td>Variables in rows <i>and</i> columns</td><td><code>melt</code>, then <code>pivot</code></td></tr><tr><td>Several kinds in one table (customer data repeated in each order)</td><td>divide it up, later <code>merge</code></td></tr><tr><td>One kind spread over many files</td><td><code>pd.concat</code> with a column for the origin</td></tr></tbody></table></div>
+<div class="widget"><h3>Lists inside cells, and many files</h3><div class="py" data-key="tidy-data-2"><script type="application/json">{"code": "import pandas as pd\n\nfilms = pd.DataFrame({\"title\": [\"Alien\", \"Up\"], \"tags\": [\"horror, space\", \"family, comedy, old age\"]})\ntags = films.assign(tags=films.tags.str.split(\", \")).explode(\"tags\")\nprint(tags.to_string(index=False))\n\nfiles = {\"jan.csv\": pd.DataFrame({\"sold\": [3, 5]}), \"feb.csv\": pd.DataFrame({\"sold\": [4]})}\neverything = pd.concat(files, names=[\"file\", \"row\"]).reset_index(\"file\").reset_index(drop=True)\nprint(everything)"}</script><noscript><pre>import pandas as pd
+
+films = pd.DataFrame({&quot;title&quot;: [&quot;Alien&quot;, &quot;Up&quot;], &quot;tags&quot;: [&quot;horror, space&quot;, &quot;family, comedy, old age&quot;]})
+tags = films.assign(tags=films.tags.str.split(&quot;, &quot;)).explode(&quot;tags&quot;)
+print(tags.to_string(index=False))
+
+files = {&quot;jan.csv&quot;: pd.DataFrame({&quot;sold&quot;: [3, 5]}), &quot;feb.csv&quot;: pd.DataFrame({&quot;sold&quot;: [4]})}
+everything = pd.concat(files, names=[&quot;file&quot;, &quot;row&quot;]).reset_index(&quot;file&quot;).reset_index(drop=True)
+print(everything)</pre></noscript></div></div>
+<h2 id="write-it-as-a-chain">Write it as a chain</h2>
+<p>With tidy tables, an analysis can be written as a recipe, step by step from top to bottom. No <code>df2</code>, <code>df_new</code>, <code>df_final</code>, and each line can be commented out for testing:</p>
+<div class="widget"><h3>A readable analysis</h3><div class="py" data-key="tidy-data-3"><script type="application/json">{"code": "import pandas as pd\nfrom io import StringIO\n\norders = pd.read_csv(StringIO(\"\"\"day,city,item,pieces,price\n2026-01-03,Koper,tea,2,4.5\n2026-01-03,Celje,cake,1,3.0\n2026-01-04,Koper,cake,5,3.0\n2026-01-05,Koper,tea,,4.5\n2026-01-05,Celje,tea,4,4.5\"\"\"))\n\nresult = (orders\n    .dropna(subset=\"pieces\")\n    .assign(income=lambda d: d.pieces * d.price)\n    .groupby([\"city\", \"item\"], as_index=False).agg(income=(\"income\", \"sum\"), orders=(\"day\", \"count\"))\n    .assign(share=lambda d: d.income / d.groupby(\"city\").income.transform(\"sum\"))\n    .query(\"share >= 0.25\")\n    .sort_values(\"income\", ascending=False)\n    .round(2))\nprint(result.to_string(index=False))"}</script><noscript><pre>import pandas as pd
+from io import StringIO
+
+orders = pd.read_csv(StringIO(&quot;&quot;&quot;day,city,item,pieces,price
+2026-01-03,Koper,tea,2,4.5
+2026-01-03,Celje,cake,1,3.0
+2026-01-04,Koper,cake,5,3.0
+2026-01-05,Koper,tea,,4.5
+2026-01-05,Celje,tea,4,4.5&quot;&quot;&quot;))
+
+result = (orders
+    .dropna(subset=&quot;pieces&quot;)
+    .assign(income=lambda d: d.pieces * d.price)
+    .groupby([&quot;city&quot;, &quot;item&quot;], as_index=False).agg(income=(&quot;income&quot;, &quot;sum&quot;), orders=(&quot;day&quot;, &quot;count&quot;))
+    .assign(share=lambda d: d.income / d.groupby(&quot;city&quot;).income.transform(&quot;sum&quot;))
+    .query(&quot;share &gt;= 0.25&quot;)
+    .sort_values(&quot;income&quot;, ascending=False)
+    .round(2))
+print(result.to_string(index=False))</pre></noscript></div></div>
+<p><code>lambda d:</code> refers to the table <i>at this point of the chain</i>. <code>.pipe(f)</code> inserts your own functions, and <code>.pipe(lambda d: print(d.shape) or d)</code> lets you look in between.</p>
+<details class="deep"><summary><span><em>Go deeper</em> The relational model in the background</span></summary><div><p>Edgar Codd had the same idea for databases in 1970, and called it <i>normalisation</i>: every fact is stored exactly once. If the address of a customer is in each of his orders, it has to be changed in all of them when he moves, and if one is forgotten, the table contradicts itself.</p>
+<p>So for <i>storing</i>: many small tables with keys, each about one kind of thing. For <i>analysing</i>: join them into one wide, tidy table. This step from one to the other is half of a data engineer's work. In databases, the operations are called <code>SELECT</code>, <code>WHERE</code>, <code>GROUP BY</code> and <code>JOIN</code>, and nearly everything in this chapter can be translated into them word for word.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Tidy up a school report</h3><p>The table has one row per student and columns such as <code>maths_1</code>, <code>maths_2</code>, <code>art_1</code> (subject and term). Write <code>tidy(df)</code>: a long table with the columns <code>student</code>, <code>subject</code>, <code>term</code> (int), <code>grade</code>, without rows with a missing grade, sorted by student, subject and term, and with a fresh index.</p><div class="py" data-key="tidy-data-4"><script type="application/json">{"code": "import pandas as pd\n\ndef tidy(df):\n    return df\n\nD = pd.DataFrame({\"student\": [\"Ben\", \"Ana\"], \"maths_1\": [4, 5], \"maths_2\": [3, None], \"art_1\": [5, 2]})", "tests": "list(tidy(D).columns) == [\"student\", \"subject\", \"term\", \"grade\"]\ntidy(D).to_numpy().tolist() == [[\"Ana\", \"art\", 1, 2], [\"Ana\", \"maths\", 1, 5], [\"Ben\", \"art\", 1, 5], [\"Ben\", \"maths\", 1, 4], [\"Ben\", \"maths\", 2, 3]]\ntidy(D).index.tolist() == [0, 1, 2, 3, 4]\ntidy(D).groupby(\"subject\").grade.mean().to_dict() == {\"art\": 3.5, \"maths\": 4.0}"}</script><noscript><pre>import pandas as pd
+
+def tidy(df):
+    return df
+
+D = pd.DataFrame({&quot;student&quot;: [&quot;Ben&quot;, &quot;Ana&quot;], &quot;maths_1&quot;: [4, 5], &quot;maths_2&quot;: [3, None], &quot;art_1&quot;: [5, 2]})</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import pandas as pd
+
+def tidy(df):
+    long = df.melt(id_vars="student", var_name="key", value_name="grade").dropna(subset="grade")
+    long[["subject", "term"]] = long.key.str.split("_", expand=True)
+    return (long.astype({"term": int})
+            [["student", "subject", "term", "grade"]]
+            .sort_values(["student", "subject", "term"], ignore_index=True))
+
+D = pd.DataFrame({"student": ["Ben", "Ana"], "maths_1": [4, 5], "maths_2": [3, None], "art_1": [5, 2]})</pre><p><code>pd.wide_to_long</code> is made for just this pattern of names. But with <code>melt</code> and <code>split</code> you can manage every other one as well.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>A table on hospital stays has the columns: patient, date of birth, ward, head of the ward, arrival, departure, diagnosis1, diagnosis2, diagnosis3. How would you divide it up?<details><summary>Show solution</summary><div>Four tables. <i>Patients</i>: patient (key), date of birth. <i>Wards</i>: ward (key), head. <i>Stays</i>: stay (a new key), patient, ward, arrival, departure. <i>Diagnoses</i>: stay, number, diagnosis, so one row per diagnosis, whether there's one or ten. Now each fact is stored once: if the head of a ward changes, a single cell changes. And "how often does diagnosis X occur?" is one <code>value_counts</code> instead of a search in three columns.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Hadley Wickham: <i>Tidy Data</i>, Journal of Statistical Software, 2014</li><li>Edgar F. Codd: <i>A Relational Model of Data for Large Shared Data Banks</i>, 1970</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Each variable a column, each observation a row, each kind a table</li><li><code>melt</code> makes long, <code>pivot</code> makes wide, <code>explode</code> unpacks lists</li><li>Long for calculating, wide for reading</li><li>Write analyses as a chain with assign, groupby and query</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/clean-data.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Cleaning data</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/group-and-summarise.html"><span>Group and summarise</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=22"></script>
+  <script src="/assets/course-widgets.js?v=22"></script>
+  <script src="/assets/courses.js?v=22"></script>
+  <script src="/assets/course-python.js?v=22"></script>
+</body>
+</html>
