@@ -10,6 +10,7 @@
   A lesson starts with  === id | Title | short description | minutes+extra minutes in Deep Mode | icon | opt | part:Sign on the road
   "opt" marks a stop that Light Mode shows under "Go deeper". If nothing follows the line, the text comes from <id>.html.
 - Lesson text is light Markdown: ## heading, ### heading, - list, 1. list, **bold**, `code`, | table | rows |. Raw HTML works too.
+- Courses in C and C++ have "lang" in course.json. Their code is checked by browser_check.py, and trace.py records the "Step through" views.
 - Blocks with Python (every example and solution is tested by _courses/check.py):
   [[run Title]] code [[/run]]      [[code]] code that is only shown [[/code]]      [[widget name | Title]]
   [[try Level | Title]] task [[start]] code [[tests]] tests [[sol]] code --- explanation [[/try]]    ([[maps]] adds the car)
@@ -23,13 +24,13 @@
 - GitHub Pages does not serve folders that start with "_", so this folder stays off the website.
 - To launch the courses publicly: change ROBOTS to "index, follow", add the pages to sitemap.xml and link /courses/.
 """
-import datetime, html, json, pathlib, re
+import datetime, hashlib, html, json, pathlib, re
 
 SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "11"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "12"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -130,6 +131,7 @@ def slug(t):
 
 
 MORE = "insertrace|hashtable|bstree|heapview|graphwalk|dijkstra|spanning|editdistance|queens"     # tools in course-widgets-2.js
+MORE3 = "ptrlab|stackheap|bitlab|structpad|buildsteps|strbytes|arraymath|vgrow|ownership|vtable"     # tools in course-widgets-3.js
 BLOCKS = []      # every piece of Python in the course, for check.py
 STOP = {"id": "", "n": 0}
 
@@ -184,6 +186,9 @@ def cities(t):
     return [[r.strip() for r in m.strip().split("\n")] for m in re.split(r"\n\s*\n", t.strip())]
 
 
+LANG = {"lang": "", "traces": set()}      # language of the course that is being built; recorded step views (trace.py)
+
+
 def files_in(p):
     return {k[5:]: v + "\n" for k, v in p.items() if k.startswith("file ")} or None
 
@@ -199,6 +204,12 @@ def pybox(code, tests=None, maps=None, files=None, flag=""):
         data["files"] = files
     if flag == "pytest":
         data["pytest"] = True
+    if LANG["lang"]:
+        h = hashlib.sha1((LANG["lang"] + "\0" + code.strip("\n")).encode()).hexdigest()[:16]
+        f = SRC / "traces" / (h + ".json")
+        if not tests and f.exists() and '{"none"' not in f.read_text()[:8]:
+            data["steps"] = h
+            LANG["traces"].add(f)
     return '<div class="py" data-key="%s-%d"><script type="application/json">%s</script><noscript><pre>%s</pre></noscript></div>' % (
         STOP["id"], STOP["n"], json.dumps(data, ensure_ascii=False).replace("</", "<\\/"), html.escape(code))
 
@@ -418,9 +429,18 @@ def both(light, deep):
     return light if light == deep else '<span class="lo">%s</span><span class="do">%s</span>' % (light, deep)
 
 
+def tools(js, text):
+    """Adds the files with the extra tools that this lesson uses."""
+    for n, names in ((2, MORE), (3, MORE3)):
+        if re.search(r'data-widget="(%s)"' % names, text):
+            js = js.replace('  <script src="/assets/courses.js', '  <script src="/assets/course-widgets-%d.js?v=%s"></script>\n  <script src="/assets/courses.js' % (n, V))
+    return js
+
+
 def course(folder):
     c = json.loads((SRC / folder / "course.json").read_text(encoding="utf-8"))
     chapters, url = load(folder), c["url"]
+    LANG["lang"], LANG["traces"] = c.get("lang", ""), set()
     out, stops = url.strip("/"), [(k, s) for k in chapters for s in k["stops"]]
     ids = [s["id"] for _, s in stops]
     assert len(set(ids)) == len(ids), "two lessons have the same id"
@@ -442,7 +462,7 @@ def course(folder):
         <span class="prog"><span class="bar"><i></i></span><span class="cnt"></span></span></button></h2>
         <div class="chbody"><div class="road"><svg class="tarmac" aria-hidden="true"></svg><div class="car" aria-hidden="true"></div><ol>{li}</ol></div>{deep}</div></section>'''.format(
             n=k["n"], t=k["title"], li="".join(li(s) for s in k["stops"]), deep=deep)
-    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops], **({"py": c["py"]} if "py" in c else {})}, ensure_ascii=False) + ";\n"
+    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops], **({"py": c["py"]} if "py" in c else {}), **({"lang": c["lang"]} if "lang" in c else {})}, ensure_ascii=False) + ";\n"
     (ROOT / out).mkdir(parents=True, exist_ok=True)
     (ROOT / out / "outline.js").write_text(outline, encoding="utf-8")
     js = '  <script src="/%s/outline.js?v=%s"></script>\n  <script src="/assets/course-widgets.js?v=%s"></script>\n  <script src="/assets/courses.js?v=%s"></script>\n' % (out, V, V, V)
@@ -473,7 +493,14 @@ def course(folder):
 %s
       %s
     </div>''' % (crumbs((url, c["title"])), segs, hop, k["n"], k["title"], '<span class="optl"> · optional</span>' if s["opt"] else "", MODE, s["title"], text, end),
-              "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), (js.replace('  <script src="/assets/courses.js', '  <script src="/assets/course-widgets-2.js?v=%s"></script>\n  <script src="/assets/courses.js' % V) if re.search(r'data-widget="(%s)"' % MORE, text) else js) + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
+              "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), tools(js, text) + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
+    if LANG["traces"]:
+        (ROOT / out / "steps").mkdir(exist_ok=True)
+        for f in (ROOT / out / "steps").glob("*.json"):
+            f.unlink()
+        for f in LANG["traces"]:
+            (ROOT / out / "steps" / f.name).write_bytes(f.read_bytes())
+    LANG["lang"] = ""
     return chapters
 
 

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project: word counter, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Part 1: words from a text.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/word-counter.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=12">
+</head>
+<body data-course="c" data-stop="word-counter">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="word-counter" class="now "></i><i data-stop="hash-table-in-c" class=""></i><i data-stop="finish-the-counter" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/undefined-behaviour.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/hash-table-in-c.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and a project</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Project: word counter</h1>
+<p class="lead">Time to put it all together. In three steps you build a program that reads a text and says which words appear most often. It's a small version of what search engines do, and it uses texts, structs, the heap and files.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Plan a program of several parts</li><li>Read words safely from a file</li><li>Clean up text</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-plan">The plan</a></li><li><a href="#step-1-next-word">Step 1: next_word</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-plan">The plan</h2>
+<ol class="steps"><li>Read the file word by word, without commas and points, in small letters.</li><li>Keep a count for each word, in a hash table.</li><li>Sort by count, and print the top ten.</li></ol>
+<p>And the interfaces, decided first:</p>
+<pre class="pycode">bool next_word(FILE *f, char *word, int size);   // step 1
+void count(Table *t, const char *word);          // step 2
+void report(const Table *t, int top);            // step 3</pre>
+<h2 id="step-1-next-word">Step 1: next_word</h2>
+<p>What's a word? We say: letters in a row. Everything else separates. The function skips what isn't a letter, then collects letters until something else comes.</p>
+<div class="widget"><h3>Words, one per line</h3><div class="py" data-key="word-counter-1"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdbool.h>\n#include <stdio.h>\n\n// Reads the next word in small letters. Returns false at the end of the file.\nbool next_word(FILE *f, char *word, int size) {\n    int c, n = 0;\n    while ((c = fgetc(f)) != EOF && !isalpha(c)) {\n    }\n    while (c != EOF && isalpha(c)) {\n        if (n < size - 1) {\n            word[n++] = tolower(c);\n        }\n        c = fgetc(f);\n    }\n    word[n] = '\\0';\n    return n > 0;\n}\n\nint main(void) {\n    FILE *f = fopen(\"text.txt\", \"r\");\n    if (f == NULL) return 1;\n    char word[32];\n    while (next_word(f, word, sizeof word)) {\n        printf(\"%s \", word);\n    }\n    printf(\"\\n\");\n    fclose(f);\n    return 0;\n}", "files": {"text.txt": "The sea is calm tonight.\nThe moon -- the sea... AND the wind!\n"}}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+// Reads the next word in small letters. Returns false at the end of the file.
+bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF &amp;&amp; !isalpha(c)) {
+    }
+    while (c != EOF &amp;&amp; isalpha(c)) {
+        if (n &lt; size - 1) {
+            word[n++] = tolower(c);
+        }
+        c = fgetc(f);
+    }
+    word[n] = &#x27;\0&#x27;;
+    return n &gt; 0;
+}
+
+int main(void) {
+    FILE *f = fopen(&quot;text.txt&quot;, &quot;r&quot;);
+    if (f == NULL) return 1;
+    char word[32];
+    while (next_word(f, word, sizeof word)) {
+        printf(&quot;%s &quot;, word);
+    }
+    printf(&quot;\n&quot;);
+    fclose(f);
+    return 0;
+}</pre></noscript></div></div>
+<p>Look at the details, since each of them prevents a mistake:</p>
+<ul><li><code>c</code> is an <code>int</code>, because <code>EOF</code> isn't a character.</li><li>A word that's too long is cut off at <code>size - 1</code>. It never writes past the end.</li><li>The function returns false when nothing was found, so the loop in <code>main</code> stays simple.</li></ul>
+<div class="check" data-a="1"><p><b>Quick check.</b> What happens with “don't”?</p><div class="opts"><button type="button">It's one word</button><button type="button">It becomes “don” and “t”</button><button type="button">It's skipped</button></div><p class="why" aria-live="polite" hidden>The apostrophe isn't a letter. The first exercise changes that.</p></div>
+<h2 id="your-turn">Your turn</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Apostrophes</h3><p>Change <code>next_word</code>, so that an apostrophe <i>inside</i> a word belongs to it: <code>don't</code> stays whole. At the beginning of a word it doesn't count. The file contains <code>I don't know 'him'</code>. It's fine if the last word comes out as <code>him'</code>.</p><div class="py" data-key="word-counter-2"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdbool.h>\n#include <stdio.h>\n\nbool next_word(FILE *f, char *word, int size) {\n    int c, n = 0;\n    while ((c = fgetc(f)) != EOF && !isalpha(c)) {\n    }\n    while (c != EOF && isalpha(c)) {\n        if (n < size - 1) {\n            word[n++] = tolower(c);\n        }\n        c = fgetc(f);\n    }\n    word[n] = '\\0';\n    return n > 0;\n}\n\nint main(void) {\n    FILE *f = fopen(\"text.txt\", \"r\");\n    if (f == NULL) return 1;\n    char word[32];\n    while (next_word(f, word, sizeof word)) {\n        printf(\"[%s]\", word);\n    }\n    printf(\"\\n\");\n    fclose(f);\n    return 0;\n}", "tests": "in: -> [i][don't][know][him", "files": {"text.txt": "I don't know 'him'\n"}}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF &amp;&amp; !isalpha(c)) {
+    }
+    while (c != EOF &amp;&amp; isalpha(c)) {
+        if (n &lt; size - 1) {
+            word[n++] = tolower(c);
+        }
+        c = fgetc(f);
+    }
+    word[n] = &#x27;\0&#x27;;
+    return n &gt; 0;
+}
+
+int main(void) {
+    FILE *f = fopen(&quot;text.txt&quot;, &quot;r&quot;);
+    if (f == NULL) return 1;
+    char word[32];
+    while (next_word(f, word, sizeof word)) {
+        printf(&quot;[%s]&quot;, word);
+    }
+    printf(&quot;\n&quot;);
+    fclose(f);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;ctype.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF &amp;&amp; !isalpha(c)) {
+    }
+    while (c != EOF &amp;&amp; (isalpha(c) || c == '\'')) {
+        if (n &lt; size - 1) {
+            word[n++] = tolower(c);
+        }
+        c = fgetc(f);
+    }
+    word[n] = '\0';
+    return n &gt; 0;
+}
+
+int main(void) {
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    char word[32];
+    while (next_word(f, word, sizeof word)) {
+        printf("[%s]", word);
+    }
+    printf("\n");
+    fclose(f);
+    return 0;
+}</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Longest word</h3><p>Write a program that prints the longest word of <code>text.txt</code> and its length, as in <code>tonight 7</code>. If there are several, take the first. <code>next_word</code> is given.</p><div class="py" data-key="word-counter-3"><script type="application/json">{"code": "#include <string.h>\n#include \"words.h\"\n\nint main(void) {\n\n    return 0;\n}", "tests": "in: => tonight 7", "files": {"text.txt": "The sea is calm tonight, the breeze sweeter.\n", "words.h": "#include <ctype.h>\n#include <stdbool.h>\n#include <stdio.h>\nstatic bool next_word(FILE *f, char *word, int size) {\n    int c, n = 0;\n    while ((c = fgetc(f)) != EOF && !isalpha(c)) {\n    }\n    while (c != EOF && isalpha(c)) {\n        if (n < size - 1) word[n++] = tolower(c);\n        c = fgetc(f);\n    }\n    word[n] = '\\0';\n    return n > 0;\n}\n"}}</script><noscript><pre>#include &lt;string.h&gt;
+#include &quot;words.h&quot;
+
+int main(void) {
+
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;string.h&gt;
+#include "words.h"
+
+int main(void) {
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    char word[32], best[32] = "";
+    while (next_word(f, word, sizeof word)) {
+        if (strlen(word) &gt; strlen(best)) {
+            strcpy(best, word);
+        }
+    }
+    fclose(f);
+    printf("%s %zu\n", best, strlen(best));
+    return 0;
+}</pre><p><code>strcpy</code> is safe here because both arrays have the same size.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Decide the interfaces first, then fill them</li><li>fgetc returns an int, so that EOF is different from every character</li><li>Cut off what's too long instead of overflowing</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/undefined-behaviour.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Undefined behaviour</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/hash-table-in-c.html"><span>Project: count them</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=12"></script>
+  <script src="/assets/course-widgets.js?v=12"></script>
+  <script src="/assets/courses.js?v=12"></script>
+  <script src="/assets/course-python.js?v=12"></script>
+</body>
+</html>

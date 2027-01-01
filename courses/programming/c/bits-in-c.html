@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Working with bits, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Switches, masks and shifts.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/bits-in-c.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=12">
+</head>
+<body data-course="c" data-stop="bits-in-c">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class="now "></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class=""></i><i data-stop="finish-the-counter" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/preprocessor.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/undefined-behaviour.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and a project</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Working with bits</h1>
+<p class="lead">In a washing machine a single byte can say whether the door is open, the pump is running and the water is hot. Each bit is a switch. C lets you work with single bits, and that's why it's the language of small devices.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read, set and clear a bit</li><li>Use masks and shifts</li><li>Know where you meet this in practice</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-six-operators">The six operators</a></li><li><a href="#a-switchboard-in-one-byte">A switchboard in one byte</a></li><li><a href="#parts-of-a-number">Parts of a number</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-six-operators">The six operators</h2>
+<div class="widget" data-widget="bitlab"><h3>Click the bits</h3></div>
+<div class="scroll"><table><thead><tr><th>Sign</th><th>Name</th><th>Good for</th></tr></thead><tbody><tr><td><code>&amp;</code></td><td>and</td><td>testing a bit, cutting out a part</td></tr><tr><td><code>&#124;</code></td><td>or</td><td>switching on</td></tr><tr><td><code>^</code></td><td>exclusive or</td><td>flipping</td></tr><tr><td><code>~</code></td><td>not</td><td>flipping all</td></tr><tr><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td>shift</td><td>moving to the right place</td></tr></tbody></table></div>
+<p>Don't mix them up with <code>&amp;&amp;</code> and <code>||</code>, which work with “true” and “false” as a whole: <code>6 &amp; 1</code> is 0, but <code>6 &amp;&amp; 1</code> is 1.</p>
+<h2 id="a-switchboard-in-one-byte">A switchboard in one byte</h2>
+<p><code>1 &lt;&lt; n</code> is a number with only bit n set. It's called a <b>mask</b>. Four short lines are all you need:</p>
+<div class="widget"><h3>Switch, test, clear, flip</h3><div class="py" data-key="bits-in-c-1"><script type="application/json">{"code": "#include <stdint.h>\n#include <stdio.h>\n\nenum { DOOR = 1 << 0, PUMP = 1 << 1, HEAT = 1 << 2 };\n\nint main(void) {\n    uint8_t state = 0;\n    state |= DOOR | HEAT;\n    printf(\"%d\\n\", state);\n    if (state & HEAT) printf(\"heating\\n\");\n    state &= ~HEAT;\n    state ^= PUMP;\n    printf(\"%d\\n\", state);\n    return 0;\n}", "steps": "9cfa5a19ba642ce6"}</script><noscript><pre>#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+enum { DOOR = 1 &lt;&lt; 0, PUMP = 1 &lt;&lt; 1, HEAT = 1 &lt;&lt; 2 };
+
+int main(void) {
+    uint8_t state = 0;
+    state |= DOOR | HEAT;
+    printf(&quot;%d\n&quot;, state);
+    if (state &amp; HEAT) printf(&quot;heating\n&quot;);
+    state &amp;= ~HEAT;
+    state ^= PUMP;
+    printf(&quot;%d\n&quot;, state);
+    return 0;
+}</pre></noscript></div></div>
+<div class="scroll"><table><thead><tr><th>Wish</th><th>Code</th></tr></thead><tbody><tr><td>switch on</td><td><code>state &#124;= MASK;</code></td></tr><tr><td>switch off</td><td><code>state &amp;= ~MASK;</code></td></tr><tr><td>flip</td><td><code>state ^= MASK;</code></td></tr><tr><td>is it on?</td><td><code>if (state &amp; MASK)</code></td></tr></tbody></table></div>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">#include &lt;stdio.h&gt;
+
+int main(void) {
+    unsigned x = 5;
+    x |= 1 &lt;&lt; 3;
+    x &amp;= ~1u;
+    printf("%u\n", x);
+}</pre><div class="opts"><button type="button">13</button><button type="button">12</button><button type="button">8</button><button type="button">4</button></div><p class="why" aria-live="polite" hidden>5 is 101. Bit 3 on: 1101, that's 13. Bit 0 off: 1100, that's 12.</p></div>
+<h2 id="parts-of-a-number">Parts of a number</h2>
+<p>A colour such as 0xFF8800 holds red, green and blue, with 8 bits each. Shift the part to the right edge, and cut it off with a mask:</p>
+<div class="widget"><h3>Take a colour apart</h3><div class="py" data-key="bits-in-c-2"><script type="application/json">{"code": "#include <stdio.h>\n\nint main(void) {\n    unsigned colour = 0xFF8800;\n    unsigned red = colour >> 16 & 0xFF;\n    unsigned green = colour >> 8 & 0xFF;\n    unsigned blue = colour & 0xFF;\n    printf(\"%u %u %u\\n\", red, green, blue);\n    printf(\"%06X\\n\", red << 16 | blue << 8 | green);\n    return 0;\n}", "steps": "9da78d784ec6e713"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int main(void) {
+    unsigned colour = 0xFF8800;
+    unsigned red = colour &gt;&gt; 16 &amp; 0xFF;
+    unsigned green = colour &gt;&gt; 8 &amp; 0xFF;
+    unsigned blue = colour &amp; 0xFF;
+    printf(&quot;%u %u %u\n&quot;, red, green, blue);
+    printf(&quot;%06X\n&quot;, red &lt;&lt; 16 | blue &lt;&lt; 8 | green);
+    return 0;
+}</pre></noscript></div></div>
+<p><code>%X</code> prints hexadecimal, and one digit is exactly four bits. That's why people who work with bits like it so much.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> How do you test quickly whether n is odd?</p><div class="opts"><button type="button"><code>n &gt;&gt; 1</code></button><button type="button"><code>n &amp; 1</code></button><button type="button"><code>n</button><button type="button">1</code></button></div><p class="why" aria-live="polite" hidden>The lowest bit is 1 for odd numbers.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Three warnings</span></summary><div><ul><li>Shift only <b>unsigned</b> numbers. <code>1 &lt;&lt; 31</code> doesn't fit into an int. Write <code>1u &lt;&lt; 31</code>.</li><li>Shifting by 32 or more bits of an int is undefined behaviour.</li><li><code>&amp;</code> binds more weakly than <code>==</code>. So <code>x &amp; 1 == 0</code> means <code>x &amp; (1 == 0)</code>. Put brackets: <code>(x &amp; 1) == 0</code>.</li></ul></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Is the bit on?</h3><p>Write <code>bool is_on(unsigned x, int n)</code>: is bit n of x set? The lowest bit is number 0.</p><div class="py" data-key="bits-in-c-3"><script type="application/json">{"code": "#include <stdbool.h>\n\nbool is_on(unsigned x, int n) {\n    return false;\n}", "tests": "is_on(5, 0)\n!is_on(5, 1)\nis_on(5, 2)\nis_on(0x80000000u, 31)"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+
+bool is_on(unsigned x, int n) {
+    return false;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdbool.h&gt;
+
+bool is_on(unsigned x, int n) {
+    return x &gt;&gt; n &amp; 1;
+}</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Count the ones</h3><p>Write <code>int ones(unsigned x)</code>, which counts the bits that are 1.</p><div class="py" data-key="bits-in-c-4"><script type="application/json">{"code": "int ones(unsigned x) {\n    return 0;\n}", "tests": "ones(0) == 0\nones(7) == 3\nones(0xFF) == 8\nones(0xFFFFFFFFu) == 32\nones(1024) == 1"}</script><noscript><pre>int ones(unsigned x) {
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int ones(unsigned x) {
+    int n = 0;
+    while (x != 0) {
+        n += x &amp; 1;
+        x &gt;&gt;= 1;
+    }
+    return n;
+}</pre><p>Even nicer: <code>x &amp;= x - 1</code> deletes the lowest 1. Then the loop runs only once for each 1.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>In binary</h3><p>Write <code>void binary(unsigned char x, char out[9])</code>, which writes the 8 bits as a text, so 5 becomes <code>00000101</code>.</p><div class="py" data-key="bits-in-c-5"><script type="application/json">{"code": "void binary(unsigned char x, char out[9]) {\n    out[0] = '\\0';\n}", "tests": "do: char t[9]; binary(5, t);\nt == \"00000101\"\ndo: binary(255, t);\nt == \"11111111\"\ndo: binary(0, t);\nt == \"00000000\""}</script><noscript><pre>void binary(unsigned char x, char out[9]) {
+    out[0] = &#x27;\0&#x27;;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">void binary(unsigned char x, char out[9]) {
+    for (int i = 0; i &lt; 8; i++) {
+        out[i] = x &gt;&gt; (7 - i) &amp; 1 ? '1' : '0';
+    }
+    out[8] = '\0';
+}</pre></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: A set of letters</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A set of letters</h3><p>An <code>unsigned</code> has 32 bits, and the alphabet 26 letters. Write <code>bool all_different(const char &#42;s)</code> for texts of small letters, without an array: note each letter you've seen as a bit.</p><div class="py" data-key="bits-in-c-6"><script type="application/json">{"code": "#include <stdbool.h>\n\nbool all_different(const char *s) {\n    return true;\n}", "tests": "all_different(\"world\")\n!all_different(\"hello\")\nall_different(\"\")\nall_different(\"abcdefghijklmnopqrstuvwxyz\")\n!all_different(\"zebraz\")\navoid: ["}</script><noscript><pre>#include &lt;stdbool.h&gt;
+
+bool all_different(const char *s) {
+    return true;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdbool.h&gt;
+
+bool all_different(const char *s) {
+    unsigned seen = 0;
+    for (; *s != '\0'; s++) {
+        unsigned bit = 1u &lt;&lt; (*s - 'a');
+        if (seen &amp; bit) return false;
+        seen |= bit;
+    }
+    return true;
+}</pre></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>1u << n is a mask for bit n</li><li>on with OR, off with AND NOT, flip with XOR, test with AND</li><li>Shift and mask cut parts out of a number</li><li>Use unsigned types for bits</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/preprocessor.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The preprocessor</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/undefined-behaviour.html"><span>Undefined behaviour</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=12"></script>
+  <script src="/assets/course-widgets.js?v=12"></script>
+  <script src="/assets/course-widgets-3.js?v=12"></script>
+  <script src="/assets/courses.js?v=12"></script>
+  <script src="/assets/course-python.js?v=12"></script>
+</body>
+</html>

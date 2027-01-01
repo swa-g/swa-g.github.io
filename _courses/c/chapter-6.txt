@@ -1,0 +1,825 @@
+# Structs, files, larger programs
+=== structs-in-c | Structs | Build your own types | 35+10 | box
+A point has an x and a y. A student has a name and a grade. With `struct` you put such parts together and get a new type, as large and as useful as you need it.
+
+[[goals: Define a struct and use its parts | Hand structs to functions, by value and by address | Tell . from ->]]
+
+## Define and use
+[[run Two points]]
+#include <stdio.h>
+
+struct point {
+    double x, y;
+};
+
+int main(void) {
+    struct point a = {1, 2};
+    struct point b = a;
+    b.x = 10;
+    printf("a: %g %g\n", a.x, a.y);
+    printf("b: %g %g\n", b.x, b.y);
+    return 0;
+}
+[[/run]]
+
+- The definition ends with `};`. The semicolon is easy to forget, and the error message then points to the next line.
+- `a.x` is the part x of a.
+- `b = a` copies all parts. That's different from arrays, where `=` isn't allowed.
+
+You can also name the parts: `struct point a = {.x = 1, .y = 2};`. Parts that aren't named become 0.
+
+## A shorter name
+`struct point` is long. `typedef` gives a type another name:
+
+[[run With typedef]]
+#include <stdio.h>
+
+typedef struct {
+    char name[20];
+    int grade;
+} Student;
+
+int main(void) {
+    Student class[] = {{"Ana", 9}, {"Bor", 7}, {"Christina", 10}};
+    int n = sizeof class / sizeof class[0];
+    int sum = 0;
+    for (int i = 0; i < n; i++) {
+        sum += class[i].grade;
+    }
+    printf("%s has %d, the average is %.1f\n", class[0].name, class[0].grade, (double)sum / n);
+    return 0;
+}
+[[/run]]
+
+An array of structs is the simplest table: each row a struct, each column a part.
+
+## Structs and functions
+A struct is copied when you hand it over, like an int. For a small one that's fine. If the function should change it, or if it's large, give the address. Then `.` becomes `->`:
+
+[[run By value and by address]]
+#include <math.h>
+#include <stdio.h>
+
+typedef struct {
+    double x, y;
+} Point;
+
+double distance(Point a, Point b) {
+    return sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+}
+
+void move(Point *p, double dx, double dy) {
+    p->x += dx;
+    p->y += dy;
+}
+
+int main(void) {
+    Point a = {0, 0}, b = {3, 4};
+    printf("%g\n", distance(a, b));
+    move(&a, 3, 0);
+    printf("%g\n", distance(a, b));
+    return 0;
+}
+[[/run]]
+
+`p->x` is short for `(*p).x`: follow the arrow, then take the part x. Rule of thumb: **a dot for the thing itself, an arrow for a pointer to it.**
+
+[[check: `Student *s = &class[1];` How do you get the grade? || `s.grade` | *`s->grade` | `*s.grade` || s is a pointer. And `*s.grade` would mean `*(s.grade)`, because the dot binds more strongly.]]
+
+[[predict]]
+#include <stdio.h>
+
+typedef struct { int n; } Box;
+
+void a(Box b) { b.n++; }
+void c(Box *b) { b->n++; }
+
+int main(void) {
+    Box x = {5};
+    a(x);
+    c(&x);
+    c(&x);
+    printf("%d\n", x.n);
+}
+[[opts]]
+5 | 6 | *7 | 8 || a changes only a copy. c follows the address, twice.
+[[/predict]]
+
+[[deep enum: names for numbers]]
+For a handful of fixed choices, `enum` gives readable names. Inside they're ints from 0 up.
+
+[[run Days]]
+#include <stdio.h>
+
+typedef enum { RED, YELLOW, GREEN } Light;
+
+Light next(Light l) {
+    return l == GREEN ? RED : l + 1;
+}
+
+int main(void) {
+    Light l = RED;
+    for (int i = 0; i < 4; i++) {
+        printf("%d ", l);
+        l = next(l);
+    }
+    printf("\n");
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Holes inside a struct]]
+An int likes to lie at an address that's a multiple of 4, and a double at one of 8. So the compiler leaves gaps. The order of the parts decides how many. Move them and watch:
+
+[[widget structpad | From 24 bytes to 16]]
+
+With millions of structs this makes a real difference. Sort the parts from large to small, and little is wasted.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A rectangle]]
+Define a type `Rect` with the doubles `width` and `height`, and write `double area(Rect r)` and `void scale(Rect *r, double factor)`, which multiplies both sides.
+[[start]]
+typedef struct {
+
+} Rect;
+[[tests]]
+do: Rect r = {3, 4};
+area(r) == 12.0
+do: scale(&r, 2);
+r.width == 6.0
+area(r) == 48.0
+[[sol]]
+typedef struct {
+    double width, height;
+} Rect;
+
+double area(Rect r) {
+    return r.width * r.height;
+}
+
+void scale(Rect *r, double factor) {
+    r->width *= factor;
+    r->height *= factor;
+}
+[[/try]]
+
+[[try Core | The best student]]
+Write `const Student *best(const Student s[], int n)`, which returns the address of the student with the highest grade, or `NULL` if n is 0.
+[[start]]
+#include <stddef.h>
+
+typedef struct {
+    char name[20];
+    int grade;
+} Student;
+
+const Student *best(const Student s[], int n) {
+    return NULL;
+}
+[[tests]]
+do: Student c[] = {{"Ana", 9}, {"Bor", 7}, {"Christina", 10}};
+best(c, 3) == &c[2]
+best(c, 2)->grade == 9
+best(c, 1) == c
+best(c, 0) == NULL
+[[sol]]
+#include <stddef.h>
+
+typedef struct {
+    char name[20];
+    int grade;
+} Student;
+
+const Student *best(const Student s[], int n) {
+    const Student *top = NULL;
+    for (int i = 0; i < n; i++) {
+        if (top == NULL || s[i].grade > top->grade) {
+            top = &s[i];
+        }
+    }
+    return top;
+}
+---
+An address instead of a copy: the caller can look at all parts, and nothing large is copied.
+[[/try]]
+
+[[try Challenge | Fractions]]
+Write `Fraction add(Fraction a, Fraction b)` for fractions with the ints `num` and `den`. The result must be reduced: 1/6 + 1/3 = 1/2.
+[[start]]
+typedef struct {
+    int num, den;
+} Fraction;
+
+Fraction add(Fraction a, Fraction b) {
+    return a;
+}
+[[tests]]
+do: Fraction r = add((Fraction){1, 6}, (Fraction){1, 3});
+r.num == 1
+r.den == 2
+do: r = add((Fraction){1, 2}, (Fraction){2, 3});
+r.num == 7
+r.den == 6
+[[sol]]
+typedef struct {
+    int num, den;
+} Fraction;
+
+int gcd(int a, int b) {
+    while (b != 0) {
+        int rest = a % b;
+        a = b;
+        b = rest;
+    }
+    return a;
+}
+
+Fraction add(Fraction a, Fraction b) {
+    Fraction r = {a.num * b.den + b.num * a.den, a.den * b.den};
+    int g = gcd(r.num, r.den);
+    r.num /= g;
+    r.den /= g;
+    return r;
+}
+---
+`(Fraction){1, 6}` in the tests makes a struct on the spot, without a variable.
+[[/try]]
+
+[[sum: A struct puts parts together into a new type | = copies all parts | A dot for the thing, -> for a pointer to it | Give the address if the function changes it or if it's large]]
+=== linked-list-in-c | A linked list | Structs that point to structs | 40+15 | loop
+A struct can contain a pointer to another struct of the same kind. With that, chains, trees and networks become possible. We build the classic one: the linked list. If you know it from Data Structures, you'll now see what really happens in memory.
+
+[[goals: Build and walk through a linked list | Free it completely | Change pointers in the right order]]
+
+## Nodes with arrows
+[[run Three nodes]]
+#include <stdio.h>
+#include <stdlib.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *push(struct node *head, int value) {
+    struct node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    n->value = value;
+    n->next = head;
+    return n;
+}
+
+int main(void) {
+    struct node *list = NULL;
+    list = push(list, 3);
+    list = push(list, 2);
+    list = push(list, 1);
+    for (struct node *p = list; p != NULL; p = p->next) {
+        printf("%d ", p->value);
+    }
+    printf("\n");
+    while (list != NULL) {
+        struct node *next = list->next;
+        free(list);
+        list = next;
+    }
+    return 0;
+}
+[[/run]]
+
+Step through the whole program, slowly. It contains nearly everything from the last three chapters.
+
+- **The list is a pointer to its first node.** An empty list is `NULL`.
+- `push` makes a new node on the heap and puts it at the front. The caller must keep the new front.
+- **Walking**: start at the front, and follow `next` until `NULL`. You'll write this for loop again and again.
+- **Freeing**: first remember `next`, then free. After `free(list)`, `list->next` would be a look into memory that's gone.
+
+[[check: What happens with just `free(list)` instead of the loop? || Everything is freed | *Only the first node is freed, and the others are lost | An error || free knows nothing about your arrows. One free per malloc.]]
+
+## Delete a node
+To take a node out, the arrow *before* it must lead past it. For the first node there's no “before”, and so it's a special case. Good order: find it, lead the arrow past it, free it.
+
+[[run Remove a value]]
+#include <stdio.h>
+#include <stdlib.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *removed(struct node *head, int value) {
+    struct node *before = NULL, *p = head;
+    while (p != NULL && p->value != value) {
+        before = p;
+        p = p->next;
+    }
+    if (p == NULL) return head;
+    if (before == NULL) head = p->next;
+    else before->next = p->next;
+    free(p);
+    return head;
+}
+
+int main(void) {
+    struct node *c = malloc(sizeof *c), *b = malloc(sizeof *b), *a = malloc(sizeof *a);
+    *c = (struct node){3, NULL};
+    *b = (struct node){2, c};
+    *a = (struct node){1, b};
+    a = removed(a, 2);
+    printf("%d %d\n", a->value, a->next->value);
+    a = removed(a, 1);
+    printf("%d\n", a->value);
+    free(a);
+    return 0;
+}
+[[/run]]
+
+[[deep A pointer to a pointer]]
+The special case for the first node disappears if you don't remember the *node* before, but the *arrow* that leads to the current node. That's a `struct node **`.
+
+[[run Without a special case]]
+#include <stdio.h>
+#include <stdlib.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+void drop(struct node **link, int value) {
+    while (*link != NULL && (*link)->value != value) {
+        link = &(*link)->next;
+    }
+    struct node *p = *link;
+    if (p != NULL) {
+        *link = p->next;
+        free(p);
+    }
+}
+
+int main(void) {
+    struct node *b = malloc(sizeof *b), *list = malloc(sizeof *list);
+    *b = (struct node){2, NULL};
+    *list = (struct node){1, b};
+    drop(&list, 1);
+    printf("%d\n", list->value);
+    drop(&list, 2);
+    printf("%s\n", list == NULL ? "empty" : "not empty");
+    return 0;
+}
+[[/run]]
+
+At first `link` is the address of `list` itself, later the address of some `next`. Both are arrows, and both are treated alike. Linus Torvalds, who started Linux, likes to use this example to show what good taste in code means.
+[[/deep]]
+
+[[deep List or array?]]
+In nearly all real programs the array wins, even for inserting in the middle of a few thousand items. Its items lie side by side, and the processor loves that. Each step in a list goes to a new place in memory. Take a list when you have many pointers to single nodes and want to take them out without searching.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | How long is it?]]
+Write `int length(const struct node *head)`.
+[[start]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+int length(const struct node *head) {
+    return 0;
+}
+[[tests]]
+do: struct node c = {3, NULL}, b = {2, &c}, a = {1, &b};
+length(&a) == 3
+length(&c) == 1
+length(NULL) == 0
+[[sol]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+int length(const struct node *head) {
+    int n = 0;
+    for (; head != NULL; head = head->next) n++;
+    return n;
+}
+[[/try]]
+
+[[try Core | At the end]]
+Write `struct node *append(struct node *head, int value)`, which adds a new node at the end and returns the front of the list. An empty list must work, too.
+[[start]]
+#include <stdlib.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *append(struct node *head, int value) {
+    return head;
+}
+[[tests]]
+do: struct node *l = append(NULL, 1); l = append(l, 2); l = append(l, 3);
+l != NULL
+l->value == 1
+l->next->value == 2
+l->next->next->value == 3
+l->next->next->next == NULL
+[[sol]]
+#include <stdlib.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *append(struct node *head, int value) {
+    struct node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    n->value = value;
+    n->next = NULL;
+    if (head == NULL) return n;
+    struct node *p = head;
+    while (p->next != NULL) p = p->next;
+    p->next = n;
+    return head;
+}
+---
+Here the loop stops *at* the last node, not behind it. That's why its condition is `p->next != NULL`.
+[[/try]]
+
+[[try Challenge | Turn it around]]
+Write `struct node *reversed(struct node *head)`, which turns all arrows around, without new nodes. You need three pointers: what's done, the current node, and the rest.
+[[start]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *reversed(struct node *head) {
+    return head;
+}
+[[tests]]
+do: struct node c = {3, NULL}, b = {2, &c}, a = {1, &b}; struct node *r = reversed(&a);
+r == &c
+r->next == &b
+r->next->next == &a
+a.next == NULL
+reversed(NULL) == NULL
+avoid: malloc
+[[sol]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *reversed(struct node *head) {
+    struct node *done = NULL;
+    while (head != NULL) {
+        struct node *rest = head->next;
+        head->next = done;
+        done = head;
+        head = rest;
+    }
+    return done;
+}
+---
+Save the rest before you turn the arrow. That's the whole secret, and a favourite question in job interviews.
+[[/try]]
+
+[[sum: A node holds a value and a pointer to the next node | The list is the pointer to its first node, NULL is the empty list | To free: remember next, then free | To delete: lead the arrow before it past it]]
+=== files-in-c | Files | Keep data | 30+10 | disk
+What a program knows is gone when it ends, unless it writes it down. Files in C work with functions you nearly know already: `fprintf`, `fscanf` and `fgets`.
+
+[[goals: Open, read, write and close a file | React when a file can't be opened | Read a file line by line]]
+
+## Write
+[[run A shopping list | nosteps]]
+#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("shopping.txt", "w");
+    if (f == NULL) {
+        printf("I can't write the file.\n");
+        return 1;
+    }
+    fprintf(f, "bread %d\n", 1);
+    fprintf(f, "apples %d\n", 6);
+    fclose(f);
+    printf("saved\n");
+    return 0;
+}
+[[/run]]
+
+`fopen` gives a pointer to a `FILE`, or `NULL` if it didn't work. Then you use it like `printf`, with the file in front. `fclose` writes the rest and ends it. Only then is everything really saved. Here in the course the file exists only in your browser's memory, and you see it under the output.
+
+| Mode | Meaning
+| `"r"` | read. The file must exist
+| `"w"` | write. **Old content is deleted**
+| `"a"` | append at the end
+| `"rb"`, `"wb"` | the same for data that isn't text
+
+## Read
+[[run Add up the numbers]]
+[[file shopping.txt]]
+bread 1
+apples 6
+eggs 10
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("shopping.txt", "r");
+    if (f == NULL) {
+        printf("There's no such file.\n");
+        return 1;
+    }
+    char what[30];
+    int n, sum = 0;
+    while (fscanf(f, "%29s %d", what, &n) == 2) {
+        printf("%3d x %s\n", n, what);
+        sum += n;
+    }
+    fclose(f);
+    printf("%d things\n", sum);
+    return 0;
+}
+[[/run]]
+
+The loop reads as long as both values arrive. `%29s` takes one word of at most 29 letters, so `what` can't overflow. Change the name of the file in `fopen`, and see how the program reacts.
+
+[[check: A file with important data exists. What does `fopen(name, "w")` do? || Opens it at the end | *Empties it at once | Asks first || Even if you write nothing afterwards.]]
+
+## Line by line
+If a line can contain spaces, `fgets` is right. It returns `NULL` at the end of the file.
+
+[[run Number the lines]]
+[[file poem.txt]]
+A small program
+opens a file
+and closes it.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("poem.txt", "r");
+    if (f == NULL) return 1;
+    char line[100];
+    int n = 0;
+    while (fgets(line, sizeof line, f) != NULL) {
+        n++;
+        printf("%2d: %s", n, line);
+    }
+    fclose(f);
+    return 0;
+}
+[[/run]]
+
+[[deep stdin, stdout, stderr and bytes]]
+The keyboard and the screen are files, too: `stdin` and `stdout`. So `printf(…)` is `fprintf(stdout, …)`. There's also `stderr` for error messages, which stay visible even if the output is sent to a file with `./main > result.txt`.
+
+`fwrite` and `fread` copy bytes straight from memory and back. A whole array of structs is saved in one call. That's fast, but the file is readable only for a program that lays out its structs in the same way.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Count the lines]]
+Write a program that prints how many lines `data.txt` has.
+[[file data.txt]]
+one
+two
+
+four
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+
+    return 0;
+}
+[[tests]]
+in: => 4
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("data.txt", "r");
+    if (f == NULL) return 1;
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF) {
+        if (c == '\n') n++;
+    }
+    fclose(f);
+    printf("%d\n", n);
+    return 0;
+}
+---
+`fgetc` reads a single character and returns `EOF` at the end. `EOF` isn't a character, so `c` must be an int.
+[[/try]]
+
+[[try Core | Average grade]]
+In `grades.txt` each line has a name and a grade. Print the best name and the average with two digits, as in `best: Mia, average: 8.25`.
+[[file grades.txt]]
+Ana 9
+Bor 6
+Mia 10
+Jan 8
+[[start]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+
+    return 0;
+}
+[[tests]]
+in: => best: Mia, average: 8.25
+[[sol]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    FILE *f = fopen("grades.txt", "r");
+    if (f == NULL) return 1;
+    char name[30], best[30] = "";
+    int grade, top = -1, sum = 0, n = 0;
+    while (fscanf(f, "%29s %d", name, &grade) == 2) {
+        if (grade > top) {
+            top = grade;
+            strcpy(best, name);
+        }
+        sum += grade;
+        n++;
+    }
+    fclose(f);
+    if (n > 0) printf("best: %s, average: %.2f\n", best, (double)sum / n);
+    return 0;
+}
+---
+`best = name` wouldn't compile, as both are arrays. The text must be copied.
+[[/try]]
+
+[[sum: fopen gives a FILE pointer or NULL, so check it | "w" deletes the old content | Read with fscanf or fgets until nothing comes | fclose at the end, always]]
+=== many-files | Programs of many files | Headers, linking, make | 35+10 | layers
+A program with 5,000 lines in one file is no fun. C splits it into modules: a **source file** with the functions, and a **header** that announces them. With that you also know what all the `#include` lines at the top are for.
+
+[[goals: Split a program into .c and .h | Explain an include guard | Build a program on your own computer, with make]]
+
+## Two files and a header
+[[run Three files, one program | nosteps]]
+[[file shapes.h]]
+#ifndef SHAPES_H
+#define SHAPES_H
+
+double circle_area(double radius);
+double square_area(double side);
+
+#endif
+[[file shapes.c]]
+#include "shapes.h"
+
+static const double PI = 3.14159265358979;
+
+double circle_area(double radius) {
+    return PI * radius * radius;
+}
+
+double square_area(double side) {
+    return side * side;
+}
+[[start]]
+#include <stdio.h>
+#include "shapes.h"
+
+int main(void) {
+    printf("%.2f\n", circle_area(1));
+    printf("%.2f\n", square_area(3));
+    return 0;
+}
+[[/run]]
+
+- `shapes.h` contains the **prototypes**, so what others may use.
+- `shapes.c` contains the **functions**. It includes its own header, so the compiler checks that both agree.
+- `main.c` includes the header. `"…"` looks in your own folder, `<…>` among the system's headers.
+- `static` outside a function means: only for this file. So `PI` stays private.
+
+Each `.c` file is compiled on its own. Then the linker puts them together. If a function is announced but nobody wrote it, the *linker* complains:
+
+[[run Announced, but never written | error]]
+#include <stdio.h>
+
+double triangle_area(double base, double height);
+
+int main(void) {
+    printf("%g\n", triangle_area(3, 4));
+    return 0;
+}
+[[/run]]
+
+## The guard at the door
+`#include` copies the whole text of the header in. If two headers include the same third one, its content would appear twice, and a struct defined twice is an error. The three lines `#ifndef`, `#define` and `#endif` prevent that: the second time, `SHAPES_H` already exists, and everything up to `#endif` is skipped. Many people write `#pragma once` instead, which nearly every compiler knows.
+
+[[check: What belongs in a header? || Everything | *Prototypes, types and constants, but no function bodies | Only comments || A body in a header would be in every file that includes it, and the linker would find the function several times.]]
+
+## On your own computer
+1. Install a compiler. **Linux**: `sudo apt install build-essential`. **Mac**: `xcode-select --install`. **Windows**: install WSL (Ubuntu inside Windows), and then do as on Linux.
+2. Build and run:
+
+[[code plain]]
+gcc -Wall -Wextra -g main.c shapes.c -o shapes -lm
+./shapes
+[[/code]]
+
+`-g` adds information for the debugger, `-lm` links the mathematics functions. For the finished version you add `-O2`, so the compiler makes the program fast.
+
+## make
+With many files you don't want to compile all of them after every change. `make` looks at the dates and builds only what's needed. The rules are in a file named `Makefile`:
+
+[[code plain]]
+CC = gcc
+CFLAGS = -Wall -Wextra -g
+
+shapes: main.o shapes.o
+	$(CC) main.o shapes.o -o shapes -lm
+
+main.o: main.c shapes.h
+shapes.o: shapes.c shapes.h
+
+clean:
+	rm -f shapes *.o
+[[/code]]
+
+Read `shapes: main.o shapes.o` as “shapes needs these two files”, and the indented line as “and this is how it's made”. That line must begin with a real tab, not with spaces. Then `make` is enough, and `make clean` tidies up.
+
+[[deep The debugger]]
+What **Step through** shows here, `gdb ./shapes` does on your computer (on a Mac, `lldb`): `break main` stops at main, `run` starts, `next` goes one line on, `step` goes into a function, `print x` shows a variable, and `backtrace` lists the calls. After a crash, `backtrace` tells you at once where it happened. VS Code and CLion offer the same with buttons.
+[[/deep]]
+
+## Exercises
+[[try Core | Fill in the module]]
+`counter.h` is given, and `main` uses it. Here you write what would be in `counter.c`. The counter itself is a variable that only this file can see.
+[[file counter.h]]
+#ifndef COUNTER_H
+#define COUNTER_H
+void counter_reset(void);
+void counter_add(int n);
+int counter_value(void);
+#endif
+[[start]]
+#include "counter.h"
+
+[[tests]]
+do: counter_reset(); counter_add(3); counter_add(4);
+counter_value() == 7
+do: counter_reset();
+counter_value() == 0
+uses: static
+[[sol]]
+#include "counter.h"
+
+static int value = 0;
+
+void counter_reset(void) {
+    value = 0;
+}
+
+void counter_add(int n) {
+    value += n;
+}
+
+int counter_value(void) {
+    return value;
+}
+---
+Outside, nobody can reach `value` except through the three functions. That's how C hides things, without classes.
+[[/try]]
+
+[[ex Core]]Which tool complains, and about what? a) `printf("%d\n", x);` without a variable x. b) `#include "shape.h"`, but the file is called `shapes.h`. c) `shapes.c` was forgotten in the gcc command.[[sol]]a) The compiler: undeclared identifier. b) The preprocessor: file not found. c) The linker: undefined reference to `circle_area`.[[/ex]]
+
+[[sum: Headers announce, .c files contain the code | An include guard keeps a header from being read twice | static outside functions makes something private to its file | make builds only what has changed]]
+=== checkpoint-6 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Your own types, chains in memory, files on the disk, and programs of many parts. These are the tools for real projects.
+
+[[quiz]]
+What does `b = a` do for two structs of the same type? || Gives an error | Copies the address | *Copies all parts | Compares them || Unlike arrays, structs can be assigned.
+p is a pointer to a struct. How do you reach the part `age`? || `p.age` | *`p->age` | `p[age]` | `&p.age` || Short for (*p).age.
+What's an empty linked list? || A node with the value 0 | *The pointer NULL | An error | A list of length 1 || The list is the pointer to its first node.
+In which order do you free a list? || free(list) is enough | *Remember next, free the node, go on | From the back to the front, always | The order doesn't matter || After the free you can't read next any more.
+What does fopen return if the file doesn't exist, in mode "r"? || An empty file | It ends the program | *NULL | 0 bytes || Check it before you read.
+Which mode adds at the end? || "w" | *"a" | "r" | "e" || "w" would delete the old content.
+What belongs in a header file? || Function bodies | *Prototypes and types | main | The Makefile || The bodies are in the .c file.
+What's an include guard for? || Against viruses | *So that a header isn't read twice in one file | For speed | For private functions || The second time, its content is skipped.
++ Why can `sizeof` a struct be more than the sum of its parts? || It counts the name | *Gaps keep the parts at suitable addresses | A mistake | Because of the pointers || The order of the parts decides how many.
++ “undefined reference to foo”: who says that, and why? || The compiler, a typing mistake | *The linker, because foo was announced but not found | The program, while running | make, as the tab is missing || Often a .c file is missing in the command.
+[[/quiz]]

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stack and heap, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Two kinds of memory.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/stack-and-heap.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=12">
+</head>
+<body data-course="c" data-stop="stack-and-heap">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class="now "></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/checkpoint-4.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/memory-bugs.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Memory by hand</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Stack and heap</h1>
+<p class="lead">Until now every variable appeared by itself and disappeared by itself. That's the <b>stack</b>. But what if you learn only while the program runs how much you need? Or if something should outlive its function? For that there's the <b>heap</b>, and there <i>you</i> are in charge.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Tell the stack from the heap</li><li>Take memory with malloc and give it back with free</li><li>Find a memory leak</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-areas">Two areas</a></li><li><a href="#malloc-and-free">malloc and free</a></li><li><a href="#alive-after-the-function">Alive after the function</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="two-areas">Two areas</h2>
+<div class="scroll"><table><thead><tr><th></th><th>Stack</th><th>Heap</th></tr></thead><tbody><tr><td>What's there</td><td>local variables, parameters</td><td>what you ask for with <code>malloc</code></td></tr><tr><td>How long</td><td>until the function ends</td><td>until you call <code>free</code></td></tr><tr><td>Size</td><td>fixed when compiling, a few MB in all</td><td>as you like, at any time</td></tr><tr><td>Cost</td><td>nearly nothing</td><td>a little search</td></tr></tbody></table></div>
+<div class="widget" data-widget="stackheap"><h3>Call, take, return, lose</h3></div>
+<p>Try this: call <code>work()</code>, take memory there, and return <i>without</i> the pointer. The block stays, and nobody can reach it any more.</p>
+<h2 id="malloc-and-free">malloc and free</h2>
+<div class="widget"><h3>As many as you like</h3><div class="py" data-key="stack-and-heap-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 4;\n    int *a = malloc(n * sizeof *a);\n    if (a == NULL) {\n        printf(\"No memory left.\\n\");\n        return 1;\n    }\n    for (int i = 0; i < n; i++) {\n        a[i] = i * i;\n    }\n    printf(\"%d %d %d %d\\n\", a[0], a[1], a[2], a[3]);\n    free(a);\n    return 0;\n}", "steps": "a5792d5470fcbb18"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int n = 4;
+    int *a = malloc(n * sizeof *a);
+    if (a == NULL) {
+        printf(&quot;No memory left.\n&quot;);
+        return 1;
+    }
+    for (int i = 0; i &lt; n; i++) {
+        a[i] = i * i;
+    }
+    printf(&quot;%d %d %d %d\n&quot;, a[0], a[1], a[2], a[3]);
+    free(a);
+    return 0;
+}</pre></noscript></div></div>
+<p>Step through it. The pointer <code>a</code> is on the stack, and the four boxes on the heap. Right after <code>malloc</code> they hold <code>?</code>: nobody has filled them.</p>
+<ul><li><code>malloc(bytes)</code> returns the address of a block, or <code>NULL</code> if there's none.</li><li><code>n &#42; sizeof &#42;a</code> is the number of items times the size of one. This form stays right even if you change the type of <code>a</code> later.</li><li><code>free(a)</code> gives the block back. One malloc, one free, always.</li></ul>
+<p>After a run, the course tells you whether everything was freed. Comment out the line with <code>free</code> and run again.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What does <code>malloc(10)</code> give you?</p><div class="opts"><button type="button">10 ints</button><button type="button">10 bytes</button><button type="button">10 zeros</button></div><p class="why" aria-live="polite" hidden>It counts bytes and knows nothing about types. The content is by chance. If you want zeros, use calloc.</p></div>
+<h2 id="alive-after-the-function">Alive after the function</h2>
+<p>Here's what wasn't possible with a local array:</p>
+<div class="widget"><h3>A function makes an array</h3><div class="py" data-key="stack-and-heap-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint *numbers(int from, int to) {\n    int n = to - from + 1;\n    int *a = malloc(n * sizeof *a);\n    if (a == NULL) return NULL;\n    for (int i = 0; i < n; i++) {\n        a[i] = from + i;\n    }\n    return a;\n}\n\nint main(void) {\n    int *v = numbers(5, 8);\n    if (v != NULL) {\n        printf(\"%d … %d\\n\", v[0], v[3]);\n    }\n    free(v);\n    return 0;\n}", "steps": "c73d644f69780836"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int *numbers(int from, int to) {
+    int n = to - from + 1;
+    int *a = malloc(n * sizeof *a);
+    if (a == NULL) return NULL;
+    for (int i = 0; i &lt; n; i++) {
+        a[i] = from + i;
+    }
+    return a;
+}
+
+int main(void) {
+    int *v = numbers(5, 8);
+    if (v != NULL) {
+        printf(&quot;%d … %d\n&quot;, v[0], v[3]);
+    }
+    free(v);
+    return 0;
+}</pre></noscript></div></div>
+<p>The block belongs to whoever has the pointer. So write next to such a function who must free it: “The caller has to call free.”</p>
+<div class="myth"><p><b>Common mistake:</b> “After free(p), p is NULL.”</p><p>p still holds the old address. Only the place behind it is no longer yours. Some people write <code>p = NULL;</code> after every free, so a mistake shows up at once.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> calloc and realloc</span></summary><div><ul><li><code>calloc(n, size)</code> takes memory for n items and fills it with zeros.</li><li><code>realloc(p, bytes)</code> makes a block larger or smaller. It may have to move the content to another place, and then it returns a <b>new</b> address. The old one is invalid. We'll need it in two lessons.</li></ul>
+<p>Why not simply put everything on the stack? It's small, often 8 MB, and a local array of ten million ints crashes the program. And why not everything on the heap? Each malloc costs time, and each needs its free.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>n zeros</h3><p>Write <code>int &#42;zeros(int n)</code>, which returns a new array of n zeros from the heap. If there's no memory, it returns <code>NULL</code>.</p><div class="py" data-key="stack-and-heap-3"><script type="application/json">{"code": "#include <stdlib.h>\n\nint *zeros(int n) {\n    int a[100] = {0};\n    return NULL;\n}", "tests": "do: int *a = zeros(5);\na != NULL\na[0] == 0\na[4] == 0\ndo: a[4] = 7;\na[4] == 7\ndo: free(a);"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+int *zeros(int n) {
+    int a[100] = {0};
+    return NULL;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdlib.h&gt;
+
+int *zeros(int n) {
+    return calloc(n, sizeof(int));
+}</pre><p>With malloc and a loop it's right, too.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>A copy of a text</h3><p>Write <code>char &#42;copy(const char &#42;s)</code>, which returns a copy on the heap. Don't forget the byte for the end mark.</p><div class="py" data-key="stack-and-heap-4"><script type="application/json">{"code": "#include <stdlib.h>\n#include <string.h>\n\nchar *copy(const char *s) {\n    return NULL;\n}", "tests": "do: const char *t = \"garden\"; char *c = copy(t);\nc != NULL\nc == \"garden\"\nc != t\ndo: c[0] = 'w'; free(c); char *e = copy(\"\");\ne == \"\"\ndo: free(e);\navoid: strdup"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+char *copy(const char *s) {
+    return NULL;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+char *copy(const char *s) {
+    char *c = malloc(strlen(s) + 1);
+    if (c != NULL) strcpy(c, s);
+    return c;
+}</pre><p><code>strcpy</code> is safe here, because you've just calculated the right size. The library's <code>strdup</code> does the same.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Close the leak</h3><p>This program forgets to free something. Find it. The last test checks the memory.</p><div class="py" data-key="stack-and-heap-5"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    for (int round = 1; round <= 3; round++) {\n        int *a = malloc(round * sizeof *a);\n        for (int i = 0; i < round; i++) a[i] = round;\n        printf(\"%d\\n\", a[round - 1]);\n    }\n    return 0;\n}", "tests": "in: => 1\\n2\\n3\nmemory"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    for (int round = 1; round &lt;= 3; round++) {
+        int *a = malloc(round * sizeof *a);
+        for (int i = 0; i &lt; round; i++) a[i] = round;
+        printf(&quot;%d\n&quot;, a[round - 1]);
+    }
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    for (int round = 1; round &lt;= 3; round++) {
+        int *a = malloc(round * sizeof *a);
+        for (int i = 0; i &lt; round; i++) a[i] = round;
+        printf("%d\n", a[round - 1]);
+        free(a);
+    }
+    return 0;
+}</pre><p>The free must be inside the loop. After it, <code>a</code> no longer exists, and three blocks would be lost.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>The stack cleans up by itself, the heap doesn't</li><li>malloc gives bytes, or NULL</li><li>Each malloc needs exactly one free</li><li>A block that nobody can reach is a leak</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/checkpoint-4.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/memory-bugs.html"><span>The classic mistakes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=12"></script>
+  <script src="/assets/course-widgets.js?v=12"></script>
+  <script src="/assets/course-widgets-3.js?v=12"></script>
+  <script src="/assets/courses.js?v=12"></script>
+  <script src="/assets/course-python.js?v=12"></script>
+</body>
+</html>

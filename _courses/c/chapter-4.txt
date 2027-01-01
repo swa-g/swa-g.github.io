@@ -1,0 +1,582 @@
+# Pointers
+=== addresses | Addresses | Where things live | 35+10 | map
+Every byte in memory has a number, like the houses in a long street. That number is its **address**. A **pointer** is a variable that holds an address. That's all there is to it. The rest is practice, and the pictures below help.
+
+[[goals: Say what `&` and `*` do | Draw a pointer as an arrow | Recognise a null pointer]]
+
+## Two signs
+- `&x` means “the address of x”. You know it from `scanf`.
+- `*p` means “what's at the address in p”. You follow the arrow.
+
+[[run A first pointer]]
+#include <stdio.h>
+
+int main(void) {
+    int x = 7;
+    int *p = &x;
+    printf("%d\n", *p);
+    *p = 8;
+    printf("%d\n", x);
+    return 0;
+}
+[[/run]]
+
+Step through it. `int *p` declares a box for the address of an int. After `p = &x`, the arrow leads to x. `*p = 8` changes x, though the name x doesn't appear in that line.
+
+[[widget ptrlab | Two numbers, two pointers]]
+
+Play with it until you can say beforehand what each button does. The addresses are simplified, but the sizes are like on a real 64-bit computer: 4 bytes for an int and 8 for a pointer.
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    int a = 1, b = 2;
+    int *p = &a, *q = &b;
+    *p = *q;
+    q = p;
+    *q = 9;
+    printf("%d %d\n", a, b);
+}
+[[opts]]
+1 9 | 9 9 | *9 2 | 2 9 || `*p = *q` copies the value 2 into a. `q = p` makes both lead to a. So the 9 lands in a, and b stays 2.
+[[/predict]]
+
+## One sign, two meanings
+In `int *p = &x;` the star belongs to the *type*: p is a pointer to an int. In `*p = 8;` it's an *instruction*: follow the arrow. That's confusing for everyone at first. It helps to read `int *p` as “`*p` is an int”.
+
+And `int *p, n;` makes one pointer and one normal int. Put declarations of pointers on a line of their own.
+
+## A pointer to nowhere
+`NULL` is the address that never belongs to anything. It says “there's nothing here”, like `None` in Python. Following it is a mistake:
+
+[[run Following a null pointer | error]]
+#include <stdio.h>
+
+int main(void) {
+    int *p = NULL;
+    printf("before\n");
+    printf("%d\n", *p);
+    return 0;
+}
+[[/run]]
+
+On a normal computer the system ends such a program with “Segmentation fault”. So check first: `if (p != NULL) …`, or simply `if (p) …`.
+
+A pointer that was never set is worse, as it holds *some* address by chance. Therefore: if you don't have an address yet, write `= NULL`.
+
+[[check: p is a pointer to x. What does `p = 5;` do? || x becomes 5 | *It tries to store 5 as an address, and the compiler complains | Nothing || Without the star you change the arrow, not its target.]]
+
+[[deep What do real addresses look like?]]
+`%p` prints a pointer. Run it several times, here and later on your computer.
+
+[[run Real addresses | nosteps]]
+#include <stdio.h>
+
+int main(void) {
+    int a = 1, b = 2;
+    int *p = &a;
+    printf("a is at %p\n", (void *)&a);
+    printf("b is at %p\n", (void *)&b);
+    printf("p is at %p\n", (void *)&p);
+    printf("p holds %p\n", (void *)p);
+    printf("a pointer has %zu bytes\n", sizeof p);
+    return 0;
+}
+[[/run]]
+
+Here in the browser addresses have 4 bytes, on your computer 8. Never rely on certain addresses, or on the order of two variables.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]With `int n = 3; int *p = &n;`, what are a) `*p`, b) `*p + 1`, c) `*&n`, d) `p == &n`?[[sol]]a) 3. b) 4, and n stays 3. c) 3: take the address, and follow it back. d) True, so 1.[[/ex]]
+
+[[try Core | By two names]]
+Make `p` point to `b`, and through `p` only, add 100 to b. Then make `p` point to `a` and set a to 0 through `p`. The last line prints `0 102`.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int a = 1, b = 2;
+    int *p = NULL;
+
+    printf("%d %d\n", a, b);
+    return 0;
+}
+[[tests]]
+in: => 0 102
+avoid: a = 0
+avoid: b = b
+avoid: b +=
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int a = 1, b = 2;
+    int *p = NULL;
+    p = &b;
+    *p = *p + 100;
+    p = &a;
+    *p = 0;
+    printf("%d %d\n", a, b);
+    return 0;
+}
+[[/try]]
+
+[[try Core | Repair the pointer]]
+This program should print 42. It crashes. Change one line.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int value = 0;
+    int *p = NULL;
+    *p = 42;
+    printf("%d\n", value);
+    return 0;
+}
+[[tests]]
+in: => 42
+avoid: value = 42
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int value = 0;
+    int *p = &value;
+    *p = 42;
+    printf("%d\n", value);
+    return 0;
+}
+[[/try]]
+
+[[sum: An address is the number of a place in memory | `&x` gives the address, `*p` follows it | `p = …` moves the arrow, `*p = …` changes the target | NULL means that there's no target, so check before you follow]]
+=== pointers-and-functions | Pointers and functions | Let others change your variables | 35+10 | hand
+Parameters are copies. But a copy of an *address* leads to the same house. That's how a function can change something that belongs to its caller.
+
+[[goals: Write a function that changes its caller's variables | Return several results | Avoid returning the address of a local variable]]
+
+## The famous swap
+[[run Swap two numbers]]
+#include <stdio.h>
+
+void swap(int *a, int *b) {
+    int keep = *a;
+    *a = *b;
+    *b = keep;
+}
+
+int main(void) {
+    int x = 3, y = 8;
+    swap(&x, &y);
+    printf("%d %d\n", x, y);
+    return 0;
+}
+[[/run]]
+
+Step through it. The frame of `swap` has two arrows, and both lead *out* of it, into `main`. In the call, `&x` and `&y` hand over the addresses.
+
+[[check: What would change with `void swap(int a, int b)` and `swap(x, y)`? || It would do the same | *Only the copies would be swapped, and x and y would stay | It wouldn't compile || Try it. Nothing in main changes.]]
+
+## Several results
+A function returns one value. If it has more to say, it gets addresses for the rest.
+
+[[run Smallest and largest]]
+#include <stdio.h>
+
+void range(const int a[], int n, int *low, int *high) {
+    *low = *high = a[0];
+    for (int i = 1; i < n; i++) {
+        if (a[i] < *low) *low = a[i];
+        if (a[i] > *high) *high = a[i];
+    }
+}
+
+int main(void) {
+    int v[] = {4, 9, 2, 7};
+    int low, high;
+    range(v, 4, &low, &high);
+    printf("%d to %d\n", low, high);
+    return 0;
+}
+[[/run]]
+
+A common pattern: the return value says whether it worked, and the result goes through a pointer.
+
+[[run Did it work?]]
+#include <stdbool.h>
+#include <stdio.h>
+
+bool divide(int a, int b, int *result) {
+    if (b == 0) {
+        return false;
+    }
+    *result = a / b;
+    return true;
+}
+
+int main(void) {
+    int q;
+    if (divide(20, 4, &q)) printf("%d\n", q);
+    if (!divide(20, 0, &q)) printf("not possible\n");
+    return 0;
+}
+[[/run]]
+
+`scanf` works just like that: it returns the number of values it read, and the values go to the addresses.
+
+## The address of something that's gone
+[[run Don't do this]]
+#include <stdio.h>
+
+int *broken(void) {
+    int local = 42;
+    return &local;
+}
+
+int main(void) {
+    int *p = broken();
+    printf("The function is over, and so is its variable.\n");
+    return p == NULL;
+}
+[[/run]]
+
+`local` lives only as long as its function. Afterwards `p` holds the address of a place that others will use for something else. It's called a **dangling pointer**. The compiler warns about this simple case, but not about hidden ones. What should outlive the function goes into an array of the caller, or onto the heap (Chapter 5).
+
+[[predict]]
+#include <stdio.h>
+
+void f(int *p, int n) {
+    *p += n;
+    n = 0;
+}
+
+int main(void) {
+    int a = 5, b = 2;
+    f(&a, b);
+    f(&a, b);
+    printf("%d %d\n", a, b);
+}
+[[opts]]
+7 0 | *9 2 | 9 0 | 5 2 || a changes through its address, 5 + 2 + 2. b is copied, so the 0 reaches only the copy.
+[[/predict]]
+
+[[deep const with pointers]]
+`const int *p` promises: I won't change the target through p. It's the right type for every parameter that's only read, and it also tells the reader what the function does.
+
+`int *const p` is the other way round: the arrow is fixed, and its target may change. Read it from right to left: “p is a const pointer to int”.
+
+[[run The compiler keeps the promise | error]]
+#include <stdio.h>
+
+void show(const int *p) {
+    printf("%d\n", *p);
+    *p = 0;
+}
+
+int main(void) {
+    int x = 5;
+    show(&x);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Reset]]
+Write `void reset(int *counter)`, which sets the variable of the caller to 0.
+[[start]]
+void reset(int *counter) {
+    counter = 0;
+}
+[[tests]]
+do: int n = 9; reset(&n);
+n == 0
+[[sol]]
+void reset(int *counter) {
+    *counter = 0;
+}
+---
+`counter = 0` changes only the function's own copy of the arrow.
+[[/try]]
+
+[[try Core | Hours, minutes, seconds]]
+Write `void split_time(int total, int *h, int *m, int *s)`.
+[[start]]
+void split_time(int total, int *h, int *m, int *s) {
+
+}
+[[tests]]
+do: int h = -1, m = -1, s = -1; split_time(3725, &h, &m, &s);
+h == 1
+m == 2
+s == 5
+do: split_time(59, &h, &m, &s);
+h == 0
+m == 0
+s == 59
+[[sol]]
+void split_time(int total, int *h, int *m, int *s) {
+    *h = total / 3600;
+    *m = total % 3600 / 60;
+    *s = total % 60;
+}
+[[/try]]
+
+[[try Challenge | In the right order]]
+Write `void sort3(int *a, int *b, int *c)`. Afterwards the smallest number is in a and the largest in c. Use your own `swap`.
+[[start]]
+void swap(int *a, int *b) {
+
+}
+
+void sort3(int *a, int *b, int *c) {
+
+}
+[[tests]]
+do: int x = 3, y = 1, z = 2; sort3(&x, &y, &z);
+x == 1
+y == 2
+z == 3
+do: x = 9; y = 5; z = 1; sort3(&x, &y, &z);
+x == 1
+y == 5
+z == 9
+[[sol]]
+void swap(int *a, int *b) {
+    int keep = *a;
+    *a = *b;
+    *b = keep;
+}
+
+void sort3(int *a, int *b, int *c) {
+    if (*a > *b) swap(a, b);
+    if (*b > *c) swap(b, c);
+    if (*a > *b) swap(a, b);
+}
+---
+Inside sort3, a and b are addresses already. So it's `swap(a, b)`, without any `&`.
+[[/try]]
+
+[[sum: With an address, a function can change its caller's variables | Results can go through pointers, and the return value says whether it worked | Never return the address of a local variable | `const int *p` promises only to read]]
+=== pointers-and-arrays | Pointers and arrays | The same thing, nearly | 35+15 | list
+Why can a function change an array without any `&`? Because the name of an array, used in an expression, **turns into the address of its first item**. With that, arrays and pointers fit together like a key and a lock.
+
+[[goals: Calculate with pointers | Read `p[i]` and `*(p + i)` as the same | Walk through a text with a pointer]]
+
+## Adding to an address
+[[run Step by step through an array]]
+#include <stdio.h>
+
+int main(void) {
+    int a[4] = {10, 20, 30, 40};
+    int *p = a;
+    printf("%d\n", *p);
+    p = p + 1;
+    printf("%d\n", *p);
+    printf("%d\n", *(p + 2));
+    printf("%d\n", p[2]);
+    return 0;
+}
+[[/run]]
+
+`p + 1` isn't the next byte, but **the next item**. The compiler multiplies by the size of the type. So `*(p + i)` and `p[i]` are just two ways to write the same thing. That also holds for `a[i]`.
+
+The difference of two pointers into the same array is the number of items between them: after the lines above, `p - a` is 1.
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    int a[] = {5, 6, 7, 8};
+    int *p = &a[1];
+    *(p + 1) = 0;
+    printf("%d %d\n", a[2], p[-1]);
+}
+[[opts]]
+0 6 | 7 5 | *0 5 | an error || p + 1 leads to a[2]. And p[-1] is one before a[1], so a[0]. That's allowed, as it's inside the array.
+[[/predict]]
+
+## A text is a pointer
+Functions for texts get `const char *s`: the address of the first character. They walk until the `'\0'`.
+
+[[run strlen with a pointer]]
+#include <stdio.h>
+
+int length(const char *s) {
+    const char *p = s;
+    while (*p != '\0') {
+        p++;
+    }
+    return p - s;
+}
+
+int main(void) {
+    printf("%d\n", length("pointer"));
+    printf("%s\n", "pointer" + 2);
+    return 0;
+}
+[[/run]]
+
+The second line prints `inter`. A text “+ 2” simply starts two characters later. Nothing is copied.
+
+## The differences
+| | Array `int a[4]` | Pointer `int *p`
+| is | four ints | one address
+| `sizeof` | 16 | 8 on your computer, 4 here
+| `… = something` | not allowed | sets the arrow
+| as a parameter | becomes a pointer | stays a pointer
+
+So `void f(int a[])` and `void f(int *a)` are exactly the same.
+
+[[check: `int a[5];` — which of these is undefined behaviour? || `&a[0]` | `a + 5` | *`*(a + 5)` || The address just behind the end may be calculated, so loops can compare with it. Following it is forbidden.]]
+
+[[deep An array of texts]]
+`char *names[]` is an array of pointers. Each item leads to the first letter of a text. Every C program can get such an array from outside: the words of the command line.
+
+[[run A list of names]]
+#include <stdio.h>
+
+int main(void) {
+    const char *names[] = {"Ana", "Bor", "Christina"};
+    int n = sizeof names / sizeof names[0];
+    for (int i = 0; i < n; i++) {
+        printf("%s starts with %c\n", names[i], names[i][0]);
+    }
+    return 0;
+}
+[[/run]]
+
+With `int main(int argc, char *argv[])`, `argc` is the number of words and `argv` the words themselves. `argv[0]` is the name of the program. So `./greet Ana` can print “Hello Ana”.
+[[/deep]]
+
+[[deep Pointers to functions]]
+Functions have an address, too. The sorting function `qsort` of the standard library gets one, and calls it whenever it has to compare two items.
+
+[[run Sort with qsort]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int by_value(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+int main(void) {
+    int v[] = {42, 7, 19, 3};
+    qsort(v, 4, sizeof v[0], by_value);
+    for (int i = 0; i < 4; i++) printf("%d ", v[i]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+`void *` is a pointer to “anything”. The compare function knows the real type and casts it back. It returns something negative, 0, or something positive. Python's `key=` and lambdas are the same idea in comfortable clothes.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Sum with a pointer]]
+Write `int sum(const int *p, int n)` without any square brackets.
+[[start]]
+int sum(const int *p, int n) {
+    return 0;
+}
+[[tests]]
+do: int v[] = {1, 2, 3, 4};
+sum(v, 4) == 10
+sum(v + 1, 2) == 5
+sum(v, 0) == 0
+avoid: [
+[[sol]]
+int sum(const int *p, int n) {
+    int total = 0;
+    for (int i = 0; i < n; i++) {
+        total += *(p + i);
+    }
+    return total;
+}
+---
+Look at `sum(v + 1, 2)`: with a pointer, a *part* of an array is as easy to hand over as the whole.
+[[/try]]
+
+[[try Core | Find a character]]
+Write `const char *find(const char *s, char c)`, which returns the address of the first c in the text, or `NULL`.
+[[start]]
+#include <stddef.h>
+
+const char *find(const char *s, char c) {
+    return NULL;
+}
+[[tests]]
+do: const char *t = "banana";
+find(t, 'n') == t + 2
+find(t, 'b') == t
+find(t, 'x') == NULL
+find("", 'a') == NULL
+[[sol]]
+#include <stddef.h>
+
+const char *find(const char *s, char c) {
+    for (; *s != '\0'; s++) {
+        if (*s == c) return s;
+    }
+    return NULL;
+}
+---
+That's `strchr`. The result is an address in the original, so the caller can go on searching from there.
+[[/try]]
+
+[[try Challenge | Sort words]]
+Write the compare function for `qsort`, so that an array of texts is sorted by the alphabet. The items are `const char *`, so a and b are pointers to pointers.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int by_text(const void *a, const void *b) {
+    return 0;
+}
+
+int main(void) {
+    const char *w[] = {"pear", "fig", "apple", "plum"};
+    qsort(w, 4, sizeof w[0], by_text);
+    for (int i = 0; i < 4; i++) printf("%s\n", w[i]);
+    return 0;
+}
+[[tests]]
+in: => apple\nfig\npear\nplum
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int by_text(const void *a, const void *b) {
+    const char *x = *(const char *const *)a;
+    const char *y = *(const char *const *)b;
+    return strcmp(x, y);
+}
+
+int main(void) {
+    const char *w[] = {"pear", "fig", "apple", "plum"};
+    qsort(w, 4, sizeof w[0], by_text);
+    for (int i = 0; i < 4; i++) printf("%s\n", w[i]);
+    return 0;
+}
+[[/try]]
+
+[[sum: An array's name turns into the address of its first item | p + 1 is the next item, not the next byte | `p[i]` and `*(p + i)` are the same | A text is handed over as `const char *`]]
+=== checkpoint-4 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+This was the steepest part of the road. If these questions go well, you can do what many people fear.
+
+[[quiz]]
+What does a pointer hold? || A value | *An address | A name | A function || And its type says what's found there.
+`int x = 4; int *p = &x;` What does `*p = 5;` do? || p leads to 5 | *x becomes 5 | An error | A new variable || Follow the arrow, and write there.
+What does `p = q;` do with two pointers? || Copies the target | *Both lead to the same target | Swaps them | Compares them || The address is copied.
+How does a function change a variable of its caller? || With return | *It gets the variable's address | With static | It can't || Like scanf with &n.
+What's wrong with `return &local;`? || Nothing | *The variable is gone when the function ends | It needs a star | It's slow || A dangling pointer.
+`int a[5]; int *p = a;` What's `p + 2`? || The address 2 bytes later | *The address of a[2] | a[2] | 2 more than a[0] || Steps are counted in items.
+What's `*(a + 3)`? || *a[3] | The address of a[3] | a[0] + 3 | An error || The square brackets are short for that.
+What does `const char *s` promise? || The text is short | s never changes | *The text won't be changed through s | The text is in UTF-8 || The arrow may move, and that's what loops do.
++ Why is `sizeof a` in a function with the parameter `int a[]` not the size of the array? || A bug in C | *a is a pointer there | The array is empty | It is the size || Only the address is handed over.
++ What does `qsort` need the function pointer for? || For speed | To find the array | *To compare two items whose type it doesn't know | To print || It sees only bytes and their size.
+[[/quiz]]

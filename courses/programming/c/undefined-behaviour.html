@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Undefined behaviour, C | Swarnendu Ghosh</title>
+  <meta name="description" content="The small print of C.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/undefined-behaviour.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=12">
+</head>
+<body data-course="c" data-stop="undefined-behaviour">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class="now "></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class=""></i><i data-stop="finish-the-counter" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/bits-in-c.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/word-counter.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and a project</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Undefined behaviour</h1>
+<p class="lead">You've met it many times: too far in an array, an int that's too large, a null pointer. What's really behind this term? Once you've understood it, you'll understand why C programs sometimes do impossible things.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain what undefined behaviour means</li><li>Name the most common cases</li><li>Protect your programs</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-contract">A contract</a></li><li><a href="#the-most-common-cases">The most common cases</a></li><li><a href="#not-the-same-everywhere">Not the same everywhere</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-contract">A contract</h2>
+<p>The C standard is a contract between you and the compiler. You promise never to do certain things. In return, the compiler may <i>assume</i> that they never happen, and can make the program faster. If you break your promise, the contract is off, <b>for the whole program</b>, not just for that line.</p>
+<pre class="pycode">int is_last(int x) {
+    return x + 1 &lt; x;      // "has it overflowed?"
+}</pre>
+<p>Mathematically, x + 1 is never less than x. An overflow isn't allowed to happen. So with <code>-O2</code> the compiler turns this function into <code>return 0;</code>. The check is simply gone. The right way asks <i>before</i> the calculation: <code>x == INT_MAX</code>.</p>
+<div class="myth"><p><b>Common mistake:</b> “Undefined behaviour means that the program crashes.”</p><p>A crash would be the lucky case. It can also seem to work, give wrong results, or behave differently after an update of the compiler.</p></div>
+<h2 id="the-most-common-cases">The most common cases</h2>
+<div class="scroll"><table><thead><tr><th>Mistake</th><th>Instead</th></tr></thead><tbody><tr><td><code>a[n]</code> with an array of n items</td><td>stop at n − 1</td></tr><tr><td>an int that gets too large</td><td><code>long long</code>, or check first</td></tr><tr><td>reading a variable that was never set</td><td>set it when you make it</td></tr><tr><td>following <code>NULL</code> or a freed pointer</td><td>check, and set to <code>NULL</code></td></tr><tr><td>division by zero</td><td>check first</td></tr><tr><td>changing a text in quotes: <code>char &#42;s = "hi"; s[0] = 'H';</code></td><td><code>char s[] = "hi";</code></td></tr><tr><td>no <code>return</code> in a function with a result</td><td>turn on <code>-Wall</code></td></tr></tbody></table></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> A program with undefined behaviour passes all its tests. Is it correct?</p><div class="opts"><button type="button">Yes</button><button type="button">No, it can behave differently tomorrow</button><button type="button">Only without -O2</button></div><p class="why" aria-live="polite" hidden>Tests see one compiler on one day.</p></div>
+<h2 id="not-the-same-everywhere">Not the same everywhere</h2>
+<p>Some things are allowed, but not fixed: how large an <code>int</code> is, whether a <code>char</code> can be negative, in which order the arguments of a function are calculated. Your program shouldn't depend on that, either.</p>
+<div class="widget"><h3>Overflow you may use</h3><div class="py" data-key="undefined-behaviour-1"><script type="application/json">{"code": "#include <stdio.h>\n\nint main(void) {\n    unsigned char c = 250;\n    c += 10;\n    unsigned u = 0;\n    u--;\n    printf(\"%d %u\\n\", c, u);\n    return 0;\n}", "steps": "83cd1a66b77ed822"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int main(void) {
+    unsigned char c = 250;
+    c += 10;
+    unsigned u = 0;
+    u--;
+    printf(&quot;%d %u\n&quot;, c, u);
+    return 0;
+}</pre></noscript></div></div>
+<p>For <b>unsigned</b> types an overflow is defined: they start again at 0, like a car's odometer. That's why checksums and random number generators use them.</p>
+<details class="deep"><summary><span><em>Go deeper</em> What does optimising do?</span></summary><div><p><code>-O0</code> translates line by line, and is good for finding mistakes. <code>-O2</code> rearranges, leaves things out and calculates in advance. A loop that adds 1 to 100 can become the single instruction “return 5050”. On the website <b>Compiler Explorer</b> (godbolt.org) you can write C on the left and see the machine code on the right. Try the function <code>is_last</code> there, once with <code>-O0</code> and once with <code>-O2</code>.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Add safely</h3><p>Write <code>bool add(int a, int b, int &#42;sum)</code>. If the sum fits into an int, it's stored and the function returns true. Otherwise it returns false, <i>without</i> overflowing on the way.</p><div class="py" data-key="undefined-behaviour-2"><script type="application/json">{"code": "#include <limits.h>\n#include <stdbool.h>\n\nbool add(int a, int b, int *sum) {\n    *sum = a + b;\n    return true;\n}", "tests": "do: int s = 0;\nadd(2, 3, &s)\ns == 5\n!add(INT_MAX, 1, &s)\n!add(INT_MIN, -1, &s)\ns == 5\nadd(INT_MAX, -1, &s)\nadd(INT_MAX, 0, &s)\ns == INT_MAX"}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &lt;stdbool.h&gt;
+
+bool add(int a, int b, int *sum) {
+    *sum = a + b;
+    return true;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;limits.h&gt;
+#include &lt;stdbool.h&gt;
+
+bool add(int a, int b, int *sum) {
+    if (b &gt; 0 &amp;&amp; a &gt; INT_MAX - b) return false;
+    if (b &lt; 0 &amp;&amp; a &lt; INT_MIN - b) return false;
+    *sum = a + b;
+    return true;
+}</pre><p>The question is turned around, so that no step can overflow. Calculating in <code>long long</code> and then comparing is right, too.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>The middle</h3><p>Binary search calculates <code>(low + high) / 2</code>. For very large arrays the sum overflows. This mistake was in Java's library for nine years. Write <code>int middle(int low, int high)</code> without it. <code>low &lt;= high</code> holds, and both are at least 0.</p><div class="py" data-key="undefined-behaviour-3"><script type="application/json">{"code": "int middle(int low, int high) {\n    return (low + high) / 2;\n}", "tests": "middle(0, 10) == 5\nmiddle(4, 5) == 4\nmiddle(2000000000, 2000000010) == 2000000005"}</script><noscript><pre>int middle(int low, int high) {
+    return (low + high) / 2;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int middle(int low, int high) {
+    return low + (high - low) / 2;
+}</pre></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Undefined behaviour means the standard promises nothing at all</li><li>The compiler may assume that it never happens</li><li>Check before you calculate, not after</li><li>Warnings and sanitizers are your safety net</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/bits-in-c.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Working with bits</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/word-counter.html"><span>Project: word counter</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=12"></script>
+  <script src="/assets/course-widgets.js?v=12"></script>
+  <script src="/assets/courses.js?v=12"></script>
+  <script src="/assets/course-python.js?v=12"></script>
+</body>
+</html>

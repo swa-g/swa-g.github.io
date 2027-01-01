@@ -1,0 +1,587 @@
+# Arrays and text
+=== arrays-in-c | Arrays | Boxes side by side | 35+15 | memory
+An array is a row of boxes of the same type, directly side by side in memory. It's the simplest structure there is, and the fastest. C gives you exactly that, and nothing more: no `append`, no `len`, and no guard at the end.
+
+[[goals: Make arrays and walk through them | Hand an array to a function, with its length | Explain why a[5] is dangerous]]
+
+## Make one, use one
+[[run Five temperatures]]
+#include <stdio.h>
+
+int main(void) {
+    int temps[5] = {18, 21, 19, 24, 20};
+    int sum = 0;
+    for (int i = 0; i < 5; i++) {
+        sum += temps[i];
+    }
+    temps[0] = 17;
+    printf("first: %d, average: %.1f\n", temps[0], sum / 5.0);
+    return 0;
+}
+[[/run]]
+
+- `int temps[5]` reserves five ints. **The length never changes.**
+- The indexes run from 0 to 4.
+- `int a[5] = {1, 2};` fills the rest with 0, and so `int a[5] = {0};` is five zeros.
+- Without any `= {…}`, the boxes hold something by chance.
+
+## Nobody guards the end
+Python says `IndexError`. C calculates an address and goes there.
+
+[[widget arraymath | Where an item lies]]
+
+[[run One step too far | error]]
+#include <stdio.h>
+
+int main(void) {
+    int a[3] = {10, 20, 30};
+    for (int i = 0; i <= 3; i++) {
+        printf("%d\n", a[i]);
+    }
+    return 0;
+}
+[[/run]]
+
+Our checks stop the program here. Without them it might print any number and go on as if nothing had happened. *Writing* past the end is worse: it changes other variables, or opens a door to attackers. A large part of all security holes in C programs are mistakes of exactly this kind.
+
+[[myth: If the program runs and prints the right result, the array access was fine. || Undefined behaviour can look right for years, and then a new compiler or one more variable changes the result. Only the code itself tells you whether it's right.]]
+
+## Arrays and functions
+A function doesn't get a copy of the array. It gets to know **where the array starts**, and not how long it is. So you always hand over the length, too.
+
+[[run The largest item]]
+#include <stdio.h>
+
+int largest(const int a[], int n) {
+    int best = a[0];
+    for (int i = 1; i < n; i++) {
+        if (a[i] > best) {
+            best = a[i];
+        }
+    }
+    return best;
+}
+
+int main(void) {
+    int points[] = {12, 40, 7, 33};
+    int n = sizeof points / sizeof points[0];
+    printf("%d of %d values\n", largest(points, n), n);
+    return 0;
+}
+[[/run]]
+
+- With `{…}` you may leave out the length: `int points[] = …`. The compiler counts.
+- `sizeof points / sizeof points[0]` is the number of items: all bytes divided by the bytes of one. This works only where the array was made, **not inside a function that received it**.
+- `const` promises that the function won't change the array.
+
+Without the `const`, a function can change the array, and the caller sees it:
+
+[[run Changing the original]]
+#include <stdio.h>
+
+void double_all(int a[], int n) {
+    for (int i = 0; i < n; i++) {
+        a[i] *= 2;
+    }
+}
+
+int main(void) {
+    int v[3] = {1, 2, 3};
+    double_all(v, 3);
+    printf("%d %d %d\n", v[0], v[1], v[2]);
+    return 0;
+}
+[[/run]]
+
+[[check: Why does `double_all` change the original, and `add_ten` from the last chapter didn't? || Arrays are larger | *The function gets the place of the array, not a copy of its content | Because of the void || An int is copied. For an array only the address of the first item is handed over.]]
+
+[[deep How to copy and compare]]
+`b = a` doesn't compile for arrays, and `a == b` compares only their addresses. Copy in a loop, or all at once with `memcpy` from `<string.h>`:
+
+[[run Copy an array]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    int a[4] = {1, 2, 3, 4};
+    int b[4];
+    memcpy(b, a, sizeof a);
+    b[0] = 99;
+    printf("%d %d\n", a[0], b[0]);
+    return 0;
+}
+[[/run]]
+
+The third argument is the number of **bytes**, not of items.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | How many?]]
+Write `int count(const int a[], int n, int x)`: how often is x in the array?
+[[start]]
+int count(const int a[], int n, int x) {
+    return 0;
+}
+[[tests]]
+do: int v[] = {3, 1, 3, 3, 8};
+count(v, 5, 3) == 3
+count(v, 5, 8) == 1
+count(v, 5, 7) == 0
+count(v, 0, 3) == 0
+[[sol]]
+int count(const int a[], int n, int x) {
+    int found = 0;
+    for (int i = 0; i < n; i++) {
+        if (a[i] == x) found++;
+    }
+    return found;
+}
+[[/try]]
+
+[[try Core | Turn it around]]
+Write `void reverse(int a[], int n)`, which turns the order around, in the array itself. Swap from both ends towards the middle.
+[[start]]
+void reverse(int a[], int n) {
+
+}
+[[tests]]
+do: int v[] = {1, 2, 3, 4, 5}; reverse(v, 5);
+v[0] == 5
+v[1] == 4
+v[2] == 3
+v[4] == 1
+do: int w[] = {7, 8}; reverse(w, 2);
+w[0] == 8
+w[1] == 7
+[[sol]]
+void reverse(int a[], int n) {
+    for (int i = 0, j = n - 1; i < j; i++, j--) {
+        int keep = a[i];
+        a[i] = a[j];
+        a[j] = keep;
+    }
+}
+[[/try]]
+
+[[try Core | Is it sorted?]]
+Write `bool sorted(const int a[], int n)`. Be careful that you never look past the end.
+[[start]]
+#include <stdbool.h>
+
+bool sorted(const int a[], int n) {
+    for (int i = 0; i < n; i++) {
+        if (a[i] > a[i + 1]) return false;
+    }
+    return true;
+}
+[[tests]]
+do: int v[3] = {1, 2, 2}; int w[3] = {1, 5, 4};
+sorted(v, 3)
+!sorted(w, 3)
+sorted(w, 1)
+sorted(w, 2)
+[[sol]]
+#include <stdbool.h>
+
+bool sorted(const int a[], int n) {
+    for (int i = 0; i + 1 < n; i++) {
+        if (a[i] > a[i + 1]) return false;
+    }
+    return true;
+}
+---
+Whoever looks at `a[i + 1]` must stop one step earlier.
+[[/try]]
+
+[[try Challenge | Insertion sort]]
+Write `void sort(int a[], int n)` with insertion sort: take the items one by one from the left, and move each one to the left until it fits.
+[[start]]
+void sort(int a[], int n) {
+
+}
+[[tests]]
+do: int v[] = {5, 2, 9, 1, 5}; sort(v, 5);
+v[0] == 1
+v[1] == 2
+v[2] == 5
+v[3] == 5
+v[4] == 9
+do: int w[] = {3, 2, 1, 0}; sort(w, 4);
+w[0] == 0
+w[3] == 3
+[[sol]]
+void sort(int a[], int n) {
+    for (int i = 1; i < n; i++) {
+        int x = a[i], k = i;
+        while (k > 0 && a[k - 1] > x) {
+            a[k] = a[k - 1];
+            k--;
+        }
+        a[k] = x;
+    }
+}
+---
+`k > 0` comes first. So `a[-1]` is never touched, because && stops early.
+[[/try]]
+
+[[sum: An array has a fixed length, and indexes from 0 to n − 1 | C doesn't check the index | A function gets the place of the array, so pass the length too | sizeof a / sizeof a[0] counts the items where the array was made]]
+=== grids-in-c | Tables | Arrays of arrays | 25+10 | grid | opt
+A chessboard, a picture, a table of results: all of them are rows of rows. In C that's an array whose items are arrays.
+
+[[goals: Make and walk through a 2D array | Hand it to a function | Explain why row by row is faster]]
+
+## Rows and columns
+[[run Sum of each row]]
+#include <stdio.h>
+
+int main(void) {
+    int t[2][3] = {
+        {4, 5, 6},
+        {7, 8, 9},
+    };
+    for (int r = 0; r < 2; r++) {
+        int sum = 0;
+        for (int c = 0; c < 3; c++) {
+            sum += t[r][c];
+        }
+        printf("row %d: %d\n", r, sum);
+    }
+    return 0;
+}
+[[/run]]
+
+`t[r][c]` is always row first, then column. In memory there are no rows, only a long line: 4 5 6 7 8 9. The address of `t[r][c]` is the start plus (r · 3 + c) · 4 bytes.
+
+[[check: To calculate that address, which number must the compiler know? || The number of rows | *The number of columns | Both || That's why a function needs the number of columns in its parameter, as in int t[][3].]]
+
+## As a parameter
+[[run Print any table with three columns]]
+#include <stdio.h>
+
+void show(int rows, int t[][3]) {
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < 3; c++) {
+            printf("%3d", t[r][c]);
+        }
+        printf("\n");
+    }
+}
+
+int main(void) {
+    int t[2][3] = {{1, 2, 3}, {10, 20, 30}};
+    show(2, t);
+    return 0;
+}
+[[/run]]
+
+[[deep Row by row, or column by column?]]
+Both visit all items, but the processor loads memory in pieces of 64 bytes. Row by row, the next item is nearly always there already. Column by column, each step jumps to another place. For a large table the difference is easy to measure:
+
+[[code]]
+for (int c = 0; c < N; c++)          // slow for large tables
+    for (int r = 0; r < N; r++)
+        sum += t[r][c];
+[[/code]]
+
+On a normal computer with a table of 10,000 by 10,000, this version takes several times as long as the one with the loops the other way round, although both do exactly the same additions. Measure it yourself with `clock()` from `<time.h>` once you've installed a compiler (Chapter 6).
+[[/deep]]
+
+## Exercises
+[[try Core | The diagonal]]
+Write `int trace(int t[3][3])`, the sum of the diagonal from the top left to the bottom right.
+[[start]]
+int trace(int t[3][3]) {
+    return 0;
+}
+[[tests]]
+do: int m[3][3] = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
+trace(m) == 15
+do: m[2][2] = 0;
+trace(m) == 6
+[[sol]]
+int trace(int t[3][3]) {
+    int sum = 0;
+    for (int i = 0; i < 3; i++) sum += t[i][i];
+    return sum;
+}
+[[/try]]
+
+[[try Challenge | Who won?]]
+In `char b[3][3]` there are `'X'`, `'O'` and `' '`. Write `char winner(char b[3][3])`, which returns the sign with three in a row, in a column or diagonally, and `' '` if there's none.
+[[start]]
+char winner(char b[3][3]) {
+    return ' ';
+}
+[[tests]]
+do: char a[3][3] = {{'X','X','X'}, {'O','O',' '}, {' ',' ',' '}};
+winner(a) == 'X'
+do: char c[3][3] = {{'X','O','X'}, {'X','O',' '}, {' ','O',' '}};
+winner(c) == 'O'
+do: char d[3][3] = {{'X','O','O'}, {'X','O',' '}, {'O',' ','X'}};
+winner(d) == 'O'
+do: char e[3][3] = {{'X','O','X'}, {' ',' ',' '}, {' ',' ',' '}};
+winner(e) == ' '
+[[sol]]
+char winner(char b[3][3]) {
+    for (int i = 0; i < 3; i++) {
+        if (b[i][0] != ' ' && b[i][0] == b[i][1] && b[i][1] == b[i][2]) return b[i][0];
+        if (b[0][i] != ' ' && b[0][i] == b[1][i] && b[1][i] == b[2][i]) return b[0][i];
+    }
+    if (b[1][1] != ' ' && b[0][0] == b[1][1] && b[1][1] == b[2][2]) return b[1][1];
+    if (b[1][1] != ' ' && b[0][2] == b[1][1] && b[1][1] == b[2][0]) return b[1][1];
+    return ' ';
+}
+[[/try]]
+
+[[sum: t[row][column], in memory one long line | A parameter needs the number of columns | Walk through row by row]]
+=== strings-in-c | Text | Characters with an end mark | 40+15 | letters
+C has no type for text. A text is an array of `char` that ends with a special character: `'\0'`, a byte with the value 0. Everything that's easy or hard about text in C follows from that.
+
+[[goals: Explain the end mark | Walk through a text | Keep room for it]]
+
+## An array with an end
+[[run Six bytes for five letters]]
+#include <stdio.h>
+
+int main(void) {
+    char word[] = "Hello";
+    printf("%s has %zu bytes\n", word, sizeof word);
+    word[0] = 'J';
+    printf("%s\n", word);
+    for (int i = 0; word[i] != '\0'; i++) {
+        printf("%c=%d ", word[i], word[i]);
+    }
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+Step through it and look at `word`: after the o there's the `'\0'`. Nobody stores the length. `printf("%s")` and all other functions simply walk along until they meet the 0. If it's missing, they walk on, into memory that isn't theirs.
+
+[[widget strbytes | Look inside a text]]
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    char s[] = "sunflower";
+    s[3] = '\0';
+    printf("%s\n", s);
+}
+[[opts]]
+sunlower | *sun | sunflower | an error || The 0 is now after the n, and there the text ends. The rest is still in memory, but nobody looks at it.
+[[/predict]]
+
+## Useful helpers
+`<string.h>` works with whole texts, `<ctype.h>` with single characters.
+
+| Function | Does
+| `strlen(s)` | counts the characters, without the 0
+| `strcmp(a, b)` | 0 if they're equal, negative if a comes first
+| `strcpy(to, from)` | copies. You have to make sure there's enough room
+| `strcat(to, more)` | appends. The same holds
+| `strchr(s, 'x')` | finds a character, or gives `NULL`
+| `strstr(s, "ab")` | finds a text inside a text, or gives `NULL`
+| `snprintf(to, size, …)` | like printf, but into an array, and never too much
+| `isdigit(c)`, `isalpha(c)`, `isspace(c)` | asks what kind it is
+| `toupper(c)`, `tolower(c)` | gives the other letter
+
+[[run Comparing]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char a[] = "apple", b[] = "apple";
+    printf("%d\n", a == b);
+    printf("%d\n", strcmp(a, b) == 0);
+    printf("%d\n", strcmp("apple", "banana") < 0);
+    return 0;
+}
+[[/run]]
+
+`a == b` asks whether both are at the same *place*. They aren't, they're two arrays. For the content you need `strcmp`, and it says 0 for “no difference”.
+
+## Is there enough room?
+[[run Two names are longer than one | error]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char name[8] = "Ana";
+    char full[8];
+    for (int i = 0; i < 4; i++) full[i] = name[i];
+    char more[] = " Novak";
+    for (int i = 0; more[i] != '\0'; i++) {
+        full[3 + i] = more[i];
+    }
+    printf("%s\n", full);
+    return 0;
+}
+[[/run]]
+
+“Ana Novak” has 9 characters, and with the 0 it needs 10 bytes. `strcpy` and `strcat` would write past the end without any message. The safe way is `snprintf`, which knows the size:
+
+[[run The safe way]]
+#include <stdio.h>
+
+int main(void) {
+    char full[8];
+    int needed = snprintf(full, sizeof full, "%s %s", "Ana", "Novak");
+    printf("%s (needed %d)\n", full, needed);
+    if (needed >= (int)sizeof full) {
+        printf("It was cut off.\n");
+    }
+    return 0;
+}
+[[/run]]
+
+[[check: How large must an array be at least for the text "chip"? || 4 | *5 | 6 || Four letters and the end mark.]]
+
+## Reading text
+`scanf("%s", …)` reads one word and doesn't know how large your array is. `fgets` takes a whole line and respects the size:
+
+[[run Your name | input]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char name[30];
+    printf("Your name: ");
+    if (fgets(name, sizeof name, stdin) == NULL) {
+        return 1;
+    }
+    name[strcspn(name, "\n")] = '\0';
+    printf("Hello %s, your name has %zu bytes.\n", name, strlen(name));
+    return 0;
+}
+[[/run]]
+
+`fgets` keeps the line end at the end of the text. The line with `strcspn` finds it and puts the `'\0'` there. You'll see this line in many C programs.
+
+[[deep Two kinds of text]]
+`char s[] = "hi";` makes an array of your own, which you may change. `const char *s = "hi";` only points to a text that belongs to the program itself. That one must not be changed, and `const` makes the compiler help you.
+
+In UTF-8, letters such as č or ß take two bytes, and an emoji takes four. `strlen` counts bytes, and `toupper` knows only English letters. For real text processing in all languages, C programmers use libraries.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | strlen by hand]]
+Write `int length(const char s[])` without `strlen`.
+[[start]]
+int length(const char s[]) {
+    return 0;
+}
+[[tests]]
+length("Hello") == 5
+length("") == 0
+length("a b") == 3
+avoid: strlen
+[[sol]]
+int length(const char s[]) {
+    int n = 0;
+    while (s[n] != '\0') n++;
+    return n;
+}
+[[/try]]
+
+[[try Core | Count the vowels]]
+Write `int vowels(const char s[])`: how many a, e, i, o, u are in the text, large or small?
+[[start]]
+#include <ctype.h>
+#include <string.h>
+
+int vowels(const char s[]) {
+    return 0;
+}
+[[tests]]
+vowels("Programming") == 3
+vowels("AEIOU and y") == 6
+vowels("xyz") == 0
+vowels("") == 0
+[[sol]]
+#include <ctype.h>
+#include <string.h>
+
+int vowels(const char s[]) {
+    int n = 0;
+    for (int i = 0; s[i] != '\0'; i++) {
+        if (strchr("aeiou", tolower(s[i])) != NULL) n++;
+    }
+    return n;
+}
+---
+`strchr` used as “is it one of these?” saves a long condition.
+[[/try]]
+
+[[try Core | In capitals]]
+Write `void shout(char s[])`, which changes all letters to capitals, in the array itself.
+[[start]]
+#include <ctype.h>
+
+void shout(char s[]) {
+
+}
+[[tests]]
+do: char a[] = "Hello you!"; shout(a);
+a == "HELLO YOU!"
+do: char b[] = ""; shout(b);
+b == ""
+[[sol]]
+#include <ctype.h>
+
+void shout(char s[]) {
+    for (int i = 0; s[i] != '\0'; i++) {
+        s[i] = toupper(s[i]);
+    }
+}
+[[/try]]
+
+[[try Challenge | Palindrome]]
+Write `bool palindrome(const char s[])`: does the text read the same from both sides? Ignore everything that isn't a letter, and the difference between large and small.
+[[start]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <string.h>
+
+bool palindrome(const char s[]) {
+    return false;
+}
+[[tests]]
+palindrome("level")
+palindrome("Was it a car or a cat I saw?")
+!palindrome("hello")
+palindrome("")
+palindrome("?!")
+[[sol]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <string.h>
+
+bool palindrome(const char s[]) {
+    int i = 0, j = (int)strlen(s) - 1;
+    while (i < j) {
+        if (!isalpha(s[i])) i++;
+        else if (!isalpha(s[j])) j--;
+        else if (tolower(s[i++]) != tolower(s[j--])) return false;
+    }
+    return true;
+}
+---
+`(int)strlen(s) - 1`: strlen gives an unsigned number. For an empty text, 0 − 1 would become a huge number without the cast.
+[[/try]]
+
+[[sum: A text is a char array that ends with '\0' | It needs one byte more than it has letters | Compare with strcmp, build with snprintf | fgets reads a whole line and respects the size]]
+=== checkpoint-3 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Rows of boxes, with or without an end mark. With that you've reached the door to the most famous topic of C.
+
+[[quiz]]
+Which indexes does `int a[10]` have? || 1 to 10 | 0 to 10 | *0 to 9 | Any || a[10] is already outside.
+What happens at `a[10] = 5` in that array? || An error message | It grows | *Undefined behaviour | Nothing || C doesn't check. Our course does, for practice.
+What does a function get when you hand it an array? || A copy | *The address of its first item | The length | Nothing || So changes reach the original, and the length has to come along.
+What's in `int a[4] = {7};`? || 7 7 7 7 | 7 and three values by chance | *7 0 0 0 | An error || The rest is filled with zeros.
+Why does "cat" need 4 bytes? || For speed | *The '\0' at the end | Alignment | It needs 3 || Every function for texts looks for it.
+How do you check whether two texts are equal? || `a == b` | *`strcmp(a, b) == 0` | `strcmp(a, b)` | `a.equals(b)` || strcmp gives 0 if there's no difference.
+Why `fgets` instead of `scanf("%s")` for a name? || It's shorter | *It never writes past the end, and takes spaces too | It's newer | It removes the line end || You tell it the size.
++ Why does `int t[][3]` need the 3, as a parameter? || For the checks | *To calculate the address of t[r][c] | It doesn't | For the output || One row takes 3 · 4 bytes.
++ Inside a function with the parameter `int a[]`, what does `sizeof a` give? || The size of the array | *The size of an address | 0 | The number of items || The parameter is really a pointer. That's the next chapter.
+[[/quiz]]

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The classic mistakes, C | Swarnendu Ghosh</title>
+  <meta name="description" content="And how tools find them.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/memory-bugs.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=12">
+</head>
+<body data-course="c" data-stop="memory-bugs">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class="now "></i><i data-stop="growing-array" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/stack-and-heap.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/growing-array.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Memory by hand</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>The classic mistakes</h1>
+<p class="lead">Five mistakes cause most of the trouble in C programs. You should have seen each of them once, in a safe place. Here they're caught and named. In the wild they often show up far away from the line that caused them.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Recognise the five classic mistakes</li><li>Read the message of a checking tool</li><li>Use habits that prevent them</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#1-too-far">1. Too far</a></li><li><a href="#2-used-after-it-was-freed">2. Used after it was freed</a></li><li><a href="#3-freed-twice">3. Freed twice</a></li><li><a href="#4-never-freed">4. Never freed</a></li><li><a href="#5-never-filled">5. Never filled</a></li><li><a href="#your-tools">Your tools</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="1-too-far">1. Too far</h2>
+<div class="widget"><h3>One item too many</h3><div class="py" data-key="memory-bugs-1"><script type="application/json">{"code": "#include <stdlib.h>\n\nint main(void) {\n    int *a = malloc(3 * sizeof *a);\n    for (int i = 0; i <= 3; i++) {\n        a[i] = 0;\n    }\n    free(a);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int *a = malloc(3 * sizeof *a);
+    for (int i = 0; i &lt;= 3; i++) {
+        a[i] = 0;
+    }
+    free(a);
+    return 0;
+}</pre></noscript></div></div>
+<p>The heap doesn't know at <code>a[3]</code> that you've gone too far. Only at <code>free</code> does the check see that the bytes behind the block were changed.</p>
+<h2 id="2-used-after-it-was-freed">2. Used after it was freed</h2>
+<div class="widget"><h3>Too late</h3><div class="py" data-key="memory-bugs-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int *a = malloc(sizeof *a);\n    *a = 5;\n    free(a);\n    printf(\"a still leads to the old place.\\n\");\n    *a = 6;\n    return 0;\n}", "steps": "999c5c5057f1432e"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int *a = malloc(sizeof *a);
+    *a = 5;
+    free(a);
+    printf(&quot;a still leads to the old place.\n&quot;);
+    *a = 6;
+    return 0;
+}</pre></noscript></div></div>
+<p>Look at the memory check under the output. In a larger program somebody else would long since have got that place, and you'd have changed <i>their</i> data.</p>
+<h2 id="3-freed-twice">3. Freed twice</h2>
+<div class="widget"><h3>Two owners</h3><div class="py" data-key="memory-bugs-3"><script type="application/json">{"code": "#include <stdlib.h>\n\nint main(void) {\n    int *a = malloc(4 * sizeof *a);\n    int *b = a;\n    free(a);\n    free(b);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int *a = malloc(4 * sizeof *a);
+    int *b = a;
+    free(a);
+    free(b);
+    return 0;
+}</pre></noscript></div></div>
+<p>Two pointers, but only one block. It needs exactly one free, and it must be clear who does it.</p>
+<h2 id="4-never-freed">4. Never freed</h2>
+<div class="widget"><h3>Lost on the way</h3><div class="py" data-key="memory-bugs-4"><script type="application/json">{"code": "#include <stdlib.h>\n\nint main(void) {\n    char *text = malloc(100);\n    text = malloc(200);\n    free(text);\n    return 0;\n}", "steps": "c31f6482b042e908"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+int main(void) {
+    char *text = malloc(100);
+    text = malloc(200);
+    free(text);
+    return 0;
+}</pre></noscript></div></div>
+<p>The second malloc overwrites the only pointer to the first block. Step through it and look at the heap. A short program gets away with it, since the system cleans up at the end. A server that runs for months doesn't.</p>
+<h2 id="5-never-filled">5. Never filled</h2>
+<p>Reading a variable or a block before something was put in. You'll often get 0 at home and something else at the customer's.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> The program crashes in <code>free</code>. Where's the mistake, most likely?</p><div class="opts"><button type="button">In free itself</button><button type="button">Somewhere before it: written too far, or freed already</button><button type="button">In main</button></div><p class="why" aria-live="polite" hidden>free notices damage that was done earlier.</p></div>
+<h2 id="your-tools">Your tools</h2>
+<p>On your own computer, build the program with the <b>sanitizers</b> while you develop:</p>
+<pre class="pycode plain">gcc -g -Wall -Wextra -fsanitize=address,undefined main.c -o main
+./main</pre>
+<p>They stop at the first mistake and name the line, for numbers 1 to 4 and for undefined behaviour. The program gets slower, so you leave them out of the finished version. <code>valgrind ./main</code> is an older tool that also finds number 5.</p>
+<p>Habits help even more:</p>
+<ol class="steps"><li>Give every pointer a value at once, or <code>NULL</code>.</li><li>Write the <code>free</code> right after you've written the <code>malloc</code>, and then the code between them.</li><li>Decide who owns each block, and write it down.</li><li>Keep the number of items next to the pointer.</li></ol>
+<details class="deep"><summary><span><em>Go deeper</em> Why this matters beyond your program</span></summary><div><p>Microsoft and Google have both reported that about 70 percent of the serious security holes in their large C and C++ programs are memory mistakes like these. That's why new languages such as Rust check ownership while compiling, and why C++ has tools that free memory by themselves. The C++ course shows them.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Three mistakes</h3><p>This program should print <code>0 1 4 9 16</code> and use its memory cleanly. It has three mistakes.</p><div class="py" data-key="memory-bugs-5"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 5;\n    int *a = malloc(n);\n    for (int i = 0; i <= n; i++) {\n        a[i] = i * i;\n    }\n    free(a);\n    for (int i = 0; i < n; i++) {\n        printf(\"%d \", a[i]);\n    }\n    printf(\"\\n\");\n    return 0;\n}", "tests": "in: -> 0 1 4 9 16\nmemory"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int n = 5;
+    int *a = malloc(n);
+    for (int i = 0; i &lt;= n; i++) {
+        a[i] = i * i;
+    }
+    free(a);
+    for (int i = 0; i &lt; n; i++) {
+        printf(&quot;%d &quot;, a[i]);
+    }
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int n = 5;
+    int *a = malloc(n * sizeof *a);
+    for (int i = 0; i &lt; n; i++) {
+        a[i] = i * i;
+    }
+    for (int i = 0; i &lt; n; i++) {
+        printf("%d ", a[i]);
+    }
+    printf("\n");
+    free(a);
+    return 0;
+}</pre><p>Too few bytes, one round too many, and freed too early.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Who frees it?</h3><p><code>join</code> builds a new text, and <code>main</code> uses it. Repair the two leaks without changing the output. The prototype of <code>join</code> stays.</p><div class="py" data-key="memory-bugs-6"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n// Returns a new text. The caller has to free it.\nchar *join(const char *a, const char *b) {\n    char *r = malloc(strlen(a) + strlen(b) + 1);\n    strcpy(r, a);\n    strcat(r, b);\n    return r;\n}\n\nint main(void) {\n    char *t = join(\"sun\", \"flower\");\n    t = join(t, \"s\");\n    printf(\"%s\\n\", t);\n    return 0;\n}", "tests": "in: => sunflowers\nmemory"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+// Returns a new text. The caller has to free it.
+char *join(const char *a, const char *b) {
+    char *r = malloc(strlen(a) + strlen(b) + 1);
+    strcpy(r, a);
+    strcat(r, b);
+    return r;
+}
+
+int main(void) {
+    char *t = join(&quot;sun&quot;, &quot;flower&quot;);
+    t = join(t, &quot;s&quot;);
+    printf(&quot;%s\n&quot;, t);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+// Returns a new text. The caller has to free it.
+char *join(const char *a, const char *b) {
+    char *r = malloc(strlen(a) + strlen(b) + 1);
+    strcpy(r, a);
+    strcat(r, b);
+    return r;
+}
+
+int main(void) {
+    char *first = join("sun", "flower");
+    char *t = join(first, "s");
+    free(first);
+    printf("%s\n", t);
+    free(t);
+    return 0;
+}</pre><p>The intermediate result needs a name of its own, otherwise nobody can free it.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>Which of the five mistakes is it? a) <code>int &#42;p; &#42;p = 3;</code> b) <code>free(p); p = NULL; free(p);</code> c) <code>char s[3]; strcpy(s, "abc");</code><details><summary>Show solution</summary><div>a) Number 5: p was never filled and leads anywhere. b) None. <code>free(NULL)</code> is allowed and does nothing. c) Number 1: "abc" needs four bytes.</div></details></div></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Too far, too late, twice, never, and never filled</li><li>The crash often comes long after the mistake</li><li>Build with -fsanitize=address,undefined while you develop</li><li>Decide who owns each block</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/stack-and-heap.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Stack and heap</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/growing-array.html"><span>An array that grows</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=12"></script>
+  <script src="/assets/course-widgets.js?v=12"></script>
+  <script src="/assets/courses.js?v=12"></script>
+  <script src="/assets/course-python.js?v=12"></script>
+</body>
+</html>

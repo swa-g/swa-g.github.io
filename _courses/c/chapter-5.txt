@@ -1,0 +1,559 @@
+# Memory by hand
+=== stack-and-heap | Stack and heap | Two kinds of memory | 35+10 | stack
+Until now every variable appeared by itself and disappeared by itself. That's the **stack**. But what if you learn only while the program runs how much you need? Or if something should outlive its function? For that there's the **heap**, and there *you* are in charge.
+
+[[goals: Tell the stack from the heap | Take memory with malloc and give it back with free | Find a memory leak]]
+
+## Two areas
+| | Stack | Heap
+| What's there | local variables, parameters | what you ask for with `malloc`
+| How long | until the function ends | until you call `free`
+| Size | fixed when compiling, a few MB in all | as you like, at any time
+| Cost | nearly nothing | a little search
+
+[[widget stackheap | Call, take, return, lose]]
+
+Try this: call `work()`, take memory there, and return *without* the pointer. The block stays, and nobody can reach it any more.
+
+## malloc and free
+[[run As many as you like]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int n = 4;
+    int *a = malloc(n * sizeof *a);
+    if (a == NULL) {
+        printf("No memory left.\n");
+        return 1;
+    }
+    for (int i = 0; i < n; i++) {
+        a[i] = i * i;
+    }
+    printf("%d %d %d %d\n", a[0], a[1], a[2], a[3]);
+    free(a);
+    return 0;
+}
+[[/run]]
+
+Step through it. The pointer `a` is on the stack, and the four boxes on the heap. Right after `malloc` they hold `?`: nobody has filled them.
+
+- `malloc(bytes)` returns the address of a block, or `NULL` if there's none.
+- `n * sizeof *a` is the number of items times the size of one. This form stays right even if you change the type of `a` later.
+- `free(a)` gives the block back. One malloc, one free, always.
+
+After a run, the course tells you whether everything was freed. Comment out the line with `free` and run again.
+
+[[check: What does `malloc(10)` give you? || 10 ints | *10 bytes | 10 zeros || It counts bytes and knows nothing about types. The content is by chance. If you want zeros, use calloc.]]
+
+## Alive after the function
+Here's what wasn't possible with a local array:
+
+[[run A function makes an array]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int *numbers(int from, int to) {
+    int n = to - from + 1;
+    int *a = malloc(n * sizeof *a);
+    if (a == NULL) return NULL;
+    for (int i = 0; i < n; i++) {
+        a[i] = from + i;
+    }
+    return a;
+}
+
+int main(void) {
+    int *v = numbers(5, 8);
+    if (v != NULL) {
+        printf("%d … %d\n", v[0], v[3]);
+    }
+    free(v);
+    return 0;
+}
+[[/run]]
+
+The block belongs to whoever has the pointer. So write next to such a function who must free it: “The caller has to call free.”
+
+[[myth: After free(p), p is NULL. || p still holds the old address. Only the place behind it is no longer yours. Some people write `p = NULL;` after every free, so a mistake shows up at once.]]
+
+[[deep calloc and realloc]]
+- `calloc(n, size)` takes memory for n items and fills it with zeros.
+- `realloc(p, bytes)` makes a block larger or smaller. It may have to move the content to another place, and then it returns a **new** address. The old one is invalid. We'll need it in two lessons.
+
+Why not simply put everything on the stack? It's small, often 8 MB, and a local array of ten million ints crashes the program. And why not everything on the heap? Each malloc costs time, and each needs its free.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | n zeros]]
+Write `int *zeros(int n)`, which returns a new array of n zeros from the heap. If there's no memory, it returns `NULL`.
+[[start]]
+#include <stdlib.h>
+
+int *zeros(int n) {
+    int a[100] = {0};
+    return NULL;
+}
+[[tests]]
+do: int *a = zeros(5);
+a != NULL
+a[0] == 0
+a[4] == 0
+do: a[4] = 7;
+a[4] == 7
+do: free(a);
+[[sol]]
+#include <stdlib.h>
+
+int *zeros(int n) {
+    return calloc(n, sizeof(int));
+}
+---
+With malloc and a loop it's right, too.
+[[/try]]
+
+[[try Core | A copy of a text]]
+Write `char *copy(const char *s)`, which returns a copy on the heap. Don't forget the byte for the end mark.
+[[start]]
+#include <stdlib.h>
+#include <string.h>
+
+char *copy(const char *s) {
+    return NULL;
+}
+[[tests]]
+do: const char *t = "garden"; char *c = copy(t);
+c != NULL
+c == "garden"
+c != t
+do: c[0] = 'w'; free(c); char *e = copy("");
+e == ""
+do: free(e);
+avoid: strdup
+[[sol]]
+#include <stdlib.h>
+#include <string.h>
+
+char *copy(const char *s) {
+    char *c = malloc(strlen(s) + 1);
+    if (c != NULL) strcpy(c, s);
+    return c;
+}
+---
+`strcpy` is safe here, because you've just calculated the right size. The library's `strdup` does the same.
+[[/try]]
+
+[[try Core | Close the leak]]
+This program forgets to free something. Find it. The last test checks the memory.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    for (int round = 1; round <= 3; round++) {
+        int *a = malloc(round * sizeof *a);
+        for (int i = 0; i < round; i++) a[i] = round;
+        printf("%d\n", a[round - 1]);
+    }
+    return 0;
+}
+[[tests]]
+in: => 1\n2\n3
+memory
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    for (int round = 1; round <= 3; round++) {
+        int *a = malloc(round * sizeof *a);
+        for (int i = 0; i < round; i++) a[i] = round;
+        printf("%d\n", a[round - 1]);
+        free(a);
+    }
+    return 0;
+}
+---
+The free must be inside the loop. After it, `a` no longer exists, and three blocks would be lost.
+[[/try]]
+
+[[sum: The stack cleans up by itself, the heap doesn't | malloc gives bytes, or NULL | Each malloc needs exactly one free | A block that nobody can reach is a leak]]
+=== memory-bugs | The classic mistakes | And how tools find them | 35+10 | bug
+Five mistakes cause most of the trouble in C programs. You should have seen each of them once, in a safe place. Here they're caught and named. In the wild they often show up far away from the line that caused them.
+
+[[goals: Recognise the five classic mistakes | Read the message of a checking tool | Use habits that prevent them]]
+
+## 1. Too far
+[[run One item too many | error]]
+#include <stdlib.h>
+
+int main(void) {
+    int *a = malloc(3 * sizeof *a);
+    for (int i = 0; i <= 3; i++) {
+        a[i] = 0;
+    }
+    free(a);
+    return 0;
+}
+[[/run]]
+
+The heap doesn't know at `a[3]` that you've gone too far. Only at `free` does the check see that the bytes behind the block were changed.
+
+## 2. Used after it was freed
+[[run Too late]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int *a = malloc(sizeof *a);
+    *a = 5;
+    free(a);
+    printf("a still leads to the old place.\n");
+    *a = 6;
+    return 0;
+}
+[[/run]]
+
+Look at the memory check under the output. In a larger program somebody else would long since have got that place, and you'd have changed *their* data.
+
+## 3. Freed twice
+[[run Two owners | error]]
+#include <stdlib.h>
+
+int main(void) {
+    int *a = malloc(4 * sizeof *a);
+    int *b = a;
+    free(a);
+    free(b);
+    return 0;
+}
+[[/run]]
+
+Two pointers, but only one block. It needs exactly one free, and it must be clear who does it.
+
+## 4. Never freed
+[[run Lost on the way]]
+#include <stdlib.h>
+
+int main(void) {
+    char *text = malloc(100);
+    text = malloc(200);
+    free(text);
+    return 0;
+}
+[[/run]]
+
+The second malloc overwrites the only pointer to the first block. Step through it and look at the heap. A short program gets away with it, since the system cleans up at the end. A server that runs for months doesn't.
+
+## 5. Never filled
+Reading a variable or a block before something was put in. You'll often get 0 at home and something else at the customer's.
+
+[[check: The program crashes in `free`. Where's the mistake, most likely? || In free itself | *Somewhere before it: written too far, or freed already | In main || free notices damage that was done earlier.]]
+
+## Your tools
+On your own computer, build the program with the **sanitizers** while you develop:
+
+[[code plain]]
+gcc -g -Wall -Wextra -fsanitize=address,undefined main.c -o main
+./main
+[[/code]]
+
+They stop at the first mistake and name the line, for numbers 1 to 4 and for undefined behaviour. The program gets slower, so you leave them out of the finished version. `valgrind ./main` is an older tool that also finds number 5.
+
+Habits help even more:
+
+1. Give every pointer a value at once, or `NULL`.
+2. Write the `free` right after you've written the `malloc`, and then the code between them.
+3. Decide who owns each block, and write it down.
+4. Keep the number of items next to the pointer.
+
+[[deep Why this matters beyond your program]]
+Microsoft and Google have both reported that about 70 percent of the serious security holes in their large C and C++ programs are memory mistakes like these. That's why new languages such as Rust check ownership while compiling, and why C++ has tools that free memory by themselves. The C++ course shows them.
+[[/deep]]
+
+## Exercises
+[[try Core | Three mistakes]]
+This program should print `0 1 4 9 16` and use its memory cleanly. It has three mistakes.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int n = 5;
+    int *a = malloc(n);
+    for (int i = 0; i <= n; i++) {
+        a[i] = i * i;
+    }
+    free(a);
+    for (int i = 0; i < n; i++) {
+        printf("%d ", a[i]);
+    }
+    printf("\n");
+    return 0;
+}
+[[tests]]
+in: -> 0 1 4 9 16
+memory
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int n = 5;
+    int *a = malloc(n * sizeof *a);
+    for (int i = 0; i < n; i++) {
+        a[i] = i * i;
+    }
+    for (int i = 0; i < n; i++) {
+        printf("%d ", a[i]);
+    }
+    printf("\n");
+    free(a);
+    return 0;
+}
+---
+Too few bytes, one round too many, and freed too early.
+[[/try]]
+
+[[try Core | Who frees it?]]
+`join` builds a new text, and `main` uses it. Repair the two leaks without changing the output. The prototype of `join` stays.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Returns a new text. The caller has to free it.
+char *join(const char *a, const char *b) {
+    char *r = malloc(strlen(a) + strlen(b) + 1);
+    strcpy(r, a);
+    strcat(r, b);
+    return r;
+}
+
+int main(void) {
+    char *t = join("sun", "flower");
+    t = join(t, "s");
+    printf("%s\n", t);
+    return 0;
+}
+[[tests]]
+in: => sunflowers
+memory
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Returns a new text. The caller has to free it.
+char *join(const char *a, const char *b) {
+    char *r = malloc(strlen(a) + strlen(b) + 1);
+    strcpy(r, a);
+    strcat(r, b);
+    return r;
+}
+
+int main(void) {
+    char *first = join("sun", "flower");
+    char *t = join(first, "s");
+    free(first);
+    printf("%s\n", t);
+    free(t);
+    return 0;
+}
+---
+The intermediate result needs a name of its own, otherwise nobody can free it.
+[[/try]]
+
+[[ex Core]]Which of the five mistakes is it? a) `int *p; *p = 3;` b) `free(p); p = NULL; free(p);` c) `char s[3]; strcpy(s, "abc");`[[sol]]a) Number 5: p was never filled and leads anywhere. b) None. `free(NULL)` is allowed and does nothing. c) Number 1: "abc" needs four bytes.[[/ex]]
+
+[[sum: Too far, too late, twice, never, and never filled | The crash often comes long after the mistake | Build with -fsanitize=address,undefined while you develop | Decide who owns each block]]
+=== growing-array | An array that grows | Your own Python list | 40+10 | layers
+Python's `list` grows by itself. Inside, it's a C program with `realloc`. You'll now write the same thing, and then you'll know what happens at every `append`.
+
+[[goals: Grow a block with realloc | Keep pointer, length and capacity together | Explain why the capacity doubles]]
+
+## Length and capacity
+The trick is to take more memory than you need right now:
+
+- **length**: how many items are in use
+- **capacity**: how many would fit
+
+[[run Append until it's full]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int length = 0, capacity = 2;
+    int *a = malloc(capacity * sizeof *a);
+    for (int x = 10; x <= 50; x += 10) {
+        if (length == capacity) {
+            capacity *= 2;
+            int *bigger = realloc(a, capacity * sizeof *a);
+            if (bigger == NULL) {
+                free(a);
+                return 1;
+            }
+            a = bigger;
+            printf("now there's room for %d\n", capacity);
+        }
+        a[length] = x;
+        length++;
+    }
+    printf("%d items, the last is %d\n", length, a[length - 1]);
+    free(a);
+    return 0;
+}
+[[/run]]
+
+Step through it and watch the heap. When it's full, a larger block appears, the items are copied, and the old one is freed. Three things are easy to get wrong:
+
+1. `realloc` may return a new address, so you must use the result.
+2. If it fails, it returns `NULL`, and the old block still exists. With `a = realloc(a, …)` you'd lose it. Therefore there's the second pointer, `bigger`.
+3. All other pointers into the old block are now invalid.
+
+[[check: Why double the capacity instead of adding 1 each time? || It saves memory | *So that copying is rare, and an append is cheap on average | realloc only takes even numbers || With + 1, n appends would copy about n²/2 items. Doubling copies fewer than 2n in all.]]
+
+## Everything in one place
+Three variables that belong together should stay together. For that C has `struct`, the topic of the next chapter. Here's a first look:
+
+[[run A list with its functions]]
+#include <stdio.h>
+#include <stdlib.h>
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void append(struct list *l, int x) {
+    if (l->length == l->capacity) {
+        int room = l->capacity == 0 ? 2 : 2 * l->capacity;
+        int *bigger = realloc(l->items, room * sizeof *bigger);
+        if (bigger == NULL) exit(1);
+        l->items = bigger;
+        l->capacity = room;
+    }
+    l->items[l->length] = x;
+    l->length++;
+}
+
+int main(void) {
+    struct list l = {NULL, 0, 0};
+    append(&l, 7);
+    append(&l, 8);
+    append(&l, 9);
+    printf("%d items, room for %d\n", l.length, l.capacity);
+    free(l.items);
+    return 0;
+}
+[[/run]]
+
+`append` changes the list, so it gets the list's address. `l->length` means “follow the pointer l and take its part length”. And `realloc(NULL, …)` works like malloc, so the first append needs no special case.
+
+## Exercises
+[[try Core | Take the last one]]
+Write `bool pop(struct list *l, int *x)`. It takes the last item out, stores it in `*x` and returns true. If the list is empty, it returns false and changes nothing.
+[[start]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+bool pop(struct list *l, int *x) {
+    return false;
+}
+[[tests]]
+do: int v[] = {4, 5, 6}; struct list l = {v, 2, 3}; int x = 0;
+pop(&l, &x)
+x == 5
+l.length == 1
+pop(&l, &x)
+x == 4
+!pop(&l, &x)
+x == 4
+l.length == 0
+[[sol]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+bool pop(struct list *l, int *x) {
+    if (l->length == 0) return false;
+    l->length--;
+    *x = l->items[l->length];
+    return true;
+}
+---
+Nothing is freed or deleted. The item simply lies outside the length now.
+[[/try]]
+
+[[try Challenge | Insert anywhere]]
+Write `void insert(struct list *l, int at, int x)`, which inserts x at position `at` and moves the rest to the right. Grow if necessary. `0 <= at <= length` always holds.
+[[start]]
+#include <stdlib.h>
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void insert(struct list *l, int at, int x) {
+
+}
+[[tests]]
+do: struct list l = {NULL, 0, 0}; insert(&l, 0, 5); insert(&l, 0, 3); insert(&l, 1, 4); insert(&l, 3, 6);
+l.length == 4
+l.items[0] == 3
+l.items[1] == 4
+l.items[2] == 5
+l.items[3] == 6
+l.capacity >= 4
+do: free(l.items);
+[[sol]]
+#include <stdlib.h>
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void insert(struct list *l, int at, int x) {
+    if (l->length == l->capacity) {
+        int room = l->capacity == 0 ? 2 : 2 * l->capacity;
+        int *bigger = realloc(l->items, room * sizeof *bigger);
+        if (bigger == NULL) exit(1);
+        l->items = bigger;
+        l->capacity = room;
+    }
+    for (int i = l->length; i > at; i--) {
+        l->items[i] = l->items[i - 1];
+    }
+    l->items[at] = x;
+    l->length++;
+}
+---
+Go from the back to the front. In the other direction you'd overwrite an item before it was moved.
+[[/try]]
+
+[[sum: Length is what's used, capacity is what fits | Full? Double it with realloc | Keep the result of realloc in a second pointer first | Pointer, length and capacity belong together in a struct]]
+=== checkpoint-5 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+You can take memory, use it and give it back. That's the responsibility that makes C what it is.
+
+[[quiz]]
+Where do local variables live? || On the heap | *On the stack | In the file | In a register, always || And they're gone when the function ends.
+What does `malloc(5 * sizeof(int))` return? || Five zeros | *The address of a block for five ints, or NULL | An array variable | The number 20 || The content is by chance.
+What's a memory leak? || Memory that breaks | *A block that's in use but can't be reached any more | A pointer to NULL | Too little memory || No pointer leads to it, so nobody can free it.
+What may you do with p after `free(p)`? || Read `*p` | Free it again | *Give p a new value | Write `*p` || The address is worthless now.
+How many calls of free does a program need? || One at the end | *One for each successful malloc | One for each pointer | None || Two pointers to one block still mean one free.
+Why does `p = realloc(p, n)` contain a mistake? || p must be NULL | *If it fails, the old block is lost | n must be even | It's fine || Put the result in a second pointer first.
+What's the difference between length and capacity? || None | *Used items, and items that would fit | Bytes and items | Stack and heap || The reserve makes append cheap.
++ Why does free crash sometimes, although it's called correctly? || It's faulty | *Something was written past the end of a block before | The block was too large | The program is too old || The bookkeeping next to the block was damaged.
++ Which option finds such mistakes? || -O2 | -Wall | *-fsanitize=address | -lm || It costs speed, so use it while you develop.
+[[/quiz]]

@@ -1,0 +1,718 @@
+# Decisions, loops, functions
+=== conditions-in-c | Conditions | if, else and switch | 30+10 | fork
+The ideas are the ones you know from Python. Only the clothes are different: round brackets around the condition, curly ones around the block.
+
+[[goals: Write if, else if and else | Combine conditions with “and” and “or” | Use switch for a fixed set of values]]
+
+## if and else
+[[run Ticket price]]
+#include <stdio.h>
+
+int main(void) {
+    int age = 15;
+    if (age < 6) {
+        printf("free\n");
+    } else if (age < 18) {
+        printf("half price\n");
+    } else {
+        printf("full price\n");
+    }
+    return 0;
+}
+[[/run]]
+
+The signs for combining are new:
+
+| Python | C | True if
+| `a and b` | `a && b` | both are
+| `a or b` | <code>a &#124;&#124; b</code> | at least one is
+| `not a` | `!a` | a isn't
+
+## What counts as true
+C has no mystery here: **0 is false, and everything else is true.** A comparison gives 1 or 0. That leads straight into the most famous trap of the language:
+
+[[run One equals sign too few]]
+#include <stdio.h>
+
+int main(void) {
+    int lives = 0;
+    if (lives = 3) {
+        printf("You have %d lives\n", lives);
+    }
+    return 0;
+}
+[[/run]]
+
+`lives = 3` isn't a question. It puts 3 in the box, and the value of that is 3, so it's true. Comparing takes two signs: `==`. The compiler warns you, and that's one reason why you read warnings.
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    int x = 5;
+    printf("%d", x > 3 && x < 9);
+    printf("%d", !x);
+    printf("%d\n", x || 0);
+}
+[[opts]]
+111 | 515 | *101 | 100 || Conditions are ints, too: 1 for true, 0 for false. !5 is 0, because 5 counts as true.
+[[/predict]]
+
+One more trap: `1 < x < 9` isn't what it is in Python. C reads it as `(1 < x) < 9`, and since 1 or 0 is always less than 9, it's always true. Older compilers only warn, new ones refuse it. Write both comparisons out: `1 < x && x < 9`.
+
+## Always use the brackets
+For a single statement you may leave `{ }` out. Many famous bugs began like that:
+
+[[run Looks right, is wrong]]
+#include <stdio.h>
+
+int main(void) {
+    int speed = 40;
+    if (speed > 50)
+        printf("Too fast!\n");
+        printf("That's a fine.\n");
+    return 0;
+}
+[[/run]]
+
+Only the first line belongs to the if. The indentation fools the reader, not the compiler.
+
+## switch
+If one value is compared with many fixed ones, `switch` is clearer than a chain of ifs.
+
+[[run Traffic light]]
+#include <stdio.h>
+
+int main(void) {
+    char light = 'y';
+    switch (light) {
+        case 'r':
+            printf("stop\n");
+            break;
+        case 'y':
+        case 'o':
+            printf("get ready\n");
+            break;
+        case 'g':
+            printf("go\n");
+            break;
+        default:
+            printf("broken\n");
+    }
+    return 0;
+}
+[[/run]]
+
+`break` leaves the switch. Without it the program simply runs on into the next case. Sometimes that's useful, as with `y` and `o`, but usually it's a mistake. Delete the `break` after “get ready” and run it again.
+
+[[check: Which values can stand after `case`? || Any expression | *Whole numbers and single characters that are fixed | Texts || The compiler must know them in advance. Texts can't be compared like this in C.]]
+
+[[deep The short if, and lazy conditions]]
+`condition ? a : b` is an if that has a value, like Python's `a if condition else b`:
+
+[[run The larger one]]
+#include <stdio.h>
+
+int main(void) {
+    int a = 7, b = 12;
+    int larger = a > b ? a : b;
+    printf("%d\n", larger);
+    printf("%d item%s\n", a, a == 1 ? "" : "s");
+    return 0;
+}
+[[/run]]
+
+`&&` and `||` stop as soon as the answer is clear. So `n != 0 && sum / n > 10` never divides by zero.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Even or odd]]
+Read a number and print `even` or `odd`. It has to work for negative numbers, too.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+
+    return 0;
+}
+[[tests]]
+in: 4 -> even
+in: 7 -> odd
+in: -3 -> odd
+in: 0 -> even
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+    if (n % 2 == 0) {
+        printf("even\n");
+    } else {
+        printf("odd\n");
+    }
+    return 0;
+}
+---
+Comparing with `== 1` would fail for −3, because −3 % 2 is −1 in C.
+[[/try]]
+
+[[try Core | Leap year]]
+A year is a leap year if it can be divided by 4, but not by 100, unless it can also be divided by 400. Read a year and print `leap` or `normal`.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int year;
+    scanf("%d", &year);
+
+    return 0;
+}
+[[tests]]
+in: 2024 -> leap
+in: 1900 -> normal
+in: 2000 -> leap
+in: 2023 -> normal
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int year;
+    scanf("%d", &year);
+    if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) {
+        printf("leap\n");
+    } else {
+        printf("normal\n");
+    }
+    return 0;
+}
+[[/try]]
+
+[[try Core | A small calculator]]
+Read a number, a sign and a number, such as `8 * 5`, and print the result with `%g`. Use `switch`. For a division by zero and for unknown signs, print `error`. To read the sign, write `scanf("%lf %c %lf", …)`.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    double a, b;
+    char op;
+    scanf("%lf %c %lf", &a, &op, &b);
+
+    return 0;
+}
+[[tests]]
+in: 8 * 5 -> 40
+in: 1 - 2.5 -> -1.5
+in: 7 / 2 -> 3.5
+in: 7 / 0 -> error
+in: 7 ? 2 -> error
+uses: switch
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    double a, b;
+    char op;
+    scanf("%lf %c %lf", &a, &op, &b);
+    switch (op) {
+        case '+': printf("%g\n", a + b); break;
+        case '-': printf("%g\n", a - b); break;
+        case '*': printf("%g\n", a * b); break;
+        case '/':
+            if (b == 0) printf("error\n");
+            else printf("%g\n", a / b);
+            break;
+        default: printf("error\n");
+    }
+    return 0;
+}
+[[/try]]
+
+[[sum: 0 is false, everything else is true | == asks, = changes | Always write the { } | switch needs a break after each case]]
+=== loops-in-c | Loops | for, while, do | 30+10 | loop
+C has no `for x in list`. Its `for` is a compact while loop with everything about the counter in one line.
+
+[[goals: Read and write for loops | Choose between for, while and do | Leave a loop early]]
+
+## The three parts of for
+[[run Count to five]]
+#include <stdio.h>
+
+int main(void) {
+    for (int i = 1; i <= 5; i++) {
+        printf("%d ", i);
+    }
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+`for (start; condition; step)` works like this: do the start once. While the condition is true, run the block, and then do the step. Step through the program and watch `i`. Do you see that the last check, with i = 6, happens too?
+
+| Python | C
+| `for i in range(n):` | `for (int i = 0; i < n; i++)`
+| `for i in range(a, b):` | `for (int i = a; i < b; i++)`
+| `for i in range(10, 0, -2):` | `for (int i = 10; i > 0; i -= 2)`
+
+The habit of starting at 0 and writing `<` is worth keeping. It fits arrays exactly.
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    int sum = 0;
+    for (int i = 0; i < 10; i += 3) {
+        sum += i;
+    }
+    printf("%d\n", sum);
+}
+[[opts]]
+45 | *18 | 9 | 30 || i is 0, 3, 6, 9, and together that's 18.
+[[/predict]]
+
+## while and do
+`while` asks before each round, `do … while` after it, so its block runs at least once. That's handy when something has to happen before you can check it.
+
+[[run Halving]]
+#include <stdio.h>
+
+int main(void) {
+    int n = 20, steps = 0;
+    while (n > 1) {
+        n /= 2;
+        steps++;
+    }
+    printf("%d steps\n", steps);
+    return 0;
+}
+[[/run]]
+
+[[run Ask until it fits | input]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    do {
+        printf("A number from 1 to 10: ");
+        if (scanf("%d", &n) != 1) return 1;
+    } while (n < 1 || n > 10);
+    printf("Thank you, %d is fine.\n", n);
+    return 0;
+}
+[[/run]]
+
+Note the `;` after `while (…)` here. After a *normal* `while (…)` or `for (…)` a semicolon is a disaster: it's an empty block, and the loop then does nothing, or never ends.
+
+## break, continue, nested
+`break` leaves the innermost loop, `continue` goes on with the next round. A loop inside a loop draws tables and shapes:
+
+[[run Triangle]]
+#include <stdio.h>
+
+int main(void) {
+    for (int row = 1; row <= 4; row++) {
+        for (int k = 0; k < row; k++) {
+            printf("*");
+        }
+        printf("\n");
+    }
+    return 0;
+}
+[[/run]]
+
+[[check: How often does `for (int i = 0; i <= 10; i++)` run its block? || 10 times | *11 times | 9 times || From 0 to 10, both included, are 11 numbers. This “off by one” is the most common mistake in loops.]]
+
+[[deep An endless loop on purpose]]
+`for (;;)` and `while (1)` never stop by themselves. Programs in devices and servers are built like that: wait, react, wait again. Try it here. The course stops the program after a while, or you click **Stop**.
+
+[[run Forever | nosteps]]
+#include <stdio.h>
+
+int main(void) {
+    long long n = 0;
+    while (1) {
+        n++;
+        if (n == 50000000) break;
+    }
+    printf("counted to %lld\n", n);
+    return 0;
+}
+[[/run]]
+
+Fifty million rounds take a fraction of a second. Python would need several seconds for that. Delete the line with `break` and see what happens.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Countdown]]
+Read a number and count down to 1, each number on its own line, then print `Go!`.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+
+    return 0;
+}
+[[tests]]
+in: 3 => 3\n2\n1\nGo!
+in: 1 => 1\nGo!
+in: 0 => Go!
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+    for (int i = n; i > 0; i--) {
+        printf("%d\n", i);
+    }
+    printf("Go!\n");
+    return 0;
+}
+[[/try]]
+
+[[try Core | Sum of digits]]
+Read a positive number and print the sum of its digits. For 5047 it's 16. `n % 10` is the last digit, and `n / 10` the number without it.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int n, sum = 0;
+    scanf("%d", &n);
+
+    printf("%d\n", sum);
+    return 0;
+}
+[[tests]]
+in: 5047 -> 16
+in: 9 -> 9
+in: 1000000 -> 1
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int n, sum = 0;
+    scanf("%d", &n);
+    while (n > 0) {
+        sum += n % 10;
+        n /= 10;
+    }
+    printf("%d\n", sum);
+    return 0;
+}
+[[/try]]
+
+[[try Challenge | Prime numbers]]
+Read n and print all prime numbers up to n on one line, separated by spaces. Stop the search for a divisor as soon as `d * d > k`.
+[[start]]
+#include <stdbool.h>
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+
+    return 0;
+}
+[[tests]]
+in: 20 -> 2 3 5 7 11 13 17 19
+in: 2 -> 2
+in: 30 -> 23 29 ;; !25 ;; !27
+[[sol]]
+#include <stdbool.h>
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+    for (int k = 2; k <= n; k++) {
+        bool prime = true;
+        for (int d = 2; d * d <= k; d++) {
+            if (k % d == 0) {
+                prime = false;
+                break;
+            }
+        }
+        if (prime) printf("%d ", k);
+    }
+    printf("\n");
+    return 0;
+}
+---
+Every divisor larger than the root has a partner smaller than the root, so the search can stop there.
+[[/try]]
+
+[[sum: for (start; condition; step) puts the counter in one line | Start at 0 and use < | do … while runs at least once | break leaves only the innermost loop]]
+=== functions-in-c | Functions | Types, prototypes, copies | 35+15 | fn
+A function in C announces everything: which types it takes, and which type it gives back. The compiler checks each call against that.
+
+[[goals: Write functions with parameters and a result | Use a prototype | Explain why a function can't change its caller's variables]]
+
+## The form
+[[run A function with a result]]
+#include <stdio.h>
+
+int square(int n) {
+    return n * n;
+}
+
+void line(int length) {
+    for (int i = 0; i < length; i++) {
+        printf("-");
+    }
+    printf("\n");
+}
+
+int main(void) {
+    line(10);
+    printf("%d\n", square(7));
+    line(10);
+    return 0;
+}
+[[/run]]
+
+`int square(int n)` reads: takes an int, gives back an int. `void` means “nothing”. A function without a result needs no `return`.
+
+## Before you use it, announce it
+The compiler reads from top to bottom. At a call it must already know the function. If you want `main` first, put a **prototype** at the top: the head of the function with a semicolon.
+
+[[run Prototype first, body later]]
+#include <stdio.h>
+
+double area(double width, double height);
+
+int main(void) {
+    printf("%.1f\n", area(3, 2.5));
+    return 0;
+}
+
+double area(double width, double height) {
+    return width * height;
+}
+[[/run]]
+
+`stdio.h` is nothing but a collection of such prototypes. Now you know what `#include` really does.
+
+[[run What if it's missing? | error]]
+#include <stdio.h>
+
+int main(void) {
+    printf("%.1f\n", area(3, 2.5));
+    return 0;
+}
+
+double area(double width, double height) {
+    return width * height;
+}
+[[/run]]
+
+## Parameters are copies
+This is the most important point of the lesson. Step through it and watch both boxes.
+
+[[run Trying to change a number]]
+#include <stdio.h>
+
+void add_ten(int n) {
+    n = n + 10;
+    printf("inside: %d\n", n);
+}
+
+int main(void) {
+    int score = 5;
+    add_ten(score);
+    printf("outside: %d\n", score);
+    return 0;
+}
+[[/run]]
+
+`n` is a box of its own. At the call the *value* of score is copied into it, and when the function ends, `n` is gone. To change `score`, a function would need its address. That's just what `scanf` gets with `&`, and what you'll write yourself in Chapter 4.
+
+[[predict]]
+#include <stdio.h>
+
+int twice(int x) {
+    x = 2 * x;
+    return x;
+}
+
+int main(void) {
+    int x = 4;
+    twice(x);
+    printf("%d", x);
+    x = twice(x);
+    printf(" %d\n", x);
+}
+[[opts]]
+8 16 | *4 8 | 4 4 | 8 8 || The first call gives back 8, but nobody keeps it. Only the second result is stored.
+[[/predict]]
+
+## Where a name lives
+A variable exists from its declaration to the end of the block it's in. The `i` of a for loop is gone after the loop. Variables outside all functions are **global**: everyone can change them, so nobody is sure who did. Use them rarely.
+
+[[deep static: a function that remembers]]
+With `static` a local variable lives as long as the program, but only its function can see it.
+
+[[run A ticket machine]]
+#include <stdio.h>
+
+int next_ticket(void) {
+    static int number = 0;
+    number++;
+    return number;
+}
+
+int main(void) {
+    next_ticket();
+    next_ticket();
+    printf("%d\n", next_ticket());
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Recursion in C]]
+A function may call itself, as in Python. Every call gets its own frame on the **stack**. Step through it and see the frames pile up.
+
+[[run Factorial]]
+#include <stdio.h>
+
+long long factorial(int n) {
+    if (n <= 1) {
+        return 1;
+    }
+    return n * factorial(n - 1);
+}
+
+int main(void) {
+    printf("%lld\n", factorial(5));
+    return 0;
+}
+[[/run]]
+
+Python stops after about 1,000 calls with a clear message. C simply goes on until the stack is full, and then the program crashes.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | The largest of three]]
+Write `int max3(int a, int b, int c)`, which returns the largest number.
+[[start]]
+int max3(int a, int b, int c) {
+    return a;
+}
+[[tests]]
+max3(1, 2, 3) == 3
+max3(9, 2, 3) == 9
+max3(-5, -2, -9) == -2
+max3(4, 4, 4) == 4
+[[sol]]
+int max3(int a, int b, int c) {
+    int best = a;
+    if (b > best) best = b;
+    if (c > best) best = c;
+    return best;
+}
+[[/try]]
+
+[[try Core | Greatest common divisor]]
+Write `int gcd(int a, int b)` with Euclid's method: as long as b isn't 0, replace a by b, and b by the remainder of a divided by b. At the end, a is the answer.
+[[start]]
+int gcd(int a, int b) {
+
+    return a;
+}
+[[tests]]
+gcd(12, 18) == 6
+gcd(7, 5) == 1
+gcd(100, 75) == 25
+gcd(9, 0) == 9
+[[sol]]
+int gcd(int a, int b) {
+    while (b != 0) {
+        int rest = a % b;
+        a = b;
+        b = rest;
+    }
+    return a;
+}
+---
+a and b are copies, so the function may change them freely. The caller notices nothing.
+[[/try]]
+
+[[try Core | A power of your own]]
+Write `long long power(int base, int exponent)` for exponents from 0. Don't use `pow`, as it works with doubles and isn't exact for large whole numbers.
+[[start]]
+long long power(int base, int exponent) {
+    return 0;
+}
+[[tests]]
+power(2, 10) == 1024
+power(5, 0) == 1
+power(-3, 3) == -27
+power(10, 15) == 1000000000000000
+avoid: pow
+[[sol]]
+long long power(int base, int exponent) {
+    long long result = 1;
+    for (int i = 0; i < exponent; i++) {
+        result *= base;
+    }
+    return result;
+}
+[[/try]]
+
+[[try Challenge | Perfect numbers]]
+A number is perfect if it's the sum of its smaller divisors: 6 = 1 + 2 + 3. Write `bool perfect(int n)`, and `int next_perfect(int n)`, which returns the first perfect number greater than n.
+[[start]]
+#include <stdbool.h>
+
+bool perfect(int n) {
+    return false;
+}
+
+int next_perfect(int n) {
+    return n;
+}
+[[tests]]
+perfect(6)
+perfect(28)
+!perfect(12)
+!perfect(1)
+next_perfect(6) == 28
+next_perfect(100) == 496
+[[sol]]
+#include <stdbool.h>
+
+bool perfect(int n) {
+    int sum = 0;
+    for (int d = 1; d <= n / 2; d++) {
+        if (n % d == 0) sum += d;
+    }
+    return n > 1 && sum == n;
+}
+
+int next_perfect(int n) {
+    do {
+        n++;
+    } while (!perfect(n));
+    return n;
+}
+[[/try]]
+
+[[sum: A function announces the types of its parameters and its result | The compiler must know it before the call: prototype or body first | Parameters are copies, so the caller's variables stay as they are | Variables live until the end of their block]]
+=== checkpoint-2 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Conditions, loops and functions: now you can write any calculation in C.
+
+[[quiz]]
+What does `if (x = 0)` do? || Asks whether x is 0 | *Sets x to 0, and the block never runs | Gives an error | Runs the block always || The value of x = 0 is 0, and that's false.
+Which one means “x is between 1 and 9”? || `1 <= x <= 9` | *`1 <= x && x <= 9` | `1 <= x, 9` | `x in 1..9` || Chains of comparisons mean something else in C.
+What happens in a switch without break? || An error | Nothing | *It runs on into the next case | It starts again || Useful only if several cases share their code.
+How often does `for (int i = 0; i < 5; i++)` run its block? || 4 times | *5 times | 6 times | Forever || For i = 0, 1, 2, 3, 4.
+What's a prototype? || A test program | *The head of a function, which announces it | A copy | A comment || The body can come later, or be in another file.
+A function gets `int n` and sets `n = 0`. What happens to the caller's variable? || It's 0 | *Nothing | It's deleted | An error || Only the copy changes.
+What does `void` before a function name mean? || It's empty | *It gives nothing back | It takes nothing | It's private || The void in brackets would mean: takes nothing.
++ What's special about a `static` local variable? || It can't change | *It keeps its value between calls | Everyone can see it | It's faster || It's made once and lives as long as the program.
++ What does `while (n > 0);` do with n = 5? || Counts down | Nothing | *It never ends | An error || The semicolon is an empty block, and n never changes.
+[[/quiz]]

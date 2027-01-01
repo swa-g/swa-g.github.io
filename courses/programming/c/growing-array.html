@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>An array that grows, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Your own Python list.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/growing-array.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=12">
+</head>
+<body data-course="c" data-stop="growing-array">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class="now "></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/memory-bugs.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Memory by hand</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>An array that grows</h1>
+<p class="lead">Python's <code>list</code> grows by itself. Inside, it's a C program with <code>realloc</code>. You'll now write the same thing, and then you'll know what happens at every <code>append</code>.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Grow a block with realloc</li><li>Keep pointer, length and capacity together</li><li>Explain why the capacity doubles</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#length-and-capacity">Length and capacity</a></li><li><a href="#everything-in-one-place">Everything in one place</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="length-and-capacity">Length and capacity</h2>
+<p>The trick is to take more memory than you need right now:</p>
+<ul><li><b>length</b>: how many items are in use</li><li><b>capacity</b>: how many would fit</li></ul>
+<div class="widget"><h3>Append until it's full</h3><div class="py" data-key="growing-array-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int length = 0, capacity = 2;\n    int *a = malloc(capacity * sizeof *a);\n    for (int x = 10; x <= 50; x += 10) {\n        if (length == capacity) {\n            capacity *= 2;\n            int *bigger = realloc(a, capacity * sizeof *a);\n            if (bigger == NULL) {\n                free(a);\n                return 1;\n            }\n            a = bigger;\n            printf(\"now there's room for %d\\n\", capacity);\n        }\n        a[length] = x;\n        length++;\n    }\n    printf(\"%d items, the last is %d\\n\", length, a[length - 1]);\n    free(a);\n    return 0;\n}", "steps": "037f661de710b4b5"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int length = 0, capacity = 2;
+    int *a = malloc(capacity * sizeof *a);
+    for (int x = 10; x &lt;= 50; x += 10) {
+        if (length == capacity) {
+            capacity *= 2;
+            int *bigger = realloc(a, capacity * sizeof *a);
+            if (bigger == NULL) {
+                free(a);
+                return 1;
+            }
+            a = bigger;
+            printf(&quot;now there&#x27;s room for %d\n&quot;, capacity);
+        }
+        a[length] = x;
+        length++;
+    }
+    printf(&quot;%d items, the last is %d\n&quot;, length, a[length - 1]);
+    free(a);
+    return 0;
+}</pre></noscript></div></div>
+<p>Step through it and watch the heap. When it's full, a larger block appears, the items are copied, and the old one is freed. Three things are easy to get wrong:</p>
+<ol class="steps"><li><code>realloc</code> may return a new address, so you must use the result.</li><li>If it fails, it returns <code>NULL</code>, and the old block still exists. With <code>a = realloc(a, …)</code> you'd lose it. Therefore there's the second pointer, <code>bigger</code>.</li><li>All other pointers into the old block are now invalid.</li></ol>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why double the capacity instead of adding 1 each time?</p><div class="opts"><button type="button">It saves memory</button><button type="button">So that copying is rare, and an append is cheap on average</button><button type="button">realloc only takes even numbers</button></div><p class="why" aria-live="polite" hidden>With + 1, n appends would copy about n²/2 items. Doubling copies fewer than 2n in all.</p></div>
+<h2 id="everything-in-one-place">Everything in one place</h2>
+<p>Three variables that belong together should stay together. For that C has <code>struct</code>, the topic of the next chapter. Here's a first look:</p>
+<div class="widget"><h3>A list with its functions</h3><div class="py" data-key="growing-array-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nstruct list {\n    int *items;\n    int length, capacity;\n};\n\nvoid append(struct list *l, int x) {\n    if (l->length == l->capacity) {\n        int room = l->capacity == 0 ? 2 : 2 * l->capacity;\n        int *bigger = realloc(l->items, room * sizeof *bigger);\n        if (bigger == NULL) exit(1);\n        l->items = bigger;\n        l->capacity = room;\n    }\n    l->items[l->length] = x;\n    l->length++;\n}\n\nint main(void) {\n    struct list l = {NULL, 0, 0};\n    append(&l, 7);\n    append(&l, 8);\n    append(&l, 9);\n    printf(\"%d items, room for %d\\n\", l.length, l.capacity);\n    free(l.items);\n    return 0;\n}", "steps": "9974047776eac116"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void append(struct list *l, int x) {
+    if (l-&gt;length == l-&gt;capacity) {
+        int room = l-&gt;capacity == 0 ? 2 : 2 * l-&gt;capacity;
+        int *bigger = realloc(l-&gt;items, room * sizeof *bigger);
+        if (bigger == NULL) exit(1);
+        l-&gt;items = bigger;
+        l-&gt;capacity = room;
+    }
+    l-&gt;items[l-&gt;length] = x;
+    l-&gt;length++;
+}
+
+int main(void) {
+    struct list l = {NULL, 0, 0};
+    append(&amp;l, 7);
+    append(&amp;l, 8);
+    append(&amp;l, 9);
+    printf(&quot;%d items, room for %d\n&quot;, l.length, l.capacity);
+    free(l.items);
+    return 0;
+}</pre></noscript></div></div>
+<p><code>append</code> changes the list, so it gets the list's address. <code>l-&gt;length</code> means “follow the pointer l and take its part length”. And <code>realloc(NULL, …)</code> works like malloc, so the first append needs no special case.</p>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Take the last one</h3><p>Write <code>bool pop(struct list &#42;l, int &#42;x)</code>. It takes the last item out, stores it in <code>&#42;x</code> and returns true. If the list is empty, it returns false and changes nothing.</p><div class="py" data-key="growing-array-3"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdlib.h>\n\nstruct list {\n    int *items;\n    int length, capacity;\n};\n\nbool pop(struct list *l, int *x) {\n    return false;\n}", "tests": "do: int v[] = {4, 5, 6}; struct list l = {v, 2, 3}; int x = 0;\npop(&l, &x)\nx == 5\nl.length == 1\npop(&l, &x)\nx == 4\n!pop(&l, &x)\nx == 4\nl.length == 0"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+bool pop(struct list *l, int *x) {
+    return false;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+bool pop(struct list *l, int *x) {
+    if (l-&gt;length == 0) return false;
+    l-&gt;length--;
+    *x = l-&gt;items[l-&gt;length];
+    return true;
+}</pre><p>Nothing is freed or deleted. The item simply lies outside the length now.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Insert anywhere</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Insert anywhere</h3><p>Write <code>void insert(struct list &#42;l, int at, int x)</code>, which inserts x at position <code>at</code> and moves the rest to the right. Grow if necessary. <code>0 &lt;= at &lt;= length</code> always holds.</p><div class="py" data-key="growing-array-4"><script type="application/json">{"code": "#include <stdlib.h>\n\nstruct list {\n    int *items;\n    int length, capacity;\n};\n\nvoid insert(struct list *l, int at, int x) {\n\n}", "tests": "do: struct list l = {NULL, 0, 0}; insert(&l, 0, 5); insert(&l, 0, 3); insert(&l, 1, 4); insert(&l, 3, 6);\nl.length == 4\nl.items[0] == 3\nl.items[1] == 4\nl.items[2] == 5\nl.items[3] == 6\nl.capacity >= 4\ndo: free(l.items);"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void insert(struct list *l, int at, int x) {
+
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdlib.h&gt;
+
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void insert(struct list *l, int at, int x) {
+    if (l-&gt;length == l-&gt;capacity) {
+        int room = l-&gt;capacity == 0 ? 2 : 2 * l-&gt;capacity;
+        int *bigger = realloc(l-&gt;items, room * sizeof *bigger);
+        if (bigger == NULL) exit(1);
+        l-&gt;items = bigger;
+        l-&gt;capacity = room;
+    }
+    for (int i = l-&gt;length; i &gt; at; i--) {
+        l-&gt;items[i] = l-&gt;items[i - 1];
+    }
+    l-&gt;items[at] = x;
+    l-&gt;length++;
+}</pre><p>Go from the back to the front. In the other direction you'd overwrite an item before it was moved.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Length is what's used, capacity is what fits</li><li>Full? Double it with realloc</li><li>Keep the result of realloc in a second pointer first</li><li>Pointer, length and capacity belong together in a struct</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/memory-bugs.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The classic mistakes</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=12"></script>
+  <script src="/assets/course-widgets.js?v=12"></script>
+  <script src="/assets/courses.js?v=12"></script>
+  <script src="/assets/course-python.js?v=12"></script>
+</body>
+</html>

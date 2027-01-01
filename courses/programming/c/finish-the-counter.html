@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project: the report, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Part 3: sort, print, finish.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/finish-the-counter.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=12">
+</head>
+<body data-course="c" data-stop="finish-the-counter">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class=""></i><i data-stop="finish-the-counter" class="now "></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/hash-table-in-c.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-7.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and a project</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Project: the report</h1>
+<p class="lead">The table knows all the counts, but in a wild order. For the report we need them sorted. Then the program is complete, and you can take it to your own computer.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Collect the entries of a table in an array</li><li>Sort structs with qsort</li><li>Build and run the finished program yourself</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-whole-program">The whole program</a></li><li><a href="#on-your-own-computer">On your own computer</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#where-to-go-from-here">Where to go from here</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-whole-program">The whole program</h2>
+<div class="widget"><h3>Top five</h3><div class="py" data-key="finish-the-counter-1"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n#define BUCKETS 4096\n\ntypedef struct entry {\n    char *word;\n    int count;\n    struct entry *next;\n} Entry;\n\ntypedef struct {\n    Entry *bucket[BUCKETS];\n    int size;\n} Table;\n\nstatic bool next_word(FILE *f, char *word, int size) {\n    int c, n = 0;\n    while ((c = fgetc(f)) != EOF && !isalpha(c)) {\n    }\n    while (c != EOF && isalpha(c)) {\n        if (n < size - 1) word[n++] = tolower(c);\n        c = fgetc(f);\n    }\n    word[n] = '\\0';\n    return n > 0;\n}\n\nstatic unsigned hash(const char *s) {\n    unsigned h = 5381;\n    for (; *s != '\\0'; s++) h = h * 33 + (unsigned char)*s;\n    return h;\n}\n\nstatic void count(Table *t, const char *word) {\n    unsigned b = hash(word) % BUCKETS;\n    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {\n        if (strcmp(e->word, word) == 0) {\n            e->count++;\n            return;\n        }\n    }\n    Entry *e = malloc(sizeof *e);\n    char *copy = malloc(strlen(word) + 1);\n    if (e == NULL || copy == NULL) exit(1);\n    strcpy(copy, word);\n    *e = (Entry){copy, 1, t->bucket[b]};\n    t->bucket[b] = e;\n    t->size++;\n}\n\nstatic int by_count(const void *a, const void *b) {\n    const Entry *x = *(Entry *const *)a, *y = *(Entry *const *)b;\n    if (x->count != y->count) return y->count - x->count;\n    return strcmp(x->word, y->word);\n}\n\nstatic void report(const Table *t, int top) {\n    Entry **all = malloc((t->size + 1) * sizeof *all);\n    if (all == NULL) exit(1);\n    int n = 0;\n    for (int b = 0; b < BUCKETS; b++) {\n        for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {\n            all[n++] = e;\n        }\n    }\n    qsort(all, n, sizeof *all, by_count);\n    for (int i = 0; i < n && i < top; i++) {\n        printf(\"%4d  %s\\n\", all[i]->count, all[i]->word);\n    }\n    free(all);\n}\n\nstatic void clear(Table *t) {\n    for (int b = 0; b < BUCKETS; b++) {\n        while (t->bucket[b] != NULL) {\n            Entry *e = t->bucket[b];\n            t->bucket[b] = e->next;\n            free(e->word);\n            free(e);\n        }\n    }\n}\n\nint main(int argc, char *argv[]) {\n    const char *name = argc > 1 ? argv[1] : \"text.txt\";\n    FILE *f = fopen(name, \"r\");\n    if (f == NULL) {\n        fprintf(stderr, \"I can't open %s.\\n\", name);\n        return 1;\n    }\n    static Table t;\n    char word[64];\n    int words = 0;\n    while (next_word(f, word, sizeof word)) {\n        count(&t, word);\n        words++;\n    }\n    fclose(f);\n    printf(\"%d words, %d different\\n\", words, t.size);\n    report(&t, 5);\n    clear(&t);\n    return 0;\n}", "files": {"text.txt": "It was the best of times, it was the worst of times,\nit was the age of wisdom, it was the age of foolishness,\nit was the epoch of belief, it was the epoch of incredulity,\nit was the season of Light, it was the season of Darkness.\n"}}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+#define BUCKETS 4096
+
+typedef struct entry {
+    char *word;
+    int count;
+    struct entry *next;
+} Entry;
+
+typedef struct {
+    Entry *bucket[BUCKETS];
+    int size;
+} Table;
+
+static bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF &amp;&amp; !isalpha(c)) {
+    }
+    while (c != EOF &amp;&amp; isalpha(c)) {
+        if (n &lt; size - 1) word[n++] = tolower(c);
+        c = fgetc(f);
+    }
+    word[n] = &#x27;\0&#x27;;
+    return n &gt; 0;
+}
+
+static unsigned hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s != &#x27;\0&#x27;; s++) h = h * 33 + (unsigned char)*s;
+    return h;
+}
+
+static void count(Table *t, const char *word) {
+    unsigned b = hash(word) % BUCKETS;
+    for (Entry *e = t-&gt;bucket[b]; e != NULL; e = e-&gt;next) {
+        if (strcmp(e-&gt;word, word) == 0) {
+            e-&gt;count++;
+            return;
+        }
+    }
+    Entry *e = malloc(sizeof *e);
+    char *copy = malloc(strlen(word) + 1);
+    if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word);
+    *e = (Entry){copy, 1, t-&gt;bucket[b]};
+    t-&gt;bucket[b] = e;
+    t-&gt;size++;
+}
+
+static int by_count(const void *a, const void *b) {
+    const Entry *x = *(Entry *const *)a, *y = *(Entry *const *)b;
+    if (x-&gt;count != y-&gt;count) return y-&gt;count - x-&gt;count;
+    return strcmp(x-&gt;word, y-&gt;word);
+}
+
+static void report(const Table *t, int top) {
+    Entry **all = malloc((t-&gt;size + 1) * sizeof *all);
+    if (all == NULL) exit(1);
+    int n = 0;
+    for (int b = 0; b &lt; BUCKETS; b++) {
+        for (Entry *e = t-&gt;bucket[b]; e != NULL; e = e-&gt;next) {
+            all[n++] = e;
+        }
+    }
+    qsort(all, n, sizeof *all, by_count);
+    for (int i = 0; i &lt; n &amp;&amp; i &lt; top; i++) {
+        printf(&quot;%4d  %s\n&quot;, all[i]-&gt;count, all[i]-&gt;word);
+    }
+    free(all);
+}
+
+static void clear(Table *t) {
+    for (int b = 0; b &lt; BUCKETS; b++) {
+        while (t-&gt;bucket[b] != NULL) {
+            Entry *e = t-&gt;bucket[b];
+            t-&gt;bucket[b] = e-&gt;next;
+            free(e-&gt;word);
+            free(e);
+        }
+    }
+}
+
+int main(int argc, char *argv[]) {
+    const char *name = argc &gt; 1 ? argv[1] : &quot;text.txt&quot;;
+    FILE *f = fopen(name, &quot;r&quot;);
+    if (f == NULL) {
+        fprintf(stderr, &quot;I can&#x27;t open %s.\n&quot;, name);
+        return 1;
+    }
+    static Table t;
+    char word[64];
+    int words = 0;
+    while (next_word(f, word, sizeof word)) {
+        count(&amp;t, word);
+        words++;
+    }
+    fclose(f);
+    printf(&quot;%d words, %d different\n&quot;, words, t.size);
+    report(&amp;t, 5);
+    clear(&amp;t);
+    return 0;
+}</pre></noscript></div></div>
+<p>About 110 lines, and everything in them comes from this course. New is only a detail: <code>all</code> is an array of pointers to the entries, so sorting moves addresses and not whole structs. With the same count, <code>by_count</code> decides by the alphabet, so the result is the same each time.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why is the Table <code>static</code> in main?</p><div class="opts"><button type="button">It's faster</button><button type="button">With 4096 pointers it's large, and static memory starts filled with zeros</button><button type="button">Otherwise it isn't freed</button></div><p class="why" aria-live="polite" hidden>The stack is small. Large things are better static or on the heap.</p></div>
+<h2 id="on-your-own-computer">On your own computer</h2>
+<ol class="steps"><li>Save the program as <code>words.c</code>.</li><li>Build it: <code>gcc -Wall -Wextra -O2 words.c -o words</code></li><li>Get a long text, for example a novel from Project Gutenberg (gutenberg.org) as plain text.</li><li>Run it: <code>./words novel.txt</code></li></ol>
+<p>A whole novel takes a few hundredths of a second. Write the same in Python and compare.</p>
+<h2 id="your-turn">Your turn</h2>
+<p><div class="ex"><small class="lvl">Core</small>Plan these extensions. Which function changes in each case? a) The number of words in the report as a second argument: <code>./words novel.txt 20</code>. b) Words with fewer than four letters are left out. c) A list of words to ignore, from a file.<details><summary>Show solution</summary><div>a) Only <code>main</code>: <code>int top = argc &gt; 2 ? atoi(argv[2]) : 5;</code>, and then <code>report(&amp;t, top)</code>. b) One condition in the loop of <code>main</code>: <code>if (strlen(word) &gt;= 4) count(&amp;t, word);</code>. c) A second Table for the ignored words, filled with the same <code>next_word</code> and <code>count</code>, and a <code>get</code> from the last lesson before counting. The parts fit together because the interfaces were decided first.</div></details></div></p>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Letters instead of words</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Letters instead of words</h3><p>Write a program that counts the letters in <code>text.txt</code>, without the difference between large and small, and prints the three most frequent ones like <code>e 12</code>. With the same count, the alphabet decides. An array of 26 counters is enough here.</p><div class="py" data-key="finish-the-counter-2"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdio.h>\n\nint main(void) {\n    int count[26] = {0};\n\n    return 0;\n}", "tests": "in: => p 9\\ne 8\\nc 3", "files": {"text.txt": "Peter Piper picked a peck of pickled peppers.\n"}}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void) {
+    int count[26] = {0};
+
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void) {
+    int count[26] = {0};
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    int c;
+    while ((c = fgetc(f)) != EOF) {
+        if (isalpha(c)) count[tolower(c) - 'a']++;
+    }
+    fclose(f);
+    for (int round = 0; round &lt; 3; round++) {
+        int best = 0;
+        for (int i = 1; i &lt; 26; i++) {
+            if (count[i] &gt; count[best]) best = i;
+        }
+        printf("%c %d\n", 'a' + best, count[best]);
+        count[best] = 0;
+    }
+    return 0;
+}</pre><p>No sorting needed: take the largest three times.</p></div></details></div></div></details>
+<h2 id="where-to-go-from-here">Where to go from here</h2>
+<ul><li><b>C++</b>, the next course here, keeps everything you know and takes much of the work off you: memory that frees itself, ready-made lists and tables, classes.</li><li><b>Small devices</b>: an Arduino or an ESP32 is programmed in C and C++. Suddenly the bits control motors and lights.</li><li><b>Read real C</b>: the source code of SQLite or Redis is well written and commented.</li><li><b>The book</b> <i>The C Programming Language</i> by Kernighan and Ritchie is still the classic, short and full of good exercises.</li></ul>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Collect pointers in an array, and sort those</li><li>Tie-breaks make the result the same each time</li><li>Good interfaces make extensions easy</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/hash-table-in-c.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Project: count them</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-7.html"><span>Final test</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=12"></script>
+  <script src="/assets/course-widgets.js?v=12"></script>
+  <script src="/assets/courses.js?v=12"></script>
+  <script src="/assets/course-python.js?v=12"></script>
+</body>
+</html>

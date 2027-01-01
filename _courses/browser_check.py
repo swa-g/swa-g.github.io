@@ -2,7 +2,7 @@
 """Opens every page of a course in a real browser, in both modes, wide and narrow, and runs all its code there.
 Needs: pip install playwright.    python3 _courses/browser_check.py python-fundamentals [--pages] [--code] [--fresh]
 --fresh starts Python anew for every lesson, as for a student."""
-import functools, http.server, importlib.util, json, pathlib, sys, threading
+import functools, hashlib, http.server, importlib.util, json, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -12,11 +12,13 @@ class Q(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Q, directory=str(HERE.parent))); threading.Thread(target=srv.serve_forever, daemon=True).start()
 LOOK = r"""()=>{const W=innerWidth,bad=[...document.querySelectorAll('main *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>W+1&&!e.closest('.scroll,pre,.car,.ed,.code,.frame,.slice,.sumgrid,svg,.wide')}).map(e=>e.tagName+'.'+e.className).slice(0,3);
   const empty=[...document.querySelectorAll('[data-widget]')].filter(e=>e.textContent.trim().length<10).map(e=>e.dataset.widget);
-  return {over:document.documentElement.scrollWidth-W,bad,empty,deepOpen:[...document.querySelectorAll('details.deep')].every(d=>d.open),deepShut:[...document.querySelectorAll('details.deep')].every(d=>!d.open),raw:(/\*\*|(^|\s)\*[a-z]+|\[\[|\x00|`/.exec([...document.querySelectorAll('main p,main li,main td,main h2,main h3,main summary,main button')].map(x=>x.cloneNode(true)).map(x=>{x.querySelectorAll('code,script,pre').forEach(y=>y.remove());return x.textContent}).join(' '))||[null])[0],
+  return {over:document.documentElement.scrollWidth-W,bad,empty,deepOpen:[...document.querySelectorAll('details.deep')].every(d=>d.open),deepShut:[...document.querySelectorAll('details.deep')].every(d=>!d.open),raw:(/\*\*|(^|\s)\*[a-z]+|\[\[|\x00|`/.exec([...document.querySelectorAll('main p,main li,main td,main h2,main h3,main summary,main button:not(.mono)')].map(x=>x.cloneNode(true)).map(x=>{x.querySelectorAll('code,script,pre').forEach(y=>y.remove());return x.textContent}).join(' '))||[null])[0],
   next:(document.querySelector('.finish [data-go=next]')||{}).hidden?null:(document.querySelector('.finish [data-go=next]')||{}).href}}"""
-RUN = """async ([worker,jobs,fresh])=>{let w=new Worker(worker,{type:'module'});const wait=(send,ms)=>new Promise(r=>{let t=setTimeout(()=>r({fail:'TIMEOUT'}),ms);w.onmessage=e=>{if(e.data.ready||e.data.res||e.data.fail){clearTimeout(t);r(e.data)}};send&&send()});await wait(null,120000);const out=[];let slow=[0,''],last='';
+RUN = r"""async ([worker,jobs,fresh])=>{let w=new Worker(worker,{type:'module'});const wait=(send,ms)=>new Promise(r=>{let t=setTimeout(()=>r({fail:'TIMEOUT'}),ms);w.onmessage=e=>{if(e.data.ready||e.data.res||e.data.fail){clearTimeout(t);r(e.data)}};send&&send()});await wait(null,120000);const out=[];let slow=[0,''],last='';
   for(const [n,m,want] of jobs){const id=n.split(':')[0];if(fresh&&last&&id!==last){w.terminate();w=new Worker(worker,{type:'module'});await wait(null,120000)}last=id;const t=performance.now();const d=await wait(()=>w.postMessage({id:1,msg:JSON.stringify(m)}),60000);const dt=performance.now()-t;if(dt>slow[0])slow=[dt,n];if(d.fail){if(d.fail!=='TIMEOUT'||!n.endsWith('(start)'))out.push([n,d.fail]);if(d.fail==='TIMEOUT'){w.terminate();w=new Worker(worker,{type:'module'});await wait(null,120000)}continue}const q=d.res;
-  if(m.do==='check'){const ok=q.rows.every(x=>x.ok);if(ok!==want)out.push([n,JSON.stringify(q.rows.filter(x=>!x.ok)).slice(0,400)])}else{const f=!!(q.err||(q.halt&&m.do==='run'));if(f!==(want==='error')&&want!=='input')out.push([n,JSON.stringify(q.err||q.halt)])}}return [out,slow]}"""
+  if(m.do==='check'){const ok=q.rows.every(x=>x.ok);if(ok!==want)out.push([n,JSON.stringify(q.rows.filter(x=>!x.ok)).slice(0,400)])}else{if(want&&want.says!==undefined){const k=t=>t.replace(/ and then |,? then /g,' ').replace(/\s+/g,' ').trim(),g=k(q.out),y=k(want.says);if(want.error?!(q.err||q.halt):(q.err||q.halt||g!==y))out.push([n,'PREDICTION prints: '+g+' | says: '+y+' '+JSON.stringify(q.err||q.halt||'')]);continue}
+  if(want&&want.same!==undefined){if(q.err||q.halt||q.out!==want.same)out.push([n,'THE RECORDED STEPS PRINT SOMETHING ELSE: '+JSON.stringify([want.same,q.out,q.err]).slice(0,300)]);continue}
+  const f=!!(q.err||(q.halt&&m.do==='run'));if(f!==(want==='error')&&want!=='input')out.push([n,JSON.stringify(q.err||q.halt)])}}return [out,slow]}"""
 def jobs_of(folder, conf):
     jobs, lim = [], conf.get("py", {}).get("limit", 400)
     step = conf.get("py", {}).get("step", True)
@@ -29,8 +31,13 @@ def jobs_of(folder, conf):
                     for src, tag, ok in ((x["sol"], "", True), (x["code"], " (start)", False)):
                         jobs.append([s["id"] + ": " + x["name"] + tag, {"do": "check", "src": src, "tests": x["tests"], "seed": 7, **base}, ok])
                 else:
+                    want = x["flag"]
+                    if conf.get("lang"):
+                        t = HERE / "traces" / (hashlib.sha1((conf["lang"] + "\0" + x["code"].strip("\n")).encode()).hexdigest()[:16] + ".json")
+                        if x["kind"] == "predict": want = {"says": x["want"], "error": "error" in x["want"].lower() or "compile" in x["want"].lower()}
+                        elif not want and t.exists() and "steps" in (rec := json.loads(t.read_text())): want = {"same": rec["out"]}
                     for do in ("run", "trace") if step and x["flag"] != "pytest" and not conf.get("lang") else ("run",):
-                        jobs.append(["%s: %s %s" % (s["id"], do, x["code"][:30]), {"do": do, "src": x["code"], "pytest": x["flag"] == "pytest", **base}, x["flag"]])
+                        jobs.append(["%s: %s %s" % (s["id"], do, x["code"][:30]), {"do": do, "src": x["code"], "pytest": x["flag"] == "pytest", **base}, want])
     return jobs
 if __name__ == "__main__":
     with sync_playwright() as p:

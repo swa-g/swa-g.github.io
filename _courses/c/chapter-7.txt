@@ -1,0 +1,931 @@
+# Close to the machine, and a project
+=== preprocessor | The preprocessor | Everything that starts with # | 25+10 | translate | opt
+Before the compiler sees your program, a simple tool goes over the text and replaces things. It knows nothing about C. That makes it useful, and dangerous.
+
+[[goals: Define constants and macros | Avoid the traps of macros | Switch parts of a program on and off]]
+
+## Names for values
+[[run Replace text]]
+#include <stdio.h>
+
+#define MAX 5
+#define GREETING "Hello"
+
+int main(void) {
+    for (int i = 0; i < MAX; i++) {
+        printf("%s %d\n", GREETING, i);
+    }
+    return 0;
+}
+[[/run]]
+
+Wherever `MAX` stands, the 5 is put in before compiling. There's no `;` at the end, since that would be copied, too. For array lengths this is the usual way in C.
+
+## Macros with parameters
+[[run Three traps]]
+#include <stdio.h>
+
+#define SQUARE(x) x * x
+#define SQUARE2(x) ((x) * (x))
+
+int main(void) {
+    printf("%d\n", SQUARE(3 + 1));
+    printf("%d\n", SQUARE2(3 + 1));
+    printf("%d\n", 100 / SQUARE(5));
+    return 0;
+}
+[[/run]]
+
+`SQUARE(3 + 1)` becomes `3 + 1 * 3 + 1`, and that's 7. So: brackets around each parameter and around the whole. And even `SQUARE2(n++)` would add 1 twice. **If a function can do it, write a function.** Modern compilers make it just as fast.
+
+[[predict]]
+#include <stdio.h>
+
+#define DOUBLE(x) x + x
+
+int main(void) {
+    printf("%d\n", 3 * DOUBLE(2));
+}
+[[opts]]
+12 | *8 | 6 | 10 || 3 * 2 + 2 is 8. With brackets around the whole it would be 12.
+[[/predict]]
+
+## On and off
+[[run Messages while developing]]
+#include <stdio.h>
+
+#define DEBUG 1
+
+int main(void) {
+    int sum = 0;
+    for (int i = 1; i <= 3; i++) {
+        sum += i;
+#if DEBUG
+        printf("line %d: i=%d sum=%d\n", __LINE__, i, sum);
+#endif
+    }
+    printf("%d\n", sum);
+    return 0;
+}
+[[/run]]
+
+With `#define DEBUG 0` the messages aren't just silent, they're not in the program at all. `#ifdef _WIN32` chooses code for one system in the same way. `__LINE__` and `__FILE__` are filled in by the preprocessor.
+
+[[deep assert]]
+`assert(condition)` from `<assert.h>` is a macro: if the condition is false, the program stops and prints the file and the line. Use it for things that *must* be true if your code is right, not for wrong input by users. With `-DNDEBUG` in the command all asserts disappear.
+
+[[run It must not be negative | error]]
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+
+double root(double x) {
+    assert(x >= 0);
+    return sqrt(x);
+}
+
+int main(void) {
+    printf("%g\n", root(9));
+    printf("%g\n", root(-1));
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | The larger one, safely]]
+Write a macro `MAX2(a, b)` that gives the larger value, and that's also right inside a larger calculation.
+[[start]]
+#define MAX2(a, b) a > b ? a : b
+[[tests]]
+MAX2(3, 5) == 5
+MAX2(7, 2) + 1 == 8
+2 * MAX2(1, 4) == 8
+MAX2(1 + 1, 1) == 2
+[[sol]]
+#define MAX2(a, b) ((a) > (b) ? (a) : (b))
+[[/try]]
+
+[[sum: #define replaces text, before compiling | Brackets around each parameter and around the whole | Prefer functions to macros | #if leaves parts of the program out]]
+=== bits-in-c | Working with bits | Switches, masks and shifts | 35+10 | chip
+In a washing machine a single byte can say whether the door is open, the pump is running and the water is hot. Each bit is a switch. C lets you work with single bits, and that's why it's the language of small devices.
+
+[[goals: Read, set and clear a bit | Use masks and shifts | Know where you meet this in practice]]
+
+## The six operators
+[[widget bitlab | Click the bits]]
+
+| Sign | Name | Good for
+| `&` | and | testing a bit, cutting out a part
+| <code>&#124;</code> | or | switching on
+| `^` | exclusive or | flipping
+| `~` | not | flipping all
+| `<<` `>>` | shift | moving to the right place
+
+Don't mix them up with `&&` and `||`, which work with “true” and “false” as a whole: `6 & 1` is 0, but `6 && 1` is 1.
+
+## A switchboard in one byte
+`1 << n` is a number with only bit n set. It's called a **mask**. Four short lines are all you need:
+
+[[run Switch, test, clear, flip]]
+#include <stdint.h>
+#include <stdio.h>
+
+enum { DOOR = 1 << 0, PUMP = 1 << 1, HEAT = 1 << 2 };
+
+int main(void) {
+    uint8_t state = 0;
+    state |= DOOR | HEAT;
+    printf("%d\n", state);
+    if (state & HEAT) printf("heating\n");
+    state &= ~HEAT;
+    state ^= PUMP;
+    printf("%d\n", state);
+    return 0;
+}
+[[/run]]
+
+| Wish | Code
+| switch on | <code>state &#124;= MASK;</code>
+| switch off | `state &= ~MASK;`
+| flip | `state ^= MASK;`
+| is it on? | `if (state & MASK)`
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    unsigned x = 5;
+    x |= 1 << 3;
+    x &= ~1u;
+    printf("%u\n", x);
+}
+[[opts]]
+13 | *12 | 8 | 4 || 5 is 101. Bit 3 on: 1101, that's 13. Bit 0 off: 1100, that's 12.
+[[/predict]]
+
+## Parts of a number
+A colour such as 0xFF8800 holds red, green and blue, with 8 bits each. Shift the part to the right edge, and cut it off with a mask:
+
+[[run Take a colour apart]]
+#include <stdio.h>
+
+int main(void) {
+    unsigned colour = 0xFF8800;
+    unsigned red = colour >> 16 & 0xFF;
+    unsigned green = colour >> 8 & 0xFF;
+    unsigned blue = colour & 0xFF;
+    printf("%u %u %u\n", red, green, blue);
+    printf("%06X\n", red << 16 | blue << 8 | green);
+    return 0;
+}
+[[/run]]
+
+`%X` prints hexadecimal, and one digit is exactly four bits. That's why people who work with bits like it so much.
+
+[[check: How do you test quickly whether n is odd? || `n >> 1` | *`n & 1` | `n | 1` || The lowest bit is 1 for odd numbers.]]
+
+[[deep Three warnings]]
+- Shift only **unsigned** numbers. `1 << 31` doesn't fit into an int. Write `1u << 31`.
+- Shifting by 32 or more bits of an int is undefined behaviour.
+- `&` binds more weakly than `==`. So `x & 1 == 0` means `x & (1 == 0)`. Put brackets: `(x & 1) == 0`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Is the bit on?]]
+Write `bool is_on(unsigned x, int n)`: is bit n of x set? The lowest bit is number 0.
+[[start]]
+#include <stdbool.h>
+
+bool is_on(unsigned x, int n) {
+    return false;
+}
+[[tests]]
+is_on(5, 0)
+!is_on(5, 1)
+is_on(5, 2)
+is_on(0x80000000u, 31)
+[[sol]]
+#include <stdbool.h>
+
+bool is_on(unsigned x, int n) {
+    return x >> n & 1;
+}
+[[/try]]
+
+[[try Core | Count the ones]]
+Write `int ones(unsigned x)`, which counts the bits that are 1.
+[[start]]
+int ones(unsigned x) {
+    return 0;
+}
+[[tests]]
+ones(0) == 0
+ones(7) == 3
+ones(0xFF) == 8
+ones(0xFFFFFFFFu) == 32
+ones(1024) == 1
+[[sol]]
+int ones(unsigned x) {
+    int n = 0;
+    while (x != 0) {
+        n += x & 1;
+        x >>= 1;
+    }
+    return n;
+}
+---
+Even nicer: `x &= x - 1` deletes the lowest 1. Then the loop runs only once for each 1.
+[[/try]]
+
+[[try Core | In binary]]
+Write `void binary(unsigned char x, char out[9])`, which writes the 8 bits as a text, so 5 becomes `00000101`.
+[[start]]
+void binary(unsigned char x, char out[9]) {
+    out[0] = '\0';
+}
+[[tests]]
+do: char t[9]; binary(5, t);
+t == "00000101"
+do: binary(255, t);
+t == "11111111"
+do: binary(0, t);
+t == "00000000"
+[[sol]]
+void binary(unsigned char x, char out[9]) {
+    for (int i = 0; i < 8; i++) {
+        out[i] = x >> (7 - i) & 1 ? '1' : '0';
+    }
+    out[8] = '\0';
+}
+[[/try]]
+
+[[try Challenge | A set of letters]]
+An `unsigned` has 32 bits, and the alphabet 26 letters. Write `bool all_different(const char *s)` for texts of small letters, without an array: note each letter you've seen as a bit.
+[[start]]
+#include <stdbool.h>
+
+bool all_different(const char *s) {
+    return true;
+}
+[[tests]]
+all_different("world")
+!all_different("hello")
+all_different("")
+all_different("abcdefghijklmnopqrstuvwxyz")
+!all_different("zebraz")
+avoid: [
+[[sol]]
+#include <stdbool.h>
+
+bool all_different(const char *s) {
+    unsigned seen = 0;
+    for (; *s != '\0'; s++) {
+        unsigned bit = 1u << (*s - 'a');
+        if (seen & bit) return false;
+        seen |= bit;
+    }
+    return true;
+}
+[[/try]]
+
+[[sum: 1u << n is a mask for bit n | on with OR, off with AND NOT, flip with XOR, test with AND | Shift and mask cut parts out of a number | Use unsigned types for bits]]
+=== undefined-behaviour | Undefined behaviour | The small print of C | 30+10 | scale
+You've met it many times: too far in an array, an int that's too large, a null pointer. What's really behind this term? Once you've understood it, you'll understand why C programs sometimes do impossible things.
+
+[[goals: Explain what undefined behaviour means | Name the most common cases | Protect your programs]]
+
+## A contract
+The C standard is a contract between you and the compiler. You promise never to do certain things. In return, the compiler may *assume* that they never happen, and can make the program faster. If you break your promise, the contract is off, **for the whole program**, not just for that line.
+
+[[code]]
+int is_last(int x) {
+    return x + 1 < x;      // "has it overflowed?"
+}
+[[/code]]
+
+Mathematically, x + 1 is never less than x. An overflow isn't allowed to happen. So with `-O2` the compiler turns this function into `return 0;`. The check is simply gone. The right way asks *before* the calculation: `x == INT_MAX`.
+
+[[myth: Undefined behaviour means that the program crashes. || A crash would be the lucky case. It can also seem to work, give wrong results, or behave differently after an update of the compiler.]]
+
+## The most common cases
+| Mistake | Instead
+| `a[n]` with an array of n items | stop at n − 1
+| an int that gets too large | `long long`, or check first
+| reading a variable that was never set | set it when you make it
+| following `NULL` or a freed pointer | check, and set to `NULL`
+| division by zero | check first
+| changing a text in quotes: `char *s = "hi"; s[0] = 'H';` | `char s[] = "hi";`
+| no `return` in a function with a result | turn on `-Wall`
+
+[[check: A program with undefined behaviour passes all its tests. Is it correct? || Yes | *No, it can behave differently tomorrow | Only without -O2 || Tests see one compiler on one day.]]
+
+## Not the same everywhere
+Some things are allowed, but not fixed: how large an `int` is, whether a `char` can be negative, in which order the arguments of a function are calculated. Your program shouldn't depend on that, either.
+
+[[run Overflow you may use]]
+#include <stdio.h>
+
+int main(void) {
+    unsigned char c = 250;
+    c += 10;
+    unsigned u = 0;
+    u--;
+    printf("%d %u\n", c, u);
+    return 0;
+}
+[[/run]]
+
+For **unsigned** types an overflow is defined: they start again at 0, like a car's odometer. That's why checksums and random number generators use them.
+
+[[deep What does optimising do?]]
+`-O0` translates line by line, and is good for finding mistakes. `-O2` rearranges, leaves things out and calculates in advance. A loop that adds 1 to 100 can become the single instruction “return 5050”. On the website **Compiler Explorer** (godbolt.org) you can write C on the left and see the machine code on the right. Try the function `is_last` there, once with `-O0` and once with `-O2`.
+[[/deep]]
+
+## Exercises
+[[try Core | Add safely]]
+Write `bool add(int a, int b, int *sum)`. If the sum fits into an int, it's stored and the function returns true. Otherwise it returns false, *without* overflowing on the way.
+[[start]]
+#include <limits.h>
+#include <stdbool.h>
+
+bool add(int a, int b, int *sum) {
+    *sum = a + b;
+    return true;
+}
+[[tests]]
+do: int s = 0;
+add(2, 3, &s)
+s == 5
+!add(INT_MAX, 1, &s)
+!add(INT_MIN, -1, &s)
+s == 5
+add(INT_MAX, -1, &s)
+add(INT_MAX, 0, &s)
+s == INT_MAX
+[[sol]]
+#include <limits.h>
+#include <stdbool.h>
+
+bool add(int a, int b, int *sum) {
+    if (b > 0 && a > INT_MAX - b) return false;
+    if (b < 0 && a < INT_MIN - b) return false;
+    *sum = a + b;
+    return true;
+}
+---
+The question is turned around, so that no step can overflow. Calculating in `long long` and then comparing is right, too.
+[[/try]]
+
+[[try Core | The middle]]
+Binary search calculates `(low + high) / 2`. For very large arrays the sum overflows. This mistake was in Java's library for nine years. Write `int middle(int low, int high)` without it. `low <= high` holds, and both are at least 0.
+[[start]]
+int middle(int low, int high) {
+    return (low + high) / 2;
+}
+[[tests]]
+middle(0, 10) == 5
+middle(4, 5) == 4
+middle(2000000000, 2000000010) == 2000000005
+[[sol]]
+int middle(int low, int high) {
+    return low + (high - low) / 2;
+}
+[[/try]]
+
+[[sum: Undefined behaviour means the standard promises nothing at all | The compiler may assume that it never happens | Check before you calculate, not after | Warnings and sanitizers are your safety net]]
+=== word-counter | Project: word counter | Part 1: words from a text | 45 | map
+Time to put it all together. In three steps you build a program that reads a text and says which words appear most often. It's a small version of what search engines do, and it uses texts, structs, the heap and files.
+
+[[goals: Plan a program of several parts | Read words safely from a file | Clean up text]]
+
+## The plan
+1. Read the file word by word, without commas and points, in small letters.
+2. Keep a count for each word, in a hash table.
+3. Sort by count, and print the top ten.
+
+And the interfaces, decided first:
+
+[[code]]
+bool next_word(FILE *f, char *word, int size);   // step 1
+void count(Table *t, const char *word);          // step 2
+void report(const Table *t, int top);            // step 3
+[[/code]]
+
+## Step 1: next_word
+What's a word? We say: letters in a row. Everything else separates. The function skips what isn't a letter, then collects letters until something else comes.
+
+[[run Words, one per line]]
+[[file text.txt]]
+The sea is calm tonight.
+The moon -- the sea... AND the wind!
+[[start]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+// Reads the next word in small letters. Returns false at the end of the file.
+bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF && !isalpha(c)) {
+    }
+    while (c != EOF && isalpha(c)) {
+        if (n < size - 1) {
+            word[n++] = tolower(c);
+        }
+        c = fgetc(f);
+    }
+    word[n] = '\0';
+    return n > 0;
+}
+
+int main(void) {
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    char word[32];
+    while (next_word(f, word, sizeof word)) {
+        printf("%s ", word);
+    }
+    printf("\n");
+    fclose(f);
+    return 0;
+}
+[[/run]]
+
+Look at the details, since each of them prevents a mistake:
+
+- `c` is an `int`, because `EOF` isn't a character.
+- A word that's too long is cut off at `size - 1`. It never writes past the end.
+- The function returns false when nothing was found, so the loop in `main` stays simple.
+
+[[check: What happens with “don't”? || It's one word | *It becomes “don” and “t” | It's skipped || The apostrophe isn't a letter. The first exercise changes that.]]
+
+## Your turn
+[[try Core | Apostrophes]]
+Change `next_word`, so that an apostrophe *inside* a word belongs to it: `don't` stays whole. At the beginning of a word it doesn't count. The file contains `I don't know 'him'`. It's fine if the last word comes out as `him'`.
+[[file text.txt]]
+I don't know 'him'
+[[start]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF && !isalpha(c)) {
+    }
+    while (c != EOF && isalpha(c)) {
+        if (n < size - 1) {
+            word[n++] = tolower(c);
+        }
+        c = fgetc(f);
+    }
+    word[n] = '\0';
+    return n > 0;
+}
+
+int main(void) {
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    char word[32];
+    while (next_word(f, word, sizeof word)) {
+        printf("[%s]", word);
+    }
+    printf("\n");
+    fclose(f);
+    return 0;
+}
+[[tests]]
+in: -> [i][don't][know][him
+[[sol]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF && !isalpha(c)) {
+    }
+    while (c != EOF && (isalpha(c) || c == '\'')) {
+        if (n < size - 1) {
+            word[n++] = tolower(c);
+        }
+        c = fgetc(f);
+    }
+    word[n] = '\0';
+    return n > 0;
+}
+
+int main(void) {
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    char word[32];
+    while (next_word(f, word, sizeof word)) {
+        printf("[%s]", word);
+    }
+    printf("\n");
+    fclose(f);
+    return 0;
+}
+[[/try]]
+
+[[try Core | Longest word]]
+Write a program that prints the longest word of `text.txt` and its length, as in `tonight 7`. If there are several, take the first. `next_word` is given.
+[[file text.txt]]
+The sea is calm tonight, the breeze sweeter.
+[[file words.h]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+static bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF && !isalpha(c)) {
+    }
+    while (c != EOF && isalpha(c)) {
+        if (n < size - 1) word[n++] = tolower(c);
+        c = fgetc(f);
+    }
+    word[n] = '\0';
+    return n > 0;
+}
+[[start]]
+#include <string.h>
+#include "words.h"
+
+int main(void) {
+
+    return 0;
+}
+[[tests]]
+in: => tonight 7
+[[sol]]
+#include <string.h>
+#include "words.h"
+
+int main(void) {
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    char word[32], best[32] = "";
+    while (next_word(f, word, sizeof word)) {
+        if (strlen(word) > strlen(best)) {
+            strcpy(best, word);
+        }
+    }
+    fclose(f);
+    printf("%s %zu\n", best, strlen(best));
+    return 0;
+}
+---
+`strcpy` is safe here because both arrays have the same size.
+[[/try]]
+
+[[sum: Decide the interfaces first, then fill them | fgetc returns an int, so that EOF is different from every character | Cut off what's too long instead of overflowing]]
+=== hash-table-in-c | Project: count them | Part 2: a hash table in C | 50 | grid
+Searching a list for every word would be slow: with 100,000 words that's billions of comparisons. A **hash table** calculates from the word where it must be. Python's `dict` works like that. You'll now build one yourself, from an array of linked lists.
+
+[[goals: Write a hash function | Build a table from arrays, structs and the heap | Free everything again]]
+
+## The idea
+1. A **hash function** turns the word into a number.
+2. That number modulo the size of the table gives a bucket.
+3. Each bucket is a short linked list of entries.
+
+[[widget hashtable | The idea, in small]]
+
+## The code
+[[run Count words]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BUCKETS 8
+
+typedef struct entry {
+    char *word;
+    int count;
+    struct entry *next;
+} Entry;
+
+typedef struct {
+    Entry *bucket[BUCKETS];
+    int size;
+} Table;
+
+unsigned hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s != '\0'; s++) {
+        h = h * 33 + (unsigned char)*s;
+    }
+    return h;
+}
+
+void count(Table *t, const char *word) {
+    unsigned b = hash(word) % BUCKETS;
+    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {
+        if (strcmp(e->word, word) == 0) {
+            e->count++;
+            return;
+        }
+    }
+    Entry *e = malloc(sizeof *e);
+    char *copy = malloc(strlen(word) + 1);
+    if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word);
+    *e = (Entry){copy, 1, t->bucket[b]};
+    t->bucket[b] = e;
+    t->size++;
+}
+
+void clear(Table *t) {
+    for (int b = 0; b < BUCKETS; b++) {
+        while (t->bucket[b] != NULL) {
+            Entry *e = t->bucket[b];
+            t->bucket[b] = e->next;
+            free(e->word);
+            free(e);
+        }
+    }
+    t->size = 0;
+}
+
+int main(void) {
+    Table t = {0};
+    const char *words[] = {"the", "sea", "the", "moon", "the"};
+    for (int i = 0; i < 5; i++) {
+        count(&t, words[i]);
+    }
+    for (int b = 0; b < BUCKETS; b++) {
+        for (Entry *e = t.bucket[b]; e != NULL; e = e->next) {
+            printf("%s %d\n", e->word, e->count);
+        }
+    }
+    printf("%d different words\n", t.size);
+    clear(&t);
+    return 0;
+}
+[[/run]]
+
+Take your time, and use **Step through**. Points worth a second look:
+
+- `Table t = {0};` sets all arrows to `NULL`. Without it they'd lead anywhere.
+- The word is **copied** to the heap. `next_word` uses the same array again and again, so keeping only its address would be a mistake.
+- `clear` frees the word first, and then the entry that leads to it. In the other order the address would be lost.
+- The hash is `unsigned`, so its overflow is allowed.
+
+[[check: What if we stored only `e->word = word` without the copy? || It would be faster, and right | *All entries would lead to the same array, and show its last word | It wouldn't compile || The address is the same each time, only the content changes.]]
+
+[[deep How large should the table be?]]
+With n words in b buckets, each list has about n / b entries. As long as there are about as many buckets as words, a search takes only one or two steps. Real tables grow: when they're three quarters full, they double the number of buckets and sort everything in again. That's the same trick as with the growing array. For our counter, a fixed 4096 is enough.
+[[/deep]]
+
+## Your turn
+[[try Core | Look it up]]
+Write `int get(const Table *t, const char *word)`, which returns the count of a word, or 0 if it isn't there. The table from above is in `table.h`.
+[[file table.h]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define BUCKETS 8
+typedef struct entry { char *word; int count; struct entry *next; } Entry;
+typedef struct { Entry *bucket[BUCKETS]; int size; } Table;
+static unsigned hash(const char *s) { unsigned h = 5381; for (; *s != '\0'; s++) h = h * 33 + (unsigned char)*s; return h; }
+static void count(Table *t, const char *word) {
+    unsigned b = hash(word) % BUCKETS;
+    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) if (strcmp(e->word, word) == 0) { e->count++; return; }
+    Entry *e = malloc(sizeof *e); char *copy = malloc(strlen(word) + 1); if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word); *e = (Entry){copy, 1, t->bucket[b]}; t->bucket[b] = e; t->size++;
+}
+[[start]]
+#include "table.h"
+
+int get(const Table *t, const char *word) {
+    return 0;
+}
+[[tests]]
+do: Table t = {0}; const char *w[] = {"a", "b", "a", "c", "d", "e", "f", "g", "h", "i", "j", "a"}; for (int i = 0; i < 12; i++) count(&t, w[i]);
+get(&t, "a") == 3
+get(&t, "j") == 1
+get(&t, "z") == 0
+[[sol]]
+#include "table.h"
+
+int get(const Table *t, const char *word) {
+    unsigned b = hash(word) % BUCKETS;
+    for (const Entry *e = t->bucket[b]; e != NULL; e = e->next) {
+        if (strcmp(e->word, word) == 0) return e->count;
+    }
+    return 0;
+}
+---
+Only one bucket is searched, whatever the size of the table.
+[[/try]]
+
+[[sum: A hash function turns a word into the number of a bucket | Each bucket is a short linked list | The table owns copies of the words | Free the inner parts first, then the outer]]
+=== finish-the-counter | Project: the report | Part 3: sort, print, finish | 45 | flag
+The table knows all the counts, but in a wild order. For the report we need them sorted. Then the program is complete, and you can take it to your own computer.
+
+[[goals: Collect the entries of a table in an array | Sort structs with qsort | Build and run the finished program yourself]]
+
+## The whole program
+[[run Top five]]
+[[file text.txt]]
+It was the best of times, it was the worst of times,
+it was the age of wisdom, it was the age of foolishness,
+it was the epoch of belief, it was the epoch of incredulity,
+it was the season of Light, it was the season of Darkness.
+[[start]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BUCKETS 4096
+
+typedef struct entry {
+    char *word;
+    int count;
+    struct entry *next;
+} Entry;
+
+typedef struct {
+    Entry *bucket[BUCKETS];
+    int size;
+} Table;
+
+static bool next_word(FILE *f, char *word, int size) {
+    int c, n = 0;
+    while ((c = fgetc(f)) != EOF && !isalpha(c)) {
+    }
+    while (c != EOF && isalpha(c)) {
+        if (n < size - 1) word[n++] = tolower(c);
+        c = fgetc(f);
+    }
+    word[n] = '\0';
+    return n > 0;
+}
+
+static unsigned hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s != '\0'; s++) h = h * 33 + (unsigned char)*s;
+    return h;
+}
+
+static void count(Table *t, const char *word) {
+    unsigned b = hash(word) % BUCKETS;
+    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {
+        if (strcmp(e->word, word) == 0) {
+            e->count++;
+            return;
+        }
+    }
+    Entry *e = malloc(sizeof *e);
+    char *copy = malloc(strlen(word) + 1);
+    if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word);
+    *e = (Entry){copy, 1, t->bucket[b]};
+    t->bucket[b] = e;
+    t->size++;
+}
+
+static int by_count(const void *a, const void *b) {
+    const Entry *x = *(Entry *const *)a, *y = *(Entry *const *)b;
+    if (x->count != y->count) return y->count - x->count;
+    return strcmp(x->word, y->word);
+}
+
+static void report(const Table *t, int top) {
+    Entry **all = malloc((t->size + 1) * sizeof *all);
+    if (all == NULL) exit(1);
+    int n = 0;
+    for (int b = 0; b < BUCKETS; b++) {
+        for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {
+            all[n++] = e;
+        }
+    }
+    qsort(all, n, sizeof *all, by_count);
+    for (int i = 0; i < n && i < top; i++) {
+        printf("%4d  %s\n", all[i]->count, all[i]->word);
+    }
+    free(all);
+}
+
+static void clear(Table *t) {
+    for (int b = 0; b < BUCKETS; b++) {
+        while (t->bucket[b] != NULL) {
+            Entry *e = t->bucket[b];
+            t->bucket[b] = e->next;
+            free(e->word);
+            free(e);
+        }
+    }
+}
+
+int main(int argc, char *argv[]) {
+    const char *name = argc > 1 ? argv[1] : "text.txt";
+    FILE *f = fopen(name, "r");
+    if (f == NULL) {
+        fprintf(stderr, "I can't open %s.\n", name);
+        return 1;
+    }
+    static Table t;
+    char word[64];
+    int words = 0;
+    while (next_word(f, word, sizeof word)) {
+        count(&t, word);
+        words++;
+    }
+    fclose(f);
+    printf("%d words, %d different\n", words, t.size);
+    report(&t, 5);
+    clear(&t);
+    return 0;
+}
+[[/run]]
+
+About 110 lines, and everything in them comes from this course. New is only a detail: `all` is an array of pointers to the entries, so sorting moves addresses and not whole structs. With the same count, `by_count` decides by the alphabet, so the result is the same each time.
+
+[[check: Why is the Table `static` in main? || It's faster | *With 4096 pointers it's large, and static memory starts filled with zeros | Otherwise it isn't freed || The stack is small. Large things are better static or on the heap.]]
+
+## On your own computer
+1. Save the program as `words.c`.
+2. Build it: `gcc -Wall -Wextra -O2 words.c -o words`
+3. Get a long text, for example a novel from Project Gutenberg (gutenberg.org) as plain text.
+4. Run it: `./words novel.txt`
+
+A whole novel takes a few hundredths of a second. Write the same in Python and compare.
+
+## Your turn
+[[ex Core]]Plan these extensions. Which function changes in each case? a) The number of words in the report as a second argument: `./words novel.txt 20`. b) Words with fewer than four letters are left out. c) A list of words to ignore, from a file.[[sol]]a) Only `main`: `int top = argc > 2 ? atoi(argv[2]) : 5;`, and then `report(&t, top)`. b) One condition in the loop of `main`: `if (strlen(word) >= 4) count(&t, word);`. c) A second Table for the ignored words, filled with the same `next_word` and `count`, and a `get` from the last lesson before counting. The parts fit together because the interfaces were decided first.[[/ex]]
+
+[[try Challenge | Letters instead of words]]
+Write a program that counts the letters in `text.txt`, without the difference between large and small, and prints the three most frequent ones like `e 12`. With the same count, the alphabet decides. An array of 26 counters is enough here.
+[[file text.txt]]
+Peter Piper picked a peck of pickled peppers.
+[[start]]
+#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    int count[26] = {0};
+
+    return 0;
+}
+[[tests]]
+in: => p 9\ne 8\nc 3
+[[sol]]
+#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    int count[26] = {0};
+    FILE *f = fopen("text.txt", "r");
+    if (f == NULL) return 1;
+    int c;
+    while ((c = fgetc(f)) != EOF) {
+        if (isalpha(c)) count[tolower(c) - 'a']++;
+    }
+    fclose(f);
+    for (int round = 0; round < 3; round++) {
+        int best = 0;
+        for (int i = 1; i < 26; i++) {
+            if (count[i] > count[best]) best = i;
+        }
+        printf("%c %d\n", 'a' + best, count[best]);
+        count[best] = 0;
+    }
+    return 0;
+}
+---
+No sorting needed: take the largest three times.
+[[/try]]
+
+## Where to go from here
+- **C++**, the next course here, keeps everything you know and takes much of the work off you: memory that frees itself, ready-made lists and tables, classes.
+- **Small devices**: an Arduino or an ESP32 is programmed in C and C++. Suddenly the bits control motors and lights.
+- **Read real C**: the source code of SQLite or Redis is well written and commented.
+- **The book** *The C Programming Language* by Kernighan and Ritchie is still the classic, short and full of good exercises.
+
+[[sum: Collect pointers in an array, and sort those | Tie-breaks make the result the same each time | Good interfaces make extensions easy]]
+=== checkpoint-7 | Final test | Questions on the whole course | 15+5 | star
+From the first `printf` to a hash table of your own. This test goes through everything.
+
+[[quiz]]
+What's the task of the linker? || Checks the types | *Joins the compiled files and libraries | Runs the program | Removes comments || A missing function shows up there.
+What's `7 / 2 * 2.0`? || 7.0 | *6.0 | 3.5 | 8.0 || First 7 / 2 with ints is 3, and then 3 · 2.0.
+Which loop runs exactly n times? || `for (int i = 0; i <= n; i++)` | *`for (int i = 0; i < n; i++)` | `for (int i = 1; i < n; i++)` | `while (n)` || From 0 to n − 1.
+How does a function get an array? || As a copy | *As the address of its first item | As a struct | Not at all || So the length has to be handed over, too.
+How many bytes does `char s[] = "seven";` have? || 5 | *6 | 7 | 4 || Five letters and the '\0'.
+`int a = 1, b = 2; int *p = &a; p = &b; *p = 9;` What's a? || 9 | *1 | 2 | The address of b || p led to b when the 9 was written.
+What's wrong with `int *p = malloc(10); p[9] = 1;`? || Nothing | *10 bytes aren't 10 ints | malloc needs a cast | p[9] doesn't exist in any array || It must be 10 * sizeof *p.
+When must you call free? || At the end of each function | *Once for each block, when nobody needs it any more | Never on Linux | For each pointer || Exactly once per malloc.
+What's `p->next` short for? || `*p.next` | *`(*p).next` | `&p.next` | `p.next()` || The dot binds more strongly than the star, so the brackets are needed.
+How do you switch on bit 4 of x? || `x &= 4` | *`x |= 1 << 4` | `x ^= 4` | `x += 4` || The mask has only bit 4 set, and OR switches on.
+What may the compiler do with undefined behaviour? || It must report it | It stops the program | *Anything at all | It takes 0 || It may assume that it never happens.
+In which order do you free an entry that owns a text? || First the entry, then the text | *First the text, then the entry | Only the entry | It doesn't matter || Otherwise the address of the text is lost.
++ Why must `c` be an int in `while ((c = fgetc(f)) != EOF)`? || For speed | *EOF must be different from all 256 characters | fgetc needs it | For UTF-8 || In a char, one real character could look like EOF.
++ What's `x & 1 == 0` for x = 2? || 1 | *0 | 2 | An error || == binds more strongly: x & (1 == 0) is x & 0.
++ Why does realloc's result go into a second pointer first? || realloc needs two | *If it fails, the old block isn't lost | For speed | Habit || NULL would overwrite the only address.
+[[/quiz]]
+
+You've finished the C course. You now know what's under the surface of every other language.
