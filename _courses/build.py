@@ -87,7 +87,7 @@ ART = {
     "basics": '<rect x="34" y="34" width="52" height="52" rx="8" class="s"/><rect x="48" y="48" width="24" height="24" rx="4" class="f"/><path d="M46 34V18M60 34V18M74 34V18M46 102V86M60 102V86M74 102V86M34 46H18M34 60H18M34 74H18M102 46H86M102 60H86M102 74H86" class="s"/>',
     "pyfun": '<path d="M20 26h44" class="a"/><path d="M36 44h52M36 60h34" class="s"/><path d="M52 76h40" class="a"/><path d="M36 92h26" class="s"/><path d="M24 40v56" class="s thin"/>',
     "pyint": '<path d="M60 58C50 42 42 36 33 36a22 22 0 0 0 0 44c9 0 17-6 27-22" class="s"/><path d="M60 58c10 16 18 22 27 22a22 22 0 0 0 0-44c-9 0-17 6-27 22" class="a"/><path d="m64 41 -1 13 13-1" class="a"/>',
-    "pyadv": '<path d="M40 20c-10 0-12 5-12 13v12c0 8-3 13-10 14 7 1 10 6 10 14v12c0 8 2 13 12 13M80 20c10 0 12 5 12 13v12c0 8 3 13 10 14-7 1-10 6-10 14v12c0 8-2 13-12 13" class="s"/><path d="M44 50h30M66 42l8 8-8 8M76 70H46M54 62l-8 8 8 8" class="a"/>',
+    "pyadv": '<rect x="16" y="22" width="88" height="76" rx="8" class="s"/><path d="M16 42h88M42 22v76" class="s"/><path d="M24 32h10M24 55h10M24 70h10M24 85h10" class="s"/><path d="m52 84 14-16 12 8 17-24" class="a"/><circle cx="66" cy="68" r="4" class="f"/><circle cx="78" cy="76" r="4" class="f"/><circle cx="95" cy="52" r="4" class="f"/>',
     "struct": '<path d="M60 26 34 58M60 26l26 32M34 58 20 92M34 58l14 34M86 58 72 92M86 58l14 34" class="s"/><circle cx="60" cy="26" r="9" class="f"/><circle cx="34" cy="58" r="8" class="b"/><circle cx="86" cy="58" r="8" class="f"/><circle cx="20" cy="92" r="7" class="b"/><circle cx="48" cy="92" r="7" class="b"/><circle cx="72" cy="92" r="7" class="f"/><circle cx="100" cy="92" r="7" class="b"/>',
     "algo": '<path d="M24 96V80M42 96V66M60 96V52" class="s" style="stroke-width:11"/><path d="M78 96V38M96 96V24" class="a" style="stroke-width:11"/><path d="M18 58 54 22M40 21l14 1 0 14" class="s"/>',
     "c": '<path d="M84 40a30 30 0 1 0 0 40" class="a" style="stroke-width:12"/>',
@@ -474,9 +474,11 @@ if __name__ == "__main__":
                [tile("Programming Basics", "basics", "/courses/programming/basics/", "9 chapters"), tile("Python Fundamentals", "pyfun"),
                 # Planned: iterators and generators, decorators, testing, type hints, concurrency, performance
                 tile("Python Intermediate", "pyint"),
-                # Planned: common APIs
+                # Planned: popular libraries: NumPy, SciPy, pandas, Matplotlib, Beautiful Soup and similar
                 tile("Python Advanced", "pyadv"),
-                tile("Data Structures", "struct"), tile("Algorithms", "algo"), tile("C", "c"), tile("C++", "cpp")],
+                tile("Data Structures", "struct"),
+                # Planned: starts with a short refresher of Programming Basics, Chapter 8
+                tile("Algorithms", "algo"), tile("C", "c"), tile("C++", "cpp")],
                crumbs(("/courses/", "Courses")))
     course("programming-basics")
     print("wrote %d pages" % len(WROTE))
