@@ -1,0 +1,1087 @@
+=== backtracking
+[[deep Queens with three numbers]]
+For each queen, our program checks all those above it. With bits it's a hundred times faster. Keep three sets, each as a number: the columns that are taken, and the squares in the *next* row that are attacked along the two diagonals. When you go down one row, the one diagonal set moves to the left by one, and the other one to the right. So "which squares are free?" is a single operation.
+
+[[run Count all solutions]]
+def queens(n):
+    full = 2 ** n - 1
+    def place(columns, left, right):
+        if columns == full:
+            return 1
+        count, free = 0, full & ~(columns | left | right)
+        while free:
+            here = free & -free                       # the lowest free square
+            free ^= here
+            count += place(columns | here, (left | here) << 1 & full, (right | here) >> 1)
+        return count
+    return place(0, 0, 0)
+
+print([queens(n) for n in range(1, 10)])
+[[C]]
+#include <stdio.h>
+
+int full;
+
+long place(int columns, int left, int right) {
+    if (columns == full) return 1;
+    long count = 0;
+    for (int free = full & ~(columns | left | right); free != 0;) {
+        int here = free & -free;                      // the lowest free square
+        free ^= here;
+        count += place(columns | here, (left | here) << 1 & full, (right | here) >> 1);
+    }
+    return count;
+}
+
+int main(void) {
+    for (int n = 1; n <= 11; n++) {
+        full = (1 << n) - 1;
+        printf("%d: %ld\n", n, place(0, 0, 0));
+    }
+    return 0;
+}
+[[/run]]
+
+Going back costs nothing here: nothing was changed, since each call gets its own three numbers. There's no formula for these values. The largest known one, for n = 27, has 18 digits. It was found in 2016, after a year of calculating on special chips.
+[[/deep]]
+
+[[deep How large will the search tree be?]]
+Before you let a program run for a week, you'd like to know whether it's a week or a million years. Donald Knuth's idea (1975): walk down *one random path*. If there are 8 possibilities at the top, then 5, then 3, the tree has about 1 + 8 + 8·5 + 8·5·3 nodes. One such estimate is very rough. But the average over some thousand paths is surprisingly good, and it can be proved that it's right on average.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Cut into palindromes]]
+Write `cuts(text)`: all ways to cut the text into pieces so that each one is a palindrome. "aab" gives the two lists a, a, b and aa, b. Try the short first pieces before the long ones.
+[[start]]
+def cuts(text):
+    return [list(text)]
+[[tests]]
+cuts("aab") == [["a", "a", "b"], ["aa", "b"]]
+cuts("aba") == [["a", "b", "a"], ["aba"]]
+cuts("") == [[]]
+len(cuts("a" * 10)) == 512
+[[sol]]
+def cuts(text):
+    if not text:
+        return [[]]
+    out = []
+    for k in range(1, len(text) + 1):
+        piece = text[:k]
+        if piece == piece[::-1]:
+            out += [[piece] + rest for rest in cuts(text[k:])]
+    return out
+---
+Only if the first piece is a palindrome does it go on. So wrong branches die at once. With n equal letters, there are 2ⁿ⁻¹ solutions: between any two letters, there's a cut or none.
+[[C]]
+Write `cuts(text)`: in how many ways can the text be cut into pieces so that each one is a palindrome? "aab" can be cut in 2 ways: a|a|b and aa|b. Use a recursive search.
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+long cuts(const char *text) {
+    return 1;
+}
+[[tests]]
+cuts("aab") == 2
+cuts("aba") == 2
+cuts("") == 1
+cuts("aaaaaaaaaa") == 512
+cuts("abcba") == 3
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+static bool palindrome(const char *s, int k) {
+    for (int i = 0; i < k / 2; i++) if (s[i] != s[k - 1 - i]) return false;
+    return true;
+}
+
+long cuts(const char *text) {
+    if (*text == '\0') return 1;
+    long count = 0;
+    for (int k = 1; k <= (int)strlen(text); k++) if (palindrome(text, k)) count += cuts(text + k);
+    return count;
+}
+---
+Only if the first piece is a palindrome does it go on. So wrong branches die at once. With n equal letters, there are 2ⁿ⁻¹ solutions: between any two letters, there's a cut or none. If you only want the number, as here, a table over the positions would make it O(n²).
+[[/try]]
+[[/deep]]
+=== branch-and-bound | Search, but prove as you go | Branch and bound | 0 | tree | after:backtracking
+Backtracking gives up when something is *forbidden*. If you're looking for the *best* solution, you can give up much earlier: as soon as it's clear that nothing better can come in this branch. With this idea, round trips through 85,900 places have been solved exactly.
+
+[[goals: Calculate a bound that's never too pessimistic | Search the promising branches first | Say at any time how good the present solution is]]
+
+## The bound
+Let's take the knapsack once more, but with 40 items and weights so large that the table doesn't fit. Two things are needed:
+
+- The **best solution so far**, for example from a greedy method.
+- An **optimistic estimate** for each branch: it can't get better than this. For the knapsack, pretend that the items may be *cut up*. Then greedy by value per kilo is the exact solution (the fractional knapsack). And whoever may cut up is never worse off than someone who may not.
+
+If the optimistic estimate of a branch isn't better than what you've already got, cut off the whole branch. This is no guess, but a proof.
+
+[[run Knapsack with a bound]]
+import random
+
+def knapsack(things, limit, use_bound=True):
+    things = sorted(things, key=lambda t: t[1] / t[0], reverse=True)       # best value per kilo first
+    best = nodes = 0
+
+    def bound(i, room, value):
+        for w, v in things[i:]:
+            if w > room:
+                return value + v * room / w                                # cut up the one that doesn't fit
+            room, value = room - w, value + v
+        return value
+
+    def go(i, room, value):
+        nonlocal best, nodes
+        nodes += 1
+        best = max(best, value)
+        if i == len(things) or (use_bound and bound(i, room, value) <= best):
+            return
+        w, v = things[i]
+        if w <= room:
+            go(i + 1, room - w, value + v)                                 # first take it: that looks better
+        go(i + 1, room, value)
+
+    go(0, limit, 0)
+    return best, nodes
+
+random.seed(3)
+things = [(random.randint(1000, 9999), random.randint(1000, 9999)) for _ in range(18)]
+print("without a bound:", knapsack(things, 40_000, False))
+print("with a bound:   ", knapsack(things, 40_000))
+more = [(random.randint(1000, 9999), random.randint(1000, 9999)) for _ in range(40)]
+print("40 items:       ", knapsack(more, 90_000))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct { int w, v; } Thing;
+Thing t[40];
+int n, use_bound;
+long best, nodes;
+
+int by_ratio(const void *a, const void *b) {             // best value per kilo first
+    const Thing *x = a, *y = b;
+    long d = (long)y->v * x->w - (long)x->v * y->w;
+    return (d > 0) - (d < 0);
+}
+
+double bound(int i, int room, long value) {
+    for (; i < n && t[i].w <= room; i++) {
+        room -= t[i].w;
+        value += t[i].v;
+    }
+    return i < n ? value + (double)t[i].v * room / t[i].w : value;     // cut up the one that doesn't fit
+}
+
+void go(int i, int room, long value) {
+    nodes++;
+    if (value > best) best = value;
+    if (i == n || (use_bound && bound(i, room, value) <= best)) return;
+    if (t[i].w <= room) go(i + 1, room - t[i].w, value + t[i].v);      // first take it: that looks better
+    go(i + 1, room, value);
+}
+
+void solve(const char *name, int items, int limit, int with_bound) {
+    srand(3);
+    n = items;
+    for (int i = 0; i < n; i++) {
+        t[i].w = 1000 + rand() % 9000;
+        t[i].v = 1000 + rand() % 9000;
+    }
+    qsort(t, n, sizeof t[0], by_ratio);
+    best = nodes = 0;
+    use_bound = with_bound;
+    go(0, limit, 0);
+    printf("%s best %ld, %ld nodes\n", name, best, nodes);
+}
+
+int main(void) {
+    solve("18 items, without a bound:", 18, 40000, 0);
+    solve("18 items, with a bound:   ", 18, 40000, 1);
+    solve("40 items, with a bound:   ", 40, 90000, 1);
+    return 0;
+}
+[[/run]]
+
+Without the bound, 40 items would have up to a trillion nodes.
+
+[[check: The bound of a branch is 130, and the best solution so far has the value 130. May you cut off the branch? || No, there could be an equally good one | *Yes, as nothing better can come, if one best solution is enough | Only if the bound is exact || If you want *all* of the best solutions, you have to go on.]]
+
+## Three levers
+1. **A better bound.** It costs more per node, and saves many nodes. The closer the estimate is to the truth, the earlier it cuts.
+2. **A good solution early on.** Begin with a heuristic, and search the promising side first. Then the bound takes effect from the start.
+3. **The order of the decisions.** The ones with the largest effect belong at the top.
+
+And there's a practical gift: the program can be stopped at any time. Then it says, for example: "My best solution costs 1,040, and it's proved that none is below 1,000." So it's at most 4 percent away from the best. This gap is what practitioners look at.
+
+[[deep Alpha-beta: how chess programs cut]]
+Two players, one maximises and the other minimises. I'm considering a move, and I already have an alternative worth 5. While examining the new move, I find that my opponent has an answer that gives me only 3. Then I needn't look at his other answers: the move is worth *at most* 3, and I've got 5.
+
+[[run Cut in a game tree]]
+looked = 0
+
+def value(node, low, high, my_turn):
+    """low: what I'm sure of, high: what the opponent is sure of."""
+    global looked
+    if isinstance(node, int):
+        looked += 1
+        return node
+    for kid in node:
+        v = value(kid, low, high, not my_turn)
+        if my_turn:
+            low = max(low, v)
+        else:
+            high = min(high, v)
+        if low >= high:                  # the other one would never let it come to this
+            break
+    return low if my_turn else high
+
+tree = [[[5, 6], [7, 4, 5]], [[3]], [[6], [6, 9]], [[5], [9, 8]]]
+print("value:", value(tree, -99, 99, True), " leaves looked at:", looked, "of 11")
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+// A game tree with 3 levels and 3 moves each, stored as in a heap: the leaves are 13 to 39.
+int leaf[27] = {8, 2, 5, 9, 1, 3, 8, 7, 4, 6, 5, 2, 9, 8, 7, 3, 4, 5, 7, 6, 1, 2, 9, 9, 4, 4, 4}, looked;
+
+int value(int node, int low, int high, bool my_turn) {      // low: what I'm sure of, high: the opponent
+    if (node >= 13) {
+        looked++;
+        return leaf[node - 13];
+    }
+    for (int k = 1; k <= 3; k++) {
+        int v = value(3 * node + k, low, high, !my_turn);
+        if (my_turn && v > low) low = v;
+        if (!my_turn && v < high) high = v;
+        if (low >= high) break;                             // the other one would never let it come to this
+    }
+    return my_turn ? low : high;
+}
+
+int main(void) {
+    int v = value(0, -99, 99, true);
+    printf("value: %d  leaves looked at: %d of 27\n", v, looked);
+    return 0;
+}
+[[/run]]
+
+With a good order of moves, this doubles the depth that can be searched in the same time. So chess programs spend a lot of effort on guessing the best move first.
+[[/deep]]
+
+[[deep Integer programming: the general tool]]
+Many practical problems (timetables, routes, cutting glass, sports leagues) can be written as: "Make this sum as large as possible, where these inequalities hold, and the variables are whole numbers." Without the last condition, it can be solved very quickly (*linear programming*), and gives an excellent bound. With it, one uses branch and bound: if x = 3.7 comes out, branch into x ≤ 3 and x ≥ 4.
+
+Programs for this (HiGHS and CBC are free) have become millions of times faster since 1990 through better *algorithms* alone. Before you write a clever search of your own, try one of them. {{ ^ In Python: `scipy.optimize.milp`.}}
+[[/deep]]
+
+## Exercises
+[[try Core | Divide the work fairly]]
+Tasks with the given durations are to be shared among k people. Write `finish(tasks, k)`: when is the last one finished at the earliest? Backtracking with three cuts: 1. Long tasks first. 2. If someone would take at least as long as the best solution so far, don't go on. 3. If several people have nothing to do yet, give the task only to the first of them (the others would be the same again).
+[[start]]
+def finish(tasks, k):
+    return sum(tasks)
+[[tests]]
+finish([3, 2, 3], 3) == 3
+finish([1, 2, 4, 7, 8], 2) == 11
+finish([5, 5, 4, 4, 3, 3], 2) == 12
+finish([12, 13, 14, 23, 31, 22, 20, 7, 10, 11, 31, 27], 4) == 56
+finish([7], 5) == 7
+[[sol]]
+def finish(tasks, k):
+    tasks = sorted(tasks, reverse=True)
+    best, load = sum(tasks), [0] * k
+    def go(i):
+        nonlocal best
+        if i == len(tasks):
+            best = max(load)                          # certainly smaller, otherwise it would have been cut
+            return
+        tried = set()
+        for p in range(k):
+            if load[p] in tried or load[p] + tasks[i] >= best:
+                continue
+            tried.add(load[p])                        # equal loads lead to the same situation
+            load[p] += tasks[i]
+            go(i + 1)
+            load[p] -= tasks[i]
+    go(0)
+    return best
+---
+The third cut in a more general form: not only *empty* people are interchangeable, but all those with the same load. Symmetries like this often save more than any bound.
+[[C]]
+n tasks (at most 20) with the given durations are to be shared among k people (at most 10). Write `finish(tasks, n, k)`: when is the last one finished at the earliest? You may sort the tasks. Backtracking with three cuts: 1. Long tasks first. 2. If someone would take at least as long as the best solution so far, don't go on. 3. If several people have nothing to do yet, give the task only to the first of them (the others would be the same again).
+[[start]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+int finish(int tasks[], int n, int k) {
+    int total = 0;
+    for (int i = 0; i < n; i++) total += tasks[i];
+    return total;
+}
+[[tests]]
+finish((int[]){3, 2, 3}, 3, 3) == 3
+finish((int[]){1, 2, 4, 7, 8}, 5, 2) == 11
+finish((int[]){5, 5, 4, 4, 3, 3}, 6, 2) == 12
+finish((int[]){12, 13, 14, 23, 31, 22, 20, 7, 10, 11, 31, 27}, 12, 4) == 56
+finish((int[]){7}, 1, 5) == 7
+[[sol]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+static int *task, count, people, best, load[10];
+
+static int falling(const void *a, const void *b) { return *(const int *)b - *(const int *)a; }
+
+static void go(int i) {
+    if (i == count) {
+        best = 0;                                     // certainly smaller than before, otherwise it would have been cut
+        for (int p = 0; p < people; p++) if (load[p] > best) best = load[p];
+        return;
+    }
+    for (int p = 0; p < people; p++) {
+        bool same = false;                            // equal loads lead to the same situation
+        for (int q = 0; q < p; q++) same = same || load[q] == load[p];
+        if (same || load[p] + task[i] >= best) continue;
+        load[p] += task[i];
+        go(i + 1);
+        load[p] -= task[i];
+    }
+}
+
+int finish(int tasks[], int n, int k) {
+    task = tasks;
+    count = n;
+    people = k;
+    best = 0;
+    for (int i = 0; i < n; i++) best += tasks[i];
+    for (int p = 0; p < k; p++) load[p] = 0;
+    qsort(tasks, n, sizeof tasks[0], falling);
+    go(0);
+    return best;
+}
+---
+The third cut in a more general form: not only *empty* people are interchangeable, but all those with the same load. Symmetries like this often save more than any bound.
+[[/try]]
+
+[[ex Core]]For the shortest round trip, you need an optimistic estimate for the cities that are still missing. Suggest two, and compare them.[[sol]]1. Every city still has to be left and entered: for each one, add its two cheapest edges, and halve the sum. Quick to calculate, rather weak. 2. A minimum spanning tree over the missing cities, plus the cheapest connections from both ends of the present path. Every round trip without one edge is a spanning tree, and no spanning tree is cheaper than the minimum one. Better, but it costs a Kruskal per node. 3. The best known one comes from linear programming, and lies usually within 1 percent of the truth. That's what the records are made with.[[/ex]]
+
+[[read: David Applegate, Robert Bixby, Vašek Chvátal, William Cook: *The Traveling Salesman Problem: A Computational Study*, 2006]]
+
+[[sum: An optimistic bound says what a branch can give at best | If it isn't better than the best so far, the whole branch goes | Good solutions early, good bounds and broken symmetries save the most | The gap between best and bound says how good the answer is]]
+=== hard-problems
+[[deep P, NP and NP-complete, precisely]]
+**P**: problems with a yes/no answer that can be *solved* in polynomial time.
+**NP**: problems for which a yes can be *checked* in polynomial time, if somebody shows you a solution (a *certificate*).
+**NP-hard**: at least as hard as everything in NP.
+**NP-complete**: both, in NP and NP-hard. The hardest problems of NP.
+
+Some common misunderstandings:
+
+- NP doesn't mean "not polynomial", but "nondeterministic polynomial". Everything in P is in NP as well.
+- NP-hard says something about the *worst* case. Many instances that occur in practice are easy.
+- "Find the shortest round trip" isn't in NP as it stands, since it isn't a yes/no question. "Is there one of at most 100 km?" is. With binary search, one leads to the other.
+- For "There's *no* solution", nobody knows a short certificate in general. This class is called co-NP.
+- Factorising is in NP and in co-NP, and probably not NP-complete. So a fast method for it wouldn't prove P = NP.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A cover at most twice as large]]
+Cameras are to be set up at crossings so that each street is seen at one of its ends at least. The smallest number is NP-hard to find. Write `cover(streets)`: a set that's *at most twice* as large as the best one. Recipe: take any street that isn't covered yet, and put cameras at *both* ends. Repeat.
+[[start]]
+def cover(streets):
+    return {a for a, _ in streets}
+
+def covers(streets, chosen):           # helpers for the tests
+    return all(a in chosen or b in chosen for a, b in streets)
+star = [(9, i) for i in range(8)]
+ring = [(i, (i + 1) % 10) for i in range(10)]
+[[tests]]
+covers(star, cover(star)) == True
+len(cover(star)) == 2
+covers(ring, cover(ring)) == True
+len(cover(ring)) <= 10
+covers([(i, 9) for i in range(8)], cover([(i, 9) for i in range(8)])) == True
+len(cover([(i, 9) for i in range(8)])) == 2
+cover([]) == set()
+[[sol]]
+def cover(streets):
+    chosen = set()
+    for a, b in streets:
+        if a not in chosen and b not in chosen:
+            chosen |= {a, b}
+    return chosen
+
+def covers(streets, chosen):           # helpers for the tests
+    return all(a in chosen or b in chosen for a, b in streets)
+star = [(9, i) for i in range(8)]
+ring = [(i, (i + 1) % 10) for i in range(10)]
+---
+Why at most twice? The streets that were picked have no crossing in common. So *every* solution needs a camera of its own for each of them. We take two. Three lines, and a guarantee. Whether there's a method that guarantees 1.99 times is an open question.
+[[C]]
+Cameras are to be set up at crossings so that each street is seen at one of its ends at least. The smallest number is NP-hard to find. Write `cover(streets, m, chosen)`, which marks a choice in `chosen` (size 100, all false at the start) that's *at most twice* as large as the best one, and returns its size. Recipe: take any street that isn't covered yet, and put cameras at *both* ends. Repeat.
+[[start]]
+#include <stdbool.h>
+
+int cover(int streets[][2], int m, bool chosen[]) {
+    return 0;
+}
+
+bool covers(int streets[][2], int m, const bool chosen[]) {       // a helper for the tests
+    for (int i = 0; i < m; i++) if (!chosen[streets[i][0]] && !chosen[streets[i][1]]) return false;
+    return true;
+}
+[[tests]]
+do: int star[8][2], ring[10][2]; for (int i = 0; i < 8; i++) { star[i][0] = i; star[i][1] = 9; } for (int i = 0; i < 10; i++) { ring[i][0] = i; ring[i][1] = (i + 1) % 10; }
+do: bool a[100] = {false}, b[100] = {false}; int na = cover(star, 8, a), nb = cover(ring, 10, b);
+covers(star, 8, a)
+na == 2
+covers(ring, 10, b)
+nb <= 10
+[[sol]]
+#include <stdbool.h>
+
+int cover(int streets[][2], int m, bool chosen[]) {
+    int count = 0;
+    for (int i = 0; i < m; i++) {
+        if (chosen[streets[i][0]] || chosen[streets[i][1]]) continue;
+        chosen[streets[i][0]] = chosen[streets[i][1]] = true;
+        count += 2;
+    }
+    return count;
+}
+
+bool covers(int streets[][2], int m, const bool chosen[]) {       // a helper for the tests
+    for (int i = 0; i < m; i++) if (!chosen[streets[i][0]] && !chosen[streets[i][1]]) return false;
+    return true;
+}
+---
+Why at most twice? The streets that were picked have no crossing in common. So *every* solution needs a camera of its own for each of them. We take two. Three lines, and a guarantee. Whether there's a method that guarantees 1.99 times is an open question.
+[[/try]]
+[[/deep]]
+=== reductions | Prove that it's hard | Reductions | 0 | translate | after:hard-problems
+Your boss wants a fast program for a certain problem. After two weeks, you still haven't found one. Are you not clever enough? Or is there none? With a reduction, you can say: "I can't find one, but neither can any of these famous people." This lesson shows how it's done.
+
+[[goals: Explain what a reduction proves, and in which direction | Carry out three classical ones | Recognise hard problems in disguise]]
+
+## Translate, in the right direction
+Reducing A to B means: every question of type A is turned into a question of type B with the same answer, in polynomial time. So whoever can solve B can also solve A. So B is **at least as hard** as A.
+
+The direction is what everyone gets wrong at first. To prove that *my* problem is hard, I have to translate a *known hard* problem into mine. Not the other way round! That my problem can be translated into a hard one says nothing. Even sorting can be written as a round trip.
+
+[[check: You want to prove that timetabling is NP-hard. What do you have to show? || That timetabling can be solved with colouring | *That every colouring question can be turned into a timetabling question | That nobody has found a solution yet || Then a fast method for timetables would be one for colouring as well.]]
+
+## The first one: SAT
+Somebody had to begin. In 1971, Stephen Cook proved (and independently Leonid Levin in Moscow): **SAT** is NP-complete. Given a formula such as (a or not b) and (b or c) and (not a or not c): can the variables be chosen so that it becomes true? Cook showed that *every* program that checks a solution can be written as such a formula. One year later, Richard Karp had 21 further problems with reductions. Today there are thousands.
+
+## Three in a row
+**From SAT to independent set.** (Are there k nodes in a graph, no two of which are connected?) For each clause, draw a small group of nodes, one per literal, all connected to one another. Connect each literal with its opposite in other clauses. Question: are there as many independent nodes as there are clauses? From each group, at most one can be chosen: it's the literal that makes the clause true. And a and "not a" can't be chosen together. So both questions have the same answer.
+
+[[run SAT as a graph]]
+from itertools import combinations, product
+
+def to_graph(clauses):
+    nodes = [(i, lit) for i, c in enumerate(clauses) for lit in c]
+    edges = {(x, y) for x, y in combinations(nodes, 2) if x[0] == y[0] or x[1] == -y[1]}
+    return nodes, edges, len(clauses)
+
+def independent(nodes, edges, k):                # slow, but certainly right
+    return any(not any((x, y) in edges for x, y in combinations(choice, 2)) for choice in combinations(nodes, k))
+
+def satisfiable(clauses, n):                     # also slow: all 2^n assignments
+    return any(all(any((lit > 0) == values[abs(lit) - 1] for lit in c) for c in clauses)
+               for values in product([False, True], repeat=n))
+
+# 1 = a, 2 = b, 3 = c, and -1 = not a
+for clauses in ([(1, -2), (2, 3), (-1, -3)], [(1, 2), (1, -2), (-1, 2), (-1, -2)]):
+    g = to_graph(clauses)
+    print(len(g[0]), "nodes,", len(g[1]), "edges;", "formula:", satisfiable(clauses, 3), " graph:", independent(*g))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+// Each clause has two literals: 1 = a, 2 = b, 3 = c, and -1 = not a
+typedef struct { int clause, literal; } Node;
+
+bool satisfiable(int c[][2], int m, int n) {              // slow: all 2^n assignments
+    for (int values = 0; values < 1 << n; values++) {
+        bool all = true;
+        for (int i = 0; i < m; i++) {
+            bool any = false;
+            for (int k = 0; k < 2; k++) {
+                int v = c[i][k] > 0 ? c[i][k] : -c[i][k];
+                any = any || (values >> (v - 1) & 1) == (c[i][k] > 0);
+            }
+            all = all && any;
+        }
+        if (all) return true;
+    }
+    return false;
+}
+
+bool linked(Node x, Node y) { return x.clause == y.clause || x.literal == -y.literal; }
+
+bool independent(const Node g[], int n, int k) {          // slow as well: all choices
+    for (int s = 0; s < 1 << n; s++) {
+        bool good = __builtin_popcount(s) == k;
+        for (int i = 0; i < n && good; i++)
+            for (int j = 0; j < i; j++) if ((s >> i & 1) && (s >> j & 1) && linked(g[i], g[j])) good = false;
+        if (good) return true;
+    }
+    return false;
+}
+
+void compare(int c[][2], int m) {
+    Node g[20];
+    int n = 0;
+    for (int i = 0; i < m; i++) for (int k = 0; k < 2; k++) g[n++] = (Node){i, c[i][k]};
+    printf("%d nodes; formula: %d  graph: %d\n", n, satisfiable(c, m, 3), independent(g, n, m));
+}
+
+int main(void) {
+    compare((int[][2]){{1, -2}, {2, 3}, {-1, -3}}, 3);
+    compare((int[][2]){{1, 2}, {1, -2}, {-1, 2}, {-1, -2}}, 4);
+    return 0;
+}
+[[/run]]
+
+**From independent set to cover.** If nobody in the group S is connected with anybody else in S, then every edge has an end *outside*. So the rest is a cover of all edges (the cameras from the last lesson). So: k independent nodes exist exactly if there's a cover with n − k nodes. That's the whole proof.
+
+**From independent set to clique.** (Are there k nodes that are *all* connected with one another?) Turn the graph round: draw an edge exactly where there was none. Done.
+
+Each of these translations takes a few lines. So if *one* of these problems had a fast solution, all of them would have one.
+
+## Close relatives: one easy, one hard
+| Easy (polynomial) | Hard (NP-hard)
+| shortest path | longest path without repetition
+| each edge exactly once (Euler) | each node exactly once (Hamilton)
+| two colours | three colours
+| 2 literals per clause | 3 literals per clause
+| pairs (matching) | groups of three
+| cheapest network connecting all nodes | cheapest network connecting *some* nodes
+| linear programming | the same with whole numbers
+
+Often a tiny change in the question decides. So first read the question exactly. Perhaps your case is the easy one!
+
+[[deep Use the hard ones as a tool: SAT solvers]]
+The reductions also work in the useful direction. Modern **SAT solvers** handle formulas with millions of variables from practice within minutes. So instead of writing a search of your own, translate your problem into a formula: "each course has at least one time slot", "no two courses with the same teacher at the same time". Chip makers check their circuits that way, and package managers find out which versions go together.
+
+They learn while searching: when they get into a contradiction, they work out the real reason, and add it as a new clause, so that they never fall into the same trap again.
+[[/deep]]
+
+## Exercises
+[[try Core | Three colours as a formula]]
+Write `colouring(n, edges)`, which turns the question "Can the graph be coloured with three colours?" into a list of clauses. The variable for "node i has the colour c" is 3 · i + c + 1 (c = 0, 1, 2). Clauses: each node has at least one colour. Neighbours don't have the same one. (It does no harm if a node has several.)
+[[start]]
+from itertools import product
+
+def colouring(n, edges):
+    return []
+
+def satisfiable(clauses, v):             # a helper for the tests
+    return any(all(any((l > 0) == x[abs(l) - 1] for l in c) for c in clauses) for x in product([False, True], repeat=v))
+
+triangle = [(0, 1), (1, 2), (0, 2)]
+k4 = triangle + [(0, 3), (1, 3), (2, 3)]
+[[tests]]
+len(colouring(3, triangle)) == 12
+satisfiable(colouring(3, triangle), 9) == True
+satisfiable(colouring(4, k4), 12) == False
+satisfiable(colouring(4, k4[:-1]), 12) == True
+[[sol]]
+from itertools import product
+
+def colouring(n, edges):
+    clauses = [tuple(3 * i + c + 1 for c in range(3)) for i in range(n)]
+    for a, b in edges:
+        for c in range(3):
+            clauses.append((-(3 * a + c + 1), -(3 * b + c + 1)))      # not both
+    return clauses
+
+def satisfiable(clauses, v):             # a helper for the tests
+    return any(all(any((l > 0) == x[abs(l) - 1] for l in c) for c in clauses) for x in product([False, True], repeat=v))
+
+triangle = [(0, 1), (1, 2), (0, 2)]
+k4 = triangle + [(0, 3), (1, 3), (2, 3)]
+---
+"Not both" is (not x or not y). That's the building block for nearly every conflict. With a real SAT solver instead of the helper, this also works for thousands of nodes.
+[[C]]
+Write `colouring(n, edges, m, clauses)`, which turns the question "Can the graph be coloured with three colours?" into clauses with three literals each (fill the unused places with 0), and returns their number. The variable for "node i has the colour c" is 3 · i + c + 1 (c = 0, 1, 2). Clauses: each node has at least one colour. Neighbours don't have the same one. (It does no harm if a node has several.)
+[[start]]
+#include <stdbool.h>
+
+int colouring(int n, int edges[][2], int m, int clauses[][3]) {
+    return 0;
+}
+
+bool satisfiable(int c[][3], int count, int v) {          // a helper for the tests
+    for (int x = 0; x < 1 << v; x++) {
+        bool all = true;
+        for (int i = 0; i < count && all; i++) {
+            bool any = false;
+            for (int k = 0; k < 3; k++) {
+                int l = c[i][k];
+                if (l != 0) any = any || (x >> ((l > 0 ? l : -l) - 1) & 1) == (l > 0);
+            }
+            all = any;
+        }
+        if (all) return true;
+    }
+    return false;
+}
+[[tests]]
+do: int e[][2] = {{0, 1}, {1, 2}, {0, 2}, {0, 3}, {1, 3}, {2, 3}}, c[50][3]; int k = colouring(3, e, 3, c);
+k == 12
+satisfiable(c, k, 9)
+do: k = colouring(4, e, 6, c);
+k == 22
+!satisfiable(c, k, 12)
+do: k = colouring(4, e, 5, c);
+satisfiable(c, k, 12)
+[[sol]]
+#include <stdbool.h>
+
+int colouring(int n, int edges[][2], int m, int clauses[][3]) {
+    int k = 0;
+    for (int i = 0; i < n; i++, k++) for (int c = 0; c < 3; c++) clauses[k][c] = 3 * i + c + 1;
+    for (int e = 0; e < m; e++) {
+        for (int c = 0; c < 3; c++, k++) {
+            clauses[k][0] = -(3 * edges[e][0] + c + 1);      // not both
+            clauses[k][1] = -(3 * edges[e][1] + c + 1);
+            clauses[k][2] = 0;
+        }
+    }
+    return k;
+}
+
+bool satisfiable(int c[][3], int count, int v) {          // a helper for the tests
+    for (int x = 0; x < 1 << v; x++) {
+        bool all = true;
+        for (int i = 0; i < count && all; i++) {
+            bool any = false;
+            for (int k = 0; k < 3; k++) {
+                int l = c[i][k];
+                if (l != 0) any = any || (x >> ((l > 0 ? l : -l) - 1) & 1) == (l > 0);
+            }
+            all = any;
+        }
+        if (all) return true;
+    }
+    return false;
+}
+---
+"Not both" is (not x or not y). That's the building block for nearly every conflict. With a real SAT solver instead of the helper, this also works for thousands of nodes.
+[[/try]]
+
+[[ex Core]]Which of these are hard, and which are easy? a) Seat 100 wedding guests at tables of 10 so that no two enemies share a table. b) Divide a class into pairs who like each other. c) Visit all sights and use each road at most once. d) Visit all sights and come past each only once. e) Connect 20 villages with as little cable as possible.[[sol]]a) Hard: it contains colouring (the tables are the colours). b) Easy: that's a matching in a general graph (Jack Edmonds, 1965). c) "Walk *every* road exactly once" would be easy (Euler). "Visit all sights with each road at most once" contains the question whether there's a tour at all, and is hard in general. d) Hard: Hamilton. e) Easy if the cables may run only directly from village to village: a minimum spanning tree. If additional junctions may be built anywhere, it's the Steiner problem, and hard. Once again, the small print decides.[[/ex]]
+
+[[read: Michael Garey, David Johnson: *Computers and Intractability*, 1979, with a catalogue of 300 hard problems | Richard Karp: *Reducibility among Combinatorial Problems*, 1972]]
+
+[[sum: To show that B is hard, translate a known hard problem into B | SAT was the first NP-complete problem | Small changes in the question separate easy from hard | In the other direction, SAT solvers are a practical tool]]
+=== local-search | Improve step by step | Hill climbing and annealing | 0 | map | after:reductions
+Most real optimisation problems are hard, and large. Then there's an approach that nearly always gives something useful: begin with any solution, and change it a little, again and again. The art is not to get stuck on the first hill.
+
+[[goals: Choose a neighbourhood and calculate changes quickly | Escape from local optima with simulated annealing | Measure and compare heuristics fairly]]
+
+## Hills in the fog
+You're standing in thick fog in the mountains, and want to get to the top. You can only feel in which direction it goes up. Always go up, and you'll reach *a* summit. Probably not the highest one. That's called a **local optimum**.
+
+Three things have to be decided:
+
+1. **The neighbourhood.** What's a small change? For a round trip: turn round a section (2-opt). For a timetable: move one course.
+2. **The change in value, quickly.** Turning round a section replaces only two edges. So don't calculate the whole length anew, but only the difference: O(1) instead of O(n).
+3. **What to do when nothing gets better any more.**
+
+## Simulated annealing
+When metal cools down slowly, its atoms find a better order than when it's quenched. The idea from 1983 (Kirkpatrick, Gelatt, Vecchi): also accept *worse* solutions, with a probability that gets smaller over time:
+
+accept if better, otherwise with the probability e^(−Δ/T)
+
+Δ is the deterioration, T the "temperature". At the beginning, T is high, and it goes up and down almost at will. At the end, T is near 0, and only improvements count.
+
+[[run Hill climbing against annealing]]
+import random
+from math import dist, exp
+
+random.seed(5)
+n = 40
+places = [(random.random(), random.random()) for _ in range(n)]
+d = [[dist(a, b) for b in places] for a in places]
+
+def length(tour):
+    return sum(d[tour[i - 1]][tour[i]] for i in range(n))
+
+def search(steps, hot):
+    tour = list(range(n))
+    random.shuffle(tour)
+    now = length(tour)
+    for step in range(steps):
+        t = hot * (1 - step / steps) ** 2 + 1e-9
+        i, j = sorted(random.sample(range(n), 2))
+        a, b, c, e = tour[i - 1], tour[i], tour[j], tour[(j + 1) % n]
+        if a == c:
+            continue
+        change = d[a][c] + d[b][e] - d[a][b] - d[c][e]            # only two edges are different
+        if change < 0 or random.random() < exp(-change / t):
+            tour[i:j + 1] = tour[i:j + 1][::-1]
+            now += change
+    return now
+
+for name, hot in (("only uphill", 0), ("annealing", 0.05)):
+    results = sorted(search(80_000, hot) for _ in range(5))
+    print(f"{name:<12}", " ".join(f"{r:.3f}" for r in results))
+[[C]]
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { N = 40 };
+double d[N][N];
+
+double chance(void) { return rand() / (RAND_MAX + 1.0); }
+
+double search(int steps, double hot) {
+    int tour[N];
+    double now = 0;
+    for (int i = 0; i < N; i++) tour[i] = i;
+    for (int i = N - 1; i > 0; i--) {                             // shuffle
+        int j = rand() % (i + 1), t = tour[i];
+        tour[i] = tour[j];
+        tour[j] = t;
+    }
+    for (int i = 0; i < N; i++) now += d[tour[i]][tour[(i + 1) % N]];
+    for (int step = 0; step < steps; step++) {
+        double left = 1 - (double)step / steps, t = hot * left * left + 1e-9;
+        int i = rand() % N, j = rand() % N;
+        if (i > j) {
+            int x = i;
+            i = j;
+            j = x;
+        }
+        int a = tour[(i + N - 1) % N], b = tour[i], c = tour[j], e = tour[(j + 1) % N];
+        if (i == j || a == c) continue;
+        double change = d[a][c] + d[b][e] - d[a][b] - d[c][e];    // only two edges are different
+        if (change >= 0 && chance() >= exp(-change / t)) continue;
+        for (; i < j; i++, j--) {
+            int x = tour[i];
+            tour[i] = tour[j];
+            tour[j] = x;
+        }
+        now += change;
+    }
+    return now;
+}
+
+int main(void) {
+    double x[N], y[N];
+    srand(5);
+    for (int i = 0; i < N; i++) {
+        x[i] = chance();
+        y[i] = chance();
+    }
+    for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) d[i][j] = hypot(x[i] - x[j], y[i] - y[j]);
+    for (int kind = 0; kind < 2; kind++) {
+        printf("%-12s", kind ? "annealing" : "only uphill");
+        for (int k = 0; k < 5; k++) printf(" %.3f", search(400000, kind ? 0.05 : 0));
+        printf("\n");
+    }
+    return 0;
+}
+[[/run]]
+
+The climber ends somewhere else each time, sometimes 10 percent too long. Annealing comes close to the same short tour nearly every time, although it uses the same small changes. The starting temperature has to fit the size of the changes: try 1 and 0.001.
+
+[[check: What happens if the temperature stays high all the time? || It finds the best solution faster | *It walks about at random, and never settles | It gets stuck at once || Cooling down is what makes wandering into searching.]]
+
+[[deep Other ways out of the trap]]
+- **Start again.** Climb a hundred times from random places, and take the best. Simple, parallel, and a surprisingly good opponent for every refined method.
+- **Kick and climb** (*iterated local search*): change the local optimum strongly in one place, and climb again. For round trips, this is among the best there is (with the Lin-Kernighan neighbourhood).
+- **Tabu search**: always take the best neighbour, even if it's worse, but for a while forbid going back.
+- **Large neighbourhoods**: tear out a tenth of the solution, and put it back in the *best possible* way, with an exact method from this course.
+- **Genetic algorithms**: a whole population of solutions, which are mutated and crossed. Popular, because the picture is so beautiful. Without a good crossing operator, they're usually worse than annealing.
+[[/deep]]
+
+[[deep How to compare fairly]]
+Heuristics come without a proof. So measurement is all there is, and it's easy to deceive yourself.
+
+1. Chance is involved: run each method many times, and compare the *distributions*, not the best single result.
+2. The same time for everyone, not the same number of steps.
+3. Compare with the simplest thing there is (random restarts). Many a method from papers doesn't beat it.
+4. Don't choose the parameters on the same instances on which you measure.
+5. Use a lower bound if you have one. "3 percent above the bound" says more than "better than before".
+[[/deep]]
+
+## Exercises
+[[try Core | The change, and nothing else]]
+n people, and an array of how much each pair dislikes each other. They sit in a row, and the trouble is the sum over all neighbours. Write `change(seats, trouble, i, j)`: by how much does the trouble change if the people at the places i < j *swap*? In O(1), without calculating the whole sum. Be careful if i and j are neighbours, and at the ends.
+[[start]]
+def total(seats, trouble):
+    return sum(trouble[a][b] for a, b in zip(seats, seats[1:]))
+
+def change(seats, trouble, i, j):
+    return 0
+
+T = [[(a * b + a + b) % 10 if a != b else 0 for b in range(8)] for a in range(8)]
+S = [3, 1, 4, 0, 5, 2, 6, 7]
+def right(i, j):
+    new = S[:]
+    new[i], new[j] = new[j], new[i]
+    return change(S, T, i, j) == total(new, T) - total(S, T)
+[[tests]]
+right(1, 4) == True
+right(0, 7) == True
+right(2, 3) == True
+all(right(i, j) for i in range(8) for j in range(i + 1, 8)) == True
+[[sol]]
+def total(seats, trouble):
+    return sum(trouble[a][b] for a, b in zip(seats, seats[1:]))
+
+def change(seats, trouble, i, j):
+    pairs = {k for k in (i - 1, i, j - 1, j) if 0 <= k < len(seats) - 1}      # the pairs (k, k + 1) that are affected
+    def who(k):
+        return seats[j] if k == i else seats[i] if k == j else seats[k]
+    return sum(trouble[who(k)][who(k + 1)] - trouble[seats[k]][seats[k + 1]] for k in pairs)
+
+T = [[(a * b + a + b) % 10 if a != b else 0 for b in range(8)] for a in range(8)]
+S = [3, 1, 4, 0, 5, 2, 6, 7]
+def right(i, j):
+    new = S[:]
+    new[i], new[j] = new[j], new[i]
+    return change(S, T, i, j) == total(new, T) - total(S, T)
+---
+The set takes care of all the special cases: for neighbours, j − 1 is the same pair as i, and it's counted only once. And the test is the most important part. A wrong difference isn't noticed in the program, it just finds bad solutions.
+[[C]]
+n people, and a table of how much each pair dislikes each other. They sit in a row, and the trouble is the sum over all neighbours. Write `change(seats, n, i, j)`: by how much does the trouble change if the people at the places i < j *swap*? In O(1), without calculating the whole sum. Be careful if i and j are neighbours, and at the ends.
+[[start]]
+enum { N = 8 };
+
+int trouble(int a, int b) { return a == b ? 0 : (a * b + a + b) % 10; }
+
+int change(const int seats[], int n, int i, int j) {
+    return 0;
+}
+
+int total(const int s[], int n) {
+    int t = 0;
+    for (int k = 0; k + 1 < n; k++) t += trouble(s[k], s[k + 1]);
+    return t;
+}
+
+int right(int i, int j) {                      // a helper for the tests
+    int s[N] = {3, 1, 4, 0, 5, 2, 6, 7}, before = total(s, N), c = change(s, N, i, j), t = s[i];
+    s[i] = s[j];
+    s[j] = t;
+    return c == total(s, N) - before;
+}
+[[tests]]
+right(1, 4)
+right(0, 7)
+right(2, 3)
+do: int all = 1; for (int i = 0; i < 8; i++) for (int j = i + 1; j < 8; j++) all = all && right(i, j);
+all
+[[sol]]
+enum { N = 8 };
+
+int trouble(int a, int b) { return a == b ? 0 : (a * b + a + b) % 10; }
+
+static int who(const int s[], int i, int j, int k) { return k == i ? s[j] : k == j ? s[i] : s[k]; }
+
+int change(const int seats[], int n, int i, int j) {
+    int pairs[] = {i - 1, i, j - 1, j}, c = 0;           // the pairs (k, k + 1) that are affected
+    for (int x = 0; x < 4; x++) {
+        int k = pairs[x];
+        if (k < 0 || k + 1 >= n || (x == 2 && k == i)) continue;      // neighbours: this pair was counted already
+        c += trouble(who(seats, i, j, k), who(seats, i, j, k + 1)) - trouble(seats[k], seats[k + 1]);
+    }
+    return c;
+}
+
+int total(const int s[], int n) {
+    int t = 0;
+    for (int k = 0; k + 1 < n; k++) t += trouble(s[k], s[k + 1]);
+    return t;
+}
+
+int right(int i, int j) {                      // a helper for the tests
+    int s[N] = {3, 1, 4, 0, 5, 2, 6, 7}, before = total(s, N), c = change(s, N, i, j), t = s[i];
+    s[i] = s[j];
+    s[j] = t;
+    return c == total(s, N) - before;
+}
+---
+For neighbours, j − 1 is the same pair as i, and may be counted only once. And the test is the most important part. A wrong difference isn't noticed in the program, it just finds bad solutions.
+[[/try]]
+
+[[ex Challenge]]Design a local search for a school timetable: 30 classes, 50 teachers, 40 hours per week. What's a solution, what's a small change, and how do you deal with the rule "no teacher in two places at once"?[[sol]]Solution: each lesson (class, teacher, subject) has an hour and a room. Small changes: move one lesson to another hour, or swap two lessons of the same class. The rule isn't forbidden strictly, but *punished*: each violation costs, say, 1,000 points, a free hour in between 5, and an afternoon 2. Then the search may pass through impossible solutions, which makes it much more mobile. Important for the speed: for each teacher and hour, a counter of how many lessons there are, so that the change in points can be calculated in O(1). Towards the end, raise the punishment until no violation is left.[[/ex]]
+
+[[read: Scott Kirkpatrick, Daniel Gelatt, Mario Vecchi: *Optimization by Simulated Annealing*, 1983]]
+
+[[sum: A neighbourhood, a fast difference, and a way out of local optima | Annealing accepts deteriorations with e^(−Δ/T), and cools down | Random restarts are the opponent to beat | Compare distributions with the same time, not single lucky results]]
+=== randomness
+[[deep The smallest cut, by throwing away]]
+What's the smallest number of connections that have to fail so that a network falls into two parts? David Karger (1993): choose a random edge, and *merge* its two ends. Repeat until only two nodes remain. The edges between them are a cut.
+
+Can that work? Let the smallest cut have c edges. Then every node has at least c edges, so there are at least n · c / 2 in all. The probability of hitting one of the c by accident is at most 2/n. Over all the rounds, the probability that the smallest cut survives is at least
+
+(1 − 2/n)(1 − 2/(n − 1)) … (1 − 2/3) = 2 / (n(n − 1))
+
+That's small, but not tiny. With n² · ln n repetitions, the probability of having missed it is at most 1/n².
+
+[[run Merge at random, and repeat]]
+import random
+
+def one_try(n, edges):
+    boss = list(range(n))
+    def find(x):
+        while boss[x] != x:
+            boss[x] = x = boss[boss[x]]
+        return x
+    order, groups = edges[:], n
+    random.shuffle(order)                       # a random order: take one edge after the other
+    for a, b in order:
+        if groups == 2:
+            break
+        a, b = find(a), find(b)
+        if a != b:
+            boss[a], groups = b, groups - 1
+    return sum(find(a) != find(b) for a, b in edges)
+
+random.seed(1)
+left = [(a, b) for a in range(6) for b in range(a)]             # two groups where everyone knows everyone ...
+right = [(a + 6, b + 6) for a, b in left]
+edges = left + right + [(0, 6), (1, 7), (2, 8)]                 # ... and only three connections between them
+tries = [one_try(12, edges) for _ in range(300)]
+print("smallest cut:", min(tries), " found in", tries.count(3), "of 300 tries; guaranteed on average:", round(300 * 2 / (12 * 11)))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { N = 12 };
+int edges[40][2], m, boss[N];
+
+int find(int x) {
+    while (boss[x] != x) x = boss[x] = boss[boss[x]];
+    return x;
+}
+
+int one_try(void) {
+    for (int i = 0; i < N; i++) boss[i] = i;
+    for (int groups = N; groups > 2;) {
+        int e = rand() % m, a = find(edges[e][0]), b = find(edges[e][1]);
+        if (a == b) continue;
+        boss[a] = b;                                            // merge the two ends
+        groups--;
+    }
+    int cut = 0;
+    for (int i = 0; i < m; i++) cut += find(edges[i][0]) != find(edges[i][1]);
+    return cut;
+}
+
+void add(int a, int b) {
+    edges[m][0] = a;
+    edges[m++][1] = b;
+}
+
+int main(void) {
+    for (int a = 0; a < 6; a++) {
+        for (int b = 0; b < a; b++) {
+            add(a, b);                                          // two groups where everyone knows everyone ...
+            add(a + 6, b + 6);
+        }
+    }
+    for (int i = 0; i < 3; i++) add(i, i + 6);                  // ... and only three connections between them
+    int best = 1000, count = 0;
+    srand(1);
+    for (int i = 0; i < 300; i++) {
+        int c = one_try();
+        if (c < best) best = c;
+        count += c == 3;
+    }
+    printf("smallest cut: %d, found in %d of 300 tries; guaranteed on average: %.0f\n", best, count, 300 * 2.0 / (12 * 11));
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Check faster than calculate: Freivalds]]
+Somebody claims that A · B = C for three matrices of size n × n. Calculating it again costs n³. Rūsiņš Freivalds (1977): choose a random vector r of zeros and ones, and compare A · (B · r) with C · r. That's only n² steps.
+
+If the claim is right, both are always equal. If it's wrong, they're different with a probability of at least ½. Why? In D = A·B − C there's an entry that isn't 0. For each choice of the other places in r, at most *one* of the two values for this place can lead to 0. So after 20 different random vectors, the error is below one in a million.
+
+Such tests are called *Monte Carlo* with a one-sided error: a "wrong" is always certain, and a "right" is almost certain. And it's remarkable that checking is easier than calculating, even here.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Fair coin from a bent one]]
+You have only a `coin()` that shows 1 with an unknown, but always equal probability (not 0 and not 1). Write `fair(coin)`, which returns 0 or 1 with *exactly* equal probability. Hint: toss twice. What can you say about 01 and 10?
+[[start]]
+import random
+
+def fair(coin):
+    return coin()
+
+random.seed(4)
+bent = lambda: int(random.random() < 0.8)
+heads = sum(fair(bent) for _ in range(20000))
+always = iter([1, 1, 0, 0, 1, 0])
+first = fair(lambda: next(always))
+[[tests]]
+abs(heads - 10000) < 400
+first in (0, 1)
+next(always, "empty") == "empty"
+[[sol]]
+import random
+
+def fair(coin):
+    while True:
+        a, b = coin(), coin()
+        if a != b:
+            return a
+
+random.seed(4)
+bent = lambda: int(random.random() < 0.8)
+heads = sum(fair(bent) for _ in range(20000))
+always = iter([1, 1, 0, 0, 1, 0])
+first = fair(lambda: next(always))
+---
+01 has the probability (1 − p) · p, and 10 has p · (1 − p): exactly equal, whatever p is. The trick is by John von Neumann, 1951. Devices that gain chance from noise do it like this. The result is always right, and only the running time is random: *Las Vegas*.
+[[C]]
+You have only a `coin()` that shows 1 with an unknown, but always equal probability (not 0 and not 1). Write `fair()`, which returns 0 or 1 with *exactly* equal probability. Hint: toss twice. What can you say about 01 and 10?
+[[start]]
+#include <stdlib.h>
+
+int coin(void) { return rand() / (RAND_MAX + 1.0) < 0.8; }
+
+int fair(void) {
+    return coin();
+}
+[[tests]]
+do: int heads = 0; srand(4); for (int i = 0; i < 20000; i++) heads += fair();
+heads > 9600
+heads < 10400
+[[sol]]
+#include <stdlib.h>
+
+int coin(void) { return rand() / (RAND_MAX + 1.0) < 0.8; }
+
+int fair(void) {
+    for (;;) {
+        int a = coin(), b = coin();
+        if (a != b) return a;
+    }
+}
+---
+01 has the probability (1 − p) · p, and 10 has p · (1 − p): exactly equal, whatever p is. The trick is by John von Neumann, 1951. Devices that gain chance from noise do it like this. The result is always right, and only the running time is random: *Las Vegas*.
+[[/try]]
+[[/deep]]
+=== checkpoint-7
+In branch and bound, the estimate for a branch must be || exact | pessimistic | *optimistic: never worse than what's really possible | random || Otherwise the best solution could be cut off.
+A program says: best solution 1,040, lower bound 1,000. What follows? || The best is 1,000 | *The solution is at most 4% above the best | It made a mistake | Nothing || The truth lies between the two.
+To prove that your problem is NP-hard, you translate || your problem into SAT | *a known hard problem into yours | both into a third one | it into C || Then yours is at least as hard.
+Which one is easy? || Visit each node exactly once | *Walk along each edge exactly once | Colour with three colours | The longest path without repetition || Euler: count the odd nodes.
+Simulated annealing at a low temperature behaves like || a random walk | *hill climbing | sorting | an exact method || Deteriorations are hardly ever accepted any more.
+How do you compare two heuristics fairly? || By the best single result | *Many runs each, with the same time, and compare the distributions | By the number of lines | With one large example || Chance is involved.
+A Las Vegas algorithm || may be wrong | *is always right, and only its running time is random | needs no memory | is always fast || Monte Carlo is the other way round: the time is fixed, and the answer almost certain.

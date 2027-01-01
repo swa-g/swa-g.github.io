@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How much gets through?, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Maximum flow and minimum cut.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/maximum-flow.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="maximum-flow">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class=""></i><i data-stop="a-star" class=""></i><i data-stop="topological-order" class=""></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="maximum-flow" class="now opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/spanning-trees.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/checkpoint-6.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Graph algorithms<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>How much gets through?</h1>
+<p class="lead">A network of pipes, each with a capacity: how much water per second gets from the source to the sink at most? The same calculation assigns crews to flights, separates a person in a photo from the background, and finds the weakest point of a network.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Find a maximum flow with augmenting paths</li><li>Explain why the way back is needed</li><li>Use flow for pairing and for cuts</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#paths-and-permission-to-change-your-mind">Paths, and permission to change your mind</a></li><li><a href="#the-cut-proof-that-it-can-t-be-more">The cut: proof that it can't be more</a></li><li><a href="#who-takes-which-task">Who takes which task?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="paths-and-permission-to-change-your-mind">Paths, and permission to change your mind</h2>
+<p>Idea: as long as there's a path from s to t with free capacity, send as much along it as fits. Is that enough? No. In this network, everything has the capacity 1:</p>
+<pre class="pycode plain" data-lang="">        A
+      /   \
+    s  (A→B) t         edges: s→A, s→B, A→B, A→t, B→t
+      \   /
+        B</pre>
+<p>If you're unlucky, you take s → A → B → t first. Then nothing more goes through: s → B is free, but B → t is full. But 2 would be possible: s → A → t and s → B → t.</p>
+<p>The solution by Ford and Fulkerson (1956): for each unit that flows from A to B, note one unit of free capacity <i>backwards</i>, from B to A. Using it means: "I take back what I sent there". So the second path s → B → A → t is possible. It cancels the flow over A → B, and the result is the right one. Edmonds and Karp: if you always take the path with the <i>fewest edges</i> (breadth-first search), it ends after at most n · m rounds.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Edmonds and Karp</h3><div class="l-c"><div class="py" data-lang="c" data-key="maximum-flow-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\nenum { N = 6 };                                              // s A B C D t\nconst char *name = \"sABCDt\";\nint left[N][N];                                              // the free capacity, and the way back as well\n\nint find_path(int s, int t, int came[]) {\n    int queue[N], from = 0, to = 0;\n    for (int i = 0; i < N; i++) came[i] = -1;\n    came[s] = s;\n    queue[to++] = s;\n    while (from < to) {\n        int a = queue[from++];\n        for (int b = 0; b < N; b++) {\n            if (left[a][b] == 0 || came[b] >= 0) continue;\n            came[b] = a;\n            queue[to++] = b;\n        }\n    }\n    return came[t] >= 0;\n}\n\nint main(void) {\n    int edges[][3] = {{0, 1, 10}, {0, 3, 8}, {1, 2, 5}, {1, 3, 2}, {2, 5, 7}, {3, 4, 10}, {4, 2, 8}, {4, 5, 10}};\n    int came[N], total = 0, s = 0, t = 5;\n    for (int i = 0; i < 8; i++) left[edges[i][0]][edges[i][1]] = edges[i][2];\n    while (find_path(s, t, came)) {\n        int amount = 1000000;\n        char path[N + 1] = \"\";\n        for (int b = t; b != s; b = came[b]) if (left[came[b]][b] < amount) amount = left[came[b]][b];\n        for (int b = t; b != s; b = came[b]) {\n            left[came[b]][b] -= amount;\n            left[b][came[b]] += amount;                      // permission to take it back\n            memmove(path + 1, path, strlen(path) + 1);\n            path[0] = name[b];\n        }\n        total += amount;\n        printf(\"s%s + %d\\n\", path, amount);\n    }\n    printf(\"maximum: %d   side of the source:\", total);\n    for (int i = 0; i < N; i++) if (came[i] >= 0) printf(\" %c\", name[i]);\n    printf(\"\\n\");\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+enum { N = 6 };                                              // s A B C D t
+const char *name = &quot;sABCDt&quot;;
+int left[N][N];                                              // the free capacity, and the way back as well
+
+int find_path(int s, int t, int came[]) {
+    int queue[N], from = 0, to = 0;
+    for (int i = 0; i &lt; N; i++) came[i] = -1;
+    came[s] = s;
+    queue[to++] = s;
+    while (from &lt; to) {
+        int a = queue[from++];
+        for (int b = 0; b &lt; N; b++) {
+            if (left[a][b] == 0 || came[b] &gt;= 0) continue;
+            came[b] = a;
+            queue[to++] = b;
+        }
+    }
+    return came[t] &gt;= 0;
+}
+
+int main(void) {
+    int edges[][3] = {{0, 1, 10}, {0, 3, 8}, {1, 2, 5}, {1, 3, 2}, {2, 5, 7}, {3, 4, 10}, {4, 2, 8}, {4, 5, 10}};
+    int came[N], total = 0, s = 0, t = 5;
+    for (int i = 0; i &lt; 8; i++) left[edges[i][0]][edges[i][1]] = edges[i][2];
+    while (find_path(s, t, came)) {
+        int amount = 1000000;
+        char path[N + 1] = &quot;&quot;;
+        for (int b = t; b != s; b = came[b]) if (left[came[b]][b] &lt; amount) amount = left[came[b]][b];
+        for (int b = t; b != s; b = came[b]) {
+            left[came[b]][b] -= amount;
+            left[b][came[b]] += amount;                      // permission to take it back
+            memmove(path + 1, path, strlen(path) + 1);
+            path[0] = name[b];
+        }
+        total += amount;
+        printf(&quot;s%s + %d\n&quot;, path, amount);
+    }
+    printf(&quot;maximum: %d   side of the source:&quot;, total);
+    for (int i = 0; i &lt; N; i++) if (came[i] &gt;= 0) printf(&quot; %c&quot;, name[i]);
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="maximum-flow-1"><script type="application/json">{"code": "from collections import deque\n\ndef max_flow(capacity, s, t):\n    left = {a: dict(b) for a, b in capacity.items()}        # the free capacity\n    for a in capacity:\n        for b in capacity[a]:\n            left.setdefault(b, {}).setdefault(a, 0)          # the way back begins with 0\n    total = 0\n    while True:\n        came, queue = {s: None}, deque([s])\n        while queue and t not in came:\n            a = queue.popleft()\n            for b, free in left[a].items():\n                if free and b not in came:\n                    came[b] = a\n                    queue.append(b)\n        if t not in came:\n            return total, set(came)                          # whoever can still be reached: one side of the cut\n        path = [t]\n        while path[-1] != s:\n            path.append(came[path[-1]])\n        path.reverse()\n        amount = min(left[a][b] for a, b in zip(path, path[1:]))\n        for a, b in zip(path, path[1:]):\n            left[a][b] -= amount\n            left[b][a] += amount                             # permission to take it back\n        total += amount\n        print(\" \".join(path), \"+\", amount)\n\nnet = {\"s\": {\"A\": 10, \"C\": 8}, \"A\": {\"B\": 5, \"C\": 2}, \"B\": {\"t\": 7}, \"C\": {\"D\": 10}, \"D\": {\"B\": 8, \"t\": 10}}\nflow, side = max_flow(net, \"s\", \"t\")\nprint(\"maximum:\", flow, \"  side of the source:\", sorted(side))"}</script><noscript><pre>from collections import deque
+
+def max_flow(capacity, s, t):
+    left = {a: dict(b) for a, b in capacity.items()}        # the free capacity
+    for a in capacity:
+        for b in capacity[a]:
+            left.setdefault(b, {}).setdefault(a, 0)          # the way back begins with 0
+    total = 0
+    while True:
+        came, queue = {s: None}, deque([s])
+        while queue and t not in came:
+            a = queue.popleft()
+            for b, free in left[a].items():
+                if free and b not in came:
+                    came[b] = a
+                    queue.append(b)
+        if t not in came:
+            return total, set(came)                          # whoever can still be reached: one side of the cut
+        path = [t]
+        while path[-1] != s:
+            path.append(came[path[-1]])
+        path.reverse()
+        amount = min(left[a][b] for a, b in zip(path, path[1:]))
+        for a, b in zip(path, path[1:]):
+            left[a][b] -= amount
+            left[b][a] += amount                             # permission to take it back
+        total += amount
+        print(&quot; &quot;.join(path), &quot;+&quot;, amount)
+
+net = {&quot;s&quot;: {&quot;A&quot;: 10, &quot;C&quot;: 8}, &quot;A&quot;: {&quot;B&quot;: 5, &quot;C&quot;: 2}, &quot;B&quot;: {&quot;t&quot;: 7}, &quot;C&quot;: {&quot;D&quot;: 10}, &quot;D&quot;: {&quot;B&quot;: 8, &quot;t&quot;: 10}}
+flow, side = max_flow(net, &quot;s&quot;, &quot;t&quot;)
+print(&quot;maximum:&quot;, flow, &quot;  side of the source:&quot;, sorted(side))</pre></noscript></div></div></div>
+<h2 id="the-cut-proof-that-it-can-t-be-more">The cut: proof that it can't be more</h2>
+<p>At the end, the search reaches only some of the nodes. All edges that lead out of this group are <i>full</i>. Everything that gets from s to t has to go over them. So it can't be more than their total capacity, and it's exactly that much. This is a famous theorem:</p>
+<p><b>The maximum flow is equal to the smallest cut</b>: the cheapest set of edges that one has to cut so that s and t are separated.</p>
+<p>Beautiful about it: the algorithm provides a <i>proof</i> along with its answer. You don't have to trust the program. You can add up the capacities of the cut yourself.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> In a network, you've found a flow of 12 and a cut with a total capacity of 12. What follows?</p><div class="opts"><button type="button">Perhaps more is possible</button><button type="button">The flow is the largest possible, and the cut the smallest</button><button type="button">There's a mistake in it</button></div><p class="why" aria-live="polite" hidden>No flow is larger than any cut. If both are equal, neither can be better.</p></div>
+<h2 id="who-takes-which-task">Who takes which task?</h2>
+<p>Five people, five tasks, and a list of who can do what. Assign as many as possible. That's flow: source → each person → possible tasks → sink, everything with the capacity 1. In this special case, the algorithm becomes very short. Each person tries to get a task. If it's taken, ask its owner whether he can change to <i>another</i> one. That's the way back again!</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>As many pairs as possible</h3><div class="l-c"><div class="py" data-lang="c" data-key="maximum-flow-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n\nenum { PEOPLE = 5, TASKS = 4 };\nconst char *person[] = {\"Ana\", \"Ben\", \"Cleo\", \"Dan\", \"Eva\"}, *task = \"XYZW\";\nbool can[PEOPLE][TASKS] = {{1, 1, 0, 0}, {1, 0, 0, 0}, {1, 1, 0, 0}, {0, 1, 1, 0}, {0, 0, 1, 1}};\nint owner[TASKS] = {-1, -1, -1, -1};\n\nbool find(int p, bool asked[]) {\n    for (int t = 0; t < TASKS; t++) {\n        if (!can[p][t] || asked[t]) continue;\n        asked[t] = true;\n        if (owner[t] < 0 || find(owner[t], asked)) {        // free, or its owner can move\n            owner[t] = p;\n            return true;\n        }\n    }\n    return false;\n}\n\nint main(void) {\n    int count = 0;\n    for (int p = 0; p < PEOPLE; p++) {\n        bool asked[TASKS] = {false};\n        count += find(p, asked);\n    }\n    printf(\"%d pairs:\", count);\n    for (int t = 0; t < TASKS; t++) if (owner[t] >= 0) printf(\"  %c: %s\", task[t], person[owner[t]]);\n    printf(\"\\n\");\n    return 0;\n}", "steps": "54d7cb164264aa93"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+enum { PEOPLE = 5, TASKS = 4 };
+const char *person[] = {&quot;Ana&quot;, &quot;Ben&quot;, &quot;Cleo&quot;, &quot;Dan&quot;, &quot;Eva&quot;}, *task = &quot;XYZW&quot;;
+bool can[PEOPLE][TASKS] = {{1, 1, 0, 0}, {1, 0, 0, 0}, {1, 1, 0, 0}, {0, 1, 1, 0}, {0, 0, 1, 1}};
+int owner[TASKS] = {-1, -1, -1, -1};
+
+bool find(int p, bool asked[]) {
+    for (int t = 0; t &lt; TASKS; t++) {
+        if (!can[p][t] || asked[t]) continue;
+        asked[t] = true;
+        if (owner[t] &lt; 0 || find(owner[t], asked)) {        // free, or its owner can move
+            owner[t] = p;
+            return true;
+        }
+    }
+    return false;
+}
+
+int main(void) {
+    int count = 0;
+    for (int p = 0; p &lt; PEOPLE; p++) {
+        bool asked[TASKS] = {false};
+        count += find(p, asked);
+    }
+    printf(&quot;%d pairs:&quot;, count);
+    for (int t = 0; t &lt; TASKS; t++) if (owner[t] &gt;= 0) printf(&quot;  %c: %s&quot;, task[t], person[owner[t]]);
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="maximum-flow-2"><script type="application/json">{"code": "can = {\"Ana\": \"XY\", \"Ben\": \"X\", \"Cleo\": \"XY\", \"Dan\": \"YZ\", \"Eva\": \"ZW\"}\n\nowner = {}\ndef find(person, asked):\n    for task in can[person]:\n        if task not in asked:\n            asked.add(task)\n            if task not in owner or find(owner[task], asked):     # free, or its owner can move\n                owner[task] = person\n                return True\n    return False\n\ncount = sum(find(p, set()) for p in can)\nprint(count, \"pairs:\", dict(sorted(owner.items())))"}</script><noscript><pre>can = {&quot;Ana&quot;: &quot;XY&quot;, &quot;Ben&quot;: &quot;X&quot;, &quot;Cleo&quot;: &quot;XY&quot;, &quot;Dan&quot;: &quot;YZ&quot;, &quot;Eva&quot;: &quot;ZW&quot;}
+
+owner = {}
+def find(person, asked):
+    for task in can[person]:
+        if task not in asked:
+            asked.add(task)
+            if task not in owner or find(owner[task], asked):     # free, or its owner can move
+                owner[task] = person
+                return True
+    return False
+
+count = sum(find(p, set()) for p in can)
+print(count, &quot;pairs:&quot;, dict(sorted(owner.items())))</pre></noscript></div></div></div>
+<p>Ana, Ben and Cleo together can do only X and Y. So one of them has to go without, whatever you do. Such a group is the "cut" here, and it's the only kind of obstacle there is (Philip Hall, 1935).</p>
+<details class="deep"><summary><span><em>Go deeper</em> Problems that are flow in disguise</span></summary><div><ul><li><b>Cut out a person from a photo.</b> Each pixel is a node, connected with its neighbours: the more similar, the stronger. The source is "person", the sink "background". The smallest cut runs along the edges in the picture.</li><li><b>Which projects pay?</b> Some bring money, others cost, and some need others first. The smallest cut finds the best selection.</li><li><b>Independent ways.</b> How many ways from a to b have no road in common? With capacity 1 everywhere, the flow is this number. And the cut says how many roads must be blocked (Karl Menger, 1927).</li><li><b>Can this team still win the league?</b> From the remaining matches, one builds a network, and a full flow means yes.</li></ul>
+<p>Faster methods: Dinic (1970) sends flow along many shortest paths at once. In 2022, a method with nearly linear running time was found, a sensation in theory, which isn't fast in practice yet.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>How many independent ways?</h3><div class="l-c"><p>Write <code>independent(n, roads, m, a, b)</code>: how many ways from a to b have no road in common? The m roads {x, y} can be used in both directions, and n is at most 20. Repeat: find a way, and "use" its roads. For a road in both directions, set the capacity to 1 in each direction. Then the way back is taken care of automatically.</p></div><div class="l-py"><p>Write <code>independent(n, roads, a, b)</code>: how many ways from a to b have no road in common? The roads (x, y) can be used in both directions. Repeat: find a way, and "use" its roads. For a road in both directions, set the capacity to 1 in each direction. Then the way back is taken care of automatically.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="maximum-flow-c-3"><script type="application/json">{"code": "#include <stdbool.h>\n#include <string.h>\n\nint independent(int n, int roads[][2], int m, int a, int b) {\n    return 0;\n}", "tests": "independent(4, (int[][2]){{0, 1}, {0, 2}, {1, 3}, {2, 3}}, 4, 0, 3) == 2\nindependent(4, (int[][2]){{0, 1}, {1, 2}, {2, 3}}, 3, 0, 3) == 1\nindependent(4, (int[][2]){{0, 1}, {0, 2}, {1, 2}, {1, 3}, {2, 3}}, 5, 0, 3) == 2\nindependent(3, (int[][2]){{0, 1}}, 1, 0, 2) == 0\nindependent(6, (int[][2]){{0, 1}, {0, 2}, {1, 3}, {2, 3}, {3, 4}, {4, 5}, {3, 5}}, 7, 0, 5) == 2"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+int independent(int n, int roads[][2], int m, int a, int b) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="maximum-flow-3"><script type="application/json">{"code": "def independent(n, roads, a, b):\n    return 0", "tests": "independent(4, [(0, 1), (0, 2), (1, 3), (2, 3)], 0, 3) == 2\nindependent(4, [(0, 1), (1, 2), (2, 3)], 0, 3) == 1\nindependent(4, [(0, 1), (0, 2), (1, 2), (1, 3), (2, 3)], 0, 3) == 2\nindependent(3, [(0, 1)], 0, 2) == 0\nindependent(6, [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (4, 5), (3, 5)], 0, 5) == 2"}</script><noscript><pre>def independent(n, roads, a, b):
+    return 0</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+static int left[20][20];
+
+static bool go(int n, int x, int b, bool seen[]) {
+    if (x == b) return true;
+    seen[x] = true;
+    for (int y = 0; y &lt; n; y++) {
+        if (left[x][y] == 0 || seen[y] || !go(n, y, b, seen)) continue;
+        left[x][y]--;
+        left[y][x]++;
+        return true;
+    }
+    return false;
+}
+
+int independent(int n, int roads[][2], int m, int a, int b) {
+    memset(left, 0, sizeof left);
+    for (int i = 0; i &lt; m; i++) {
+        left[roads[i][0]][roads[i][1]]++;
+        left[roads[i][1]][roads[i][0]]++;
+    }
+    for (int count = 0;; count++) {
+        bool seen[20] = {false};
+        if (!go(n, a, b, seen)) return count;
+    }
+}</pre><p>With depth-first search, it's only a few lines, and since the result is small, the number of rounds is too. Networks are built so that this number is at least 2 between all important points.</p></div><div class="l-py"><pre class="pycode" data-lang="">def independent(n, roads, a, b):
+    left = [[0] * n for _ in range(n)]
+    for x, y in roads:
+        left[x][y] += 1
+        left[y][x] += 1
+    def go(x, seen):
+        if x == b:
+            return True
+        seen.add(x)
+        for y in range(n):
+            if left[x][y] and y not in seen and go(y, seen):
+                left[x][y] -= 1
+                left[y][x] += 1
+                return True
+        return False
+    count = 0
+    while go(a, set()):
+        count += 1
+    return count</pre><p>With depth-first search, it's only a few lines, and since the result is small, the number of rounds is too. Networks are built so that this number is at least 2 between all important points.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>On a chessboard, some fields are missing. Can the rest be covered completely with dominoes (each covers two neighbouring fields)? How do you decide that with an algorithm from this lesson?<details><summary>Show solution</summary><div>Each domino covers a white and a black field. So: people = white fields, tasks = black fields, and "can do" means "is a neighbour". The floor can be covered if there are as many white as black fields and the largest pairing covers all of them. Well known: if two opposite corners are missing, both have the same colour, so 30 to 32, and it's impossible without any calculation.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>Lester Ford, Delbert Fulkerson: <i>Maximal Flow through a Network</i>, 1956</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Send flow along paths with free capacity, until there are none</li><li>The way back allows earlier decisions to be undone</li><li>The maximum flow equals the smallest cut, which also proves it</li><li>Pairing people with tasks is flow with capacity 1</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/spanning-trees.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The cheapest network</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/checkpoint-6.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>

@@ -1,0 +1,434 @@
+=== plan-the-planner
+[[deep From a wish to a problem]]
+Customers never say "I need an orienteering problem with time windows". They say: "Our drivers should earn more." The path from there to an algorithm has steps, and mistakes here are more expensive than any O(n²):
+
+1. **Write down an example by hand**, with a solution that the customer likes. Often it turns out just then that something different was meant.
+2. **Separate rules from wishes.** "Back after 30 minutes" is a rule. "As few left turns as possible" is a wish. Rules limit the search, and wishes go into the value.
+3. **What may you ignore?** Traffic lights, parking, lifts. Note down every simplification. It's the first place to look when the plan doesn't fit reality.
+4. **How large, how often, how fast?** 8 places once a day is a different problem from 800 places every second.
+5. **What does a mistake cost?** A route that's 3 percent too long is no problem. A delivery promised twice is.
+
+Only now comes: "Which known problem is it?"
+[[/deep]]
+=== choose-deliveries
+[[deep The state grows with every wish]]
+Our state was (place, done, time left). What happens if the customer wants more?
+
+| New wish | What the state needs in addition
+| The bag holds only 3 parcels | how many are in it
+| Parcels must first be picked up | the set of those that are in the bag
+| Deadlines per parcel | nothing: the time is already in it
+| Two drivers | the place and the time of the second one
+| The battery lasts 20 minutes | the charge
+| Traffic depends on the hour | nothing, but the table of distances gets the time as a third index
+
+Each additional part multiplies the number of states. That's why real planners are seldom exact: they use the exact method for small pieces, and local search for the whole.
+
+A useful trick against too many states is **dominance**: if I'm at the same place with the same parcels done, and earlier *and* richer than in another state, I can throw the other one away. It can never become better. That's the same idea as with the fastest way in Dijkstra's algorithm.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | With a bag for a few parcels]]
+All parcels lie at the shop "S" (place 0). The bag holds at most `bag` parcels, and the driver may come back to the shop as often as he likes to fetch more. All of them have to be delivered. Write `shortest(t, bag)`: the smallest total distance, including the last way back to the shop. `t[a][b]` is the distance, and the places 1 … n − 1 want one parcel each. Idea: first calculate for each *set* of places the shortest round trip. Then divide the set of all places into trips.
+[[start]]
+def shortest(t, bag):
+    return sum(2 * x for x in t[0])
+
+T = [[0, 4, 5, 6],
+     [4, 0, 2, 7],
+     [5, 2, 0, 3],
+     [6, 7, 3, 0]]
+[[tests]]
+shortest(T, 1) == 30
+shortest(T, 2) == 22
+shortest(T, 3) == 15
+shortest([[0, 9], [9, 0]], 5) == 18
+[[sol]]
+def shortest(t, bag):
+    n, big = len(t), float("inf")
+    size = 2 ** (n - 1)                                  # bit i stands for the place i + 1
+    path = [[big] * n for _ in range(size)]
+    path[0][0] = 0
+    for s in range(size):
+        for a in range(n):
+            if path[s][a] < big:
+                for b in range(1, n):
+                    if not s >> (b - 1) & 1:
+                        new = s | 1 << (b - 1)
+                        path[new][b] = min(path[new][b], path[s][a] + t[a][b])
+    trip = [min(path[s][a] + t[a][0] for a in range(n)) for s in range(size)]
+    best = [0] + [big] * (size - 1)
+    for s in range(1, size):
+        part = s
+        while part:                                      # the last trip serves exactly "part"
+            if part.bit_count() <= bag:
+                best[s] = min(best[s], best[s ^ part] + trip[part])
+            part = (part - 1) & s
+    return best[-1]
+
+T = [[0, 4, 5, 6],
+     [4, 0, 2, 7],
+     [5, 2, 0, 3],
+     [6, 7, 3, 0]]
+---
+Two DPs over sets, one after the other: Held-Karp for the trips (2ⁿ · n²), and all parts of all sets for the division (3ⁿ). This is the *vehicle routing problem*, which every parcel service solves each night, for thousands of places and not exactly.
+[[C]]
+All parcels lie at the shop (place 0). The bag holds at most `bag` parcels, and the driver may come back to the shop as often as he likes to fetch more. All of them have to be delivered. Write `shortest(t, n, bag)`: the smallest total distance, including the last way back to the shop. `t[a][b]` is the distance, and the places 1 … n − 1 (n is at most 8) want one parcel each. Idea: first calculate for each *set* of places the shortest round trip. Then divide the set of all places into trips.
+[[start]]
+int shortest(int t[][8], int n, int bag) {
+    int total = 0;
+    for (int i = 1; i < n; i++) total += 2 * t[0][i];
+    return total;
+}
+[[tests]]
+do: int T[8][8] = {{0, 4, 5, 6}, {4, 0, 2, 7}, {5, 2, 0, 3}, {6, 7, 3, 0}};
+shortest(T, 4, 1) == 30
+shortest(T, 4, 2) == 22
+shortest(T, 4, 3) == 15
+shortest((int[8][8]){{0, 9}, {9, 0}}, 2, 5) == 18
+[[sol]]
+enum { BIG = 1000000, SIZE = 1 << 7 };
+
+static int min(int a, int b) { return a < b ? a : b; }
+
+int shortest(int t[][8], int n, int bag) {
+    static int path[SIZE][8], trip[SIZE], best[SIZE];
+    int size = 1 << (n - 1);                             // bit i stands for the place i + 1
+    for (int s = 0; s < size; s++) for (int a = 0; a < n; a++) path[s][a] = BIG;
+    path[0][0] = 0;
+    for (int s = 0; s < size; s++) {
+        trip[s] = BIG;
+        for (int a = 0; a < n; a++) {
+            if (path[s][a] == BIG) continue;
+            trip[s] = min(trip[s], path[s][a] + t[a][0]);
+            for (int b = 1; b < n; b++) {
+                int new = s | 1 << (b - 1);
+                if (new != s) path[new][b] = min(path[new][b], path[s][a] + t[a][b]);
+            }
+        }
+    }
+    best[0] = 0;
+    for (int s = 1; s < size; s++) {
+        best[s] = BIG;
+        for (int part = s; part > 0; part = (part - 1) & s) {      // the last trip serves exactly "part"
+            if (__builtin_popcount(part) <= bag) best[s] = min(best[s], best[s ^ part] + trip[part]);
+        }
+    }
+    return best[size - 1];
+}
+---
+Two DPs over sets, one after the other: Held-Karp for the trips (2ⁿ · n²), and all parts of all sets for the division (3ⁿ). This is the *vehicle routing problem*, which every parcel service solves each night, for thousands of places and not exactly.
+[[/try]]
+[[/deep]]
+=== unknown-problems | In front of an unknown problem | A way of working | 0 | bulb | after:whole-planner
+In an interview, in a competition or at work, the problem never comes with a label "binary search". This lesson collects what experienced people do in the first ten minutes. And then you try it out on three problems.
+
+[[goals: Use the size of the input as a hint | Go through a list of questions instead of waiting for an idea | Solve three problems step by step]]
+
+## The size tells the method
+Assume a hundred million simple steps per second in C, and a few million in Python. Then the size of the input already says which running time is meant:
+
+| n up to | Possible | Think of
+| 10 | n! | all orders
+| 20 | 2ⁿ · n | sets as bits, backtracking
+| 40 | 2^(n/2) | meet in the middle
+| 400 | n³ | DP over ranges, Floyd-Warshall, flow
+| 5,000 | n² | DP over pairs, all pairs
+| 1 million | n log n | sorting, heap, binary search, divide and conquer
+| 100 million | n | two pointers, window, prefix sums, counting
+| 10¹⁸ | log n | binary search on the answer, fast powers, arithmetic
+
+## Ten questions
+1. **Do I understand it?** Solve the example by hand. Then invent a mean one of your own: empty, one item, all equal, sorted backwards, very large.
+2. **What's the simplest correct solution?** Write it down, however slow it is. It's the judge for everything that follows.
+3. **Where does it do the same work twice?** Store it: prefix sums, hash table, DP.
+4. **Would it be easier if the data were sorted?** Sorting costs almost nothing.
+5. **Is there a monotonic question?** "If x is enough, x + 1 is enough as well": binary search on the answer.
+6. **Is it a graph?** What are the states, and what are the steps? Then half the course is at your disposal.
+7. **What happens first, what happens last?** DP. And what has to be in the state?
+8. **Does greedy work?** Look for a counterexample for two minutes, on paper or by program.
+9. **Can I turn it round?** Backwards in time, from the goal to the start, count what's *not* wanted.
+10. **Can I prove that it's hard?** Then look for a special case, an approximation or a local search.
+
+## Problem 1: the two missing numbers
+A list contains the numbers from 1 to n, each once, but two are missing. Find them in O(n), with only a few variables.
+
+*Simplest solution:* mark them all in an array. O(n) time, but also O(n) memory. *Where's information for free?* We know the sum of all numbers. The difference gives a + b. We need a second equation, such as the sum of squares. Or, more elegantly: (a + b)/2 lies between the two. So one of them is at most this large, and the other one larger. The sum of the small ones that are there tells the smaller one.
+
+[[run Two missing]]
+def missing(a, n):
+    both = n * (n + 1) // 2 - sum(a)
+    half = both // 2                                 # one is at most this large, the other one larger
+    small = half * (half + 1) // 2 - sum(x for x in a if x <= half)
+    return small, both - small
+
+print(missing([1, 2, 4, 6, 7], 7), missing([3], 3))
+[[C]]
+#include <stdio.h>
+
+void missing(const int a[], int count, long n) {
+    long both = n * (n + 1) / 2;
+    for (int i = 0; i < count; i++) both -= a[i];
+    long half = both / 2, small = half * (half + 1) / 2;     // one is at most half, the other one larger
+    for (int i = 0; i < count; i++) if (a[i] <= half) small -= a[i];
+    printf("%ld and %ld\n", small, both - small);
+}
+
+int main(void) {
+    missing((int[]){1, 2, 4, 6, 7}, 5, 7);
+    missing((int[]){3}, 1, 3);
+    return 0;
+}
+[[/run]]
+
+## Problem 2: meet in the middle
+40 numbers. Can some of them have exactly the sum S? All subsets would be 2⁴⁰, a trillion. The numbers are huge, so no table over the sums.
+
+*n = 40: 2^(n/2) is a million.* Divide the numbers into two halves of 20. Calculate all 2²⁰ sums of each half. Now the question is: is there an x on the left and a y on the right with x + y = S? And we know that one: sort and two pointers, or a hash table.
+
+[[run Two halves]]
+def possible(a, target):
+    def sums(part):
+        out = {0}
+        for x in part:
+            out |= {s + x for s in out}
+        return out
+    m = len(a) // 2
+    left, right = sums(a[:m]), sums(a[m:])
+    return any(target - s in right for s in left)
+
+a = [(7 ** i) % 1_000_003 * 1000 + i for i in range(1, 29)]
+print(possible(a, a[0] + a[5] + a[11] + a[20] + a[27]), possible(a, 12345))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static long long left[1 << 14], right[1 << 14];
+
+int compare(const void *a, const void *b) {
+    long long x = *(const long long *)a, y = *(const long long *)b;
+    return (x > y) - (x < y);
+}
+
+int sums(const long long a[], int n, long long out[]) {             // all 2^n sums, sorted
+    int count = 1;
+    out[0] = 0;
+    for (int i = 0; i < n; i++) {
+        for (int k = 0; k < count; k++) out[count + k] = out[k] + a[i];
+        count *= 2;
+    }
+    qsort(out, count, sizeof out[0], compare);
+    return count;
+}
+
+bool possible(const long long a[], int n, long long target) {
+    int nl = sums(a, n / 2, left), nr = sums(a + n / 2, n - n / 2, right), i = 0, j = nr - 1;
+    while (i < nl && j >= 0) {                            // two pointers from both ends
+        long long s = left[i] + right[j];
+        if (s == target) return true;
+        if (s < target) i++;
+        else j--;
+    }
+    return false;
+}
+
+int main(void) {
+    long long a[28], power = 1;
+    for (int i = 0; i < 28; i++) {
+        power = power * 7 % 1000003;
+        a[i] = power * 1000 + i + 1;
+    }
+    printf("%d %d\n", possible(a, 28, a[0] + a[5] + a[11] + a[20] + a[27]), possible(a, 28, 12345));
+    return 0;
+}
+[[/run]]
+
+[[check: A problem has n = 200,000, and the time limit is one second in C. Which running time should you aim for? || O(n²) | *O(n log n) | O(n³) || n² would be 40 billion steps. n log n is about 3.5 million.]]
+
+## Problem 3: count backwards
+Stones are removed one after the other from a wall, and after each one we'd like to know into how many parts it has fallen. Removing edges from a graph is difficult for union-find. *Turn it round* (question 9): begin with the empty wall, and **add** the stones in reverse order. Adding is exactly what union-find can do. At the end, turn the list of answers round.
+
+[[run Backwards in time]]
+def parts(n, edges, removed):
+    """The number of parts after each edge has been removed, one after the other."""
+    boss = list(range(n))
+    def find(x):
+        while boss[x] != x:
+            boss[x] = x = boss[boss[x]]
+        return x
+    count, answers = n, []
+    gone = set(removed)
+    for e in [e for e in edges if e not in gone] + removed[::-1]:
+        if e in gone:
+            answers.append(count)            # the state before this one is put back in
+        a, b = find(e[0]), find(e[1])
+        if a != b:
+            boss[a], count = b, count - 1
+    return answers[::-1]
+
+print(parts(4, [(0, 1), (1, 2), (2, 3), (3, 0)], [(0, 1), (2, 3), (1, 2)]))
+[[C]]
+#include <stdio.h>
+
+int boss[100];
+
+int find(int x) {
+    while (boss[x] != x) x = boss[x] = boss[boss[x]];
+    return x;
+}
+
+int join(int a, int b) {                     // 1 if two parts became one
+    a = find(a);
+    b = find(b);
+    boss[a] = b;
+    return a != b;
+}
+
+int main(void) {
+    int n = 4, stays[][2] = {{3, 0}}, removed[][2] = {{0, 1}, {2, 3}, {1, 2}}, answers[3], count = n;
+    for (int i = 0; i < n; i++) boss[i] = i;
+    for (int i = 0; i < 1; i++) count -= join(stays[i][0], stays[i][1]);
+    for (int i = 2; i >= 0; i--) {           // backwards in time: put the edges back in
+        answers[i] = count;
+        count -= join(removed[i][0], removed[i][1]);
+    }
+    for (int i = 0; i < 3; i++) printf("%d ", answers[i]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+[[deep When you're stuck]]
+- **Make it smaller.** Solve it for n = 1, 2, 3. Write down the answers. Is there a pattern?
+- **Make it easier.** Leave out a condition. Only two kinds instead of k. Only a line instead of the plane. Only a tree instead of a graph. Then put the condition back.
+- **Look for it.** Write the simple program, print the answers for n = 1 to 10, and look the sequence up in the On-Line Encyclopedia of Integer Sequences (oeis.org).
+- **Explain it to somebody.** Even if it's only a rubber duck. You'll notice yourself where you're cheating.
+- **Sleep on it.** This is meant seriously. The French mathematician Henri Poincaré described in 1908 how solutions came to him while he was getting on a bus, *after* he had worked hard on them and then let go.
+
+George Pólya wrote the classic on this in 1945, *How to Solve It*. Most of this lesson is in it already, without a single computer.
+[[/deep]]
+
+[[deep The judge: test against the simple version]]
+Competition programmers call it a *stress test*, and nobody who has used it wants to do without it: the clever solution, the simple one, a generator for small random inputs, and a loop that stops at the first difference.
+
+[[run Find the mistake automatically]]
+import random
+
+def simple(a):
+    return max(sum(a[i:j]) for i in range(len(a)) for j in range(i + 1, len(a) + 1))
+
+def clever(a):                       # there's a mistake in here
+    best = now = 0
+    for x in a:
+        now = max(0, now + x)
+        best = max(best, now)
+    return best
+
+random.seed(1)
+for test in range(10_000):
+    a = [random.randint(-5, 5) for _ in range(random.randint(1, 4))]      # small, so that one can see why
+    if simple(a) != clever(a):
+        print("after", test, "tests:", a, "should be", simple(a), "but is", clever(a))
+        break
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include "show.h"
+
+int simple(const int a[], int n) {
+    int best = -1000;
+    for (int i = 0; i < n; i++) {
+        for (int j = i, sum = 0; j < n; j++) {
+            sum += a[j];
+            if (sum > best) best = sum;
+        }
+    }
+    return best;
+}
+
+int clever(const int a[], int n) {   // there's a mistake in here
+    int best = 0, now = 0;
+    for (int i = 0; i < n; i++) {
+        now = now + a[i] > 0 ? now + a[i] : 0;
+        if (now > best) best = now;
+    }
+    return best;
+}
+
+int main(void) {
+    srand(1);
+    for (int test = 0; test < 10000; test++) {
+        int a[4], n = rand() % 4 + 1;                            // small, so that one can see why
+        for (int i = 0; i < n; i++) a[i] = rand() % 11 - 5;
+        if (simple(a, n) == clever(a, n)) continue;
+        printf("a wrong answer: %s should be %d, but is %d\n", show(a, n), simple(a, n), clever(a, n));
+        break;
+    }
+    return 0;
+}
+[[/run]]
+
+If all the numbers are negative, the clever version takes "nothing at all", and that wasn't allowed. Small random cases find such things within milliseconds.
+[[/deep]]
+
+## Exercises
+[[try Core | Which method?]]
+Write `method(n)`, which suggests the slowest running time that's still fast enough, for an input of size n: "n!" up to 10, "2^n" up to 22, "n^3" up to 400, "n^2" up to 5000, "n log n" up to 2,000,000, "n" up to 200,000,000, and "log n" beyond that.
+[[start]]
+def method(n):
+    return "n"
+[[tests]]
+[method(n) for n in (8, 20, 300, 4000, 200_000, 10**8, 10**18)] == ["n!", "2^n", "n^3", "n^2", "n log n", "n", "log n"]
+method(10) == "n!"
+method(23) == "n^3"
+[[sol]]
+from bisect import bisect_left
+
+LIMITS = [10, 22, 400, 5000, 2_000_000, 200_000_000]
+NAMES = ["n!", "2^n", "n^3", "n^2", "n log n", "n", "log n"]
+
+def method(n):
+    return NAMES[bisect_left(LIMITS, n)]
+---
+A table and binary search instead of six ifs. And the table is worth learning by heart: it's the quickest hint there is.
+[[C]]
+Write `method(n)`, which suggests the slowest running time that's still fast enough, for an input of size n: "n!" up to 10, "2^n" up to 22, "n^3" up to 400, "n^2" up to 5000, "n log n" up to 2,000,000, "n" up to 200,000,000, and "log n" beyond that.
+[[start]]
+const char *method(long long n) {
+    return "n";
+}
+[[tests]]
+method(8) == "n!"
+method(10) == "n!"
+method(20) == "2^n"
+method(23) == "n^3"
+method(4000) == "n^2"
+method(200000) == "n log n"
+method(100000000) == "n"
+method(1000000000000000000) == "log n"
+[[sol]]
+const char *method(long long n) {
+    static const struct { long long limit; const char *name; } table[] = {
+        {10, "n!"}, {22, "2^n"}, {400, "n^3"}, {5000, "n^2"}, {2000000, "n log n"}, {200000000, "n"}
+    };
+    for (int i = 0; i < 6; i++) if (n <= table[i].limit) return table[i].name;
+    return "log n";
+}
+---
+A table instead of six ifs. And it's worth learning by heart: it's the quickest hint there is.
+[[/try]]
+
+[[ex Core]]Use the ten questions: in a row of n houses (up to 100,000), each one is to be painted in one of three colours. The price depends on the house and the colour, and neighbours must have different colours. How cheap can it be?[[sol]]Size: 100,000, so n log n or n. Simplest solution: all 3ⁿ paintings. What repeats? For the rest of the row, only the colour of the *last* house matters. So the state is (house, colour), and the recurrence: cheapest(i, c) = price(i, c) + the smaller one of cheapest(i − 1, the two other colours). 3n steps, and only three numbers have to be remembered. Greedy (always the cheapest allowed colour) fails: with the prices (1, 2, 9) and (1, 50, 50), it takes 1 + 50 instead of 2 + 1.[[/ex]]
+
+[[ex Challenge]]Two players take turns in removing 1, 2 or 3 stones from a pile. Whoever takes the last one wins. Who wins with 21 stones? Solve it with question 1 and "make it smaller", without any program.[[sol]]1, 2, 3 stones: the one whose turn it is takes them all, and wins. 4: whatever he takes, 1 to 3 remain, and the other one wins. So 4 is a losing position. 5, 6, 7: take so many that 4 remain, and win. 8: lost again. So all multiples of 4 are lost, and everything else is won by leaving a multiple of 4. 21 = 5 · 4 + 1: take 1, and from then on always add up to 4 with your opponent. For several piles, there's the theory of Nim: XOR all the sizes, and the one who faces 0 has lost.[[/ex]]
+
+[[read: George Pólya: *How to Solve It*, 1945 | Jon Bentley: *Programming Pearls*, 1986]]
+
+[[sum: The size of the input already suggests the running time | Begin with a simple correct solution: it becomes the judge | Go through the questions: repeated work, sorting, monotonic, graph, last step, reverse | Stuck? Make it smaller, make it easier, turn it round]]
+=== checkpoint-8
+n is 35, and you have to choose a subset with a given sum. The numbers are huge. What do you try? || A table over the sums | *Two halves with 2^(n/2) sums each | All 2³⁵ subsets | Sorting alone || Meet in the middle: 2 · 130,000 sums.
+What's the first version of a program for? || To be thrown away | *As a judge: the clever version is tested against it | To impress | For documentation || Small random inputs find nearly every mistake.
+Edges are removed, and you want to know the number of parts each time. What helps? || Dijkstra after each step | *Go backwards in time, and add them with union-find | A heap | Sorting || Union-find can only join, not separate.
+What's the difference between rules and wishes? || None | *Rules limit the search, and wishes go into the value | Wishes are more important | Rules can be ignored || A plan that breaks a rule is worthless.
+When may a state be thrown away, because another one dominates it? || When it's older | *When the other one is at least as good in everything that matters for the rest | When memory gets short | Never || Then it can never lead to something better.

@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=19">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
 </head>
 <body data-course="algorithms" data-stop="a-star">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class=""></i><i data-stop="a-star" class="now "></i><i data-stop="topological-order" class=""></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/dijkstra.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/topological-order.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class=""></i><i data-stop="a-star" class="now "></i><i data-stop="topological-order" class=""></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="maximum-flow" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/dijkstra.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/topological-order.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>A*</h1>
 <p class="lead">Dijkstra spreads out evenly in all directions, like water. From Ljubljana to Vienna, it also looks carefully at Trieste. <b>A\</b>* (say "A star") knows roughly where the goal is, and searches there first.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Add an estimate to Dijkstra</li><li>Say which estimates are allowed</li><li>Measure what it saves</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#way-so-far-plus-estimate">Way so far plus estimate</a></li><li><a href="#the-estimate-must-not-exaggerate">The estimate must not exaggerate</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Add an estimate to Dijkstra</li><li>Say which estimates are allowed</li><li>Measure what it saves</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#way-so-far-plus-estimate">Way so far plus estimate</a></li><li><a href="#the-estimate-must-not-exaggerate">The estimate must not exaggerate</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">A* is Dijkstra on a bent map</a></li><li><a href="#deep-2">Where do good estimates come from?</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="way-so-far-plus-estimate">Way so far plus estimate</h2>
 <p>Dijkstra orders by g, the way so far. A\* orders by <b>f = g + h</b>, where h estimates the rest. On a map, h is the straight-line distance. On a grid without diagonals, it's the number of rows plus the number of columns to the goal, the <i>Manhattan distance</i>.</p>
 <div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Count the squares visited</h3><div class="l-c"><div class="py" data-lang="c" data-key="a-star-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include \"heap.h\"\n\nenum { R = 7, C = 20 };\nconst char *city[R] = {\"....................\",\n                       \"....................\",\n                       \"..........#.........\",\n                       \"S.........#........G\",\n                       \"..........#.........\",\n                       \"....................\",\n                       \"....................\"};\n\nint zero(int a, int b) { return 0; }\nint manhattan(int a, int b) { return abs(a / C - b / C) + abs(a % C - b % C); }\n\nvoid search(const char *name, int (*h)(int, int)) {\n    static Heap heap;\n    int g[R * C], start = 3 * C, goal = 3 * C + 19, looked_at = 0;\n    for (int i = 0; i < R * C; i++) g[i] = 1000000;\n    g[start] = 0;\n    heap.n = 0;\n    push(&heap, h(start, goal), start);\n    while (heap.n > 0) {\n        int a = pop(&heap).value;\n        looked_at++;\n        if (a == goal) break;\n        for (int d = 0; d < 4; d++) {\n            int y = a / C + (int[]){1, -1, 0, 0}[d], x = a % C + (int[]){0, 0, 1, -1}[d];\n            if (y < 0 || y >= R || x < 0 || x >= C || city[y][x] == '#') continue;\n            int b = y * C + x;\n            if (g[a] + 1 < g[b]) {\n                g[b] = g[a] + 1;\n                push(&heap, g[b] + h(b, goal), b);\n            }\n        }\n    }\n    printf(\"%-9s way %d, squares looked at: %d\\n\", name, g[goal], looked_at);\n}\n\nint main(void) {\n    search(\"Dijkstra:\", zero);\n    search(\"A*:\", manhattan);\n    return 0;\n}", "files": {"heap.h": "/* heap.h belongs to this course: the min-heap that you build yourself in Data Structures, ready to use.\n   Start with:  Heap h = {0};   The entry with the smallest key comes out first. */\n#pragma once\n#define HEAP_MAX 4000\n\ntypedef struct { long long key; int value; } Item;\ntypedef struct { Item item[HEAP_MAX]; int n; } Heap;\n\nstatic inline void push(Heap *h, long long key, int value) {\n    int k = h->n++;\n    while (k > 0 && h->item[(k - 1) / 2].key > key) {\n        h->item[k] = h->item[(k - 1) / 2];\n        k = (k - 1) / 2;\n    }\n    h->item[k] = (Item){key, value};\n}\n\nstatic inline Item pop(Heap *h) {\n    Item top = h->item[0], last = h->item[--h->n];\n    int k = 0;\n    while (2 * k + 1 < h->n) {\n        int c = 2 * k + 1;\n        if (c + 1 < h->n && h->item[c + 1].key < h->item[c].key) c++;\n        if (last.key <= h->item[c].key) break;\n        h->item[k] = h->item[c];\n        k = c;\n    }\n    h->item[k] = last;\n    return top;\n}\n"}}</script><noscript><pre>#include &lt;stdio.h&gt;
@@ -148,15 +148,100 @@ int h_king(int r1, int c1, int r2, int c2) {
 }</pre><p>A diagonal move shortens both distances at once. So the larger of the two decides. The Manhattan distance would exaggerate here.</p></div><div class="l-py"><pre class="pycode" data-lang="">def h_king(a, b):
     return max(abs(a[0] - b[0]), abs(a[1] - b[1]))</pre><p>A diagonal move shortens both distances at once. So the larger of the two decides. The Manhattan distance would exaggerate here.</p></div></div></details></div>
 <p><div class="ex"><small class="lvl">Core</small>Someone multiplies the estimate by 1.5 "to make it faster". What changes?<details><summary>Show solution</summary><div>The search runs more directly towards the goal and looks at fewer nodes. But the way found may be up to 1.5 times as long as the shortest one. In games this is often accepted. It's called weighted A*.</div></details></div></p>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> A* is Dijkstra on a bent map</span></summary><div><p>Change every edge length: new length = length − h(from) + h(to), where h is the estimate. On each path from the start to the goal, the h values of all the intermediate nodes cancel out. What remains is the old length − h(start) + h(goal), and that's the same constant for <i>all</i> paths. So the shortest way stays the shortest.</p>
+<p>If h never drops by more than an edge is long (h(a) ≤ length + h(b)), all new lengths are ≥ 0. Then Dijkstra works on the new map, and it visits the nodes in exactly the order in which A* does. So A* is nothing new, but Dijkstra on a map on which "towards the goal" goes downhill. And everything that was proved for Dijkstra also holds for A*.</p>
+<p>This condition is called <b>consistent</b>. It's a bit stronger than "never exaggerates" (<b>admissible</b>). If h is only admissible, a settled node may have to be opened again.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Where do good estimates come from?</span></summary><div><p>One recipe fits nearly everything: <i>make the problem easier, and solve the easier one exactly</i>. Its solution is never longer than the real one, so it never exaggerates.</p>
+<ul><li>Road map: forget the roads, and fly. That gives the straight line.</li><li>Grid: forget the walls. That gives the Manhattan distance.</li><li>Sliding puzzle: pretend that a tile may pass over others. That gives the sum of the distances of all tiles.</li><li>Better still for the puzzle: look at only 7 of the 15 tiles, and store the exact solution for all their positions in a table with 58 million entries (<i>pattern database</i>). The remaining tiles get a table of their own.</li></ul>
+<p>Of several admissible estimates, you may always take the largest. And for road maps: calculate the distances of all places from some <b>landmarks</b> in advance. With the triangle inequality, |d(L, goal) − d(L, here)| is an estimate that knows mountains and bridges.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><details class="deep" id="deep-4"><summary><span><em>Go deeper</em> A challenge: The eight puzzle</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The eight puzzle</h3><div class="l-c"><p>Tiles 1 to 8 on a 3 × 3 board, and one field is empty (0). In each move, a neighbour slides into the empty field. The estimate for A* is the sum of the Manhattan distances of all tiles from their goal (1, 2, 3, 4, 5, 6, 7, 8, 0). Write <code>estimate(board)</code> and <code>moves(board)</code>, the smallest number of moves. An economical way without a heap and without a table is <b>IDA</b>*: depth-first search that gives up as soon as steps + estimate exceeds a limit. Start with the estimate as the limit, and raise it by 2 until it works (each move changes the sum by exactly ±1). All boards in the tests can be solved.</p></div><div class="l-py"><p>Tiles 1 to 8 on a 3 × 3 board, and one field is empty (0). In each move, a neighbour slides into the empty field. Write <code>moves(board)</code>: the smallest number of moves to the goal (1, 2, 3, 4, 5, 6, 7, 8, 0), with A* and the sum of Manhattan distances of all tiles. All boards in the tests can be solved.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="a-star-c-3"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdlib.h>\n\nint estimate(const int b[9]) {\n    return 0;\n}\n\nint moves(const int board[9]) {\n    return 0;\n}", "tests": "estimate((int[]){1, 2, 3, 4, 5, 6, 7, 0, 8}) == 1\nestimate((int[]){8, 1, 3, 4, 0, 2, 7, 6, 5}) == 10\nmoves((int[]){1, 2, 3, 4, 5, 6, 7, 8, 0}) == 0\nmoves((int[]){1, 2, 3, 4, 5, 6, 0, 7, 8}) == 2\nmoves((int[]){0, 1, 3, 4, 2, 5, 7, 8, 6}) == 4\nmoves((int[]){8, 1, 3, 4, 0, 2, 7, 6, 5}) == 14"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+int estimate(const int b[9]) {
+    return 0;
+}
+
+int moves(const int board[9]) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="a-star-3"><script type="application/json">{"code": "import heapq\n\ndef estimate(board):\n    return 0\n\ndef moves(board):\n    return 0", "tests": "estimate((1, 2, 3, 4, 5, 6, 7, 0, 8)) == 1\nestimate((8, 1, 3, 4, 0, 2, 7, 6, 5)) == 10\nmoves((1, 2, 3, 4, 5, 6, 7, 8, 0)) == 0\nmoves((1, 2, 3, 4, 5, 6, 0, 7, 8)) == 2\nmoves((0, 1, 3, 4, 2, 5, 7, 8, 6)) == 4\nmoves((8, 1, 3, 4, 0, 2, 7, 6, 5)) == 14"}</script><noscript><pre>import heapq
+
+def estimate(board):
+    return 0
+
+def moves(board):
+    return 0</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+int estimate(const int b[9]) {
+    int total = 0;
+    for (int i = 0; i &lt; 9; i++) {
+        int t = b[i] - 1;
+        if (t &gt;= 0) total += abs(i / 3 - t / 3) + abs(i % 3 - t % 3);      // the empty field doesn't count
+    }
+    return total;
+}
+
+static bool search(int b[9], int empty, int before, int steps, int limit) {
+    int e = estimate(b);
+    if (e == 0) return true;
+    if (steps + e &gt; limit) return false;
+    for (int d = 0; d &lt; 4; d++) {
+        int r = empty / 3 + (d == 0) - (d == 1), c = empty % 3 + (d == 2) - (d == 3), next = 3 * r + c;
+        if (r &lt; 0 || r &gt; 2 || c &lt; 0 || c &gt; 2 || next == before) continue;  // not straight back again
+        b[empty] = b[next];
+        b[next] = 0;
+        bool done = search(b, next, empty, steps + 1, limit);
+        b[next] = b[empty];
+        b[empty] = 0;
+        if (done) return true;
+    }
+    return false;
+}
+
+int moves(const int board[9]) {
+    int b[9], empty = 0;
+    memcpy(b, board, sizeof b);
+    while (b[empty] != 0) empty++;
+    for (int limit = estimate(b);; limit += 2) if (search(b, empty, -1, 0, limit)) return limit;
+}</pre><p>IDA* repeats the early levels again and again, but the last round has by far the most nodes, so that hardly matters. It needs only as much memory as the solution is long. This was how the 15 puzzle was first solved optimally (Richard Korf, 1985).</p></div><div class="l-py"><pre class="pycode" data-lang="">import heapq
+
+def estimate(board):
+    total = 0
+    for i, t in enumerate(board):
+        if t:                                        # the empty field doesn't count
+            total += abs(i // 3 - (t - 1) // 3) + abs(i % 3 - (t - 1) % 3)
+    return total
+
+def moves(board):
+    goal = (1, 2, 3, 4, 5, 6, 7, 8, 0)
+    heap, best = [(estimate(board), 0, board)], {board: 0}
+    while heap:
+        _, steps, b = heapq.heappop(heap)
+        if b == goal:
+            return steps
+        if steps &gt; best[b]:
+            continue
+        e = b.index(0)
+        for r, c in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nr, nc = e // 3 + r, e % 3 + c
+            if 0 &lt;= nr &lt; 3 and 0 &lt;= nc &lt; 3:
+                n = list(b)
+                n[e], n[3 * nr + nc] = n[3 * nr + nc], 0
+                n = tuple(n)
+                if steps + 1 &lt; best.get(n, 99):
+                    best[n] = steps + 1
+                    heapq.heappush(heap, (steps + 1 + estimate(n), steps + 1, n))</pre><p>The graph has 181,440 reachable nodes, and nobody ever wrote it down. If you counted the empty field too, the estimate would exaggerate: one move changes the position of <i>two</i> fields, but costs only 1.</p></div></div></details></div></div></details></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>A* orders by way so far plus estimate</li><li>The estimate must never exaggerate</li><li>h = 0 gives Dijkstra</li><li>It pays off for a single goal</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/dijkstra.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Shortest paths</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/topological-order.html"><span>The right order</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/algorithms/outline.js?v=19"></script>
-  <script src="/assets/course-widgets.js?v=19"></script>
-  <script src="/assets/courses.js?v=19"></script>
-  <script src="/assets/course-python.js?v=19"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
 </body>
 </html>

@@ -1,0 +1,919 @@
+=== two-pointers
+[[deep Why may you throw away a whole row?]]
+Picture all pairs (i, j) as a square. "Two with a given sum" in a sorted list: the sums rise to the right and upwards. We begin in the corner with the smallest i and the largest j. If the sum is too small, then a[i] with *every* j is too small, as j was already the largest one left. So a whole row goes away. If it's too large, a column does. After at most 2n steps, all n² pairs are settled.
+
+This is called the **staircase search**, and it needs no array at all, only a table that rises in both directions. That's the general condition for two pointers from both ends: each comparison must be able to cross out *one whole side*.
+
+[[run Search in a table that's sorted in both directions]]
+table = [[1, 4, 7, 11],
+         [2, 5, 8, 12],
+         [3, 6, 9, 16],
+         [10, 13, 14, 17]]
+
+def find(t, x):
+    r, c, steps = 0, len(t[0]) - 1, 0
+    while r < len(t) and c >= 0:
+        steps += 1
+        if t[r][c] == x:
+            return (r, c), steps
+        if t[r][c] < x:
+            r += 1                 # everything else in this row is even smaller
+        else:
+            c -= 1                 # everything else in this column is even larger
+    return None, steps
+
+print(find(table, 9), find(table, 15), find(table, 10))
+[[C]]
+#include <stdio.h>
+
+int table[4][4] = {{1, 4, 7, 11}, {2, 5, 8, 12}, {3, 6, 9, 16}, {10, 13, 14, 17}};
+
+void find(int x) {
+    int r = 0, c = 3, steps = 0;
+    while (r < 4 && c >= 0) {
+        steps++;
+        if (table[r][c] == x) {
+            printf("%d: row %d, column %d, after %d steps\n", x, r, c, steps);
+            return;
+        }
+        if (table[r][c] < x) r++;      // everything else in this row is even smaller
+        else c--;                      // everything else in this column is even larger
+    }
+    printf("%d: missing, after %d steps\n", x, steps);
+}
+
+int main(void) {
+    find(9);
+    find(15);
+    find(10);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Rain between the walls]]
+Walls with the given heights and width 1 stand side by side. After rain, water stands between them. Write `water(h)`: how much? Above each wall, the water rises up to the smaller of the two: the highest wall on its left and the highest on its right. Do it in O(n) with two pointers and without extra lists.
+[[start]]
+def water(h):
+    return sum(max(0, min(max(h[:i + 1]), max(h[i:])) - h[i]) for i in range(len(h)))
+
+from time import perf_counter
+t = perf_counter()
+big = water([i % 1000 for i in range(8000)])
+seconds = perf_counter() - t
+[[tests]]
+water([0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1]) == 6
+water([4, 2, 0, 3, 2, 5]) == 9
+water([1, 2, 3]) == 0
+water([]) == 0
+big == 3496500
+seconds < 0.2
+[[sol]]
+def water(h):
+    i, j, left, right, total = 0, len(h) - 1, 0, 0, 0
+    while i < j:
+        left, right = max(left, h[i]), max(right, h[j])
+        if left < right:               # on the right, something holds the water
+            total += left - h[i]
+            i += 1
+        else:
+            total += right - h[j]
+            j -= 1
+    return total
+
+from time import perf_counter
+t = perf_counter()
+big = water([i % 1000 for i in range(8000)])
+seconds = perf_counter() - t
+---
+The smaller side decides. If the highest wall on the left is lower than one that we've already seen on the right, the level above i is settled, no matter what lies in the middle.
+[[C]]
+Walls with the given heights and width 1 stand side by side. After rain, water stands between them. Write `water(h, n)`: how much? Above each wall, the water rises up to the smaller of the two: the highest wall on its left and the highest on its right. Do it in O(n) with two pointers and without extra arrays.
+[[start]]
+long water(const int h[], int n) {
+    return 0;
+}
+[[tests]]
+water((int[]){0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1}, 12) == 6
+water((int[]){4, 2, 0, 3, 2, 5}, 6) == 9
+water((int[]){1, 2, 3}, 3) == 0
+do: static int big[200000]; for (int i = 0; i < 200000; i++) big[i] = i % 1000;
+water(big, 200000) == 99400500
+[[sol]]
+long water(const int h[], int n) {
+    int i = 0, j = n - 1, left = 0, right = 0;
+    long total = 0;
+    while (i < j) {
+        if (h[i] > left) left = h[i];
+        if (h[j] > right) right = h[j];
+        if (left < right) total += left - h[i++];     // on the right, something holds the water
+        else total += right - h[j--];
+    }
+    return total;
+}
+---
+The smaller side decides. If the highest wall on the left is lower than one that we've already seen on the right, the level above i is settled, no matter what lies in the middle.
+[[/try]]
+[[/deep]]
+=== sliding-window
+[[deep When does the window work, and when doesn't it?]]
+"The shortest stretch with a sum of at least s" works with a growing and shrinking window, if all numbers are positive. Why only then? The window needs this property: *if a stretch is good, each longer one around it is good as well* (or the other way round: if it's allowed, each part of it is allowed). Then the left end never has to go back.
+
+With negative numbers, making the window larger can make the sum smaller. Then the method overlooks solutions, without any error message. A test for your own problems:
+
+| Condition on the stretch | Window?
+| sum ≥ s, all numbers positive | yes
+| sum ≥ s, negative numbers too | no: prefix sums and a monotonic queue
+| at most k different letters | yes
+| *exactly* k different letters | not directly, but: "at most k" minus "at most k − 1"
+| largest minus smallest ≤ d | yes, with two monotonic queues
+
+The trick in the fourth line is worth remembering: a count with "exactly" is the difference of two counts with "at most".
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The smallest window that contains everything]]
+Write `cover(text, needed)`: the shortest section of `text` that contains all the letters of `needed` (letters that occur several times must be there several times), or `""`. If there are several, take the first one. In O(n).
+[[start]]
+from collections import Counter
+
+def cover(text, needed):
+    return text
+[[tests]]
+cover("ADOBECODEBANC", "ABC") == "BANC"
+cover("aab", "aab") == "aab"
+cover("xaya", "aa") == "aya"
+cover("abc", "d") == ""
+cover("aaab" * 5000, "bb") == "baaab"
+[[sol]]
+from collections import Counter
+
+def cover(text, needed):
+    missing, open_ = Counter(needed), len(needed)
+    best, i = None, 0
+    for j, c in enumerate(text):
+        if missing[c] > 0:
+            open_ -= 1
+        missing[c] -= 1                       # below 0: there are more than necessary
+        while open_ == 0:                     # all there: shrink from the left
+            if best is None or j - i < best[1] - best[0]:
+                best = (i, j)
+            missing[text[i]] += 1
+            if missing[text[i]] > 0:
+                open_ += 1
+            i += 1
+    return text[best[0]:best[1] + 1] if best else ""
+---
+A single counter `open_` saves comparing all the letters in each step. Negative values in `missing` mean "more than enough".
+[[C]]
+Write `cover(text, needed, &length)`: a pointer to the beginning of the shortest section of `text` that contains all the letters of `needed` (letters that occur several times must be there several times), and its length. If there's none, return NULL. If there are several, take the first one. In O(n).
+[[start]]
+#include <stdio.h>
+#include <string.h>
+
+const char *cover(const char *text, const char *needed, int *length) {
+    *length = strlen(text);
+    return text;
+}
+
+const char *section(const char *text, const char *needed) {      // a helper for the tests
+    static char s[100];
+    int n;
+    const char *p = cover(text, needed, &n);
+    snprintf(s, sizeof s, "%.*s", p ? n : 0, p ? p : "");
+    return s;
+}
+[[tests]]
+section("ADOBECODEBANC", "ABC") == "BANC"
+section("aab", "aab") == "aab"
+section("xaya", "aa") == "aya"
+section("abc", "d") == ""
+section("aaabaaabaaab", "bb") == "baaab"
+[[sol]]
+#include <stdio.h>
+#include <string.h>
+
+const char *cover(const char *text, const char *needed, int *length) {
+    int missing[256] = {0}, open = strlen(needed), i = 0;
+    const char *best = NULL;
+    for (const char *c = needed; *c; c++) missing[(unsigned char)*c]++;
+    for (int j = 0; text[j] != '\0'; j++) {
+        if (missing[(unsigned char)text[j]]-- > 0) open--;      // below 0: there are more than necessary
+        while (open == 0) {                                     // all there: shrink from the left
+            if (best == NULL || j - i + 1 < *length) {
+                best = text + i;
+                *length = j - i + 1;
+            }
+            if (++missing[(unsigned char)text[i++]] > 0) open++;
+        }
+    }
+    return best;
+}
+
+const char *section(const char *text, const char *needed) {      // a helper for the tests
+    static char s[100];
+    int n;
+    const char *p = cover(text, needed, &n);
+    snprintf(s, sizeof s, "%.*s", p ? n : 0, p ? p : "");
+    return s;
+}
+---
+A single counter `open` saves comparing all the letters in each step. Negative values in `missing` mean "more than enough".
+[[/try]]
+[[/deep]]
+=== prefix-sums
+[[deep The general principle: prepare once]]
+Prefix sums work because addition has an *opposite*: what's too much can be subtracted again. The same works with multiplication (without zeros), with XOR, and with counting ("how many a's are there up to here?").
+
+For the minimum there's no opposite. But there's another trick, the **sparse table**: for each place, store the minimum of the next 1, 2, 4, 8 … items. That's n · log n numbers. Any range can be covered by *two* such stretches that may overlap, because for a minimum it does no harm if something is counted twice. So each query is O(1).
+
+[[run Minimum of any range in O(1)]]
+a = [7, 2, 3, 0, 5, 10, 3, 12, 18]
+table = [a]
+while 2 ** len(table) <= len(a):
+    before, half = table[-1], 2 ** (len(table) - 1)
+    table.append([min(before[i], before[i + half]) for i in range(len(before) - half)])
+
+def smallest(i, j):                                # a[i] to a[j - 1]
+    k = (j - i).bit_length() - 1                   # the largest power of two that fits
+    return min(table[k][i], table[k][j - 2 ** k])  # from the left and from the right
+
+print([len(row) for row in table])
+print(smallest(0, 3), smallest(4, 8), smallest(7, 9), smallest(0, 9))
+[[C]]
+#include <stdio.h>
+
+enum { N = 9, LEVELS = 4 };
+int table[LEVELS][N] = {{7, 2, 3, 0, 5, 10, 3, 12, 18}};
+
+int min(int a, int b) { return a < b ? a : b; }
+
+int smallest(int i, int j) {                       // a[i] to a[j - 1]
+    int k = 31 - __builtin_clz(j - i);             // the largest power of two that fits
+    return min(table[k][i], table[k][j - (1 << k)]);      // from the left and from the right
+}
+
+int main(void) {
+    for (int k = 1; k < LEVELS; k++) {
+        int half = 1 << (k - 1);
+        for (int i = 0; i + 2 * half <= N; i++) table[k][i] = min(table[k - 1][i], table[k - 1][i + half]);
+    }
+    printf("%d %d %d %d\n", smallest(0, 3), smallest(4, 8), smallest(7, 9), smallest(0, 9));
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | How many stretches are divisible by k?]]
+Write `divisible(a, k)`: how many non-empty stretches have a sum that's divisible by k? In O(n). Idea: the sum from i to j is P[j] − P[i]. It's divisible by k exactly if both prefix sums leave the *same remainder*. So count the remainders.
+[[start]]
+def divisible(a, k):
+    return sum(sum(a[i:j]) % k == 0 for i in range(len(a)) for j in range(i + 1, len(a) + 1))
+
+from time import perf_counter
+t = perf_counter()
+divisible([1] * 700, 7)
+seconds = perf_counter() - t
+[[tests]]
+divisible([4, 5, 0, -2, -3, 1], 5) == 7
+divisible([5], 9) == 0
+divisible([3, 3], 3) == 3
+divisible([], 4) == 0
+seconds < 0.1
+[[sol]]
+def divisible(a, k):
+    seen, rest, total = {0: 1}, 0, 0       # the empty beginning has the remainder 0
+    for x in a:
+        rest = (rest + x) % k
+        total += seen.get(rest, 0)         # each earlier one with this remainder gives a stretch
+        seen[rest] = seen.get(rest, 0) + 1
+    return total
+
+from time import perf_counter
+t = perf_counter()
+divisible([1] * 700, 7)
+seconds = perf_counter() - t
+---
+Don't forget the empty beginning with the sum 0. Without it, all the stretches that start at the front would be missing.
+[[C]]
+Write `divisible(a, n, k)`: how many non-empty stretches have a sum that's divisible by k (at most 1,000)? In O(n). Idea: the sum from i to j is P[j] − P[i]. It's divisible by k exactly if both prefix sums leave the *same remainder*. So count the remainders. In C, −7 % 5 is −2: bring it into the range 0 to k − 1.
+[[start]]
+long divisible(const int a[], int n, int k) {
+    long count = 0;
+    for (int i = 0; i < n; i++) {
+        long sum = 0;
+        for (int j = i; j < n; j++) {
+            sum += a[j];
+            count += sum % k == 0;
+        }
+    }
+    return count;
+}
+[[tests]]
+divisible((int[]){4, 5, 0, -2, -3, 1}, 6, 5) == 7
+divisible((int[]){5}, 1, 9) == 0
+divisible((int[]){3, 3}, 2, 3) == 3
+do: static int ones[300000]; for (int i = 0; i < 300000; i++) ones[i] = 1;
+divisible(ones, 300000, 1000) == 44850300
+[[sol]]
+long divisible(const int a[], int n, int k) {
+    long seen[1000] = {1}, total = 0;             // the empty beginning has the remainder 0
+    int rest = 0;
+    for (int i = 0; i < n; i++) {
+        rest = ((rest + a[i]) % k + k) % k;
+        total += seen[rest]++;                    // each earlier one with this remainder gives a stretch
+    }
+    return total;
+}
+---
+Don't forget the empty beginning with the sum 0. Without it, all the stretches that start at the front would be missing.
+[[/try]]
+[[/deep]]
+=== string-search | Search in text | Never look back | 0 | text | after:prefix-sums
+Ctrl + F in a file with a billion letters. The simple way tries every position, and compares letter by letter until something doesn't fit. Most of the time that's good enough. But for `aaaaaab` in `aaaaaaaaaaaaaa…` it takes n · m steps. In this lesson the pointer in the text never goes back.
+
+[[goals: Calculate the border table of a pattern | Search with Knuth, Morris and Pratt in O(n + m) | Compare with Boyer-Moore]]
+
+## What do we know already?
+Pattern `ababc`. We've compared four letters, `abab`, and the fifth doesn't fit. The simple method moves on by one place and starts again from scratch. But we *know* what's in the text: `abab`. Its end `ab` is at the same time a beginning of the pattern! So we may move the pattern on by two places, and go on comparing at the third letter.
+
+[[code plain]]
+text:     a b a b a b c
+pattern:  a b a b c            does not fit at the 5th letter
+              a b a b c        the last "ab" is also the beginning: go on from here
+[[/code]]
+
+What we need is a table for the pattern: for each length, the longest **border**, that is, a piece which is both a beginning and an end (but not the whole).
+
+| Length | 1 | 2 | 3 | 4 | 5
+| Piece | a | ab | aba | abab | ababc
+| Border | 0 | 0 | 1 | 2 | 0
+
+The table is calculated with the same trick, by searching the pattern within itself:
+
+[[run Knuth, Morris, Pratt]]
+def borders(p):
+    b, k = [0] * len(p), 0                  # k: the length of the border so far
+    for i in range(1, len(p)):
+        while k and p[i] != p[k]:
+            k = b[k - 1]                    # try the next shorter border
+        if p[i] == p[k]:
+            k += 1
+        b[i] = k
+    return b
+
+def find_all(text, p):
+    b, k, found = borders(p), 0, []
+    for i, c in enumerate(text):            # i never goes back
+        while k and c != p[k]:
+            k = b[k - 1]
+        if c == p[k]:
+            k += 1
+        if k == len(p):
+            found.append(i - k + 1)
+            k = b[k - 1]                    # the next hit may overlap
+    return found
+
+print(borders("ababc"), borders("aabaaab"))
+print(find_all("abababcababc", "ababc"))
+print(find_all("aaaa", "aa"))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+#include "show.h"
+
+void borders(const char *p, int b[]) {
+    int k = 0;                              // the length of the border so far
+    b[0] = 0;
+    for (int i = 1; p[i] != '\0'; i++) {
+        while (k > 0 && p[i] != p[k]) k = b[k - 1];      // try the next shorter border
+        if (p[i] == p[k]) k++;
+        b[i] = k;
+    }
+}
+
+void find_all(const char *text, const char *p) {
+    int b[100], k = 0, m = strlen(p);
+    borders(p, b);
+    for (int i = 0; text[i] != '\0'; i++) {              // i never goes back
+        while (k > 0 && text[i] != p[k]) k = b[k - 1];
+        if (text[i] == p[k]) k++;
+        if (k == m) {
+            printf("%d ", i - m + 1);
+            k = b[k - 1];                                // the next hit may overlap
+        }
+    }
+    printf("\n");
+}
+
+int main(void) {
+    int b[100];
+    borders("ababc", b);
+    printf("%s\n", show(b, 5));
+    borders("aabaaab", b);
+    printf("%s\n", show(b, 7));
+    find_all("abababcababc", "ababc");
+    find_all("aaaa", "aa");
+    return 0;
+}
+[[/run]]
+
+Why O(n + m), in spite of the inner loop? k grows by at most 1 per letter of the text, and each round of the while loop makes it smaller. So it can't shrink more often than it has grown: at most n times.
+
+[[check: What's the longest border of "abcabcab"? || ab | *abcab | abcabc || The piece begins and ends with abcab, and the two may overlap.]]
+
+[[deep What borders reveal: repetitions]]
+Let b be the longest border of a text with length n. Then the text has the **period** n − b: each letter is equal to the one n − b places further on. `abcabcab`: 8 − 5 = 3, so it consists of repetitions of `abc`, the last one cut off. If n − b divides n, the text is exactly a repetition.
+
+So whether a text like `abababab` is made of copies of a shorter one is answered by one table, in O(n).
+[[/deep]]
+
+[[deep Boyer and Moore: compare from the back]]
+Programs such as `grep` are fast because they *don't even look at* most letters. Place the pattern at the text and compare its **last** letter first. Suppose there's an `x` in the text, and no `x` occurs in the pattern at all. Then the whole pattern can jump past it: m places at once. So the longer the pattern, the faster the search: about n/m looks in the best case.
+
+[[run The simplified version by Horspool]]
+def horspool(text, p):
+    m = len(p)
+    jump = {c: m - 1 - i for i, c in enumerate(p[:-1])}      # distance from the end, for the last occurrence
+    i, looks = 0, 0
+    while i + m <= len(text):
+        k = m - 1
+        while k >= 0 and text[i + k] == p[k]:
+            k -= 1
+        looks += m - 1 - k + (k >= 0)
+        if k < 0:
+            return i, looks
+        i += jump.get(text[i + m - 1], m)
+    return -1, looks
+
+text = "the quick brown fox jumps over the lazy dog while the needle hides in the haystack"
+at, looks = horspool(text, "haystack")
+print(f"{len(text)} letters; found at {at}, letters looked at: {looks}")
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+int horspool(const char *text, const char *p, int *looks) {
+    int n = strlen(text), m = strlen(p), jump[256];
+    for (int c = 0; c < 256; c++) jump[c] = m;
+    for (int i = 0; i < m - 1; i++) jump[(unsigned char)p[i]] = m - 1 - i;      // distance from the end
+    *looks = 0;
+    for (int i = 0; i + m <= n; i += jump[(unsigned char)text[i + m - 1]]) {
+        int k = m - 1;
+        while (k >= 0 && ++*looks && text[i + k] == p[k]) k--;
+        if (k < 0) return i;
+    }
+    return -1;
+}
+
+int main(void) {
+    const char *text = "the quick brown fox jumps over the lazy dog while the needle hides in the haystack";
+    int looks, at = horspool(text, "haystack", &looks);
+    printf("%d letters; found at %d, letters looked at: %d\n", (int)strlen(text), at, looks);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Many patterns at once]]
+A virus scanner looks for 100,000 patterns in each file. Searching 100,000 times is out of the question. Alfred Aho and Margaret Corasick combined two ideas in 1975: put all patterns into a **trie**, and give each node a border arrow as in the method above: "if nothing fits here, go on there". Then a single pass through the text finds all occurrences of all patterns. The original `fgrep` was built on it.
+
+With the rolling hash from Data Structures (the method of Rabin and Karp), several patterns of the same length are easy as well: put their hashes into a set.
+[[/deep]]
+
+## Exercises
+[[try Core | Made of repetitions?]]
+Write `unit(text)`: the shortest piece whose repetition gives the whole text. "abcabcabc" → "abc", "abca" → "abca". In O(n), with the border table.
+[[start]]
+def unit(text):
+    return text
+[[tests]]
+unit("abcabcabc") == "abc"
+unit("abca") == "abca"
+unit("aaaa") == "a"
+unit("abab") == "ab"
+unit("aabaa") == "aabaa"
+unit("") == ""
+unit("xy" * 20000) == "xy"
+[[sol]]
+def unit(text):
+    n = len(text)
+    b, k = [0] * (n + 1), 0
+    for i in range(1, n):
+        while k and text[i] != text[k]:
+            k = b[k - 1]
+        if text[i] == text[k]:
+            k += 1
+        b[i] = k
+    period = n - k
+    return text[:period] if n and n % period == 0 else text
+---
+"aabaa" has the border "aa", so the period 3. But 3 doesn't divide 5, so it's not an exact repetition.
+[[C]]
+Write `unit(text)`: the *length* of the shortest piece whose repetition gives the whole text. "abcabcabc" → 3, "abca" → 4. In O(n), with the border table. The text has at most 100,000 letters.
+[[start]]
+#include <string.h>
+
+int unit(const char *text) {
+    return strlen(text);
+}
+[[tests]]
+unit("abcabcabc") == 3
+unit("abca") == 4
+unit("aaaa") == 1
+unit("abab") == 2
+unit("aabaa") == 5
+unit("") == 0
+do: static char big[100001]; for (int i = 0; i < 100000; i++) big[i] = "xy"[i % 2];
+unit(big) == 2
+[[sol]]
+#include <string.h>
+
+int unit(const char *text) {
+    static int b[100001];
+    int n = strlen(text), k = 0;
+    b[0] = 0;
+    for (int i = 1; i < n; i++) {
+        while (k > 0 && text[i] != text[k]) k = b[k - 1];
+        if (text[i] == text[k]) k++;
+        b[i] = k;
+    }
+    int period = n - k;
+    return n > 0 && n % period == 0 ? period : n;
+}
+---
+"aabaa" has the border "aa", so the period 3. But 3 doesn't divide 5, so it's not an exact repetition.
+[[/try]]
+
+[[try Challenge | Make a palindrome]]
+Write `palindrome(text)`: put as few letters as possible *in front of* the text so that it becomes a palindrome. "aacecaaa" → "aaacecaaa". Idea: which is the longest beginning that's a palindrome already? It's a border of text + "#" + reversed text.
+[[start]]
+def palindrome(text):
+    return text[::-1] + text
+[[tests]]
+palindrome("aacecaaa") == "aaacecaaa"
+palindrome("abcd") == "dcbabcd"
+palindrome("aba") == "aba"
+palindrome("") == ""
+palindrome("a" * 30000 + "b") == "b" + "a" * 30000 + "b"
+[[sol]]
+def palindrome(text):
+    both = text + "#" + text[::-1]
+    b, k = [0] * len(both), 0
+    for i in range(1, len(both)):
+        while k and both[i] != both[k]:
+            k = b[k - 1]
+        if both[i] == both[k]:
+            k += 1
+        b[i] = k
+    return text[k:][::-1] + text
+---
+The "#" prevents the border from becoming longer than the text. Recognising that a question is one about borders is the real work here.
+[[C]]
+Write `missing(text)`: how many letters must be put *in front of* the text at least, so that it becomes a palindrome? "aacecaaa" → 1. Idea: which is the longest beginning that's a palindrome already? It's a border of text + "#" + reversed text. The text has at most 50,000 letters.
+[[start]]
+#include <string.h>
+
+int missing(const char *text) {
+    return strlen(text);
+}
+[[tests]]
+missing("aacecaaa") == 1
+missing("abcd") == 3
+missing("aba") == 0
+missing("") == 0
+do: static char big[50001]; memset(big, 'a', 49999); big[49999] = 'b';
+missing(big) == 1
+[[sol]]
+#include <string.h>
+
+int missing(const char *text) {
+    static char both[100002];
+    static int b[100002];
+    int n = strlen(text), k = 0;
+    memcpy(both, text, n);
+    both[n] = '#';
+    for (int i = 0; i < n; i++) both[n + 1 + i] = text[n - 1 - i];
+    b[0] = 0;
+    for (int i = 1; i < 2 * n + 1; i++) {
+        while (k > 0 && both[i] != both[k]) k = b[k - 1];
+        if (both[i] == both[k]) k++;
+        b[i] = k;
+    }
+    return n - k;
+}
+---
+The "#" prevents the border from becoming longer than the text. Recognising that a question is one about borders is the real work here.
+[[/try]]
+
+[[read: Donald Knuth, James Morris, Vaughan Pratt: *Fast Pattern Matching in Strings*, 1977 | Robert Boyer, J Moore: *A Fast String Searching Algorithm*, 1977]]
+
+[[sum: A border is both a beginning and an end of a piece | With the border table, the pointer in the text never goes back: O(n + m) | The length minus the longest border is the period | Comparing from the back lets long patterns jump]]
+=== geometry | Algorithms with points | Which way does it turn? | 0 | map | after:string-search
+Where's the border of a cloud of points? Do two roads cross? Is the mouse pointer inside the shape? All these questions of computer graphics, maps and robots rest on a single small formula.
+
+[[goals: Calculate the turning direction of three points | Find the convex hull in O(n log n) | Test whether segments cross and whether a point lies inside]]
+
+## One formula for everything
+Go from A to B, and then on to C. Do you turn left, right, or go straight on? The **cross product** tells it:
+
+turn(A, B, C) = (Bx − Ax) · (Cy − Ay) − (By − Ay) · (Cx − Ax)
+
+Positive: to the left. Negative: to the right. Zero: the three lie on a line. Besides, its size is twice the area of the triangle. No angle, no root, no division: with whole numbers, it's *exact*.
+
+## The convex hull
+Knock nails into a board, and stretch a rubber band around them. The nails at its corners are the **convex hull**. Andrew's method (1979): sort the points from left to right. Walk along, and keep a stack for the lower edge. As long as the last two and the new one don't form a left turn, the middle one is thrown out. The same again from right to left gives the upper edge.
+
+[[run The rubber band]]
+def turn(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+def hull(points):
+    points = sorted(set(points))
+    def edge(points):
+        stack = []
+        for p in points:
+            while len(stack) >= 2 and turn(stack[-2], stack[-1], p) <= 0:
+                stack.pop()                       # no left turn: this one lies inside
+            stack.append(p)
+        return stack[:-1]                         # the last one is the first of the other edge
+    return edge(points) + edge(points[::-1]) if len(points) > 2 else points
+
+points = [(0, 0), (4, 0), (4, 4), (0, 4), (2, 2), (1, 3), (2, 0), (5, 2), (3, 1)]
+h = hull(points)
+print(h)
+area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(h, h[1:] + h[:1])) / 2
+print("area", area)
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct { int x, y; } Point;
+
+long turn(Point a, Point b, Point c) {
+    return (long)(b.x - a.x) * (c.y - a.y) - (long)(b.y - a.y) * (c.x - a.x);
+}
+
+int compare(const void *p, const void *q) {
+    const Point *a = p, *b = q;
+    return a->x != b->x ? (a->x > b->x) - (a->x < b->x) : (a->y > b->y) - (a->y < b->y);
+}
+
+int hull(Point p[], int n, Point out[]) {
+    int k = 0;
+    qsort(p, n, sizeof p[0], compare);
+    for (int i = 0; i < n; i++) {                       // the lower edge, from left to right
+        while (k >= 2 && turn(out[k - 2], out[k - 1], p[i]) <= 0) k--;      // no left turn: it lies inside
+        out[k++] = p[i];
+    }
+    for (int i = n - 2, low = k + 1; i >= 0; i--) {     // the upper edge, from right to left
+        while (k >= low && turn(out[k - 2], out[k - 1], p[i]) <= 0) k--;
+        out[k++] = p[i];
+    }
+    return k - 1;                                       // the first one is there twice
+}
+
+int main(void) {
+    Point p[] = {{0, 0}, {4, 0}, {4, 4}, {0, 4}, {2, 2}, {1, 3}, {2, 0}, {5, 2}, {3, 1}}, h[20];
+    int k = hull(p, 9, h);
+    long area = 0;
+    for (int i = 0; i < k; i++) {
+        Point a = h[i], b = h[(i + 1) % k];
+        printf("(%d, %d) ", a.x, a.y);
+        area += (long)a.x * b.y - (long)b.x * a.y;
+    }
+    printf("\narea %.1f\n", area / 2.0);
+    return 0;
+}
+[[/run]]
+
+Sorting costs n log n, and the rest is a monotonic stack: each point goes in once and out at most once. And with comparisons and arithmetic it can't be done faster: with a convex hull, one could *sort*. Put the numbers x as points (x, x²) on a parabola. All of them lie on the hull, and it returns them in the right order.
+
+[[check: turn(A, B, C) is 0. What does this mean? || A and C are the same point | *All three lie on one line | C is to the left || The triangle has no area.]]
+
+## Do two segments cross?
+Segment AB and segment CD cross properly if C and D lie on *different* sides of AB, and A and B on different sides of CD. So four turns:
+
+[[run Do they cross?]]
+def turn(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+def cross(a, b, c, d):
+    return turn(a, b, c) * turn(a, b, d) < 0 and turn(c, d, a) * turn(c, d, b) < 0
+
+print(cross((0, 0), (4, 4), (0, 4), (4, 0)))
+print(cross((0, 0), (4, 4), (5, 0), (9, 1)))
+print(cross((0, 0), (4, 4), (2, 2), (4, 0)), "(only touching)")
+[[C]]
+#include <stdio.h>
+
+typedef struct { long x, y; } Point;
+
+long turn(Point a, Point b, Point c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }
+
+int cross(Point a, Point b, Point c, Point d) {
+    return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+}
+
+int main(void) {
+    Point o = {0, 0}, p = {4, 4};
+    printf("%d\n", cross(o, p, (Point){0, 4}, (Point){4, 0}));
+    printf("%d\n", cross(o, p, (Point){5, 0}, (Point){9, 1}));
+    printf("%d (only touching)\n", cross(o, p, (Point){2, 2}, (Point){4, 0}));
+    return 0;
+}
+[[/run]]
+
+[[deep Sweep the plane]]
+n segments: which pairs cross? All pairs cost O(n²). Imagine a vertical line that moves from left to right over the plane. At each moment it cuts some of the segments, in a certain order from bottom to top. Only segments that are *neighbours* in this order can cross next.
+
+So you only stop at **events**: a segment begins, ends, or two cross. The events wait in a priority queue, and the order from bottom to top is in a balanced tree. That gives O((n + k) log n) for k crossings (Bentley and Ottmann, 1979).
+
+The *sweep line* turns a question about the plane into a question about time. You already know the simplest case: "How many rooms are needed at the same time?"
+[[/deep]]
+
+[[deep Why geometry programs crash]]
+With decimal numbers, `turn` can have the wrong sign when three points lie almost on a line. Then the program believes contradictory things: C is to the left of AB, but A isn't to the left of BC. Loops never end, and the hull gets a dent. Such errors are rare and hard to find.
+
+Ways out: whole numbers (a grid of micrometres instead of metres, with 64 bits or more for the products). Or exact calculation only if the result is suspiciously close to 0 (*adaptive* precision, by Jonathan Shewchuk). "Smaller than 0.000001 counts as 0" merely moves the problem.
+[[/deep]]
+
+## Exercises
+[[try Core | Inside or outside?]]
+Write `inside(polygon, p)`: does p lie inside a polygon (any shape without crossings; p never lies exactly on the edge)? Send a ray from p to the right, and count how many edges it crosses. Odd: inside. An edge from a to b counts if exactly one end is above p's height (`(ay > y) != (by > y)`) and the crossing is to the right of p.
+[[start]]
+def inside(polygon, p):
+    return False
+
+L = [(0, 0), (6, 0), (6, 2), (2, 2), (2, 6), (0, 6)]
+[[tests]]
+inside(L, (1, 1)) == True
+inside(L, (4, 1)) == True
+inside(L, (1, 5)) == True
+inside(L, (4, 4)) == False
+inside(L, (-1, 2)) == False
+inside([(0, 0), (4, 0), (2, 4)], (2, 2)) == True
+inside(L, (7, 2)) == False
+[[sol]]
+def inside(polygon, p):
+    x, y = p
+    result = False
+    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (ay > y) != (by > y):
+            if x < ax + (y - ay) * (bx - ax) / (by - ay):
+                result = not result
+    return result
+
+L = [(0, 0), (6, 0), (6, 2), (2, 2), (2, 6), (0, 6)]
+---
+The condition with `>` for both ends takes care of corners at just the height of p: an edge that passes through is counted once, and a mere tip twice or not at all. Every graphics program contains these lines.
+[[C]]
+Write `inside(poly, n, x, y)`: does the point lie inside a polygon (any shape without crossings; it never lies exactly on the edge)? Send a ray to the right, and count how many edges it crosses. Odd: inside. An edge from a to b counts if exactly one end is above the height y (`(a.y > y) != (b.y > y)`) and the crossing is to the right of x.
+[[start]]
+#include <stdbool.h>
+
+typedef struct { double x, y; } Point;
+
+bool inside(const Point p[], int n, double x, double y) {
+    return false;
+}
+[[tests]]
+do: Point L[] = {{0, 0}, {6, 0}, {6, 2}, {2, 2}, {2, 6}, {0, 6}};
+inside(L, 6, 1, 1)
+inside(L, 6, 4, 1)
+inside(L, 6, 1, 5)
+!inside(L, 6, 4, 4)
+!inside(L, 6, -1, 2)
+!inside(L, 6, 7, 2)
+inside((Point[]){{0, 0}, {4, 0}, {2, 4}}, 3, 2, 2)
+[[sol]]
+#include <stdbool.h>
+
+typedef struct { double x, y; } Point;
+
+bool inside(const Point p[], int n, double x, double y) {
+    bool result = false;
+    for (int i = 0; i < n; i++) {
+        Point a = p[i], b = p[(i + 1) % n];
+        if ((a.y > y) != (b.y > y) && x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)) result = !result;
+    }
+    return result;
+}
+---
+The condition with `>` for both ends takes care of corners at just the height of the point: an edge that passes through is counted once, and a mere tip twice or not at all. Every graphics program contains these lines.
+[[/try]]
+
+[[try Challenge | The largest distance]]
+Which two points of a cloud are farthest apart? It's always two corners of the convex hull. Write `diameter2(points)`: the *square* of the largest distance (so it stays a whole number). First calculate the hull, then compare its corners. For random points the hull has only very few corners.
+[[start]]
+def turn(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+def diameter2(points):
+    return max((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 for a in points for b in points)
+
+from time import perf_counter
+t = perf_counter()
+line = diameter2([(i, 2 * i) for i in range(2000)])
+seconds = perf_counter() - t
+[[tests]]
+diameter2([(0, 0), (3, 4), (1, 1)]) == 25
+diameter2([(0, 0), (4, 0), (4, 4), (0, 4), (2, 2)]) == 32
+diameter2([(5, 5)]) == 0
+line == 19980005
+seconds < 0.3
+[[sol]]
+def turn(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+def diameter2(points):
+    points = sorted(set(points))
+    corners = []
+    for order in (points, points[::-1]):
+        stack = []
+        for p in order:
+            while len(stack) >= 2 and turn(stack[-2], stack[-1], p) <= 0:
+                stack.pop()
+            stack.append(p)
+        corners += stack
+    return max((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 for a in corners for b in corners)
+
+from time import perf_counter
+t = perf_counter()
+line = diameter2([(i, 2 * i) for i in range(2000)])
+seconds = perf_counter() - t
+---
+If a point lies inside, you can always go a little further away from the other one. So the end points of the largest distance are corners. With "rotating calipers", two parallel lines that turn around the hull, the second part becomes linear as well.
+[[C]]
+Which two points of a cloud are farthest apart? It's always two corners of the convex hull. Write `diameter2(p, n)`: the *square* of the largest distance (so it stays a whole number). First calculate the hull (you may sort p; n is at most 20,000), then compare its corners. For random points the hull has only very few corners.
+[[start]]
+#include <stdlib.h>
+
+typedef struct { int x, y; } Point;
+
+long turn(Point a, Point b, Point c) { return (long)(b.x - a.x) * (c.y - a.y) - (long)(b.y - a.y) * (c.x - a.x); }
+
+int compare(const void *p, const void *q) {
+    const Point *a = p, *b = q;
+    return a->x != b->x ? a->x - b->x : a->y - b->y;
+}
+
+long diameter2(Point p[], int n) {
+    return 0;
+}
+[[tests]]
+diameter2((Point[]){{0, 0}, {3, 4}, {1, 1}}, 3) == 25
+diameter2((Point[]){{0, 0}, {4, 0}, {4, 4}, {0, 4}, {2, 2}}, 5) == 32
+diameter2((Point[]){{5, 5}}, 1) == 0
+do: static Point c[20000]; for (int i = 0; i < 20000; i++) c[i] = (Point){i, 2 * i};
+diameter2(c, 20000) == 1999800005
+[[sol]]
+#include <stdlib.h>
+
+typedef struct { int x, y; } Point;
+
+long turn(Point a, Point b, Point c) { return (long)(b.x - a.x) * (c.y - a.y) - (long)(b.y - a.y) * (c.x - a.x); }
+
+int compare(const void *p, const void *q) {
+    const Point *a = p, *b = q;
+    return a->x != b->x ? a->x - b->x : a->y - b->y;
+}
+
+long diameter2(Point p[], int n) {
+    static Point h[40001];
+    int k = 0;
+    qsort(p, n, sizeof p[0], compare);
+    for (int i = 0; i < n; i++) {
+        while (k >= 2 && turn(h[k - 2], h[k - 1], p[i]) <= 0) k--;
+        h[k++] = p[i];
+    }
+    for (int i = n - 2, low = k + 1; i >= 0; i--) {
+        while (k >= low && turn(h[k - 2], h[k - 1], p[i]) <= 0) k--;
+        h[k++] = p[i];
+    }
+    long best = 0;
+    for (int i = 0; i < k; i++) {
+        for (int j = 0; j < i; j++) {
+            long dx = h[i].x - h[j].x, dy = h[i].y - h[j].y;
+            if (dx * dx + dy * dy > best) best = dx * dx + dy * dy;
+        }
+    }
+    return best;
+}
+---
+If a point lies inside, you can always go a little further away from the other one. So the end points of the largest distance are corners. With "rotating calipers", two parallel lines that turn around the hull, the second part becomes linear as well.
+[[/try]]
+
+[[read: Mark de Berg and others: *Computational Geometry: Algorithms and Applications*]]
+
+[[sum: The sign of the cross product tells left, right or straight on | The convex hull is sorting plus a stack | Two segments cross if each one separates the ends of the other | Whole numbers keep geometry exact]]
+=== checkpoint-3
+The staircase search in a table that rises in both directions needs at most how many steps? || rows · columns | *rows + columns | log(rows · columns) | rows || Each step crosses out a whole row or column.
+"Exactly k different letters" is counted with windows as || one window | *"at most k" minus "at most k − 1" | k windows | It's impossible || "At most" fits the window, "exactly" doesn't.
+Why does a sparse table work for the minimum with overlapping stretches? || It's only an estimate | *It does no harm if an item is counted twice | The stretches never overlap | Because of sorting || For sums, it would be wrong.
+The longest border of "abab" is || a | *ab | aba | b || It begins and ends with ab.
+In the search by Knuth, Morris and Pratt, the pointer in the text || jumps back after each mismatch | *never goes back | goes from right to left | is random || Only the position in the pattern changes.
+Which operation is at the core of the convex hull? || Calculating angles | Taking roots | *The sign of the cross product of three points | Division || Left turn or not?
+A ray from a point crosses the edge of a polygon 3 times. The point is || outside | *inside | on the edge | That can't happen || Odd means inside.

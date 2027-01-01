@@ -1,0 +1,1050 @@
+=== cost-again
+[[deep The sums that keep coming back]]
+Nearly every cost calculation ends in one of these five sums. Learn them once, and you can read most analyses at a glance:
+
+| Sum | Value | Where it occurs
+| 1 + 2 + 3 + … + n | n(n + 1)/2 ≈ n²/2 | two nested loops, insertion sort
+| 1² + 2² + … + n² | ≈ n³/3 | three nested loops
+| 1 + 2 + 4 + … + 2ᵏ | 2ᵏ⁺¹ − 1 | doubling arrays, trees
+| n + n/2 + n/4 + … | less than 2n | quickselect, halving
+| 1 + 1/2 + 1/3 + … + 1/n | ≈ ln n + 0.58 | quicksort, sieve of primes
+
+The rule of thumb behind it: if the terms grow *geometrically* (by a factor), the largest one decides. If they all have about the same size, multiply by their number.
+
+[[run The last one is surprising]]
+from math import log
+
+total, n = 0, 0
+for goal in range(1, 9):
+    while total < goal:
+        n += 1
+        total += 1 / n
+    print(f"1 + 1/2 + ... + 1/{n:<5} passes {goal}   (ln n + 0.5772 = {log(n) + 0.5772:.3f})")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double total = 0;
+    int n = 0;
+    for (int goal = 1; goal < 9; goal++) {
+        while (total < goal) total += 1.0 / ++n;
+        printf("1 + 1/2 + ... + 1/%-5d passes %d   (ln n + 0.5772 = %.3f)\n", n, goal, log(n) + 0.5772);
+    }
+    return 0;
+}
+[[/run]]
+
+This *harmonic sum* grows without limit, but incredibly slowly: to pass 100, you'd need about 10⁴³ terms.
+[[/deep]]
+
+[[deep The enemy who answers as badly as possible]]
+How do you prove that a problem needs *at least* so many steps, for every conceivable algorithm? One method is the **adversary**: he has no fixed input, but answers each question so that as much as possible stays open. Only his answers must never contradict one another.
+
+Example: find the largest of n numbers. Claim: n − 1 comparisons are necessary. Each comparison has one loser. Before you may say "x is the largest", all the other n − 1 must have lost at least once. Otherwise, the adversary could raise the number that never lost, without contradicting any answer. One comparison produces one loser, so you need n − 1.
+
+And the largest *and* the smallest together? Not 2n − 3, but only ⌈3n/2⌉ − 2: compare in pairs first. The winners can only be the largest, the losers only the smallest. So each pair costs 3 comparisons instead of 4. An adversary shows that it can't be done with fewer.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Largest and smallest, economically]]
+Write `extremes(a, less)`, which returns the pair (smallest, largest), where you may compare items only with `less(x, y)`. For 1,000 items, at most 1,500 calls are allowed.
+[[start]]
+def extremes(a, less):
+    low = high = a[0]
+    for x in a[1:]:
+        if less(x, low):
+            low = x
+        if less(high, x):
+            high = x
+    return low, high
+
+calls = 0
+def less(x, y):
+    global calls
+    calls += 1
+    return x < y
+
+result = extremes([i * 7919 % 1009 for i in range(1, 1001)], less)
+used = calls
+[[tests]]
+result == (1, 1008)
+used <= 1500
+extremes([5], less) == (5, 5)
+extremes([3, 1, 2], less) == (1, 3)
+[[sol]]
+def extremes(a, less):
+    low = high = a[0]
+    for i in range(1, len(a), 2):
+        x, y = a[i], a[i + 1] if i + 1 < len(a) else a[i]
+        if less(y, x):
+            x, y = y, x                 # now x is the smaller one
+        if less(x, low):
+            low = x
+        if less(high, y):
+            high = y
+    return low, high
+
+calls = 0
+def less(x, y):
+    global calls
+    calls += 1
+    return x < y
+
+result = extremes([i * 7919 % 1009 for i in range(1, 1001)], less)
+used = calls
+---
+Three comparisons for two items. Whoever loses within the pair can't be the largest, so there's no need to ask.
+[[C]]
+Write `extremes(a, n, &low, &high)`, where you may compare items only with `less(x, y)`, which counts its calls. For 1,000 items, at most 1,500 calls are allowed.
+[[start]]
+#include <stdbool.h>
+
+int calls;
+bool less(int x, int y) {
+    calls++;
+    return x < y;
+}
+
+void extremes(const int a[], int n, int *low, int *high) {
+    *low = *high = a[0];
+    for (int i = 1; i < n; i++) {
+        if (less(a[i], *low)) *low = a[i];
+        if (less(*high, a[i])) *high = a[i];
+    }
+}
+[[tests]]
+do: int a[1000], low, high; for (int i = 0; i < 1000; i++) a[i] = (i + 1) * 7919 % 1009; extremes(a, 1000, &low, &high);
+low == 1
+high == 1008
+calls <= 1500
+do: extremes((int[]){3, 1, 2}, 3, &low, &high);
+low == 1
+high == 3
+do: extremes((int[]){5}, 1, &low, &high);
+high == 5
+[[sol]]
+#include <stdbool.h>
+
+int calls;
+bool less(int x, int y) {
+    calls++;
+    return x < y;
+}
+
+void extremes(const int a[], int n, int *low, int *high) {
+    *low = *high = a[0];
+    for (int i = 1; i < n; i += 2) {
+        int x = a[i], y = i + 1 < n ? a[i + 1] : a[i];
+        if (less(y, x)) {                // now x becomes the smaller one
+            int t = x;
+            x = y;
+            y = t;
+        }
+        if (less(x, *low)) *low = x;
+        if (less(*high, y)) *high = y;
+    }
+}
+---
+Three comparisons for two items. Whoever loses within the pair can't be the largest, so there's no need to ask.
+[[/try]]
+
+[[ex Challenge]]One of 12 coins is wrong: it's either lighter or heavier than the others. With a balance that shows left, right or equal, show that 3 weighings could be enough, and that they can't be enough for 14 coins.[[sol]]There are 12 · 2 = 24 possible situations (which coin, and lighter or heavier). Each weighing has three outcomes, so three weighings can tell 3³ = 27 situations apart. 24 ≤ 27, so the counting argument doesn't forbid it (and there really is a plan that begins with 4 against 4). With 14 coins there are 28 situations, more than 27. So two of them must produce the same three outcomes, and then you can't tell which it is. It's the same argument as for sorting: count the possibilities.[[/ex]]
+[[/deep]]
+=== search-and-sort-again
+[[deep Binary search without mistakes]]
+Binary search was described in 1946, but the first correct version for all lengths is said to have been published only in 1962. In 2006, a mistake was found in Java's library: `(low + high) / 2` overflows for arrays with more than a billion items. {{In C you therefore write `low + (high - low) / 2` ^ In Python numbers can't overflow, but in C and Java you write `low + (high - low) / 2`}}.
+
+One pattern avoids all the other traps. Forget about "found" and "not found". Think of a question with the answers no, no, no, yes, yes, yes, and look for the *first yes*:
+
+[[code plain]]
+ no  no  no  no  YES yes yes yes
+                 ^ we look for this border
+
+ low:  everything to the left of low is "no"
+ high: high and everything to the right of it is "yes"
+ while low < high:
+     mid = (low + high) / 2         always low <= mid < high
+     if yes(mid):  high = mid       mid stays in the running
+     else:         low = mid + 1    mid is out
+[[/code]]
+
+Both sentences about low and high are the invariant. At the end, low = high, and both are true: there's the border. And since mid < high, the range becomes smaller each time, so it always ends.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The peak]]
+In `a`, neighbours are always different, and the values at the left and right of the ends count as −∞. A *peak* is larger than both of its neighbours. Write `peak(a)`, which returns the position of *any* peak in O(log n), although the list isn't sorted. Hint: if it goes up from mid to mid + 1, there must be a peak on the right.
+[[start]]
+def peak(a):
+    return 0
+
+def good(a):                           # a helper for the tests
+    i = peak(a)
+    return (i == 0 or a[i - 1] < a[i]) and (i == len(a) - 1 or a[i] > a[i + 1])
+
+class Counting(list):
+    looks = 0
+    def __getitem__(self, i):
+        Counting.looks += 1
+        return super().__getitem__(i)
+
+big = Counting(range(100000))
+where = peak(big)
+looks = Counting.looks
+[[tests]]
+good([1, 3, 2]) == True
+good([1, 2, 3, 4]) == True
+good([4, 3, 2]) == True
+good([7]) == True
+good([1, 5, 2, 8, 3, 9, 4, 6]) == True
+where == 99999
+looks < 60
+[[sol]]
+def peak(a):
+    low, high = 0, len(a) - 1
+    while low < high:
+        mid = (low + high) // 2
+        if a[mid] < a[mid + 1]:
+            low = mid + 1              # it goes up to the right: a peak must follow
+        else:
+            high = mid
+    return low
+
+def good(a):                           # a helper for the tests
+    i = peak(a)
+    return (i == 0 or a[i - 1] < a[i]) and (i == len(a) - 1 or a[i] > a[i + 1])
+
+class Counting(list):
+    looks = 0
+    def __getitem__(self, i):
+        Counting.looks += 1
+        return super().__getitem__(i)
+
+big = Counting(range(100000))
+where = peak(big)
+looks = Counting.looks
+---
+Binary search doesn't need sorted data. It only needs a question that tells you which half certainly contains an answer.
+[[C]]
+In `a`, neighbours are always different, and the values at the left and right of the ends count as −∞. A *peak* is larger than both of its neighbours. Write `peak(a, n)`, which returns the position of *any* peak in O(log n), although the array isn't sorted. Hint: if it goes up from mid to mid + 1, there must be a peak on the right.
+[[start]]
+#include <stdbool.h>
+
+int peak(const int a[], int n) {
+    return 0;
+}
+
+bool good(const int a[], int n) {                 // a helper for the tests
+    int i = peak(a, n);
+    return (i == 0 || a[i - 1] < a[i]) && (i == n - 1 || a[i] > a[i + 1]);
+}
+[[tests]]
+good((int[]){1, 3, 2}, 3)
+good((int[]){1, 2, 3, 4}, 4)
+good((int[]){4, 3, 2}, 3)
+good((int[]){7}, 1)
+good((int[]){1, 5, 2, 8, 3, 9, 4, 6}, 8)
+uses: while
+[[sol]]
+#include <stdbool.h>
+
+int peak(const int a[], int n) {
+    int low = 0, high = n - 1;
+    while (low < high) {
+        int mid = low + (high - low) / 2;
+        if (a[mid] < a[mid + 1]) low = mid + 1;   // it goes up to the right: a peak must follow
+        else high = mid;
+    }
+    return low;
+}
+
+bool good(const int a[], int n) {                 // a helper for the tests
+    int i = peak(a, n);
+    return (i == 0 || a[i - 1] < a[i]) && (i == n - 1 || a[i] > a[i + 1]);
+}
+---
+Binary search doesn't need sorted data. It only needs a question that tells you which half certainly contains an answer.
+[[/try]]
+[[/deep]]
+=== real-sorting | How libraries really sort | Radix, runs and mixtures | 0 | sort | after:search-and-sort-again
+Nobody uses pure merge sort or pure quicksort. What runs in the libraries is a mixture, tuned over decades. And for numbers, there's a method that doesn't compare at all. This lesson takes them apart.
+
+[[goals: Sort numbers digit by digit | Explain the tricks in Timsort and introsort | Choose a method for a given situation]]
+
+## Digit by digit: radix sort
+Sort the numbers by their *last* digit first, then by the one before it, and so on. It sounds like the wrong way round, but it works, provided that each pass is **stable**: numbers with the same digit keep their order from the previous pass.
+
+[[run Least significant digit first]]
+def radix_sort(a, show=False):
+    digit = 1
+    while digit <= max(a):
+        buckets = [[] for _ in range(10)]
+        for x in a:
+            buckets[x // digit % 10].append(x)        # stable: appended in the old order
+        a = [x for b in buckets for x in b]
+        if show:
+            print(a)
+        digit *= 10
+    return a
+
+radix_sort([170, 45, 75, 90, 802, 24, 2, 66], show=True)
+[[C]]
+#include <stdio.h>
+#include <string.h>
+#include "show.h"
+
+void radix_sort(int a[], int n) {
+    int out[100], largest = 0;
+    for (int i = 0; i < n; i++) if (a[i] > largest) largest = a[i];
+    for (int digit = 1; digit <= largest; digit *= 10) {
+        int start[11] = {0};
+        for (int i = 0; i < n; i++) start[a[i] / digit % 10 + 1]++;      // count
+        for (int d = 0; d < 10; d++) start[d + 1] += start[d];           // where does each digit begin?
+        for (int i = 0; i < n; i++) out[start[a[i] / digit % 10]++] = a[i];     // stable: in the old order
+        memcpy(a, out, n * sizeof a[0]);
+        printf("%s\n", show(a, n));
+    }
+}
+
+int main(void) {
+    int a[] = {170, 45, 75, 90, 802, 24, 2, 66};
+    radix_sort(a, 8);
+    return 0;
+}
+[[/run]]
+
+Proof by induction: after pass k, the numbers are sorted by their last k digits. In pass k + 1, numbers with different digits come into the right order. Those with the same digit keep the order from before, and that was right.
+
+With d digits it costs O(d · n). In practice one takes bytes instead of decimal digits: a 32-bit number has four of them, so four passes with 256 buckets. For millions of numbers, that's two to five times faster than comparing.
+
+[[check: Why doesn't radix sort contradict the lower bound of n log n comparisons? || The bound is wrong | *It doesn't compare the items with each other at all, but uses their digits as indexes | It's only an approximation || The bound holds only for methods that ask nothing but "is x smaller than y?".]]
+
+## Three ideas that every library uses
+**1. Insertion sort for small pieces.** For 10 items, insertion sort is faster than anything clever: no recursion, no extra memory, neighbours in the cache. So merge sort and quicksort stop dividing below about 16 to 64 items.
+
+**2. Use what's already sorted.** Real data is seldom random: a sorted list with a few new entries, two lists joined, a list in falling order. **Timsort** (Tim Peters, 2002, for Python; later also in Java and Android) first looks for *runs*, stretches that already rise or fall, turns the falling ones round, and merges them cleverly.
+
+**3. Have a plan B.** **Introsort** (used by C++) begins as quicksort. If the recursion becomes deeper than about 2 · log₂ n, the pivots were unlucky, and it changes to heapsort. So the worst case stays O(n log n).
+
+[[run Find the runs, then merge them]]
+def runs(a):
+    out, i = [], 0
+    while i < len(a):
+        j = i + 1
+        if j < len(a) and a[j] < a[i]:                  # strictly falling, so turning round stays stable
+            while j < len(a) and a[j] < a[j - 1]:
+                j += 1
+            out.append(a[i:j][::-1])
+        else:
+            while j < len(a) and a[j] >= a[j - 1]:
+                j += 1
+            out.append(a[i:j])
+        i = j
+    return out
+
+def merge(x, y):
+    out, i, j = [], 0, 0
+    while i < len(x) and j < len(y):
+        if y[j] < x[i]:
+            out.append(y[j]); j += 1
+        else:
+            out.append(x[i]); i += 1
+    return out + x[i:] + y[j:]
+
+def sort(a):
+    parts = runs(a)
+    print(len(a), "items,", len(parts), "runs", parts if len(a) < 15 else "")
+    while len(parts) > 1:
+        parts = [merge(parts[k], parts[k + 1]) if k + 1 < len(parts) else parts[k] for k in range(0, len(parts), 2)]
+    return parts[0] if parts else []
+
+print(sort([1, 4, 6, 9, 8, 5, 2, 3, 3, 7]))
+nearly = list(range(1000)) + [500, 20, 999]
+print(sort(nearly) == sorted(nearly))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+#include "show.h"
+
+enum { MOST = 2000 };
+
+void reverse(int a[], int i, int j) {
+    for (j--; i < j; i++, j--) {
+        int t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+    }
+}
+
+void merge(int a[], int i, int m, int j) {
+    static int out[MOST];
+    int x = i, y = m, k = i;
+    while (x < m && y < j) out[k++] = a[y] < a[x] ? a[y++] : a[x++];
+    while (x < m) out[k++] = a[x++];
+    while (y < j) out[k++] = a[y++];
+    memcpy(a + i, out + i, (j - i) * sizeof a[0]);
+}
+
+void sort(int a[], int n) {
+    static int start[MOST + 1];
+    int runs = 0;
+    for (int i = 0, j; i < n; i = j) {
+        j = i + 1;
+        if (j < n && a[j] < a[i]) {                 // strictly falling, so turning round stays stable
+            while (j < n && a[j] < a[j - 1]) j++;
+            reverse(a, i, j);
+        } else {
+            while (j < n && a[j] >= a[j - 1]) j++;
+        }
+        start[runs++] = i;
+    }
+    start[runs] = n;
+    printf("%d items, %d runs\n", n, runs);
+    while (runs > 1) {                              // merge neighbours, two by two
+        int k = 0;
+        for (int r = 0; r < runs; r += 2) {
+            if (r + 1 < runs) merge(a, start[r], start[r + 1], start[r + 2]);
+            start[k++] = start[r];
+        }
+        runs = k;
+        start[runs] = n;
+    }
+}
+
+int main(void) {
+    int a[] = {1, 4, 6, 9, 8, 5, 2, 3, 3, 7};
+    sort(a, 10);
+    printf("%s\n", show(a, 10));
+    static int nearly[1003];
+    for (int i = 0; i < 1000; i++) nearly[i] = i;
+    nearly[1000] = 500;
+    nearly[1001] = 20;
+    nearly[1002] = 999;
+    sort(nearly, 1003);
+    int ok = 1;
+    for (int i = 1; i < 1003; i++) ok = ok && nearly[i - 1] <= nearly[i];
+    printf("sorted: %d\n", ok);
+    return 0;
+}
+[[/run]]
+
+With r runs, it costs O(n log r). A sorted list is recognised in O(n).
+
+[[deep A bug found by a proof]]
+Timsort merges runs in a clever order: it keeps them on a stack, and makes sure with certain rules that their lengths stay balanced. For 13 years, these rules were used in billions of devices. In 2015, a group of researchers tried to *prove* with a program that they're right. The proof failed, and in just the place where it failed, they found a real error: with certain inputs of more than 67 million items, the stack in Java overflowed.
+
+The tests had never found it. It's one of the best-known examples of why invariants aren't just something for textbooks.
+[[/deep]]
+
+[[deep Which method when?]]
+| Situation | Choice
+| Anything, without thinking | the library
+| Equal items must keep their order | merge sort, Timsort
+| Memory is scarce | quicksort, or heapsort if the worst case matters
+| Many numbers with few digits | radix sort, counting sort
+| A linked list | merge sort
+| More than fits into memory | external merge sort
+| Only the k best | a heap with k entries, or quickselect
+| Hardly anything out of place | insertion sort
+
+{{C's `qsort` promises neither stability nor a certain speed. The library on Linux used merge sort behind this name for decades ^ Python's `sorted` is stable, and with `key=` it calculates each key only once}}.
+[[/deep]]
+
+## Exercises
+[[try Core | Sort words of the same length]]
+Write `radix_words(words)`, which sorts words of the same length made of a to z, with radix sort: from the last letter to the first, and without comparing words.
+[[start]]
+def radix_words(words):
+    return words
+[[tests]]
+radix_words(["dog", "cat", "ant", "cow", "bee"]) == ["ant", "bee", "cat", "cow", "dog"]
+radix_words(["ba", "ab", "aa", "ab"]) == ["aa", "ab", "ab", "ba"]
+radix_words([]) == []
+avoid: sort
+avoid: sorted
+[[sol]]
+def radix_words(words):
+    for k in range(len(words[0]) - 1 if words else -1, -1, -1):
+        buckets = [[] for _ in range(26)]
+        for w in words:
+            buckets[ord(w[k]) - ord("a")].append(w)
+        words = [w for b in buckets for w in b]
+    return words
+---
+For words of different lengths, one begins at the *first* letter instead, and sorts each bucket recursively.
+[[C]]
+Write `radix_words(w, n)`, which sorts n words (at most 100) of the same length made of a to z, with radix sort: from the last letter to the first, and without comparing words. Only the pointers are moved.
+[[start]]
+#include <string.h>
+
+void radix_words(const char *w[], int n) {
+}
+[[tests]]
+do: const char *w[] = {"dog", "cat", "ant", "cow", "bee"}; radix_words(w, 5);
+w[0] == "ant"
+w[1] == "bee"
+w[3] == "cow"
+w[4] == "dog"
+do: const char *v[] = {"ba", "ab", "aa", "ab"}; radix_words(v, 4);
+v[0] == "aa"
+v[3] == "ba"
+avoid: strcmp
+[[sol]]
+#include <string.h>
+
+void radix_words(const char *w[], int n) {
+    const char *out[100];
+    for (int k = (int)strlen(w[0]) - 1; k >= 0; k--) {
+        int start[27] = {0};
+        for (int i = 0; i < n; i++) start[w[i][k] - 'a' + 1]++;
+        for (int c = 0; c < 26; c++) start[c + 1] += start[c];
+        for (int i = 0; i < n; i++) out[start[w[i][k] - 'a']++] = w[i];
+        memcpy(w, out, n * sizeof w[0]);
+    }
+}
+---
+For words of different lengths, one begins at the *first* letter instead, and sorts each bucket recursively.
+[[/try]]
+
+[[try Challenge | The largest number]]
+Arrange the numbers so that, written one after the other, they give the largest possible number: [3, 30, 34, 5, 9] becomes "9534330". Write `largest(numbers)`, which returns a text. Sort with a comparison of your own: a comes before b if the text ab is larger than ba.
+[[start]]
+from functools import cmp_to_key
+
+def largest(numbers):
+    return "".join(map(str, sorted(numbers, reverse=True)))
+[[tests]]
+largest([3, 30, 34, 5, 9]) == "9534330"
+largest([10, 2]) == "210"
+largest([0, 0]) == "0"
+largest([121, 12]) == "12121"
+[[sol]]
+from functools import cmp_to_key
+
+def largest(numbers):
+    def compare(a, b):
+        return -1 if a + b > b + a else a + b < b + a
+    text = "".join(sorted(map(str, numbers), key=cmp_to_key(compare)))
+    return "0" if text.startswith("0") else text
+---
+A comparison is allowed for sorting only if it's *transitive*: from a before b and b before c must follow a before c. Here that's the case, as it amounts to comparing the periodic decimal numbers 0.aaa… and 0.bbb….
+[[C]]
+Arrange the numbers so that, written one after the other, they give the largest possible number: {3, 30, 34, 5, 9} becomes "9534330". Write `largest(numbers, n, out)`. Sort with `qsort` and a comparison of your own: a comes before b if the text ab is larger than ba. n is at most 20.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void largest(const int numbers[], int n, char *out) {
+    out[0] = '\0';
+    for (int i = 0; i < n; i++) sprintf(out + strlen(out), "%d", numbers[i]);
+}
+[[tests]]
+do: char o[200]; largest((int[]){3, 30, 34, 5, 9}, 5, o);
+o == "9534330"
+do: largest((int[]){10, 2}, 2, o);
+o == "210"
+do: largest((int[]){0, 0}, 2, o);
+o == "0"
+do: largest((int[]){121, 12}, 2, o);
+o == "12121"
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int compare(const void *a, const void *b) {
+    char ab[30], ba[30];
+    sprintf(ab, "%s%s", (const char *)a, (const char *)b);
+    sprintf(ba, "%s%s", (const char *)b, (const char *)a);
+    return strcmp(ba, ab);
+}
+
+void largest(const int numbers[], int n, char *out) {
+    char text[20][12];
+    for (int i = 0; i < n; i++) sprintf(text[i], "%d", numbers[i]);
+    qsort(text, n, sizeof text[0], compare);
+    out[0] = '\0';
+    for (int i = 0; i < n; i++) strcat(out, text[i]);
+    if (out[0] == '0') strcpy(out, "0");
+}
+---
+A comparison is allowed for sorting only if it's *transitive*: from a before b and b before c must follow a before c. Here that's the case, as it amounts to comparing the periodic decimal numbers 0.aaa… and 0.bbb….
+[[/try]]
+
+[[read: Tim Peters: *listsort.txt* in the source code of Python, a witty description of Timsort | David Musser: *Introspective Sorting and Selection Algorithms*, 1997]]
+
+[[sum: Radix sort goes digit by digit from the back, and each pass must be stable | Small pieces are sorted by insertion | Timsort uses runs that are already there | Introsort changes to heapsort when quicksort is unlucky]]
+=== recursion-again
+[[deep Count with recursion, generate with a counter]]
+All subsets of n items can be produced without recursion: count from 0 to 2ⁿ − 1 in binary. Bit i says whether item i is included. This also gives the operations of sets for free: union is OR, intersection AND.
+
+For all orders (permutations) there's something similar: a rule that leads from each order to the *next one in the alphabet*. From the right, look for the first place where it goes up. Swap this item with the next larger one from its right side, and turn the rest round.
+
+[[run The next order]]
+def next_order(a):
+    i = len(a) - 2
+    while i >= 0 and a[i] >= a[i + 1]:
+        i -= 1
+    if i < 0:
+        return False                       # completely falling: this was the last one
+    j = len(a) - 1
+    while a[j] <= a[i]:
+        j -= 1
+    a[i], a[j] = a[j], a[i]
+    a[i + 1:] = a[:i:-1]                   # the rest was falling: turn it round
+    return True
+
+a = [1, 2, 2, 3]
+count = 1
+print(a, end=" ")
+while next_order(a):
+    print(a, end=" ")
+    count += 1
+print("\n" + str(count), "different orders")
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include "show.h"
+
+void swap(int *x, int *y) {
+    int t = *x;
+    *x = *y;
+    *y = t;
+}
+
+bool next_order(int a[], int n) {
+    int i = n - 2;
+    while (i >= 0 && a[i] >= a[i + 1]) i--;
+    if (i < 0) return false;               // completely falling: this was the last one
+    int j = n - 1;
+    while (a[j] <= a[i]) j--;
+    swap(&a[i], &a[j]);
+    for (int l = i + 1, r = n - 1; l < r; l++, r--) swap(&a[l], &a[r]);     // the rest was falling: turn it round
+    return true;
+}
+
+int main(void) {
+    int a[] = {1, 2, 2, 3}, count = 0;
+    do {
+        printf("%s ", show(a, 4));
+        count++;
+    } while (next_order(a, 4));
+    printf("\n%d different orders\n", count);
+    return 0;
+}
+[[/run]]
+
+It needs no memory, and equal items don't lead to double orders. C++ has it in its library as `next_permutation`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | All ways to set brackets]]
+Write `brackets(n)`: all correct arrangements of n pairs of brackets, sorted. For n = 2: `["(())", "()()"]`. Recipe: at each place, try "(" if there are still some left, and ")" if more have been opened than closed.
+[[start]]
+def brackets(n):
+    return []
+[[tests]]
+brackets(2) == ["(())", "()()"]
+brackets(3) == ["((()))", "(()())", "(())()", "()(())", "()()()"]
+brackets(0) == [""]
+len(brackets(8)) == 1430
+[[sol]]
+def brackets(n):
+    out = []
+    def go(text, open_, closed):
+        if len(text) == 2 * n:
+            out.append(text)
+            return
+        if open_ < n:
+            go(text + "(", open_ + 1, closed)
+        if closed < open_:
+            go(text + ")", open_, closed + 1)
+    go("", 0, 0)
+    return out
+---
+Nothing wrong is ever produced, so nothing has to be sorted out afterwards. The numbers 1, 2, 5, 14, 42 … 1,430 are the Catalan numbers.
+[[C]]
+Write `brackets(n, out)`: writes all correct arrangements of n pairs of brackets one after the other into `out`, each one followed by a space, in alphabetical order ("(" comes before ")"), and returns their number. `out` may be NULL: then only count. Recipe: at each place, try "(" if there are still some left, and ")" if more have been opened than closed.
+[[start]]
+#include <string.h>
+
+int brackets(int n, char *out) {
+    return 0;
+}
+[[tests]]
+do: char o[500]; int n = brackets(2, o);
+n == 2
+o == "(()) ()() "
+do: n = brackets(3, o);
+o == "((())) (()()) (())() ()(()) ()()() "
+brackets(8, NULL) == 1430
+[[sol]]
+#include <string.h>
+
+static char now[50];
+static int count;
+
+static void go(int n, int open, int closed, char *out) {
+    int length = open + closed;
+    if (length == 2 * n) {
+        count++;
+        if (out != NULL) {
+            now[length] = ' ';
+            now[length + 1] = '\0';
+            strcat(out, now);
+        }
+        return;
+    }
+    if (open < n) {
+        now[length] = '(';
+        go(n, open + 1, closed, out);
+    }
+    if (closed < open) {
+        now[length] = ')';
+        go(n, open, closed + 1, out);
+    }
+}
+
+int brackets(int n, char *out) {
+    count = 0;
+    if (out != NULL) out[0] = '\0';
+    go(n, 0, 0, out);
+    return count;
+}
+---
+Nothing wrong is ever produced, so nothing has to be sorted out afterwards. Going back needs no cleaning up either, as the next letter simply overwrites the old one. The numbers 1, 2, 5, 14, 42 … 1,430 are the Catalan numbers.
+[[/try]]
+[[/deep]]
+=== number-algorithms | Algorithms with numbers | From Euclid to encryption | 0 | calc | after:recursion-again
+The oldest algorithm that's still in daily use is 2,300 years old. Its ideas are at work whenever you open a secure website. In this lesson you build, from four small algorithms, a complete encryption with a public key.
+
+[[goals: Calculate the greatest common divisor and inverses modulo n | Raise to huge powers quickly | Find all primes up to n, and understand RSA]]
+
+## Euclid
+The greatest common divisor of 252 and 198 is 18. Euclid's observation: whatever divides both a and b also divides a − b, and so also the remainder a mod b. So gcd(a, b) = gcd(b, a mod b), until b is 0.
+
+How many steps does it take? After two steps, the larger number has at least halved. So at most 2 · log₂ a. The worst case is two neighbours in the Fibonacci sequence, which Gabriel Lamé proved in 1844. It was one of the first analyses of an algorithm in history.
+
+The **extended** version also returns two numbers x and y with a·x + b·y = gcd(a, b). For what? If the gcd is 1, then a·x leaves the remainder 1 when divided by b. So x is the *inverse* of a modulo b: division becomes possible.
+
+[[run Euclid, extended]]
+def extended(a, b):
+    if b == 0:
+        return a, 1, 0
+    g, x, y = extended(b, a % b)
+    return g, y, x - a // b * y
+
+g, x, y = extended(252, 198)
+print(f"gcd = {g} = 252 * {x} + 198 * {y}")
+
+def inverse(a, n):
+    g, x, _ = extended(a, n)
+    return x % n if g == 1 else None
+
+print("7 * ? = 1 (mod 26):", inverse(7, 26), "   4:", inverse(4, 26))
+[[C]]
+#include <stdio.h>
+
+long extended(long a, long b, long *x, long *y) {
+    if (b == 0) {
+        *x = 1;
+        *y = 0;
+        return a;
+    }
+    long x1, y1, g = extended(b, a % b, &x1, &y1);
+    *x = y1;
+    *y = x1 - a / b * y1;
+    return g;
+}
+
+long inverse(long a, long n) {                  // 0 if there's none
+    long x, y;
+    return extended(a, n, &x, &y) == 1 ? (x % n + n) % n : 0;
+}
+
+int main(void) {
+    long x, y, g = extended(252, 198, &x, &y);
+    printf("gcd = %ld = 252 * %ld + 198 * %ld\n", g, x, y);
+    printf("7 * ? = 1 (mod 26): %ld    4: %ld\n", inverse(7, 26), inverse(4, 26));
+    return 0;
+}
+[[/run]]
+
+## Huge powers
+What's the last digit of 7 to the 10¹⁸? Nobody can multiply that often. But 7¹⁰⁰ = (7⁵⁰)², so each squaring halves the exponent: 60 steps instead of a quintillion. And if you take the remainder after *each* multiplication, the numbers stay small.
+
+{{In C, be careful with the size: the product of two 32-bit numbers fits into 64 bits. For larger moduli you need `__int128` ^ Python has this built in: `pow(a, e, n)`, and even `pow(a, -1, n)` for the inverse}}.
+
+## All primes up to n
+The **sieve of Eratosthenes** crosses out multiples. Begin with 2, and cross out 4, 6, 8 … The next number that hasn't been crossed out is prime. Two details make it fast: begin crossing out at p² (smaller multiples have a smaller factor, and are already gone), and stop when p² > n.
+
+[[run Sieve and count]]
+from math import log
+
+def sieve(n):
+    prime = bytearray([1]) * (n + 1)
+    prime[0] = prime[1] = 0
+    for p in range(2, int(n ** 0.5) + 1):
+        if prime[p]:
+            prime[p * p::p] = bytes(len(range(p * p, n + 1, p)))
+    return [i for i in range(n + 1) if prime[i]]
+
+print(sieve(50))
+for n in (1000, 100_000, 1_000_000):
+    print(f"up to {n}: {len(sieve(n))} primes, n / ln n = {n / log(n):.0f}")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+enum { MOST = 1000000 };
+char crossed[MOST + 1];
+
+int sieve(int n) {
+    memset(crossed, 0, sizeof crossed);
+    int count = 0;
+    for (int p = 2; p <= n; p++) {
+        if (crossed[p]) continue;
+        count++;
+        for (long long m = (long long)p * p; m <= n; m += p) crossed[m] = 1;
+    }
+    return count;
+}
+
+int main(void) {
+    int sizes[] = {1000, 100000, 1000000};
+    sieve(50);
+    for (int i = 2; i <= 50; i++) if (!crossed[i]) printf("%d ", i);
+    printf("\n");
+    for (int i = 0; i < 3; i++) printf("up to %d: %d primes, n / ln n = %.0f\n", sizes[i], sieve(sizes[i]), sizes[i] / log(sizes[i]));
+    return 0;
+}
+[[/run]]
+
+The cost is n · (1/2 + 1/3 + 1/5 + 1/7 + …) over the primes, and that's n · ln ln n. ln ln of a billion is 3. So it's nearly linear.
+
+[[check: Why can you begin crossing out at p · p? || It's an approximation | *Each smaller multiple k · p with k below p has already been crossed out with a prime factor of k | Because p is odd || For p = 7, the number 3 · 7 was crossed out as a multiple of 3.]]
+
+## Put together: RSA
+1977: Ron Rivest, Adi Shamir and Leonard Adleman find a lock to which everyone may have the key for closing it, while only one person can open it.
+
+1. Choose two large primes p and q. n = p · q is public.
+2. Choose e (usually 65,537), also public.
+3. d is the inverse of e modulo (p − 1)(q − 1). That's the secret.
+4. Lock: c = mᵉ mod n. Open: m = cᵈ mod n.
+
+[[run A complete encryption, with toy numbers]]
+p, q, e = 10007, 10009, 65537
+n = p * q
+d = pow(e, -1, (p - 1) * (q - 1))
+print("public: ", n, e)
+print("secret: ", d)
+
+message = "Hi!"
+numbers = [ord(a) for a in message]
+locked = [pow(m, e, n) for m in numbers]
+print("locked: ", locked)
+print("opened: ", "".join(chr(pow(c, d, n)) for c in locked))
+[[C]]
+#include <stdio.h>
+
+typedef unsigned long long u64;
+
+u64 power(u64 a, u64 e, u64 n) {
+    u64 r = 1;
+    for (; e > 0; e /= 2) {
+        if (e % 2) r = r * a % n;
+        a = a * a % n;
+    }
+    return r;
+}
+
+long long inverse(long long a, long long n) {
+    long long r0 = n, r1 = a, x0 = 0, x1 = 1;       // Euclid as a loop
+    while (r1 != 0) {
+        long long q = r0 / r1, r = r0 - q * r1, x = x0 - q * x1;
+        r0 = r1;
+        r1 = r;
+        x0 = x1;
+        x1 = x;
+    }
+    return (x0 % n + n) % n;
+}
+
+int main(void) {
+    u64 p = 10007, q = 10009, e = 65537, n = p * q;
+    u64 d = inverse(e, (p - 1) * (q - 1)), locked[3];
+    printf("public:  %llu %llu\nsecret:  %llu\n", n, e, d);
+    const char *message = "Hi!";
+    printf("locked: ");
+    for (int i = 0; i < 3; i++) {
+        locked[i] = power(message[i], e, n);
+        printf(" %llu", locked[i]);
+    }
+    printf("\nopened:  ");
+    for (int i = 0; i < 3; i++) printf("%c", (char)power(locked[i], d, n));
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+Whoever wants to break it must find p and q from n. For our toy, that takes a millisecond. For real keys with 617 decimal digits, no known method on an ordinary computer would be finished in a human lifetime, or in a billion of them. But nobody has proved that there's no better one, and a large quantum computer could do it.
+
+(For real use, never write this yourself: genuine RSA also needs random padding. Our version turns the same letter into the same number each time, so it could be read like a secret code for children.)
+
+[[deep Why does opening work?]]
+Fermat's little theorem says: for a prime p, and a that isn't divisible by p, aᵖ⁻¹ leaves the remainder 1 when divided by p.
+
+d was chosen so that e · d = 1 + k · (p − 1)(q − 1) for some k. So m^(e·d) = m · (m^(p−1))^(k(q−1)) = m · 1 modulo p. The same holds modulo q. If both p and q divide m^(ed) − m, so does their product n. And that's the claim: m^(ed) = m modulo n.
+
+The proof of Fermat's theorem is a small gem of its own: the numbers a, 2a, 3a … (p − 1)a modulo p are just the numbers 1 to p − 1 in a different order. So the products of both lists are equal. Cancel (p − 1)!, and a^(p−1) = 1 remains.
+[[/deep]]
+
+[[deep The Chinese remainder theorem]]
+"Divided by 3 the remainder is 2, by 5 it's 3, by 7 it's 2. Which number is it?" That's from an old Chinese mathematics book. If the divisors have no common factor, there's exactly one answer below their product (here 105): 23.
+
+Computers use this to calculate with large numbers in small pieces, each of them modulo a different prime and in parallel, and to put the result together at the end. Opening an RSA message becomes up to four times faster that way.
+[[/deep]]
+
+## Exercises
+[[try Core | Factorise]]
+Write `factors(n)`: the prime factors in rising order, for example 360 → [2, 2, 2, 3, 3, 5]. Test divisors only up to the root of what's left.
+[[start]]
+def factors(n):
+    return [n]
+[[tests]]
+factors(360) == [2, 2, 2, 3, 3, 5]
+factors(97) == [97]
+factors(1) == []
+factors(1_000_000_007) == [1000000007]
+factors(2**40) == [2] * 40
+factors(99990001 * 2) == [2, 99990001]
+[[sol]]
+def factors(n):
+    out, d = [], 2
+    while d * d <= n:
+        while n % d == 0:
+            out.append(d)
+            n //= d
+        d += 1
+    return out + [n] if n > 1 else out
+---
+Each divisor that's found is automatically prime, since all smaller ones have been divided out already. What remains at the end has no divisor up to its root, so it's prime itself.
+[[C]]
+Write `factors(n, out)`: the prime factors in rising order go into `out`, for example 360 → 2, 2, 2, 3, 3, 5. Return their number. Test divisors only up to the root of what's left.
+[[start]]
+#include "show.h"
+
+int factors(int n, int out[]) {
+    out[0] = n;
+    return 1;
+}
+[[tests]]
+do: int o[40], k = factors(360, o);
+show(o, k) == "[2, 2, 2, 3, 3, 5]"
+do: k = factors(97, o);
+show(o, k) == "[97]"
+factors(1, o) == 0
+do: k = factors(1000000007, o);
+show(o, k) == "[1000000007]"
+factors(1 << 30, o) == 30
+do: k = factors(2147483647, o);
+k == 1
+[[sol]]
+#include "show.h"
+
+int factors(int n, int out[]) {
+    int k = 0;
+    for (int d = 2; d <= n / d; d++) {             // d * d could overflow
+        while (n % d == 0) {
+            out[k++] = d;
+            n /= d;
+        }
+    }
+    if (n > 1) out[k++] = n;
+    return k;
+}
+---
+Each divisor that's found is automatically prime, since all smaller ones have been divided out already. What remains at the end has no divisor up to its root, so it's prime itself.
+[[/try]]
+
+[[try Challenge | Fibonacci numbers, a quintillion further on]]
+Write `fib(n, m)`: the n-th Fibonacci number modulo m, for n up to 10¹⁸. Use these formulas with a = F(k) and b = F(k + 1): F(2k) = a · (2b − a) and F(2k + 1) = a² + b².
+[[start]]
+def fib(n, m):
+    a, b = 0, 1
+    for _ in range(n % 1000):
+        a, b = b, (a + b) % m
+    return a % m
+[[tests]]
+[fib(i, 1000) for i in range(10)] == [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]
+fib(100, 10**9) == 261915075
+fib(10**18, 1000) == 875
+fib(5, 1) == 0
+[[sol]]
+def fib(n, m):
+    def pair(k):                          # (F(k), F(k + 1)) modulo m
+        if k == 0:
+            return 0, 1 % m
+        a, b = pair(k // 2)
+        c, d = a * (2 * b - a) % m, (a * a + b * b) % m
+        return (d, (c + d) % m) if k % 2 else (c, d)
+    return pair(n)[0]
+---
+Halving again: 60 steps for n = 10¹⁸. It works for every sequence in which each item is a sum of multiples of the previous ones, in general with powers of matrices.
+[[C]]
+Write `fib(n, m)`: the n-th Fibonacci number modulo m, for n up to 10¹⁸ and m up to 10⁹. Use these formulas with a = F(k) and b = F(k + 1): F(2k) = a · (2b − a) and F(2k + 1) = a² + b². Watch out for negative differences.
+[[start]]
+long long fib(long long n, long long m) {
+    long long a = 0, b = 1;
+    for (n %= 1000; n > 0; n--) {
+        long long c = (a + b) % m;
+        a = b;
+        b = c;
+    }
+    return a % m;
+}
+[[tests]]
+fib(9, 1000) == 34
+fib(0, 1000) == 0
+fib(100, 1000000000) == 261915075
+fib(1000000000000000000, 1000) == 875
+fib(5, 1) == 0
+[[sol]]
+static void pair(long long k, long long m, long long *a, long long *b) {     // F(k) and F(k + 1)
+    if (k == 0) {
+        *a = 0;
+        *b = 1 % m;
+        return;
+    }
+    long long x, y;
+    pair(k / 2, m, &x, &y);
+    long long c = x * ((2 * y - x + m) % m) % m, d = (x * x + y * y) % m;
+    *a = k % 2 ? d : c;
+    *b = k % 2 ? (c + d) % m : d;
+}
+
+long long fib(long long n, long long m) {
+    long long a, b;
+    pair(n, m, &a, &b);
+    return a;
+}
+---
+Halving again: 60 steps for n = 10¹⁸. It works for every sequence in which each item is a sum of multiples of the previous ones, in general with powers of matrices.
+[[/try]]
+
+[[ex Core]]Two gear wheels have 48 and 36 teeth. After how many turns of the first wheel do the same teeth meet again? And what does this have to do with Euclid?[[sol]]After lcm(48, 36) teeth, the least common multiple. lcm(a, b) = a · b / gcd(a, b) = 48 · 36 / 12 = 144. So after 3 turns of the first wheel and 4 of the second. That's why builders of machines like to choose numbers without a common factor, for example 47 and 36: then the same teeth meet only after 36 turns, and all of them wear evenly. In a program, divide first and then multiply (a / gcd · b), so that the intermediate result doesn't overflow.[[/ex]]
+
+[[read: Ronald Rivest, Adi Shamir, Leonard Adleman: *A Method for Obtaining Digital Signatures and Public-Key Cryptosystems*, 1978]]
+
+[[sum: gcd(a, b) = gcd(b, a mod b), and the extended version gives inverses | Squaring turns a power with exponent e into about log e multiplications | The sieve finds all primes up to n in nearly linear time | RSA: multiplying is easy, taking apart is hard]]
+=== checkpoint-1
+n + n/2 + n/4 + … is || O(n log n) | *O(n) | O(n²) | O(log n) || The sum stays below 2n: the first term decides.
+How many comparisons are necessary to find the largest of n numbers? || n/2 | log n | *n − 1 | n log n || Everyone else must have lost at least once.
+Binary search works || only with sorted numbers | *whenever a question tells you which half certainly contains an answer | only with whole numbers | only in arrays || As with the peak.
+Each pass of radix sort must be || in place | recursive | *stable | random || Otherwise it would destroy the order of the previous pass.
+What does Timsort look for first? || The median | *Runs that are already sorted | The largest item | Duplicates || Sorted input takes O(n).
+How many steps does Euclid's algorithm need for numbers with 300 digits, roughly? || 10³⁰⁰ | *At most about 2,000 | 300 million | 10³⁰ || 2 · log₂ of the number, and log₂(10³⁰⁰) is about 1,000.
+What makes RSA secure, as far as we know? || The secret method | *Taking a large product of two primes apart is hard | Long passwords | Random numbers || The method itself is public.

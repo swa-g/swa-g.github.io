@@ -1,0 +1,826 @@
+=== dp-idea
+[[deep Every DP is a path through a graph]]
+Draw each state as a point, and an arrow for each decision, with its cost or its gain. Since no state can depend on itself, this graph has no cycles. And "the best solution" is simply the *best path* through it. With this picture, many questions answer themselves:
+
+- **In which order do you fill the table?** In a topological order of the graph.
+- **What does it cost?** As many steps as there are arrows: states × decisions per state.
+- **How do you find the solution itself, and not only its value?** Walk the path backwards: at each point, ask which arrow the best value came from.
+- **Which rows may you forget?** All those from which no arrow leads forward any more.
+- **Top-down or bottom-up?** The first visits only points that can be reached, the second needs no stack.
+
+And what makes a good state? It must contain *everything that matters for the rest*, and nothing more. If two different pasts have the same future, they belong to the same state. If your recurrence goes wrong, it's nearly always because something's missing in the state.
+[[/deep]]
+
+[[deep Counting instead of optimising, and a trap]]
+If you replace "largest of" by "sum of", the same recurrence counts all the solutions. But only if each solution is reached by *exactly one* path. "In how many ways can 4 be written as a sum of 1, 2 and 3?"
+
+[[run Two loops, two questions]]
+coins, target = (1, 2, 3), 4
+
+ordered = [1] + [0] * target
+for s in range(1, target + 1):
+    for c in coins:                       # which coin comes last?
+        if c <= s:
+            ordered[s] += ordered[s - c]
+
+groups = [1] + [0] * target
+for c in coins:                           # first all with coin 1, then also with 2, ...
+    for s in range(c, target + 1):
+        groups[s] += groups[s - c]
+
+print("1+3 and 3+1 are different:", ordered[target])
+print("1+3 and 3+1 are the same: ", groups[target])
+[[C]]
+#include <stdio.h>
+
+enum { TARGET = 4 };
+
+int main(void) {
+    int coins[] = {1, 2, 3}, ordered[TARGET + 1] = {1}, groups[TARGET + 1] = {1};
+    for (int s = 1; s <= TARGET; s++) {
+        for (int i = 0; i < 3; i++) if (coins[i] <= s) ordered[s] += ordered[s - coins[i]];     // which coin comes last?
+    }
+    for (int i = 0; i < 3; i++) {                     // first all with coin 1, then also with 2, ...
+        for (int s = coins[i]; s <= TARGET; s++) groups[s] += groups[s - coins[i]];
+    }
+    printf("1+3 and 3+1 are different: %d\n", ordered[TARGET]);
+    printf("1+3 and 3+1 are the same:  %d\n", groups[TARGET]);
+    return 0;
+}
+[[/run]]
+
+Only the loops are swapped, and the question is a different one. When you count, always check with a small case that you've listed by hand.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Buy and sell with a break]]
+You know the price of a share for each day. You may own at most one, and after selling you have to wait for one day before you buy again. Write `gain(prices)`: the largest possible profit. Three states per day: I own one, I've just sold, I'm free.
+[[start]]
+def gain(prices):
+    return 0
+[[tests]]
+gain([1, 2, 3, 0, 2]) == 3
+gain([5, 4, 3]) == 0
+gain([1, 5]) == 4
+gain([]) == 0
+gain([1, 4, 2, 8, 1, 9]) == 11
+gain([2, 1, 4, 5, 2, 9, 7]) == 10
+[[sol]]
+def gain(prices):
+    own, sold, free = float("-inf"), float("-inf"), 0
+    for p in prices:
+        own, sold, free = max(own, free - p), own + p, max(free, sold)
+    return max(sold, free)
+---
+A small machine with three states: that's a picture that helps with many problems of this kind. The simultaneous assignment is important, because each new value is calculated from the *old* ones.
+[[C]]
+You know the price of a share for each day. You may own at most one, and after selling you have to wait for one day before you buy again. Write `gain(prices, n)`: the largest possible profit. Three states per day: I own one, I've just sold, I'm free.
+[[start]]
+int gain(const int prices[], int n) {
+    return 0;
+}
+[[tests]]
+gain((int[]){1, 2, 3, 0, 2}, 5) == 3
+gain((int[]){5, 4, 3}, 3) == 0
+gain((int[]){1, 5}, 2) == 4
+gain(NULL, 0) == 0
+gain((int[]){1, 4, 2, 8, 1, 9}, 6) == 11
+gain((int[]){2, 1, 4, 5, 2, 9, 7}, 7) == 10
+[[sol]]
+static int max(int a, int b) { return a > b ? a : b; }
+
+int gain(const int prices[], int n) {
+    int own = -1000000000, sold = own, free = 0;
+    for (int i = 0; i < n; i++) {
+        int new_own = max(own, free - prices[i]), new_sold = own + prices[i], new_free = max(free, sold);
+        own = new_own;
+        sold = new_sold;
+        free = new_free;
+    }
+    return max(sold, free);
+}
+---
+A small machine with three states: that's a picture that helps with many problems of this kind. The extra variables are important, because each new value is calculated from the *old* ones.
+[[/try]]
+[[/deep]]
+=== knapsack
+[[deep From n · W down to W]]
+Row i of the table only needs row i − 1. So two rows are enough, and with a trick even *one*: go through the weights from **large to small**. Then `best[w − weight]` still holds the value from the previous row, so the item hasn't been taken yet. If you go from small to large, it may already have been taken: that's the knapsack with *any number* of each item. A single direction decides between two problems:
+
+[[run One row, two directions]]
+things, limit = [(3, 5), (4, 6), (5, 8)], 9           # (weight, value)
+
+once = [0] * (limit + 1)
+for weight, value in things:
+    for w in range(limit, weight - 1, -1):           # from above: each at most once
+        once[w] = max(once[w], once[w - weight] + value)
+
+often = [0] * (limit + 1)
+for weight, value in things:
+    for w in range(weight, limit + 1):               # from below: as often as you like
+        often[w] = max(often[w], often[w - weight] + value)
+
+print("each at most once:", once[limit], "  any number:", often[limit])
+[[C]]
+#include <stdio.h>
+
+enum { LIMIT = 9 };
+
+int max(int a, int b) { return a > b ? a : b; }
+
+int main(void) {
+    int weight[] = {3, 4, 5}, value[] = {5, 6, 8}, once[LIMIT + 1] = {0}, often[LIMIT + 1] = {0};
+    for (int i = 0; i < 3; i++) {
+        for (int w = LIMIT; w >= weight[i]; w--) once[w] = max(once[w], once[w - weight[i]] + value[i]);      // from above
+        for (int w = weight[i]; w <= LIMIT; w++) often[w] = max(often[w], often[w - weight[i]] + value[i]);   // from below
+    }
+    printf("each at most once: %d   any number: %d\n", once[LIMIT], often[LIMIT]);
+    return 0;
+}
+[[/run]]
+
+The price: with a single row, you can't walk back to see *which* items were chosen. For that, one bit per cell is enough ("was it taken here?").
+[[/deep]]
+
+[[deep Approximately, but with a guarantee]]
+For very large weights the table is hopeless, and the problem is NP-hard. But one may round the *values*. Divide all values by a number K and throw away the rest. Then fill the table over the values instead of the weights: "the smallest weight with which I reach the value v". With K = ε · (largest value) / n, the error is at most the fraction ε, and the time is O(n³/ε).
+
+So you can say: "I want to be at most 1 percent away from the best", and the time depends on this 1 percent in a predictable way. That's called an **FPTAS**, and it's the best one can hope for with an NP-hard problem. The travelling salesman in general doesn't have anything like it.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Plus or minus]]
+Put a + or a − in front of each number, so that the result is `target`. Write `signs(a, target)`: the number of ways. All numbers are ≥ 0. Idea: let P be the sum of those with plus. Then P − (total − P) = target, so P is fixed. What remains is: in how many ways can some of the numbers have the sum P?
+[[start]]
+def signs(a, target):
+    return 0
+[[tests]]
+signs([1, 1, 1, 1, 1], 3) == 5
+signs([1], 1) == 1
+signs([1], 2) == 0
+signs([1, 2, 3], 0) == 2
+signs([0, 1], 1) == 2
+signs([1] * 60, 0) == 118264581564861424
+[[sol]]
+def signs(a, target):
+    total = sum(a)
+    if (total + target) % 2 or abs(target) > total:
+        return 0
+    goal = (total + target) // 2
+    ways = [1] + [0] * goal
+    for x in a:
+        for s in range(goal, x - 1, -1):          # from above: each number once
+            ways[s] += ways[s - x]
+    return ways[goal]
+---
+The real work was the transformation: from "2ⁿ choices of signs" to a knapsack with one row.
+[[C]]
+Put a + or a − in front of each number, so that the result is `target`. Write `signs(a, n, target)`: the number of ways. All numbers are ≥ 0, with a sum of at most 10,000. Idea: let P be the sum of those with plus. Then P − (total − P) = target, so P is fixed. What remains is: in how many ways can some of the numbers have the sum P?
+[[start]]
+long long signs(const int a[], int n, int target) {
+    return 0;
+}
+[[tests]]
+signs((int[]){1, 1, 1, 1, 1}, 5, 3) == 5
+signs((int[]){1}, 1, 1) == 1
+signs((int[]){1}, 1, 2) == 0
+signs((int[]){1, 2, 3}, 3, 0) == 2
+signs((int[]){0, 1}, 2, 1) == 2
+do: int ones[60]; for (int i = 0; i < 60; i++) ones[i] = 1;
+signs(ones, 60, 0) == 118264581564861424
+[[sol]]
+#include <stdlib.h>
+
+long long signs(const int a[], int n, int target) {
+    long long ways[10001] = {1};
+    int total = 0;
+    for (int i = 0; i < n; i++) total += a[i];
+    if ((total + target) % 2 != 0 || abs(target) > total) return 0;
+    int goal = (total + target) / 2;
+    for (int i = 0; i < n; i++) {
+        for (int s = goal; s >= a[i]; s--) ways[s] += ways[s - a[i]];      // from above: each number once
+    }
+    return ways[goal];
+}
+---
+The real work was the transformation: from "2ⁿ choices of signs" to a knapsack with one row.
+[[/try]]
+[[/deep]]
+=== comparing-texts
+[[deep The way back: not only how many, but which]]
+`diff` doesn't say "12 changes", but shows them. So walk back through the finished table, from the bottom right to the top left. At each cell, ask which of the three neighbours the value came from:
+
+[[run From the table to the list of changes]]
+def changes(a, b):
+    d = [[i + j if i * j == 0 else 0 for j in range(len(b) + 1)] for i in range(len(a) + 1)]
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] != b[j - 1]))
+    out, i, j = [], len(a), len(b)
+    while i or j:
+        if i and j and d[i][j] == d[i - 1][j - 1] + (a[i - 1] != b[j - 1]):
+            out.append(a[i - 1] if a[i - 1] == b[j - 1] else f"[{a[i - 1]}>{b[j - 1]}]")
+            i, j = i - 1, j - 1
+        elif i and d[i][j] == d[i - 1][j] + 1:
+            out.append(f"[-{a[i - 1]}]")
+            i -= 1
+        else:
+            out.append(f"[+{b[j - 1]}]")
+            j -= 1
+    return "".join(reversed(out))
+
+print(changes("kitten", "sitting"))
+print(changes("sunday", "saturday"))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+int min(int a, int b) { return a < b ? a : b; }
+
+void changes(const char *a, const char *b) {
+    int n = strlen(a), m = strlen(b), d[20][20], steps = 0;
+    char out[40][8];
+    for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= m; j++) {
+            if (i == 0 || j == 0) d[i][j] = i + j;
+            else d[i][j] = min(min(d[i - 1][j], d[i][j - 1]) + 1, d[i - 1][j - 1] + (a[i - 1] != b[j - 1]));
+        }
+    }
+    for (int i = n, j = m; i > 0 || j > 0; steps++) {
+        if (i > 0 && j > 0 && d[i][j] == d[i - 1][j - 1] + (a[i - 1] != b[j - 1])) {
+            if (a[i - 1] == b[j - 1]) sprintf(out[steps], "%c", a[i - 1]);
+            else sprintf(out[steps], "[%c>%c]", a[i - 1], b[j - 1]);
+            i--;
+            j--;
+        } else if (i > 0 && d[i][j] == d[i - 1][j] + 1) {
+            sprintf(out[steps], "[-%c]", a[--i]);
+        } else {
+            sprintf(out[steps], "[+%c]", b[--j]);
+        }
+    }
+    while (steps > 0) printf("%s", out[--steps]);
+    printf("\n");
+}
+
+int main(void) {
+    changes("kitten", "sitting");
+    changes("sunday", "saturday");
+    return 0;
+}
+[[/run]]
+
+In biology, the same method compares genes. There, each pair of letters gets its own cost, and one long gap is cheaper than many short ones. The variant that looks for the most similar *section* (Smith and Waterman, 1981) is one of the most cited algorithms of all.
+[[/deep]]
+
+[[deep Little memory, and still the whole way: Hirschberg]]
+Two genes with 100,000 letters each: the table has 10 billion cells. For the distance alone, two rows are enough. But the way back? Dan Hirschberg combined DP with divide and conquer in 1975.
+
+Cut text a in the middle. Calculate the distances from the front half of a to *all* beginnings of b, and from the back half, backwards, to all ends of b. That takes two rows each. Add the two: where the sum is smallest, the best path crosses the middle. Now both halves are independent problems, each of half the size. In all n · m · (1 + 1/2 + 1/4 + …) = 2 · n · m steps. So twice the time, and instead of 10 billion cells only some 100,000.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Patterns with jokers]]
+In file names, `?` stands for exactly one letter and `*` for any number (also none). Write `fits(pattern, text)`. State: do the first i characters of the pattern fit the first j of the text? With recursion alone, `*a*a*a*a*b` would take practically forever.
+[[start]]
+def fits(pattern, text):
+    return pattern == text
+[[tests]]
+fits("*.txt", "notes.txt") == True
+fits("?at", "cat") == True
+fits("?at", "at") == False
+fits("a*b*c", "aXXbc") == True
+fits("*", "") == True
+fits("", "a") == False
+fits("*a" * 12 + "*b", "a" * 60) == False
+[[sol]]
+def fits(pattern, text):
+    row = [True] + [False] * len(text)                  # the empty pattern fits only the empty text
+    for p in pattern:
+        new = [row[0] and p == "*"]
+        for j, c in enumerate(text, 1):
+            if p == "*":
+                new.append(row[j] or new[j - 1])        # * stands for nothing, or for one letter more
+            else:
+                new.append(row[j - 1] and p in ("?", c))
+        row = new
+    return row[-1]
+---
+The joker looks at two neighbours: from above (it's empty) and from the left (it swallows c and goes on). So "any number" becomes one decision at a time. Regular expressions work in the same way.
+[[C]]
+In file names, `?` stands for exactly one letter and `*` for any number (also none). Write `fits(pattern, text)` for texts with at most 200 letters. State: do the first i characters of the pattern fit the first j of the text? With recursion alone, `*a*a*a*a*b` would take practically forever.
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+bool fits(const char *pattern, const char *text) {
+    return strcmp(pattern, text) == 0;
+}
+[[tests]]
+fits("*.txt", "notes.txt")
+fits("?at", "cat")
+!fits("?at", "at")
+fits("a*b*c", "aXXbc")
+fits("*", "")
+!fits("", "a")
+!fits("*a*a*a*a*a*a*a*a*a*a*a*a*b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+bool fits(const char *pattern, const char *text) {
+    int n = strlen(text);
+    bool row[201] = {true};                                 // the empty pattern fits only the empty text
+    for (const char *p = pattern; *p != '\0'; p++) {
+        bool new[201];
+        new[0] = row[0] && *p == '*';
+        for (int j = 1; j <= n; j++) {
+            if (*p == '*') new[j] = row[j] || new[j - 1];   // * stands for nothing, or for one letter more
+            else new[j] = row[j - 1] && (*p == '?' || *p == text[j - 1]);
+        }
+        memcpy(row, new, sizeof row);
+    }
+    return row[n];
+}
+---
+The joker looks at two neighbours: from above (it's empty) and from the left (it swallows a letter and goes on). So "any number" becomes one decision at a time. Regular expressions work in the same way.
+[[/try]]
+[[/deep]]
+=== dp-over-ranges | Ranges as states | What happens last? | 0 | layers | after:comparing-texts
+In the DP problems so far, you went from left to right. Some problems can't be cut like that. There, the state is a **range** from i to j, and the decisive question is often not "What do I do first?" but "What happens *last*?".
+
+[[goals: Use ranges as states and fill the table by length | Find the best order for a chain of matrix multiplications | Turn a question round so that the parts become independent]]
+
+## The order of multiplications
+Multiplying a matrix with p rows and q columns by one with q rows and r columns costs p · q · r multiplications. For three matrices, (AB)C and A(BC) give the same result, but the cost can be completely different. Sizes 10 × 100, 100 × 5, 5 × 50:
+
+- (AB)C: 10 · 100 · 5 + 10 · 5 · 50 = 7,500
+- A(BC): 100 · 5 · 50 + 10 · 100 · 50 = 75,000
+
+For n matrices there are as many orders as binary trees, so a Catalan number. Trying them all is hopeless for 30.
+
+**What happens last?** Some multiplication is the last one. It joins the matrices i to k with those from k + 1 to j. And both sides are independent problems of the same kind! So
+
+best(i, j) = smallest over all k of best(i, k) + best(k + 1, j) + cost of the last multiplication
+
+There are n²/2 ranges, and up to n places k for each: O(n³).
+
+[[run The matrix chain]]
+def chain(sizes):
+    n = len(sizes) - 1                              # matrix i has sizes[i] rows and sizes[i + 1] columns
+    best = [[0] * n for _ in range(n)]
+    cut = [[0] * n for _ in range(n)]
+    for length in range(2, n + 1):                  # short ranges first
+        for i in range(n - length + 1):
+            j = i + length - 1
+            best[i][j], cut[i][j] = min(
+                (best[i][k] + best[k + 1][j] + sizes[i] * sizes[k + 1] * sizes[j + 1], k) for k in range(i, j))
+    def text(i, j):
+        if i == j:
+            return "ABCDEFGH"[i]
+        return f"({text(i, cut[i][j])}{text(cut[i][j] + 1, j)})"
+    return best[0][n - 1], text(0, n - 1)
+
+print(chain([10, 100, 5, 50]))
+print(chain([30, 35, 15, 5, 10, 20, 25]))
+[[C]]
+#include <limits.h>
+#include <stdio.h>
+
+int best[10][10], cut[10][10];
+
+void show(int i, int j) {
+    if (i == j) {
+        printf("%c", 'A' + i);
+        return;
+    }
+    printf("(");
+    show(i, cut[i][j]);
+    show(cut[i][j] + 1, j);
+    printf(")");
+}
+
+void chain(const int sizes[], int n) {              // matrix i has sizes[i] rows and sizes[i + 1] columns
+    for (int length = 2; length <= n; length++) {   // short ranges first
+        for (int i = 0; i + length <= n; i++) {
+            int j = i + length - 1;
+            best[i][j] = INT_MAX;
+            for (int k = i; k < j; k++) {
+                int c = best[i][k] + best[k + 1][j] + sizes[i] * sizes[k + 1] * sizes[j + 1];
+                if (c < best[i][j]) {
+                    best[i][j] = c;
+                    cut[i][j] = k;
+                }
+            }
+        }
+    }
+    printf("%d ", best[0][n - 1]);
+    show(0, n - 1);
+    printf("\n");
+}
+
+int main(void) {
+    chain((int[]){10, 100, 5, 50}, 3);
+    chain((int[]){30, 35, 15, 5, 10, 20, 25}, 6);
+    return 0;
+}
+[[/run]]
+
+[[check: Why is the outer loop over the length, and not over i? || It's faster | *A range needs all shorter ranges inside it, so these have to be finished | So that no range is calculated twice || Any order in which shorter ones come before longer ones works.]]
+
+## Balloons: turn the question round
+Balloons with numbers stand in a row. If you burst one, you get its number times the numbers of its two *present* neighbours (outside the row, count 1). Then the row closes up. In which order do you get the most?
+
+"Which one do I burst *first*?" leads nowhere: the two halves then touch each other, and aren't independent. Turn it round: which one in the range bursts **last**? When it's its turn, everything else in the range is gone. So its neighbours are the ones *just outside* the range, and they're known! And the left and right parts had nothing to do with each other, because this balloon stood between them all the time.
+
+[[run Burst them all]]
+def balloons(a):
+    a = [1] + a + [1]
+    n = len(a)
+    best = [[0] * n for _ in range(n)]                  # best[i][j]: everything strictly between i and j
+    for gap in range(2, n):
+        for i in range(n - gap):
+            j = i + gap
+            best[i][j] = max(best[i][k] + a[i] * a[k] * a[j] + best[k][j] for k in range(i + 1, j))      # k is the last one
+    return best[0][n - 1]
+
+print(balloons([3, 1, 5, 8]))
+[[C]]
+#include <stdio.h>
+
+int balloons(const int numbers[], int n) {
+    int a[52], best[52][52] = {0};                      // best[i][j]: everything strictly between i and j
+    a[0] = a[n + 1] = 1;
+    for (int i = 0; i < n; i++) a[i + 1] = numbers[i];
+    for (int gap = 2; gap <= n + 1; gap++) {
+        for (int i = 0; i + gap <= n + 1; i++) {
+            int j = i + gap;
+            for (int k = i + 1; k < j; k++) {           // k is the last one
+                int c = best[i][k] + a[i] * a[k] * a[j] + best[k][j];
+                if (c > best[i][j]) best[i][j] = c;
+            }
+        }
+    }
+    return best[0][n + 1];
+}
+
+int main(void) {
+    printf("%d\n", balloons((int[]){3, 1, 5, 8}, 4));
+    return 0;
+}
+[[/run]]
+
+The general lesson: if the parts influence each other, try a different question. First or last? From the left or from the middle? What's the *cut* after which both sides know nothing of each other?
+
+[[deep Two players: the other one plays well, too]]
+Coins lie in a row. Two players take one in turn, from the left or the right end. Both play as well as possible. By how much can the first one win?
+
+The state is the range of coins that are still there. And now there's an adversary: let d(i, j) be the best *difference* (mine minus yours) for the one whose turn it is. If I take the left coin, I get a[i], and then the other one is in the same situation with the rest: he'll lead by d(i + 1, j), and that counts against me.
+
+d(i, j) = larger one of a[i] − d(i + 1, j) and a[j] − d(i, j − 1)
+
+[[run Who wins the coins?]]
+from functools import cache
+
+def lead(a):
+    @cache
+    def d(i, j):
+        return 0 if i > j else max(a[i] - d(i + 1, j), a[j] - d(i, j - 1))
+    return d(0, len(a) - 1)
+
+for row in ([4, 5, 1], [5, 3, 7, 10], [1, 100, 3]):
+    print(row, "lead of the first player:", lead(tuple(row)))
+[[C]]
+#include <stdio.h>
+
+int lead(const int a[], int n) {
+    int d[50];                                          // d[i] is d(i, j) for the present length
+    for (int i = 0; i < n; i++) d[i] = a[i];
+    for (int length = 2; length <= n; length++) {
+        for (int i = 0; i + length <= n; i++) {
+            int left = a[i] - d[i + 1], right = a[i + length - 1] - d[i];
+            d[i] = left > right ? left : right;
+        }
+    }
+    return d[0];
+}
+
+int main(void) {
+    printf("4 5 1:    lead of the first player: %d\n", lead((int[]){4, 5, 1}, 3));
+    printf("5 3 7 10: lead of the first player: %d\n", lead((int[]){5, 3, 7, 10}, 4));
+    printf("1 100 3:  lead of the first player: %d\n", lead((int[]){1, 100, 3}, 3));
+    return 0;
+}
+[[/run]]
+
+This is called **minimax**. Chess programs calculate in the same way, only that they can't look at all positions and have to estimate at some depth.
+[[/deep]]
+
+## Exercises
+[[try Core | Cut the log]]
+A log of length `length` is to be sawn at the given places. Each cut costs the length of the piece that's being sawn. Write `saw(length, cuts)`: the smallest total cost. Example: length 7, cuts at 1, 3, 4, 5. The order 3, 5, 1, 4 costs 7 + 4 + 3 + 2 = 16.
+[[start]]
+def saw(length, cuts):
+    return length * len(cuts)
+[[tests]]
+saw(7, [1, 3, 4, 5]) == 16
+saw(9, [5, 6, 1, 4, 2]) == 22
+saw(10, []) == 0
+saw(10, [5]) == 10
+saw(1000, list(range(10, 1000, 10))) == 6720
+[[sol]]
+def saw(length, cuts):
+    p = [0] + sorted(cuts) + [length]
+    n = len(p)
+    best = [[0] * n for _ in range(n)]                # the piece from p[i] to p[j]
+    for gap in range(2, n):
+        for i in range(n - gap):
+            j = i + gap
+            best[i][j] = p[j] - p[i] + min(best[i][k] + best[k][j] for k in range(i + 1, j))
+    return best[0][n - 1]
+---
+This time it's the *first* cut that separates the two sides: after it, the two pieces have nothing to do with each other. What counts is always independence. By the way: read backwards, it's joining of ropes, where only neighbours may be joined.
+[[C]]
+A log of length `length` is to be sawn at the n given places (at most 100). Each cut costs the length of the piece that's being sawn. Write `saw(length, cuts, n)`: the smallest total cost. Example: length 7, cuts at 1, 3, 4, 5. The order 3, 5, 1, 4 costs 7 + 4 + 3 + 2 = 16. The places need not be sorted.
+[[start]]
+#include <limits.h>
+#include <stdlib.h>
+
+int saw(int length, const int cuts[], int n) {
+    return length * n;
+}
+[[tests]]
+saw(7, (int[]){1, 3, 4, 5}, 4) == 16
+saw(9, (int[]){5, 6, 1, 4, 2}, 5) == 22
+saw(10, NULL, 0) == 0
+saw(10, (int[]){5}, 1) == 10
+do: int many[99]; for (int i = 0; i < 99; i++) many[i] = 10 * (i + 1);
+saw(1000, many, 99) == 6720
+[[sol]]
+#include <limits.h>
+#include <stdlib.h>
+
+static int rising(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+
+int saw(int length, const int cuts[], int n) {
+    int p[102], best[102][102] = {0};                 // best[i][j]: the piece from p[i] to p[j]
+    p[0] = 0;
+    p[1] = length;
+    for (int i = 0; i < n; i++) p[i + 2] = cuts[i];
+    qsort(p, n + 2, sizeof p[0], rising);
+    for (int gap = 2; gap < n + 2; gap++) {
+        for (int i = 0; i + gap < n + 2; i++) {
+            int j = i + gap, least = INT_MAX;
+            for (int k = i + 1; k < j; k++) if (best[i][k] + best[k][j] < least) least = best[i][k] + best[k][j];
+            best[i][j] = p[j] - p[i] + least;
+        }
+    }
+    return best[0][n + 1];
+}
+---
+This time it's the *first* cut that separates the two sides: after it, the two pieces have nothing to do with each other. What counts is always independence. By the way: read backwards, it's joining of ropes, where only neighbours may be joined.
+[[/try]]
+
+[[ex Challenge]]The longest palindrome that one gets from a text by *deleting* letters: for "character" it's "carac", 5 letters. Set up the recurrence. Which known problem is it equal to?[[sol]]State: L(i, j) for the piece from i to j. If the first and last letters are equal, both belong to it: L(i, j) = 2 + L(i + 1, j − 1). Otherwise, at least one of them has to go: the larger one of L(i + 1, j) and L(i, j − 1). L(i, i) = 1. O(n²). The same number comes out if you calculate the longest common subsequence of the text and its *reversal*.[[/ex]]
+
+[[sum: The state is a range, and short ranges are calculated first | Look for the cut after which both sides are independent | If "first" doesn't work, ask for the last one | With two players, the value is mine minus the best of the other]]
+=== dp-over-sets | Sets as states | When the order doesn't matter any more | 0 | grid | after:dp-over-ranges
+Ten workers, ten tasks, and each does each task at a different price. There are 10! = 3.6 million assignments, and with 20 already 2.4 quintillion. But does it matter *who* did the first five tasks in which order? For the rest, only one thing counts: who's still free.
+
+[[goals: Store a set in the bits of a number | Solve assignment and round trip in O(2ⁿ · n) and O(2ⁿ · n²) | Judge for which n it's feasible]]
+
+## A set is a number
+Bit i is 1 if worker i has been used. Then there are only 2ⁿ states instead of n! orders. The operations are single instructions. Adding worker i is the OR of s and `1 << i`, and the others are:
+
+| Question | Code
+| Is i in the set? | `s >> i & 1`
+| Remove i | `s & ~(1 << i)`
+| How many are in it? | {{`__builtin_popcount(s)` ^ `s.bit_count()`}}
+
+State: the set s of workers who already have a task. The number of elements tells which task is next. Since adding makes the number larger, it's enough to go through s from 0 upwards: everything that's needed is ready.
+
+[[run The cheapest assignment]]
+price = [[9, 2, 7, 8],                       # price[worker][task]
+         [6, 4, 3, 7],
+         [5, 8, 1, 8],
+         [7, 6, 9, 4]]
+n = len(price)
+
+best = [float("inf")] * 2 ** n
+best[0] = 0
+for s in range(2 ** n):
+    task = s.bit_count()
+    for w in range(n):
+        if not s >> w & 1:                   # worker w is still free
+            new = s | 1 << w
+            best[new] = min(best[new], best[s] + price[w][task])
+print("cheapest:", best[-1], " states:", 2 ** n)
+[[C]]
+#include <stdio.h>
+
+enum { N = 4 };
+
+int main(void) {
+    int price[N][N] = {{9, 2, 7, 8}, {6, 4, 3, 7}, {5, 8, 1, 8}, {7, 6, 9, 4}};      // price[worker][task]
+    int best[1 << N];
+    for (int s = 1; s < 1 << N; s++) best[s] = 1000000;
+    best[0] = 0;
+    for (int s = 0; s < 1 << N; s++) {
+        int task = __builtin_popcount(s);
+        for (int w = 0; w < N; w++) {
+            if (s >> w & 1) continue;        // worker w isn't free any more
+            int new = s | 1 << w, c = best[s] + price[w][task];
+            if (c < best[new]) best[new] = c;
+        }
+    }
+    printf("cheapest: %d  states: %d\n", best[(1 << N) - 1], 1 << N);
+    return 0;
+}
+[[/run]]
+
+[[check: 20 workers. Roughly how many steps does this take? || 400 | *20 million | 2.4 quintillion || 2²⁰ is a million states, with up to 20 workers each.]]
+
+## The round trip: Held and Karp
+A travelling salesman visits n cities and returns. For the rest of the trip, two things count: *which* cities have been visited, and *where* he is now. So the state is (set, last city): 2ⁿ · n states with n decisions each. In 1962, Michael Held and Richard Karp got from n! to 2ⁿ · n² this way. To this day, nobody has found an exact method with a provably better base than 2.
+
+[[run The shortest round trip]]
+from math import dist, inf
+
+cities = [(0, 0), (1, 5), (5, 2), (6, 6), (8, 3), (2, 2), (7, 0), (3, 7)]
+n = len(cities)
+d = [[dist(a, b) for b in cities] for a in cities]
+
+best = [[inf] * n for _ in range(2 ** n)]           # best[s][i]: start at 0, visit s, end at i
+best[1][0] = 0
+for s in range(1, 2 ** n, 2):                       # city 0 is always in it
+    for i in range(n):
+        if best[s][i] < inf:
+            for j in range(n):
+                if not s >> j & 1:
+                    new = s | 1 << j
+                    best[new][j] = min(best[new][j], best[s][i] + d[i][j])
+
+full = 2 ** n - 1
+length, last = min((best[full][i] + d[i][0], i) for i in range(1, n))
+tour, s, i = [], full, last
+while i:                                            # walk back
+    tour.append(i)
+    s, i = s & ~(1 << i), min((best[s & ~(1 << i)][k] + d[k][i], k) for k in range(n))[1]
+print(f"{length:.2f}", [0] + tour[::-1] + [0])
+[[C]]
+#include <math.h>
+#include <stdio.h>
+
+enum { N = 8 };
+
+int main(void) {
+    double x[N] = {0, 1, 5, 6, 8, 2, 7, 3}, y[N] = {0, 5, 2, 6, 3, 2, 0, 7};
+    static double best[1 << N][N];                          // best[s][i]: start at 0, visit s, end at i
+    static int from[1 << N][N];
+    for (int s = 0; s < 1 << N; s++) for (int i = 0; i < N; i++) best[s][i] = INFINITY;
+    best[1][0] = 0;
+    for (int s = 1; s < 1 << N; s += 2) {                   // city 0 is always in it
+        for (int i = 0; i < N; i++) {
+            if (best[s][i] == INFINITY) continue;
+            for (int j = 0; j < N; j++) {
+                if (s >> j & 1) continue;
+                int new = s | 1 << j;
+                double c = best[s][i] + hypot(x[i] - x[j], y[i] - y[j]);
+                if (c < best[new][j]) {
+                    best[new][j] = c;
+                    from[new][j] = i;
+                }
+            }
+        }
+    }
+    int full = (1 << N) - 1, last = 1;
+    double length = INFINITY;
+    for (int i = 1; i < N; i++) {
+        double c = best[full][i] + hypot(x[i], y[i]);
+        if (c < length) {
+            length = c;
+            last = i;
+        }
+    }
+    printf("%.2f: 0", length);
+    for (int s = full, i = last; i != 0;) {                 // walk back (this shows the tour in reverse)
+        printf(" %d", i);
+        int before = from[s][i];
+        s &= ~(1 << i);
+        i = before;
+    }
+    printf(" 0\n");
+    return 0;
+}
+[[/run]]
+
+## How far does it go?
+| n | n! | 2ⁿ · n² | Time for the second one
+| 10 | 3.6 million | 100,000 | at once
+| 15 | 1.3 trillion | 7 million | a moment
+| 20 | 2.4 quintillion | 420 million | a second in C
+| 25 | | 21 billion | a minute, but 6 GB of memory
+| 30 | | 1 trillion | memory: 250 GB
+
+With this method, memory is the limit sooner than time.
+
+[[deep All subsets of a subset, and why it's 3ⁿ]]
+Some problems ask: split the set s into two groups, in all possible ways. All parts of s are found with a fine little loop:
+
+[[run Walk through all parts]]
+s, part = 0b10110, 0b10110
+while part:
+    print(f"{part:05b} + {s ^ part:05b}")
+    part = (part - 1) & s                   # the next smaller part
+[[C]]
+#include <stdio.h>
+
+void bits(int x) { for (int b = 4; b >= 0; b--) printf("%d", x >> b & 1); }
+
+int main(void) {
+    int s = 22;                             // 10110 in binary
+    for (int part = s; part > 0; part = (part - 1) & s) {      // the next smaller part
+        bits(part);
+        printf(" + ");
+        bits(s ^ part);
+        printf("\n");
+    }
+    return 0;
+}
+[[/run]]
+
+If you do this for *every* set s, the total isn't 4ⁿ, but only 3ⁿ. Why? For each element there are three possibilities: not in s at all, in the first part, or in the second part.
+[[/deep]]
+
+## Exercises
+[[try Core | As few trips as possible]]
+Parcels with the given weights are to be taken up in a lift that carries `limit` kilos. Write `trips(weights, limit)`: the smallest number of trips (each parcel fits on its own). State: the set of parcels that are already upstairs. Value: the pair (number of trips, load of the last one), and smaller is better.
+[[start]]
+def trips(weights, limit):
+    return len(weights)
+[[tests]]
+trips([4, 8, 1, 4, 2, 1], 10) == 2
+trips([5, 5, 5], 9) == 3
+trips([2, 3, 3, 3, 4, 5], 10) == 2
+trips([], 5) == 0
+trips([7, 6, 5, 5, 4, 3], 15) == 2
+trips([6, 6, 4, 4, 4, 3, 3], 15) == 2
+[[sol]]
+def trips(weights, limit):
+    n = len(weights)
+    best = [(0, limit)] + [(n + 1, 0)] * (2 ** n - 1)        # at the start, the "last lift" is full
+    for s in range(1, 2 ** n):
+        for i in range(n):
+            if s >> i & 1:                                   # parcel i is the last one that was loaded
+                count, load = best[s ^ 1 << i]
+                if load + weights[i] <= limit:
+                    new = (count, load + weights[i])
+                else:
+                    new = (count + 1, weights[i])
+                best[s] = min(best[s], new)
+    return best[-1][0]
+---
+Why may one forget all pairs except the smallest? With the same number of trips, less load in the last one is never a disadvantage. And one trip less is always better, as a new trip has room for any single parcel. Such an argument belongs to *every* state in which you throw something away.
+[[C]]
+n parcels (at most 12) with the given weights are to be taken up in a lift that carries `limit` kilos. Write `trips(weights, n, limit)`: the smallest number of trips (each parcel fits on its own). State: the set of parcels that are already upstairs. Value: the number of trips and the load of the last one, and smaller is better. Tip: the single number `trips * 1000 + load` can be compared directly (limit < 1,000).
+[[start]]
+int trips(const int weights[], int n, int limit) {
+    return n;
+}
+[[tests]]
+trips((int[]){4, 8, 1, 4, 2, 1}, 6, 10) == 2
+trips((int[]){5, 5, 5}, 3, 9) == 3
+trips((int[]){2, 3, 3, 3, 4, 5}, 6, 10) == 2
+trips(NULL, 0, 5) == 0
+trips((int[]){7, 6, 5, 5, 4, 3}, 6, 15) == 2
+trips((int[]){6, 6, 4, 4, 4, 3, 3}, 7, 15) == 2
+[[sol]]
+int trips(const int weights[], int n, int limit) {
+    static int best[1 << 12];                                // trips * 1000 + load of the last one
+    best[0] = limit;                                         // at the start, the "last lift" is full
+    for (int s = 1; s < 1 << n; s++) {
+        best[s] = 1000000;
+        for (int i = 0; i < n; i++) {
+            if (!(s >> i & 1)) continue;                     // parcel i is the last one that was loaded
+            int before = best[s ^ 1 << i], load = before % 1000 + weights[i];
+            int new = load <= limit ? before + weights[i] : (before / 1000 + 1) * 1000 + weights[i];
+            if (new < best[s]) best[s] = new;
+        }
+    }
+    return best[(1 << n) - 1] / 1000;
+}
+---
+Why may one forget all pairs except the smallest? With the same number of trips, less load in the last one is never a disadvantage. And one trip less is always better, as a new trip has room for any single parcel. Such an argument belongs to *every* state in which you throw something away.
+[[/try]]
+
+[[ex Challenge]]Floor tiles of 1 × 2 are to cover a floor of 4 × n completely. In how many ways? Trying won't get you far for n = 100. What's the state?[[sol]]Go from column to column. For the rest, it only matters which of the 4 cells in the next column are already covered by tiles that stick out from the left: a set of 4 elements, so 16 states per column. From each state, try all ways to fill the present column (upright tiles cover two free cells above each other, and lying ones stick out into the next column). This gives a fixed table "from set s to set t in so many ways", a 16 × 16 matrix. So for n = 100 it's 100 · 256 steps, and with fast powers of the matrix only log n multiplications. This kind of DP along an edge is called a *profile*. Physicists count arrangements in crystals with it.[[/ex]]
+
+[[read: Michael Held, Richard Karp: *A Dynamic Programming Approach to Sequencing Problems*, 1962]]
+
+[[sum: A set is a number, and its bits are the elements | If only "which ones" matters and not the order, n! becomes 2ⁿ | Round trip: the state is set and last city, 2ⁿ · n² steps | It goes up to about n = 20 to 25, and memory is the limit]]
+=== checkpoint-5
+What makes a good state in a DP? || As much information as possible | *Everything that matters for the rest, and nothing more | Always two numbers | The path so far || Two pasts with the same future belong to the same state.
+In the knapsack with a single row, you go through the weights from large to small. Why? || It's faster | *So that each item is taken at most once | To save memory | It doesn't matter || The other direction allows any number of each item.
+For the balloons, one asks which one bursts last, because || it's the largest | *then its neighbours are known and the two sides are independent | it's the quickest | the first one is unknown || The cut must separate the parts from each other.
+Which order is right for a table over ranges? || By i rising | *Short ranges before long ones | At random | Long ones first || Each range needs the shorter ones inside it.
+The exact round trip after Held and Karp costs || n! | *2ⁿ · n² | n³ | 2ⁿ || Set and last city, with n ways to go on.
+Why do 3ⁿ steps suffice for "all subsets of all sets"? || It's only an estimate | *Each element has three possibilities: not in s, in the first part, or in the second | Because of the cache | There are three loops || Instead of 2ⁿ · 2ⁿ = 4ⁿ.

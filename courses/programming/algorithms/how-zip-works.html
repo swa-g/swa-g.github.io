@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How ZIP works, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Repetitions, then bits.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/how-zip-works.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="how-zip-works">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="greedy-choice" class=""></i><i data-stop="stable-matching" class="opt"></i><i data-stop="huffman" class=""></i><i data-stop="how-zip-works" class="now opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/huffman.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/checkpoint-4.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 4: Greedy algorithms<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>How ZIP works</h1>
+<p class="lead">Huffman uses the fact that some letters are more frequent than others. But in "the cat, the dog, the bird", it doesn't notice that "the " occurs again and again. Abraham Lempel and Jacob Ziv had the idea for this in 1977. Together, the two are inside ZIP, PNG, and a large part of the web.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Replace repetitions with references</li><li>Unpack, even when a reference overlaps itself</li><li>Explain why not everything can be compressed</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#point-back">Point back</a></li><li><a href="#then-huffman">Then Huffman</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="point-back">Point back</h2>
+<p>Walk through the text. If the next letters have occurred before, write a <b>reference</b> instead: "go back d letters and copy n". Otherwise write the letter itself. ZIP looks back up to 32,768 letters, and copies between 3 and 258.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Compress and restore</h3><div class="l-c"><div class="py" data-lang="c" data-key="how-zip-works-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct { int far, length; char letter; } Part;       // far = 0: a letter\n\nint compress(const char *text, Part out[]) {\n    int n = strlen(text), k = 0;\n    for (int i = 0; i < n;) {\n        int best = 0, far = 0;\n        for (int j = 0; j < i; j++) {\n            int m = 0;\n            while (i + m < n && text[j + m] == text[i + m]) m++;      // may run past i: overlapping\n            if (m > best) {\n                best = m;\n                far = i - j;\n            }\n        }\n        if (best >= 3) {\n            out[k++] = (Part){far, best, 0};\n            i += best;\n        } else {\n            out[k++] = (Part){0, 1, text[i++]};\n        }\n    }\n    return k;\n}\n\nvoid restore(const Part p[], int k, char *text) {\n    int n = 0;\n    for (int i = 0; i < k; i++) {\n        if (p[i].far == 0) text[n++] = p[i].letter;\n        else for (int m = 0; m < p[i].length; m++, n++) text[n] = text[n - p[i].far];      // one letter at a time!\n    }\n    text[n] = '\\0';\n}\n\nint main(void) {\n    const char *texts[] = {\"the cat, the dog, the bird\", \"aaaaaaaaaaaa\", \"blah blah blah!\"};\n    for (int t = 0; t < 3; t++) {\n        Part p[100];\n        char back[100];\n        int k = compress(texts[t], p);\n        for (int i = 0; i < k; i++) {\n            if (p[i].far > 0) printf(\"(%d, %d)\", p[i].far, p[i].length);\n            else printf(\"%c\", p[i].letter);\n        }\n        restore(p, k, back);\n        printf(\"   %s\\n\", strcmp(back, texts[t]) == 0 ? \"ok\" : \"WRONG\");\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { int far, length; char letter; } Part;       // far = 0: a letter
+
+int compress(const char *text, Part out[]) {
+    int n = strlen(text), k = 0;
+    for (int i = 0; i &lt; n;) {
+        int best = 0, far = 0;
+        for (int j = 0; j &lt; i; j++) {
+            int m = 0;
+            while (i + m &lt; n &amp;&amp; text[j + m] == text[i + m]) m++;      // may run past i: overlapping
+            if (m &gt; best) {
+                best = m;
+                far = i - j;
+            }
+        }
+        if (best &gt;= 3) {
+            out[k++] = (Part){far, best, 0};
+            i += best;
+        } else {
+            out[k++] = (Part){0, 1, text[i++]};
+        }
+    }
+    return k;
+}
+
+void restore(const Part p[], int k, char *text) {
+    int n = 0;
+    for (int i = 0; i &lt; k; i++) {
+        if (p[i].far == 0) text[n++] = p[i].letter;
+        else for (int m = 0; m &lt; p[i].length; m++, n++) text[n] = text[n - p[i].far];      // one letter at a time!
+    }
+    text[n] = &#x27;\0&#x27;;
+}
+
+int main(void) {
+    const char *texts[] = {&quot;the cat, the dog, the bird&quot;, &quot;aaaaaaaaaaaa&quot;, &quot;blah blah blah!&quot;};
+    for (int t = 0; t &lt; 3; t++) {
+        Part p[100];
+        char back[100];
+        int k = compress(texts[t], p);
+        for (int i = 0; i &lt; k; i++) {
+            if (p[i].far &gt; 0) printf(&quot;(%d, %d)&quot;, p[i].far, p[i].length);
+            else printf(&quot;%c&quot;, p[i].letter);
+        }
+        restore(p, k, back);
+        printf(&quot;   %s\n&quot;, strcmp(back, texts[t]) == 0 ? &quot;ok&quot; : &quot;WRONG&quot;);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="how-zip-works-1"><script type="application/json">{"code": "def compress(text, window=1000):\n    out, i = [], 0\n    while i < len(text):\n        best, far = 0, 0\n        for j in range(max(0, i - window), i):\n            n = 0\n            while i + n < len(text) and text[j + n] == text[i + n]:      # may run past i: overlapping\n                n += 1\n            if n > best:\n                best, far = n, i - j\n        if best >= 3:\n            out.append((far, best))\n            i += best\n        else:\n            out.append(text[i])\n            i += 1\n    return out\n\ndef restore(parts):\n    text = []\n    for p in parts:\n        if isinstance(p, str):\n            text.append(p)\n        else:\n            for _ in range(p[1]):\n                text.append(text[-p[0]])           # one letter at a time!\n    return \"\".join(text)\n\nfor t in [\"the cat, the dog, the bird\", \"aaaaaaaaaaaa\", \"blah blah blah!\"]:\n    parts = compress(t)\n    print(\"\".join(map(str, parts)), restore(parts) == t)"}</script><noscript><pre>def compress(text, window=1000):
+    out, i = [], 0
+    while i &lt; len(text):
+        best, far = 0, 0
+        for j in range(max(0, i - window), i):
+            n = 0
+            while i + n &lt; len(text) and text[j + n] == text[i + n]:      # may run past i: overlapping
+                n += 1
+            if n &gt; best:
+                best, far = n, i - j
+        if best &gt;= 3:
+            out.append((far, best))
+            i += best
+        else:
+            out.append(text[i])
+            i += 1
+    return out
+
+def restore(parts):
+    text = []
+    for p in parts:
+        if isinstance(p, str):
+            text.append(p)
+        else:
+            for _ in range(p[1]):
+                text.append(text[-p[0]])           # one letter at a time!
+    return &quot;&quot;.join(text)
+
+for t in [&quot;the cat, the dog, the bird&quot;, &quot;aaaaaaaaaaaa&quot;, &quot;blah blah blah!&quot;]:
+    parts = compress(t)
+    print(&quot;&quot;.join(map(str, parts)), restore(parts) == t)</pre></noscript></div></div></div>
+<p>Look at the twelve a's: one letter, and then "back 1, copy 11". The copy uses letters that it's only just creating. That's allowed, if you copy one at a time. So one rule covers repetitions of any kind. <span class="l-c"><code>memcpy</code> would be wrong here, as the areas overlap</span><span class="l-py">A slice would be wrong here, as most of it doesn't exist yet</span>.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What does "ab" followed by the reference (2, 5) give?</p><div class="opts"><button type="button">abab</button><button type="button">abababa</button><button type="button">abaaaaa</button></div><p class="why" aria-live="polite" hidden>Back 2, copy 5: a, b, a, b, a. Together with the "ab" that's seven letters.</p></div>
+<h2 id="then-huffman">Then Huffman</h2>
+<p>The result is a mixture of letters, lengths and distances, and some of them are more frequent than others. So Huffman is applied to it afterwards, with canonical codes, and with a new table for each block. This combination is called <b>DEFLATE</b> (Phil Katz, around 1990). gzip, ZIP and PNG all use it.</p>
+<p>Our search for the longest match compares everything with everything. Real programs put the next three letters into a hash table which leads to all earlier places with the same beginning. The levels 1 to 9 of gzip mainly decide how hard it looks for a better match.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Not everything can be smaller</span></summary><div><p>Is there a program that makes <i>every</i> file smaller? No, and the proof is just counting. There are 2ⁿ files with n bits. There are only 2ⁿ − 1 files that are shorter. So two different files would have to become the same one, and one of them couldn't be restored.</p>
+<p>So each method that makes some files smaller makes others larger. We're only lucky that the files that interest us (texts, pictures, programs) are full of patterns. Random data and files that are already compressed can't be reduced any more. And encrypt only <i>after</i> compressing: good encryption looks like chance.</p>
+<p>How small can a particular file become at best? The length of the shortest program that prints it is called its <b>Kolmogorov complexity</b>. A million digits of π look random, but a program of a few hundred letters prints them. And a famous result says: this number can't be calculated by any program.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Sort to compress: Burrows and Wheeler</span></summary><div><p>bzip2 begins quite differently. It sorts all rotations of the text, and writes down their last letters. For English text, the same letters then stand in groups: before "he " there's nearly always a "t". Groups are easy to compress. And the amazing thing is that one can get the original back from this muddle.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The transform, there and back</h3><div class="l-c"><div class="py" data-lang="c" data-key="how-zip-works-c-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic char text[200];\nstatic int n;\n\nint rotation(const void *a, const void *b) {\n    int i = *(const int *)a, j = *(const int *)b;\n    for (int k = 0; k < n; k++) {\n        int d = text[(i + k) % n] - text[(j + k) % n];\n        if (d != 0) return d;\n    }\n    return 0;\n}\n\nint main(void) {\n    int order[200], start[257] = {0};\n    char last[200], out[200];\n    strcpy(text, \"she sells sea shells by the sea shore\");\n    n = strlen(text) + 1;                                         // the final '\\0' is a fine end mark\n    for (int i = 0; i < n; i++) order[i] = i;\n    qsort(order, n, sizeof order[0], rotation);\n    for (int i = 0; i < n; i++) {\n        last[i] = text[(order[i] + n - 1) % n];\n        putchar(last[i] == '\\0' ? '$' : last[i]);\n    }\n    printf(\"\\n\");\n\n    for (int i = 0; i < n; i++) start[last[i] + 1]++;             // back: sort the letters, stably\n    for (int c = 0; c < 256; c++) start[c + 1] += start[c];\n    for (int i = 0; i < n; i++) order[start[(int)last[i]]++] = i;\n    for (int k = 0, i = order[0]; k < n; k++) {\n        i = order[i];\n        out[k] = last[i];\n    }\n    printf(\"%s\\n\", out);\n    return 0;\n}", "steps": "191e397f618200f4"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+static char text[200];
+static int n;
+
+int rotation(const void *a, const void *b) {
+    int i = *(const int *)a, j = *(const int *)b;
+    for (int k = 0; k &lt; n; k++) {
+        int d = text[(i + k) % n] - text[(j + k) % n];
+        if (d != 0) return d;
+    }
+    return 0;
+}
+
+int main(void) {
+    int order[200], start[257] = {0};
+    char last[200], out[200];
+    strcpy(text, &quot;she sells sea shells by the sea shore&quot;);
+    n = strlen(text) + 1;                                         // the final &#x27;\0&#x27; is a fine end mark
+    for (int i = 0; i &lt; n; i++) order[i] = i;
+    qsort(order, n, sizeof order[0], rotation);
+    for (int i = 0; i &lt; n; i++) {
+        last[i] = text[(order[i] + n - 1) % n];
+        putchar(last[i] == &#x27;\0&#x27; ? &#x27;$&#x27; : last[i]);
+    }
+    printf(&quot;\n&quot;);
+
+    for (int i = 0; i &lt; n; i++) start[last[i] + 1]++;             // back: sort the letters, stably
+    for (int c = 0; c &lt; 256; c++) start[c + 1] += start[c];
+    for (int i = 0; i &lt; n; i++) order[start[(int)last[i]]++] = i;
+    for (int k = 0, i = order[0]; k &lt; n; k++) {
+        i = order[i];
+        out[k] = last[i];
+    }
+    printf(&quot;%s\n&quot;, out);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="how-zip-works-2"><script type="application/json">{"code": "def forward(text):\n    text += \"$\"                                          # an end mark, which counts as the smallest\n    key = lambda t: [-1 if c == \"$\" else ord(c) for c in t]\n    rotations = sorted((text[i:] + text[:i] for i in range(len(text))), key=key)\n    return \"\".join(r[-1] for r in rotations)\n\ndef back(last):\n    key = lambda i: -1 if last[i] == \"$\" else ord(last[i])\n    order = sorted(range(len(last)), key=key)            # stable: the same letters keep their order\n    i, out = order[0], []\n    for _ in range(len(last) - 1):\n        i = order[i]\n        out.append(last[i])\n    return \"\".join(out)\n\nt = \"she sells sea shells by the sea shore\"\nprint(forward(t))\nprint(back(forward(t)))"}</script><noscript><pre>def forward(text):
+    text += &quot;$&quot;                                          # an end mark, which counts as the smallest
+    key = lambda t: [-1 if c == &quot;$&quot; else ord(c) for c in t]
+    rotations = sorted((text[i:] + text[:i] for i in range(len(text))), key=key)
+    return &quot;&quot;.join(r[-1] for r in rotations)
+
+def back(last):
+    key = lambda i: -1 if last[i] == &quot;$&quot; else ord(last[i])
+    order = sorted(range(len(last)), key=key)            # stable: the same letters keep their order
+    i, out = order[0], []
+    for _ in range(len(last) - 1):
+        i = order[i]
+        out.append(last[i])
+    return &quot;&quot;.join(out)
+
+t = &quot;she sells sea shells by the sea shore&quot;
+print(forward(t))
+print(back(forward(t)))</pre></noscript></div></div></div>
+<p>The same transform is the basis of programs that find billions of short pieces in the human genome.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Count runs</h3><div class="l-c"><p>The simplest compression of all: <i>run-length encoding</i>. "aaabcc" becomes "3ab2c": a number is written only from two on. Write <code>pack(text, out)</code> and <code>unpack(packed, out)</code>. The text contains no digits.</p></div><div class="l-py"><p>The simplest compression of all: <i>run-length encoding</i>. "aaabcc" becomes "3ab2c": a number is written only from two on. Write <code>pack(text)</code> and <code>unpack(packed)</code>. The text contains no digits.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="how-zip-works-c-3"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdio.h>\n#include <string.h>\n\nvoid pack(const char *text, char *out) {\n    strcpy(out, text);\n}\n\nvoid unpack(const char *packed, char *out) {\n    strcpy(out, packed);\n}", "tests": "do: char o[100], b[100]; pack(\"aaabcc\", o);\no == \"3ab2c\"\ndo: pack(\"aaaaaaaaaaaa\", o);\no == \"12a\"\ndo: unpack(\"12ab\", o);\no == \"aaaaaaaaaaaab\"\ndo: pack(\"  hello!!!  \", o); unpack(o, b);\no == \"2 he2lo3!2 \"\nb == \"  hello!!!  \"\ndo: pack(\"\", o);\no == \"\""}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+void pack(const char *text, char *out) {
+    strcpy(out, text);
+}
+
+void unpack(const char *packed, char *out) {
+    strcpy(out, packed);
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="how-zip-works-3"><script type="application/json">{"code": "def pack(text):\n    return text\n\ndef unpack(packed):\n    return packed", "tests": "pack(\"aaabcc\") == \"3ab2c\"\npack(\"\") == \"\"\npack(\"a\" * 12) == \"12a\"\nunpack(\"3ab2c\") == \"aaabcc\"\nunpack(\"12a\") == \"a\" * 12\nunpack(pack(\"  hello!!!  \")) == \"  hello!!!  \"\npack(\"abc\") == \"abc\""}</script><noscript><pre>def pack(text):
+    return text
+
+def unpack(packed):
+    return packed</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+void pack(const char *text, char *out) {
+    while (*text != '\0') {
+        int n = 1;
+        while (text[n] == *text) n++;
+        if (n &gt; 1) out += sprintf(out, "%d", n);
+        *out++ = *text;
+        text += n;
+    }
+    *out = '\0';
+}
+
+void unpack(const char *packed, char *out) {
+    int n = 0;
+    for (; *packed != '\0'; packed++) {
+        if (isdigit((unsigned char)*packed)) {
+            n = 10 * n + (*packed - '0');
+        } else {
+            do *out++ = *packed; while (--n &gt; 0);
+            n = 0;
+        }
+    }
+    *out = '\0';
+}</pre><p>Fax machines worked with runs of white and black dots like this, and with Huffman codes for their lengths. For ordinary text it gains next to nothing.</p></div><div class="l-py"><pre class="pycode" data-lang="">from itertools import groupby
+
+def pack(text):
+    out = []
+    for c, group in groupby(text):
+        n = len(list(group))
+        out.append((str(n) if n &gt; 1 else "") + c)
+    return "".join(out)
+
+def unpack(packed):
+    out, n = [], 0
+    for c in packed:
+        if c.isdigit():
+            n = 10 * n + int(c)
+        else:
+            out.append(c * (n or 1))
+            n = 0
+    return "".join(out)</pre><p>Fax machines worked with runs of white and black dots like this, and with Huffman codes for their lengths. For ordinary text it gains next to nothing.</p></div></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>Which of these files can be made much smaller with ZIP, and why: a) a program log of 100 MB, b) a folder of JPEG photos, c) a screenshot stored without compression, d) an encrypted backup, e) the same photo stored 100 times uncompressed, with 5 MB each?<details><summary>Show solution</summary><div>a) Very much, often to a tenth: the same words in every line. b) Hardly: JPEG already contains Huffman codes. c) Very much: large areas of the same colour. d) Not at all: it looks like chance. e) Less than you'd hope! ZIP looks back only 32 KB, but the previous copy is 5 MB away. Newer methods such as zstd or xz can have windows of many megabytes, and would reduce it to about a hundredth.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Jacob Ziv, Abraham Lempel: <i>A Universal Algorithm for Sequential Data Compression</i>, 1977</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Repetitions become references: back d, copy n</li><li>References may overlap themselves, so copy letter by letter</li><li>DEFLATE is references plus Huffman codes</li><li>By counting alone: no method can make all files smaller</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/huffman.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Huffman codes</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/checkpoint-4.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>

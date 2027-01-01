@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Improve step by step, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Hill climbing and annealing.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/local-search.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="local-search">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="backtracking" class=""></i><i data-stop="branch-and-bound" class="opt"></i><i data-stop="hard-problems" class=""></i><i data-stop="reductions" class="opt"></i><i data-stop="local-search" class="now opt"></i><i data-stop="randomness" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/reductions.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/randomness.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Trying, and the limits<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Improve step by step</h1>
+<p class="lead">Most real optimisation problems are hard, and large. Then there's an approach that nearly always gives something useful: begin with any solution, and change it a little, again and again. The art is not to get stuck on the first hill.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Choose a neighbourhood and calculate changes quickly</li><li>Escape from local optima with simulated annealing</li><li>Measure and compare heuristics fairly</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#hills-in-the-fog">Hills in the fog</a></li><li><a href="#simulated-annealing">Simulated annealing</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="hills-in-the-fog">Hills in the fog</h2>
+<p>You're standing in thick fog in the mountains, and want to get to the top. You can only feel in which direction it goes up. Always go up, and you'll reach <i>a</i> summit. Probably not the highest one. That's called a <b>local optimum</b>.</p>
+<p>Three things have to be decided:</p>
+<ol class="steps"><li><b>The neighbourhood.</b> What's a small change? For a round trip: turn round a section (2-opt). For a timetable: move one course.</li><li><b>The change in value, quickly.</b> Turning round a section replaces only two edges. So don't calculate the whole length anew, but only the difference: O(1) instead of O(n).</li><li><b>What to do when nothing gets better any more.</b></li></ol>
+<h2 id="simulated-annealing">Simulated annealing</h2>
+<p>When metal cools down slowly, its atoms find a better order than when it's quenched. The idea from 1983 (Kirkpatrick, Gelatt, Vecchi): also accept <i>worse</i> solutions, with a probability that gets smaller over time:</p>
+<p>accept if better, otherwise with the probability e^(−Δ/T)</p>
+<p>Δ is the deterioration, T the "temperature". At the beginning, T is high, and it goes up and down almost at will. At the end, T is near 0, and only improvements count.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Hill climbing against annealing</h3><div class="l-c"><div class="py" data-lang="c" data-key="local-search-c-1"><script type="application/json">{"code": "#include <math.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nenum { N = 40 };\ndouble d[N][N];\n\ndouble chance(void) { return rand() / (RAND_MAX + 1.0); }\n\ndouble search(int steps, double hot) {\n    int tour[N];\n    double now = 0;\n    for (int i = 0; i < N; i++) tour[i] = i;\n    for (int i = N - 1; i > 0; i--) {                             // shuffle\n        int j = rand() % (i + 1), t = tour[i];\n        tour[i] = tour[j];\n        tour[j] = t;\n    }\n    for (int i = 0; i < N; i++) now += d[tour[i]][tour[(i + 1) % N]];\n    for (int step = 0; step < steps; step++) {\n        double left = 1 - (double)step / steps, t = hot * left * left + 1e-9;\n        int i = rand() % N, j = rand() % N;\n        if (i > j) {\n            int x = i;\n            i = j;\n            j = x;\n        }\n        int a = tour[(i + N - 1) % N], b = tour[i], c = tour[j], e = tour[(j + 1) % N];\n        if (i == j || a == c) continue;\n        double change = d[a][c] + d[b][e] - d[a][b] - d[c][e];    // only two edges are different\n        if (change >= 0 && chance() >= exp(-change / t)) continue;\n        for (; i < j; i++, j--) {\n            int x = tour[i];\n            tour[i] = tour[j];\n            tour[j] = x;\n        }\n        now += change;\n    }\n    return now;\n}\n\nint main(void) {\n    double x[N], y[N];\n    srand(5);\n    for (int i = 0; i < N; i++) {\n        x[i] = chance();\n        y[i] = chance();\n    }\n    for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) d[i][j] = hypot(x[i] - x[j], y[i] - y[j]);\n    for (int kind = 0; kind < 2; kind++) {\n        printf(\"%-12s\", kind ? \"annealing\" : \"only uphill\");\n        for (int k = 0; k < 5; k++) printf(\" %.3f\", search(400000, kind ? 0.05 : 0));\n        printf(\"\\n\");\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+enum { N = 40 };
+double d[N][N];
+
+double chance(void) { return rand() / (RAND_MAX + 1.0); }
+
+double search(int steps, double hot) {
+    int tour[N];
+    double now = 0;
+    for (int i = 0; i &lt; N; i++) tour[i] = i;
+    for (int i = N - 1; i &gt; 0; i--) {                             // shuffle
+        int j = rand() % (i + 1), t = tour[i];
+        tour[i] = tour[j];
+        tour[j] = t;
+    }
+    for (int i = 0; i &lt; N; i++) now += d[tour[i]][tour[(i + 1) % N]];
+    for (int step = 0; step &lt; steps; step++) {
+        double left = 1 - (double)step / steps, t = hot * left * left + 1e-9;
+        int i = rand() % N, j = rand() % N;
+        if (i &gt; j) {
+            int x = i;
+            i = j;
+            j = x;
+        }
+        int a = tour[(i + N - 1) % N], b = tour[i], c = tour[j], e = tour[(j + 1) % N];
+        if (i == j || a == c) continue;
+        double change = d[a][c] + d[b][e] - d[a][b] - d[c][e];    // only two edges are different
+        if (change &gt;= 0 &amp;&amp; chance() &gt;= exp(-change / t)) continue;
+        for (; i &lt; j; i++, j--) {
+            int x = tour[i];
+            tour[i] = tour[j];
+            tour[j] = x;
+        }
+        now += change;
+    }
+    return now;
+}
+
+int main(void) {
+    double x[N], y[N];
+    srand(5);
+    for (int i = 0; i &lt; N; i++) {
+        x[i] = chance();
+        y[i] = chance();
+    }
+    for (int i = 0; i &lt; N; i++) for (int j = 0; j &lt; N; j++) d[i][j] = hypot(x[i] - x[j], y[i] - y[j]);
+    for (int kind = 0; kind &lt; 2; kind++) {
+        printf(&quot;%-12s&quot;, kind ? &quot;annealing&quot; : &quot;only uphill&quot;);
+        for (int k = 0; k &lt; 5; k++) printf(&quot; %.3f&quot;, search(400000, kind ? 0.05 : 0));
+        printf(&quot;\n&quot;);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="local-search-1"><script type="application/json">{"code": "import random\nfrom math import dist, exp\n\nrandom.seed(5)\nn = 40\nplaces = [(random.random(), random.random()) for _ in range(n)]\nd = [[dist(a, b) for b in places] for a in places]\n\ndef length(tour):\n    return sum(d[tour[i - 1]][tour[i]] for i in range(n))\n\ndef search(steps, hot):\n    tour = list(range(n))\n    random.shuffle(tour)\n    now = length(tour)\n    for step in range(steps):\n        t = hot * (1 - step / steps) ** 2 + 1e-9\n        i, j = sorted(random.sample(range(n), 2))\n        a, b, c, e = tour[i - 1], tour[i], tour[j], tour[(j + 1) % n]\n        if a == c:\n            continue\n        change = d[a][c] + d[b][e] - d[a][b] - d[c][e]            # only two edges are different\n        if change < 0 or random.random() < exp(-change / t):\n            tour[i:j + 1] = tour[i:j + 1][::-1]\n            now += change\n    return now\n\nfor name, hot in ((\"only uphill\", 0), (\"annealing\", 0.05)):\n    results = sorted(search(80_000, hot) for _ in range(5))\n    print(f\"{name:<12}\", \" \".join(f\"{r:.3f}\" for r in results))"}</script><noscript><pre>import random
+from math import dist, exp
+
+random.seed(5)
+n = 40
+places = [(random.random(), random.random()) for _ in range(n)]
+d = [[dist(a, b) for b in places] for a in places]
+
+def length(tour):
+    return sum(d[tour[i - 1]][tour[i]] for i in range(n))
+
+def search(steps, hot):
+    tour = list(range(n))
+    random.shuffle(tour)
+    now = length(tour)
+    for step in range(steps):
+        t = hot * (1 - step / steps) ** 2 + 1e-9
+        i, j = sorted(random.sample(range(n), 2))
+        a, b, c, e = tour[i - 1], tour[i], tour[j], tour[(j + 1) % n]
+        if a == c:
+            continue
+        change = d[a][c] + d[b][e] - d[a][b] - d[c][e]            # only two edges are different
+        if change &lt; 0 or random.random() &lt; exp(-change / t):
+            tour[i:j + 1] = tour[i:j + 1][::-1]
+            now += change
+    return now
+
+for name, hot in ((&quot;only uphill&quot;, 0), (&quot;annealing&quot;, 0.05)):
+    results = sorted(search(80_000, hot) for _ in range(5))
+    print(f&quot;{name:&lt;12}&quot;, &quot; &quot;.join(f&quot;{r:.3f}&quot; for r in results))</pre></noscript></div></div></div>
+<p>The climber ends somewhere else each time, sometimes 10 percent too long. Annealing comes close to the same short tour nearly every time, although it uses the same small changes. The starting temperature has to fit the size of the changes: try 1 and 0.001.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What happens if the temperature stays high all the time?</p><div class="opts"><button type="button">It finds the best solution faster</button><button type="button">It walks about at random, and never settles</button><button type="button">It gets stuck at once</button></div><p class="why" aria-live="polite" hidden>Cooling down is what makes wandering into searching.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Other ways out of the trap</span></summary><div><ul><li><b>Start again.</b> Climb a hundred times from random places, and take the best. Simple, parallel, and a surprisingly good opponent for every refined method.</li><li><b>Kick and climb</b> (<i>iterated local search</i>): change the local optimum strongly in one place, and climb again. For round trips, this is among the best there is (with the Lin-Kernighan neighbourhood).</li><li><b>Tabu search</b>: always take the best neighbour, even if it's worse, but for a while forbid going back.</li><li><b>Large neighbourhoods</b>: tear out a tenth of the solution, and put it back in the <i>best possible</i> way, with an exact method from this course.</li><li><b>Genetic algorithms</b>: a whole population of solutions, which are mutated and crossed. Popular, because the picture is so beautiful. Without a good crossing operator, they're usually worse than annealing.</li></ul></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> How to compare fairly</span></summary><div><p>Heuristics come without a proof. So measurement is all there is, and it's easy to deceive yourself.</p>
+<ol class="steps"><li>Chance is involved: run each method many times, and compare the <i>distributions</i>, not the best single result.</li><li>The same time for everyone, not the same number of steps.</li><li>Compare with the simplest thing there is (random restarts). Many a method from papers doesn't beat it.</li><li>Don't choose the parameters on the same instances on which you measure.</li><li>Use a lower bound if you have one. "3 percent above the bound" says more than "better than before".</li></ol></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The change, and nothing else</h3><div class="l-c"><p>n people, and a table of how much each pair dislikes each other. They sit in a row, and the trouble is the sum over all neighbours. Write <code>change(seats, n, i, j)</code>: by how much does the trouble change if the people at the places i < j <i>swap</i>? In O(1), without calculating the whole sum. Be careful if i and j are neighbours, and at the ends.</p></div><div class="l-py"><p>n people, and an array of how much each pair dislikes each other. They sit in a row, and the trouble is the sum over all neighbours. Write <code>change(seats, trouble, i, j)</code>: by how much does the trouble change if the people at the places i < j <i>swap</i>? In O(1), without calculating the whole sum. Be careful if i and j are neighbours, and at the ends.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="local-search-c-2"><script type="application/json">{"code": "enum { N = 8 };\n\nint trouble(int a, int b) { return a == b ? 0 : (a * b + a + b) % 10; }\n\nint change(const int seats[], int n, int i, int j) {\n    return 0;\n}\n\nint total(const int s[], int n) {\n    int t = 0;\n    for (int k = 0; k + 1 < n; k++) t += trouble(s[k], s[k + 1]);\n    return t;\n}\n\nint right(int i, int j) {                      // a helper for the tests\n    int s[N] = {3, 1, 4, 0, 5, 2, 6, 7}, before = total(s, N), c = change(s, N, i, j), t = s[i];\n    s[i] = s[j];\n    s[j] = t;\n    return c == total(s, N) - before;\n}", "tests": "right(1, 4)\nright(0, 7)\nright(2, 3)\ndo: int all = 1; for (int i = 0; i < 8; i++) for (int j = i + 1; j < 8; j++) all = all && right(i, j);\nall"}</script><noscript><pre>enum { N = 8 };
+
+int trouble(int a, int b) { return a == b ? 0 : (a * b + a + b) % 10; }
+
+int change(const int seats[], int n, int i, int j) {
+    return 0;
+}
+
+int total(const int s[], int n) {
+    int t = 0;
+    for (int k = 0; k + 1 &lt; n; k++) t += trouble(s[k], s[k + 1]);
+    return t;
+}
+
+int right(int i, int j) {                      // a helper for the tests
+    int s[N] = {3, 1, 4, 0, 5, 2, 6, 7}, before = total(s, N), c = change(s, N, i, j), t = s[i];
+    s[i] = s[j];
+    s[j] = t;
+    return c == total(s, N) - before;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="local-search-2"><script type="application/json">{"code": "def total(seats, trouble):\n    return sum(trouble[a][b] for a, b in zip(seats, seats[1:]))\n\ndef change(seats, trouble, i, j):\n    return 0\n\nT = [[(a * b + a + b) % 10 if a != b else 0 for b in range(8)] for a in range(8)]\nS = [3, 1, 4, 0, 5, 2, 6, 7]\ndef right(i, j):\n    new = S[:]\n    new[i], new[j] = new[j], new[i]\n    return change(S, T, i, j) == total(new, T) - total(S, T)", "tests": "right(1, 4) == True\nright(0, 7) == True\nright(2, 3) == True\nall(right(i, j) for i in range(8) for j in range(i + 1, 8)) == True"}</script><noscript><pre>def total(seats, trouble):
+    return sum(trouble[a][b] for a, b in zip(seats, seats[1:]))
+
+def change(seats, trouble, i, j):
+    return 0
+
+T = [[(a * b + a + b) % 10 if a != b else 0 for b in range(8)] for a in range(8)]
+S = [3, 1, 4, 0, 5, 2, 6, 7]
+def right(i, j):
+    new = S[:]
+    new[i], new[j] = new[j], new[i]
+    return change(S, T, i, j) == total(new, T) - total(S, T)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">enum { N = 8 };
+
+int trouble(int a, int b) { return a == b ? 0 : (a * b + a + b) % 10; }
+
+static int who(const int s[], int i, int j, int k) { return k == i ? s[j] : k == j ? s[i] : s[k]; }
+
+int change(const int seats[], int n, int i, int j) {
+    int pairs[] = {i - 1, i, j - 1, j}, c = 0;           // the pairs (k, k + 1) that are affected
+    for (int x = 0; x &lt; 4; x++) {
+        int k = pairs[x];
+        if (k &lt; 0 || k + 1 &gt;= n || (x == 2 &amp;&amp; k == i)) continue;      // neighbours: this pair was counted already
+        c += trouble(who(seats, i, j, k), who(seats, i, j, k + 1)) - trouble(seats[k], seats[k + 1]);
+    }
+    return c;
+}
+
+int total(const int s[], int n) {
+    int t = 0;
+    for (int k = 0; k + 1 &lt; n; k++) t += trouble(s[k], s[k + 1]);
+    return t;
+}
+
+int right(int i, int j) {                      // a helper for the tests
+    int s[N] = {3, 1, 4, 0, 5, 2, 6, 7}, before = total(s, N), c = change(s, N, i, j), t = s[i];
+    s[i] = s[j];
+    s[j] = t;
+    return c == total(s, N) - before;
+}</pre><p>For neighbours, j − 1 is the same pair as i, and may be counted only once. And the test is the most important part. A wrong difference isn't noticed in the program, it just finds bad solutions.</p></div><div class="l-py"><pre class="pycode" data-lang="">def total(seats, trouble):
+    return sum(trouble[a][b] for a, b in zip(seats, seats[1:]))
+
+def change(seats, trouble, i, j):
+    pairs = {k for k in (i - 1, i, j - 1, j) if 0 &lt;= k &lt; len(seats) - 1}      # the pairs (k, k + 1) that are affected
+    def who(k):
+        return seats[j] if k == i else seats[i] if k == j else seats[k]
+    return sum(trouble[who(k)][who(k + 1)] - trouble[seats[k]][seats[k + 1]] for k in pairs)
+
+T = [[(a * b + a + b) % 10 if a != b else 0 for b in range(8)] for a in range(8)]
+S = [3, 1, 4, 0, 5, 2, 6, 7]
+def right(i, j):
+    new = S[:]
+    new[i], new[j] = new[j], new[i]
+    return change(S, T, i, j) == total(new, T) - total(S, T)</pre><p>The set takes care of all the special cases: for neighbours, j − 1 is the same pair as i, and it's counted only once. And the test is the most important part. A wrong difference isn't noticed in the program, it just finds bad solutions.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Design a local search for a school timetable: 30 classes, 50 teachers, 40 hours per week. What's a solution, what's a small change, and how do you deal with the rule "no teacher in two places at once"?<details><summary>Show solution</summary><div>Solution: each lesson (class, teacher, subject) has an hour and a room. Small changes: move one lesson to another hour, or swap two lessons of the same class. The rule isn't forbidden strictly, but <i>punished</i>: each violation costs, say, 1,000 points, a free hour in between 5, and an afternoon 2. Then the search may pass through impossible solutions, which makes it much more mobile. Important for the speed: for each teacher and hour, a counter of how many lessons there are, so that the change in points can be calculated in O(1). Towards the end, raise the punishment until no violation is left.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>Scott Kirkpatrick, Daniel Gelatt, Mario Vecchi: <i>Optimization by Simulated Annealing</i>, 1983</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A neighbourhood, a fast difference, and a way out of local optima</li><li>Annealing accepts deteriorations with e^(−Δ/T), and cools down</li><li>Random restarts are the opponent to beat</li><li>Compare distributions with the same time, not single lucky results</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/reductions.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Prove that it's hard</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/randomness.html"><span>The power of chance</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>

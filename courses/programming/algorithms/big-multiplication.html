@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multiply faster than at school, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Karatsuba and the Fourier trick.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/big-multiplication.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="big-multiplication">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="divide-and-conquer" class=""></i><i data-stop="big-multiplication" class="now opt"></i><i data-stop="quicksort" class=""></i><i data-stop="binary-search-on-the-answer" class=""></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/divide-and-conquer.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/quicksort.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: Divide and conquer<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Multiply faster than at school</h1>
+<p class="lead">At school, you multiply two numbers with n digits by multiplying each digit with each other one: n² steps. In 1960, the great mathematician Andrey Kolmogorov said in a seminar in Moscow that there was surely no better way. Within a week, the 23-year-old student Anatoly Karatsuba came to him with one.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Derive Karatsuba's three multiplications</li><li>Calculate the gain with the tree of calls</li><li>Explain the idea of the fast Fourier transform</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#three-instead-of-four">Three instead of four</a></li><li><a href="#the-fourier-trick">The Fourier trick</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="three-instead-of-four">Three instead of four</h2>
+<p>Split both numbers in the middle: x = a · 10ᵏ + b and y = c · 10ᵏ + d. Then</p>
+<p>x · y = ac · 10²ᵏ + (ad + bc) · 10ᵏ + bd</p>
+<p>That's four multiplications of half the size, and T(n) = 4T(n/2) + n gives n² again. Nothing gained. Karatsuba's idea: we don't need ad and bc separately, only their <i>sum</i>. And</p>
+<p>ad + bc = (a + b)(c + d) − ac − bd</p>
+<p>ac and bd are there already. So one more multiplication is enough, <b>three</b> in all. T(n) = 3T(n/2) + n: the work grows by the factor 1.5 from level to level, and the leaves decide: n^(log₂ 3) = n^1.585.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Karatsuba, and how many digit multiplications it saves</h3><div class="l-c"><div class="py" data-lang="c" data-key="big-multiplication-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\n// A number is an array of n digits, the lowest one first. Here the digits may become\n// larger than 9 for a while; carrying is done at the end. n is a power of two.\nlong count;\n\nvoid multiply(const long *x, const long *y, int n, long *out) {       // out has 2n places\n    if (n == 1) {\n        count++;\n        out[0] = x[0] * y[0];\n        out[1] = 0;\n        return;\n    }\n    int h = n / 2;\n    long *t = malloc(2 * n * sizeof *t), *s1 = t, *s2 = t + h, *m = t + n;\n    if (t == NULL) exit(1);\n    for (int i = 0; i < h; i++) {\n        s1[i] = x[i] + x[i + h];                                      // a + b\n        s2[i] = y[i] + y[i + h];                                      // c + d\n    }\n    multiply(x, y, h, out);                                           // b * d\n    multiply(x + h, y + h, h, out + n);                               // a * c\n    multiply(s1, s2, h, m);\n    for (int i = 0; i < n; i++) m[i] -= out[i] + out[n + i];\n    for (int i = 0; i < n; i++) out[h + i] += m[i];\n    free(t);\n}\n\nint main(void) {\n    long x[4] = {4, 3, 2, 1}, y[4] = {8, 7, 6, 5}, out[8];\n    multiply(x, y, 4, out);\n    for (int i = 0; i < 7; i++) {                                     // carry\n        out[i + 1] += out[i] / 10;\n        out[i] %= 10;\n    }\n    for (int i = 7; i >= 0; i--) printf(\"%ld\", out[i]);\n    printf(\" = 1234 * 5678 = %d\\n\", 1234 * 5678);\n\n    static long a[256], b[256], c[512];\n    for (int n = 16; n <= 256; n *= 4) {\n        for (int i = 0; i < n; i++) {\n            a[i] = i * 7 % 10;\n            b[i] = i * 3 % 10;\n        }\n        count = 0;\n        multiply(a, b, n, c);\n        printf(\"%3d digits: %6ld instead of %d\\n\", n, count, n * n);\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+// A number is an array of n digits, the lowest one first. Here the digits may become
+// larger than 9 for a while; carrying is done at the end. n is a power of two.
+long count;
+
+void multiply(const long *x, const long *y, int n, long *out) {       // out has 2n places
+    if (n == 1) {
+        count++;
+        out[0] = x[0] * y[0];
+        out[1] = 0;
+        return;
+    }
+    int h = n / 2;
+    long *t = malloc(2 * n * sizeof *t), *s1 = t, *s2 = t + h, *m = t + n;
+    if (t == NULL) exit(1);
+    for (int i = 0; i &lt; h; i++) {
+        s1[i] = x[i] + x[i + h];                                      // a + b
+        s2[i] = y[i] + y[i + h];                                      // c + d
+    }
+    multiply(x, y, h, out);                                           // b * d
+    multiply(x + h, y + h, h, out + n);                               // a * c
+    multiply(s1, s2, h, m);
+    for (int i = 0; i &lt; n; i++) m[i] -= out[i] + out[n + i];
+    for (int i = 0; i &lt; n; i++) out[h + i] += m[i];
+    free(t);
+}
+
+int main(void) {
+    long x[4] = {4, 3, 2, 1}, y[4] = {8, 7, 6, 5}, out[8];
+    multiply(x, y, 4, out);
+    for (int i = 0; i &lt; 7; i++) {                                     // carry
+        out[i + 1] += out[i] / 10;
+        out[i] %= 10;
+    }
+    for (int i = 7; i &gt;= 0; i--) printf(&quot;%ld&quot;, out[i]);
+    printf(&quot; = 1234 * 5678 = %d\n&quot;, 1234 * 5678);
+
+    static long a[256], b[256], c[512];
+    for (int n = 16; n &lt;= 256; n *= 4) {
+        for (int i = 0; i &lt; n; i++) {
+            a[i] = i * 7 % 10;
+            b[i] = i * 3 % 10;
+        }
+        count = 0;
+        multiply(a, b, n, c);
+        printf(&quot;%3d digits: %6ld instead of %d\n&quot;, n, count, n * n);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="big-multiplication-1"><script type="application/json">{"code": "import random\n\ncount = 0\n\ndef multiply(x, y):\n    global count\n    if x < 10 or y < 10:\n        count += 1\n        return x * y\n    k = max(len(str(x)), len(str(y))) // 2\n    a, b = divmod(x, 10 ** k)\n    c, d = divmod(y, 10 ** k)\n    ac, bd = multiply(a, c), multiply(b, d)\n    return ac * 10 ** (2 * k) + (multiply(a + b, c + d) - ac - bd) * 10 ** k + bd\n\nprint(multiply(1234, 5678), 1234 * 5678)\nrandom.seed(1)\nfor digits in (16, 64, 256):\n    x, y = (random.randrange(10 ** (digits - 1), 10 ** digits) for _ in range(2))\n    count = 0\n    assert multiply(x, y) == x * y\n    print(f\"{digits:>3} digits: {count:>6} instead of {digits ** 2}\")"}</script><noscript><pre>import random
+
+count = 0
+
+def multiply(x, y):
+    global count
+    if x &lt; 10 or y &lt; 10:
+        count += 1
+        return x * y
+    k = max(len(str(x)), len(str(y))) // 2
+    a, b = divmod(x, 10 ** k)
+    c, d = divmod(y, 10 ** k)
+    ac, bd = multiply(a, c), multiply(b, d)
+    return ac * 10 ** (2 * k) + (multiply(a + b, c + d) - ac - bd) * 10 ** k + bd
+
+print(multiply(1234, 5678), 1234 * 5678)
+random.seed(1)
+for digits in (16, 64, 256):
+    x, y = (random.randrange(10 ** (digits - 1), 10 ** digits) for _ in range(2))
+    count = 0
+    assert multiply(x, y) == x * y
+    print(f&quot;{digits:&gt;3} digits: {count:&gt;6} instead of {digits ** 2}&quot;)</pre></noscript></div></div></div>
+<p><span class="l-c">This version treats numbers as arrays of digits, and lets the digits become larger than 9 in between</span><span class="l-py">Python's own whole numbers use Karatsuba as well, from about 2,000 bits on</span>. For small numbers the school method is faster, as it has less overhead. So real programs switch over below a certain size, as with sorting.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> An algorithm for multiplying matrices has the recurrence T(n) = 7T(n/2) + n². What does it cost?</p><div class="opts"><button type="button">n² log n</button><button type="button">n³</button><button type="button">about n^2.81</button></div><p class="why" aria-live="polite" hidden>The factor 7/4 is larger than 1, so the leaves decide: n^(log₂ 7). Volker Strassen found in 1969 that 7 multiplications of half the size are enough, instead of 8.</p></div>
+<h2 id="the-fourier-trick">The Fourier trick</h2>
+<p>Can it be done even faster? Yes, by looking at it in a completely different way. A number is a polynomial: 1234 = 1·x³ + 2·x² + 3·x + 4 with x = 10. And a polynomial of degree n is determined not only by its n + 1 coefficients, but also by its <i>values</i> at n + 1 points.</p>
+<p>In the form of values, multiplying is trivial: P·Q has the value P(x) · Q(x) at each point. That's only n multiplications! So:</p>
+<ol class="steps"><li>Calculate the values of both polynomials at 2n points.</li><li>Multiply value by value.</li><li>Calculate the coefficients back from the values.</li></ol>
+<p>Steps 1 and 3 normally cost n². But if the points are chosen cleverly, as the 2n-th <i>roots of unity</i> (points on a circle in the complex numbers), divide and conquer is possible: split into even and odd coefficients, P(x) = E(x²) + x · O(x²). The squares of the 2n points are only n different points. So two problems of half the size: T(n) = 2T(n/2) + n, and that's O(n log n). This is the <b>fast Fourier transform</b> (FFT).</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Multiply polynomials with the FFT</h3><div class="l-c"><div class="py" data-lang="c" data-key="big-multiplication-c-2"><script type="application/json">{"code": "#include <math.h>\n#include <stdio.h>\n\ntypedef struct { double re, im; } Complex;\n\nComplex times(Complex a, Complex b) { return (Complex){a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }\n\nvoid fft(const Complex *a, Complex *out, int n, int step, int sign) {\n    if (n == 1) {\n        out[0] = a[0];\n        return;\n    }\n    fft(a, out, n / 2, 2 * step, sign);                       // the even ones\n    fft(a + step, out + n / 2, n / 2, 2 * step, sign);        // the odd ones\n    for (int k = 0; k < n / 2; k++) {\n        double angle = sign * 2 * acos(-1) * k / n;\n        Complex e = out[k], t = times((Complex){cos(angle), sin(angle)}, out[k + n / 2]);      // x * O(x^2)\n        out[k] = (Complex){e.re + t.re, e.im + t.im};\n        out[k + n / 2] = (Complex){e.re - t.re, e.im - t.im};\n    }\n}\n\nint main(void) {\n    enum { SIZE = 8 };\n    Complex p[SIZE] = {{4, 0}, {3, 0}, {2, 0}, {1, 0}}, q[SIZE] = {{8, 0}, {7, 0}, {6, 0}, {5, 0}};      // 1234 and 5678\n    Complex P[SIZE], Q[SIZE], back[SIZE];\n    fft(p, P, SIZE, 1, 1);\n    fft(q, Q, SIZE, 1, 1);\n    for (int i = 0; i < SIZE; i++) P[i] = times(P[i], Q[i]);  // value by value\n    fft(P, back, SIZE, 1, -1);\n    long total = 0, place = 1;\n    for (int i = 0; i < 7; i++) {\n        long c = lround(back[i].re / SIZE);\n        printf(\"%ld \", c);\n        total += c * place;\n        place *= 10;\n    }\n    printf(\"\\n%ld\\n\", total);\n    return 0;\n}"}</script><noscript><pre>#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+
+typedef struct { double re, im; } Complex;
+
+Complex times(Complex a, Complex b) { return (Complex){a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+
+void fft(const Complex *a, Complex *out, int n, int step, int sign) {
+    if (n == 1) {
+        out[0] = a[0];
+        return;
+    }
+    fft(a, out, n / 2, 2 * step, sign);                       // the even ones
+    fft(a + step, out + n / 2, n / 2, 2 * step, sign);        // the odd ones
+    for (int k = 0; k &lt; n / 2; k++) {
+        double angle = sign * 2 * acos(-1) * k / n;
+        Complex e = out[k], t = times((Complex){cos(angle), sin(angle)}, out[k + n / 2]);      // x * O(x^2)
+        out[k] = (Complex){e.re + t.re, e.im + t.im};
+        out[k + n / 2] = (Complex){e.re - t.re, e.im - t.im};
+    }
+}
+
+int main(void) {
+    enum { SIZE = 8 };
+    Complex p[SIZE] = {{4, 0}, {3, 0}, {2, 0}, {1, 0}}, q[SIZE] = {{8, 0}, {7, 0}, {6, 0}, {5, 0}};      // 1234 and 5678
+    Complex P[SIZE], Q[SIZE], back[SIZE];
+    fft(p, P, SIZE, 1, 1);
+    fft(q, Q, SIZE, 1, 1);
+    for (int i = 0; i &lt; SIZE; i++) P[i] = times(P[i], Q[i]);  // value by value
+    fft(P, back, SIZE, 1, -1);
+    long total = 0, place = 1;
+    for (int i = 0; i &lt; 7; i++) {
+        long c = lround(back[i].re / SIZE);
+        printf(&quot;%ld &quot;, c);
+        total += c * place;
+        place *= 10;
+    }
+    printf(&quot;\n%ld\n&quot;, total);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="big-multiplication-2"><script type="application/json">{"code": "from cmath import exp, pi\n\ndef fft(a, sign=1):\n    n = len(a)\n    if n == 1:\n        return a\n    even, odd = fft(a[0::2], sign), fft(a[1::2], sign)\n    out = [0] * n\n    for k in range(n // 2):\n        t = exp(sign * 2j * pi * k / n) * odd[k]         # x * O(x^2)\n        out[k], out[k + n // 2] = even[k] + t, even[k] - t\n    return out\n\ndef multiply(p, q):\n    size = 1\n    while size < len(p) + len(q):\n        size *= 2\n    P, Q = fft(p + [0] * (size - len(p))), fft(q + [0] * (size - len(q)))\n    back = fft([x * y for x, y in zip(P, Q)], -1)\n    return [round(c.real / size) for c in back][:len(p) + len(q) - 1]\n\nc = multiply([4, 3, 2, 1], [8, 7, 6, 5])                 # 1234 and 5678, lowest digit first\nprint(c)\nprint(sum(x * 10 ** i for i, x in enumerate(c)))"}</script><noscript><pre>from cmath import exp, pi
+
+def fft(a, sign=1):
+    n = len(a)
+    if n == 1:
+        return a
+    even, odd = fft(a[0::2], sign), fft(a[1::2], sign)
+    out = [0] * n
+    for k in range(n // 2):
+        t = exp(sign * 2j * pi * k / n) * odd[k]         # x * O(x^2)
+        out[k], out[k + n // 2] = even[k] + t, even[k] - t
+    return out
+
+def multiply(p, q):
+    size = 1
+    while size &lt; len(p) + len(q):
+        size *= 2
+    P, Q = fft(p + [0] * (size - len(p))), fft(q + [0] * (size - len(q)))
+    back = fft([x * y for x, y in zip(P, Q)], -1)
+    return [round(c.real / size) for c in back][:len(p) + len(q) - 1]
+
+c = multiply([4, 3, 2, 1], [8, 7, 6, 5])                 # 1234 and 5678, lowest digit first
+print(c)
+print(sum(x * 10 ** i for i, x in enumerate(c)))</pre></noscript></div></div></div>
+<p>The FFT is among the most used algorithms of all, mostly not for multiplying. It splits a sound into its frequencies: in music files, in mobile phones, in Wi-Fi, in medical scanners. Carl Friedrich Gauss already had the idea in 1805, for the orbits of asteroids. It was forgotten, until James Cooley and John Tukey found it again in 1965.</p>
+<details class="deep"><summary><span><em>Go deeper</em> The end of the story?</span></summary><div><p>Arnold Schönhage and Volker Strassen reached O(n log n log log n) in 1971, with an FFT over whole numbers. They suspected that n log n would be the limit. In 2019, David Harvey and Joris van der Hoeven found a method with O(n log n). It's faster only for numbers so large that nobody could ever write them down. But it answers a question that had been open for half a century. Whether it can be done even faster, nobody knows: a lower bound has never been proved.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>In how many ways?</h3><div class="l-c"><p>Two dice with six faces each, <code>a</code> and <code>b</code> (numbers from 1 to 9). Write <code>sums(a, b, out)</code>: place s of <code>out</code> (size 19) says in how many ways the sum s can be thrown. It's a multiplication of polynomials! Write the simple version with an exponent for each face.</p></div><div class="l-py"><p>Two dice, one with the faces <code>a</code> and the other with the faces <code>b</code> (positive whole numbers). Write <code>sums(a, b)</code>: a list in which place s says in how many ways the sum s can be thrown. It's a multiplication of polynomials! Write the simple version, O(n²), with an exponent for each face.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="big-multiplication-c-3"><script type="application/json">{"code": "#include \"show.h\"\n\nvoid sums(const int a[6], const int b[6], int out[19]) {\n    for (int s = 0; s < 19; s++) out[s] = 0;\n}", "tests": "do: int o[19], p[19]; sums((int[]){1, 2, 3, 4, 5, 6}, (int[]){1, 2, 3, 4, 5, 6}, o);\nshow(o, 13) == \"[0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]\"\ndo: sums((int[]){1, 2, 2, 3, 3, 4}, (int[]){1, 3, 4, 5, 6, 8}, p);\nshow(p, 13) == \"[0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]\"", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &quot;show.h&quot;
+
+void sums(const int a[6], const int b[6], int out[19]) {
+    for (int s = 0; s &lt; 19; s++) out[s] = 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="big-multiplication-3"><script type="application/json">{"code": "def sums(a, b):\n    return []", "tests": "sums([1, 2], [1, 2]) == [0, 0, 1, 2, 1]\nsums([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6]) == [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]\nsums([1, 2, 2, 3, 3, 4], [1, 3, 4, 5, 6, 8]) == [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]"}</script><noscript><pre>def sums(a, b):
+    return []</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "show.h"
+
+void sums(const int a[6], const int b[6], int out[19]) {
+    int p[10] = {0}, q[10] = {0};
+    for (int i = 0; i &lt; 6; i++) {
+        p[a[i]]++;                         // a face with x dots is the term with exponent x
+        q[b[i]]++;
+    }
+    for (int s = 0; s &lt; 19; s++) out[s] = 0;
+    for (int i = 0; i &lt; 10; i++) for (int j = 0; j &lt; 10; j++) out[i + j] += p[i] * q[j];
+}</pre><p>The last test shows the <i>Sicherman dice</i>: the only other pair of dice with the same chances as two ordinary ones. George Sicherman found them in the 1970s. They come from factorising the polynomial in a different way.</p></div><div class="l-py"><pre class="pycode" data-lang="">def sums(a, b):
+    p, q = [0] * (max(a) + 1), [0] * (max(b) + 1)
+    for x in a:
+        p[x] += 1                          # a face with x dots is the term with exponent x
+    for x in b:
+        q[x] += 1
+    out = [0] * (len(p) + len(q) - 1)
+    for i, x in enumerate(p):
+        for j, y in enumerate(q):
+            out[i + j] += x * y
+    return out</pre><p>The last test shows the <i>Sicherman dice</i>: the only other pair of dice with the same chances as two ordinary ones. George Sicherman found them in the 1970s. They come from factorising the polynomial in a different way.</p></div></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>Two numbers with a million digits each: how many digit multiplications does the school method need, and how many does Karatsuba's? How long is that at a billion per second?<details><summary>Show solution</summary><div>School: 10¹², about 17 minutes. Karatsuba: (10⁶)^1.585 = 10^9.51 = 3.2 billion, about 3 seconds. In practice, both calculate with 19 digits at a time in a machine word, which makes both of them several hundred times faster. With the FFT it's only some 10⁸ steps.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Anatoly Karatsuba: <i>The Complexity of Computations</i>, 1995, with the story of the discovery</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Karatsuba replaces four half-size multiplications with three: n^1.585</li><li>The factor a/bᶜ tells whether saving a subproblem pays</li><li>The FFT changes to values, multiplies there, and changes back: n log n</li><li>The same transform splits signals into frequencies</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/divide-and-conquer.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The pattern</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/quicksort.html"><span>Quicksort</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>

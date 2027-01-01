@@ -1,0 +1,761 @@
+=== divide-and-conquer
+[[deep The master theorem, with a picture]]
+T(n) = a · T(n/b) + nᶜ: a subproblems of size n/b, and nᶜ work for splitting and combining. Draw the tree of calls. On level k there are aᵏ problems of size n/bᵏ, with the work
+
+aᵏ · (n/bᵏ)ᶜ = nᶜ · (a/bᶜ)ᵏ
+
+So from level to level, the work changes by the factor **a/bᶜ**. There are only three cases:
+
+| Factor a/bᶜ | The work … | Total | Example
+| smaller than 1 | shrinks downwards, the root decides | nᶜ | T(n/2) + n: quickselect, O(n)
+| equal to 1 | is equal on all levels | nᶜ · log n | 2T(n/2) + n: merge sort
+| larger than 1 | grows downwards, the leaves decide | n^(log_b a) | 3T(n/2) + n: n^1.58
+
+[[run Look at the levels]]
+def levels(a, b, c, n=1024):
+    work = []
+    count, size = 1, n
+    while size >= 1:
+        work.append(round(count * size ** c))
+        count, size = count * a, size / b
+    return work
+
+for name, a, b, c in [("quickselect", 1, 2, 1), ("merge sort", 2, 2, 1), ("Karatsuba", 3, 2, 1)]:
+    w = levels(a, b, c)
+    print(f"{name:<12} {w[:6]} ... total {sum(w)}")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+
+void levels(const char *name, int a, double b, double c) {
+    double count = 1, total = 0;
+    printf("%-12s", name);
+    int k = 0;
+    for (double size = 1024; size >= 1; size /= b, count *= a, k++) {
+        double work = count * pow(size, c);
+        total += work;
+        if (k < 6) printf(" %.0f", work);
+    }
+    printf(" ... total %.0f\n", total);
+}
+
+int main(void) {
+    levels("quickselect", 1, 2, 1);
+    levels("merge sort", 2, 2, 1);
+    levels("Karatsuba", 3, 2, 1);
+    return 0;
+}
+[[/run]]
+
+So you don't have to remember the formula, only the question: *does the work grow or shrink from level to level?* If you want to make an algorithm faster, it tells you where: at the combining, or at the number of subproblems.
+[[/deep]]
+
+[[deep The two closest points]]
+Among n points, which two are closest to each other? All pairs: O(n²). With divide and conquer: sort by x and split in the middle. Both halves give their smallest distance. Let d be the smaller one of the two. Now there could still be a closer pair *across* the border.
+
+The trick: only points whose distance from the border is less than d matter. Go through these sorted by y. And each point only has to be compared with the *next seven*. Why? In a box of width 2d and height d, there's only room for eight points, because on each side any two are at least d apart.
+
+[[run The closest pair]]
+from math import dist, inf
+import random
+
+def closest(points):
+    def solve(p):                                # p is sorted by x
+        if len(p) <= 1:
+            return inf
+        m = len(p) // 2
+        border = p[m][0]
+        d = min(solve(p[:m]), solve(p[m:]))
+        strip = sorted((q for q in p if abs(q[0] - border) < d), key=lambda q: q[1])
+        for i, q in enumerate(strip):
+            for r in strip[i + 1:i + 8]:
+                d = min(d, dist(q, r))
+        return d
+    return solve(sorted(points))
+
+random.seed(1)
+p = [(random.random(), random.random()) for _ in range(1000)]
+print(f"{closest(p):.6f}")
+print(f"{min(dist(p[i], p[j]) for i in range(len(p)) for j in range(i)):.6f}")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { N = 1000 };
+typedef struct { double x, y; } Point;
+
+int by_x(const void *a, const void *b) {
+    double d = ((const Point *)a)->x - ((const Point *)b)->x;
+    return (d > 0) - (d < 0);
+}
+
+int by_y(const void *a, const void *b) {
+    double d = ((const Point *)a)->y - ((const Point *)b)->y;
+    return (d > 0) - (d < 0);
+}
+
+double distance(Point a, Point b) { return hypot(a.x - b.x, a.y - b.y); }
+
+double solve(const Point p[], int n) {               // p is sorted by x
+    if (n <= 1) return INFINITY;
+    int m = n / 2, k = 0;
+    double border = p[m].x, d = fmin(solve(p, m), solve(p + m, n - m));
+    Point strip[N];
+    for (int i = 0; i < n; i++) if (fabs(p[i].x - border) < d) strip[k++] = p[i];
+    qsort(strip, k, sizeof strip[0], by_y);
+    for (int i = 0; i < k; i++) {
+        for (int j = i + 1; j < k && j < i + 8; j++) d = fmin(d, distance(strip[i], strip[j]));
+    }
+    return d;
+}
+
+int main(void) {
+    static Point p[N];
+    srand(1);
+    for (int i = 0; i < N; i++) {
+        p[i].x = rand() / (RAND_MAX + 1.0);
+        p[i].y = rand() / (RAND_MAX + 1.0);
+    }
+    double plain = INFINITY;
+    for (int i = 0; i < N; i++) for (int j = 0; j < i; j++) plain = fmin(plain, distance(p[i], p[j]));
+    qsort(p, N, sizeof p[0], by_x);
+    printf("the same result: %s\n", fabs(solve(p, N) - plain) < 1e-12 ? "yes" : "no");
+    return 0;
+}
+[[/run]]
+
+(The strip is sorted anew on each level here, which costs an extra factor of log n. If each call also returns its points sorted by y, merging is enough, and it's O(n log n).)
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The skyline]]
+Buildings are given as (left, right, height). The *skyline* is the list of points (x, new height) at which the outline changes. Write `skyline(buildings)` with divide and conquer: split the list, calculate both skylines, and merge them like in merge sort. At each x, the height is the larger one of the two current heights.
+[[start]]
+def skyline(buildings):
+    return []
+[[tests]]
+skyline([(1, 5, 3)]) == [(1, 3), (5, 0)]
+skyline([(1, 5, 3), (3, 7, 6)]) == [(1, 3), (3, 6), (7, 0)]
+skyline([(2, 9, 10), (3, 7, 15), (5, 12, 12), (15, 20, 10), (19, 24, 8)]) == [(2, 10), (3, 15), (7, 12), (12, 0), (15, 10), (20, 8), (24, 0)]
+skyline([(0, 2, 3), (2, 5, 3)]) == [(0, 3), (5, 0)]
+skyline([]) == []
+[[sol]]
+def skyline(buildings):
+    if not buildings:
+        return []
+    if len(buildings) == 1:
+        left, right, height = buildings[0]
+        return [(left, height), (right, 0)]
+    m = len(buildings) // 2
+    a, b = skyline(buildings[:m]), skyline(buildings[m:])
+    i = j = ha = hb = 0
+    out = []
+    while i < len(a) or j < len(b):
+        x = min(a[i][0] if i < len(a) else float("inf"), b[j][0] if j < len(b) else float("inf"))
+        if i < len(a) and a[i][0] == x:
+            ha, i = a[i][1], i + 1
+        if j < len(b) and b[j][0] == x:
+            hb, j = b[j][1], j + 1
+        if not out or out[-1][1] != max(ha, hb):       # only if something changes
+            out.append((x, max(ha, hb)))
+    return out
+---
+The combining is O(n), and there are two halves: O(n log n), as with merge sort. Whenever you see "two finished lists in the same order", think of merging.
+[[C]]
+Buildings are given as {left, right, height}. The *skyline* is the list of points {x, new height} at which the outline changes. Write `skyline(b, n, out)` with divide and conquer: split the array, calculate both skylines, and merge them like in merge sort. At each x, the height is the larger one of the two current heights. Return the number of points (at most 2n, and n is at most 100).
+[[start]]
+#include <limits.h>
+#include <stdio.h>
+
+typedef struct { int x, h; } Point;
+
+int skyline(const int b[][3], int n, Point out[]) {
+    return 0;
+}
+
+const char *text(const int b[][3], int n) {          // a helper for the tests
+    static char s[500];
+    Point p[200];
+    int k = skyline(b, n, p), at = 0;
+    s[0] = '\0';
+    for (int i = 0; i < k; i++) at += sprintf(s + at, "%d:%d ", p[i].x, p[i].h);
+    return s;
+}
+[[tests]]
+text((int[][3]){{1, 5, 3}}, 1) == "1:3 5:0 "
+text((int[][3]){{1, 5, 3}, {3, 7, 6}}, 2) == "1:3 3:6 7:0 "
+text((int[][3]){{2, 9, 10}, {3, 7, 15}, {5, 12, 12}, {15, 20, 10}, {19, 24, 8}}, 5) == "2:10 3:15 7:12 12:0 15:10 20:8 24:0 "
+text((int[][3]){{0, 2, 3}, {2, 5, 3}}, 2) == "0:3 5:0 "
+[[sol]]
+#include <limits.h>
+#include <stdio.h>
+
+typedef struct { int x, h; } Point;
+
+int skyline(const int b[][3], int n, Point out[]) {
+    if (n == 0) return 0;
+    if (n == 1) {
+        out[0] = (Point){b[0][0], b[0][2]};
+        out[1] = (Point){b[0][1], 0};
+        return 2;
+    }
+    Point p[200], q[200];
+    int np = skyline(b, n / 2, p), nq = skyline(b + n / 2, n - n / 2, q), i = 0, j = 0, hp = 0, hq = 0, k = 0;
+    while (i < np || j < nq) {
+        int xp = i < np ? p[i].x : INT_MAX, xq = j < nq ? q[j].x : INT_MAX, x = xp < xq ? xp : xq;
+        if (xp == x) hp = p[i++].h;
+        if (xq == x) hq = q[j++].h;
+        int h = hp > hq ? hp : hq;
+        if (k == 0 || out[k - 1].h != h) out[k++] = (Point){x, h};      // only if something changes
+    }
+    return k;
+}
+
+const char *text(const int b[][3], int n) {          // a helper for the tests
+    static char s[500];
+    Point p[200];
+    int k = skyline(b, n, p), at = 0;
+    s[0] = '\0';
+    for (int i = 0; i < k; i++) at += sprintf(s + at, "%d:%d ", p[i].x, p[i].h);
+    return s;
+}
+---
+The combining is O(n), and there are two halves: O(n log n), as with merge sort. Whenever you see "two finished lists in the same order", think of merging.
+[[/try]]
+[[/deep]]
+=== big-multiplication | Multiply faster than at school | Karatsuba and the Fourier trick | 0 | calc | after:divide-and-conquer
+At school, you multiply two numbers with n digits by multiplying each digit with each other one: n² steps. In 1960, the great mathematician Andrey Kolmogorov said in a seminar in Moscow that there was surely no better way. Within a week, the 23-year-old student Anatoly Karatsuba came to him with one.
+
+[[goals: Derive Karatsuba's three multiplications | Calculate the gain with the tree of calls | Explain the idea of the fast Fourier transform]]
+
+## Three instead of four
+Split both numbers in the middle: x = a · 10ᵏ + b and y = c · 10ᵏ + d. Then
+
+x · y = ac · 10²ᵏ + (ad + bc) · 10ᵏ + bd
+
+That's four multiplications of half the size, and T(n) = 4T(n/2) + n gives n² again. Nothing gained. Karatsuba's idea: we don't need ad and bc separately, only their *sum*. And
+
+ad + bc = (a + b)(c + d) − ac − bd
+
+ac and bd are there already. So one more multiplication is enough, **three** in all. T(n) = 3T(n/2) + n: the work grows by the factor 1.5 from level to level, and the leaves decide: n^(log₂ 3) = n^1.585.
+
+[[run Karatsuba, and how many digit multiplications it saves]]
+import random
+
+count = 0
+
+def multiply(x, y):
+    global count
+    if x < 10 or y < 10:
+        count += 1
+        return x * y
+    k = max(len(str(x)), len(str(y))) // 2
+    a, b = divmod(x, 10 ** k)
+    c, d = divmod(y, 10 ** k)
+    ac, bd = multiply(a, c), multiply(b, d)
+    return ac * 10 ** (2 * k) + (multiply(a + b, c + d) - ac - bd) * 10 ** k + bd
+
+print(multiply(1234, 5678), 1234 * 5678)
+random.seed(1)
+for digits in (16, 64, 256):
+    x, y = (random.randrange(10 ** (digits - 1), 10 ** digits) for _ in range(2))
+    count = 0
+    assert multiply(x, y) == x * y
+    print(f"{digits:>3} digits: {count:>6} instead of {digits ** 2}")
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+// A number is an array of n digits, the lowest one first. Here the digits may become
+// larger than 9 for a while; carrying is done at the end. n is a power of two.
+long count;
+
+void multiply(const long *x, const long *y, int n, long *out) {       // out has 2n places
+    if (n == 1) {
+        count++;
+        out[0] = x[0] * y[0];
+        out[1] = 0;
+        return;
+    }
+    int h = n / 2;
+    long *t = malloc(2 * n * sizeof *t), *s1 = t, *s2 = t + h, *m = t + n;
+    if (t == NULL) exit(1);
+    for (int i = 0; i < h; i++) {
+        s1[i] = x[i] + x[i + h];                                      // a + b
+        s2[i] = y[i] + y[i + h];                                      // c + d
+    }
+    multiply(x, y, h, out);                                           // b * d
+    multiply(x + h, y + h, h, out + n);                               // a * c
+    multiply(s1, s2, h, m);
+    for (int i = 0; i < n; i++) m[i] -= out[i] + out[n + i];
+    for (int i = 0; i < n; i++) out[h + i] += m[i];
+    free(t);
+}
+
+int main(void) {
+    long x[4] = {4, 3, 2, 1}, y[4] = {8, 7, 6, 5}, out[8];
+    multiply(x, y, 4, out);
+    for (int i = 0; i < 7; i++) {                                     // carry
+        out[i + 1] += out[i] / 10;
+        out[i] %= 10;
+    }
+    for (int i = 7; i >= 0; i--) printf("%ld", out[i]);
+    printf(" = 1234 * 5678 = %d\n", 1234 * 5678);
+
+    static long a[256], b[256], c[512];
+    for (int n = 16; n <= 256; n *= 4) {
+        for (int i = 0; i < n; i++) {
+            a[i] = i * 7 % 10;
+            b[i] = i * 3 % 10;
+        }
+        count = 0;
+        multiply(a, b, n, c);
+        printf("%3d digits: %6ld instead of %d\n", n, count, n * n);
+    }
+    return 0;
+}
+[[/run]]
+
+{{This version treats numbers as arrays of digits, and lets the digits become larger than 9 in between ^ Python's own whole numbers use Karatsuba as well, from about 2,000 bits on}}. For small numbers the school method is faster, as it has less overhead. So real programs switch over below a certain size, as with sorting.
+
+[[check: An algorithm for multiplying matrices has the recurrence T(n) = 7T(n/2) + n². What does it cost? || n² log n | n³ | *about n^2.81 || The factor 7/4 is larger than 1, so the leaves decide: n^(log₂ 7). Volker Strassen found in 1969 that 7 multiplications of half the size are enough, instead of 8.]]
+
+## The Fourier trick
+Can it be done even faster? Yes, by looking at it in a completely different way. A number is a polynomial: 1234 = 1·x³ + 2·x² + 3·x + 4 with x = 10. And a polynomial of degree n is determined not only by its n + 1 coefficients, but also by its *values* at n + 1 points.
+
+In the form of values, multiplying is trivial: P·Q has the value P(x) · Q(x) at each point. That's only n multiplications! So:
+
+1. Calculate the values of both polynomials at 2n points.
+2. Multiply value by value.
+3. Calculate the coefficients back from the values.
+
+Steps 1 and 3 normally cost n². But if the points are chosen cleverly, as the 2n-th *roots of unity* (points on a circle in the complex numbers), divide and conquer is possible: split into even and odd coefficients, P(x) = E(x²) + x · O(x²). The squares of the 2n points are only n different points. So two problems of half the size: T(n) = 2T(n/2) + n, and that's O(n log n). This is the **fast Fourier transform** (FFT).
+
+[[run Multiply polynomials with the FFT]]
+from cmath import exp, pi
+
+def fft(a, sign=1):
+    n = len(a)
+    if n == 1:
+        return a
+    even, odd = fft(a[0::2], sign), fft(a[1::2], sign)
+    out = [0] * n
+    for k in range(n // 2):
+        t = exp(sign * 2j * pi * k / n) * odd[k]         # x * O(x^2)
+        out[k], out[k + n // 2] = even[k] + t, even[k] - t
+    return out
+
+def multiply(p, q):
+    size = 1
+    while size < len(p) + len(q):
+        size *= 2
+    P, Q = fft(p + [0] * (size - len(p))), fft(q + [0] * (size - len(q)))
+    back = fft([x * y for x, y in zip(P, Q)], -1)
+    return [round(c.real / size) for c in back][:len(p) + len(q) - 1]
+
+c = multiply([4, 3, 2, 1], [8, 7, 6, 5])                 # 1234 and 5678, lowest digit first
+print(c)
+print(sum(x * 10 ** i for i, x in enumerate(c)))
+[[C]]
+#include <math.h>
+#include <stdio.h>
+
+typedef struct { double re, im; } Complex;
+
+Complex times(Complex a, Complex b) { return (Complex){a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+
+void fft(const Complex *a, Complex *out, int n, int step, int sign) {
+    if (n == 1) {
+        out[0] = a[0];
+        return;
+    }
+    fft(a, out, n / 2, 2 * step, sign);                       // the even ones
+    fft(a + step, out + n / 2, n / 2, 2 * step, sign);        // the odd ones
+    for (int k = 0; k < n / 2; k++) {
+        double angle = sign * 2 * acos(-1) * k / n;
+        Complex e = out[k], t = times((Complex){cos(angle), sin(angle)}, out[k + n / 2]);      // x * O(x^2)
+        out[k] = (Complex){e.re + t.re, e.im + t.im};
+        out[k + n / 2] = (Complex){e.re - t.re, e.im - t.im};
+    }
+}
+
+int main(void) {
+    enum { SIZE = 8 };
+    Complex p[SIZE] = {{4, 0}, {3, 0}, {2, 0}, {1, 0}}, q[SIZE] = {{8, 0}, {7, 0}, {6, 0}, {5, 0}};      // 1234 and 5678
+    Complex P[SIZE], Q[SIZE], back[SIZE];
+    fft(p, P, SIZE, 1, 1);
+    fft(q, Q, SIZE, 1, 1);
+    for (int i = 0; i < SIZE; i++) P[i] = times(P[i], Q[i]);  // value by value
+    fft(P, back, SIZE, 1, -1);
+    long total = 0, place = 1;
+    for (int i = 0; i < 7; i++) {
+        long c = lround(back[i].re / SIZE);
+        printf("%ld ", c);
+        total += c * place;
+        place *= 10;
+    }
+    printf("\n%ld\n", total);
+    return 0;
+}
+[[/run]]
+
+The FFT is among the most used algorithms of all, mostly not for multiplying. It splits a sound into its frequencies: in music files, in mobile phones, in Wi-Fi, in medical scanners. Carl Friedrich Gauss already had the idea in 1805, for the orbits of asteroids. It was forgotten, until James Cooley and John Tukey found it again in 1965.
+
+[[deep The end of the story?]]
+Arnold Schönhage and Volker Strassen reached O(n log n log log n) in 1971, with an FFT over whole numbers. They suspected that n log n would be the limit. In 2019, David Harvey and Joris van der Hoeven found a method with O(n log n). It's faster only for numbers so large that nobody could ever write them down. But it answers a question that had been open for half a century. Whether it can be done even faster, nobody knows: a lower bound has never been proved.
+[[/deep]]
+
+## Exercises
+[[try Core | In how many ways?]]
+Two dice, one with the faces `a` and the other with the faces `b` (positive whole numbers). Write `sums(a, b)`: a list in which place s says in how many ways the sum s can be thrown. It's a multiplication of polynomials! Write the simple version, O(n²), with an exponent for each face.
+[[start]]
+def sums(a, b):
+    return []
+[[tests]]
+sums([1, 2], [1, 2]) == [0, 0, 1, 2, 1]
+sums([1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6]) == [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]
+sums([1, 2, 2, 3, 3, 4], [1, 3, 4, 5, 6, 8]) == [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]
+[[sol]]
+def sums(a, b):
+    p, q = [0] * (max(a) + 1), [0] * (max(b) + 1)
+    for x in a:
+        p[x] += 1                          # a face with x dots is the term with exponent x
+    for x in b:
+        q[x] += 1
+    out = [0] * (len(p) + len(q) - 1)
+    for i, x in enumerate(p):
+        for j, y in enumerate(q):
+            out[i + j] += x * y
+    return out
+---
+The last test shows the *Sicherman dice*: the only other pair of dice with the same chances as two ordinary ones. George Sicherman found them in the 1970s. They come from factorising the polynomial in a different way.
+[[C]]
+Two dice with six faces each, `a` and `b` (numbers from 1 to 9). Write `sums(a, b, out)`: place s of `out` (size 19) says in how many ways the sum s can be thrown. It's a multiplication of polynomials! Write the simple version with an exponent for each face.
+[[start]]
+#include "show.h"
+
+void sums(const int a[6], const int b[6], int out[19]) {
+    for (int s = 0; s < 19; s++) out[s] = 0;
+}
+[[tests]]
+do: int o[19], p[19]; sums((int[]){1, 2, 3, 4, 5, 6}, (int[]){1, 2, 3, 4, 5, 6}, o);
+show(o, 13) == "[0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]"
+do: sums((int[]){1, 2, 2, 3, 3, 4}, (int[]){1, 3, 4, 5, 6, 8}, p);
+show(p, 13) == "[0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]"
+[[sol]]
+#include "show.h"
+
+void sums(const int a[6], const int b[6], int out[19]) {
+    int p[10] = {0}, q[10] = {0};
+    for (int i = 0; i < 6; i++) {
+        p[a[i]]++;                         // a face with x dots is the term with exponent x
+        q[b[i]]++;
+    }
+    for (int s = 0; s < 19; s++) out[s] = 0;
+    for (int i = 0; i < 10; i++) for (int j = 0; j < 10; j++) out[i + j] += p[i] * q[j];
+}
+---
+The last test shows the *Sicherman dice*: the only other pair of dice with the same chances as two ordinary ones. George Sicherman found them in the 1970s. They come from factorising the polynomial in a different way.
+[[/try]]
+
+[[ex Core]]Two numbers with a million digits each: how many digit multiplications does the school method need, and how many does Karatsuba's? How long is that at a billion per second?[[sol]]School: 10¹², about 17 minutes. Karatsuba: (10⁶)^1.585 = 10^9.51 = 3.2 billion, about 3 seconds. In practice, both calculate with 19 digits at a time in a machine word, which makes both of them several hundred times faster. With the FFT it's only some 10⁸ steps.[[/ex]]
+
+[[read: Anatoly Karatsuba: *The Complexity of Computations*, 1995, with the story of the discovery]]
+
+[[sum: Karatsuba replaces four half-size multiplications with three: n^1.585 | The factor a/bᶜ tells whether saving a subproblem pays | The FFT changes to values, multiplies there, and changes back: n log n | The same transform splits signals into frequencies]]
+=== quicksort
+[[deep How many comparisons, on average?]]
+An elegant proof. Call the items by their place in the sorted order, z₁ < z₂ < … < zₙ. When are zᵢ and zⱼ compared with each other? Exactly if one of the two is the *first pivot* among all the items from zᵢ to zⱼ. Otherwise, something between them separates them for good. Each of these j − i + 1 items is equally likely to be first. So the probability is
+
+2 / (j − i + 1)
+
+Adding up over all pairs gives the harmonic sum: about 2n · ln n ≈ 1.39 · n · log₂ n. It's 39 percent more comparisons than the best possible, but without extra memory, and with a wonderfully simple inner loop.
+
+[[run Prediction and count]]
+import random
+from math import log2
+
+def comparisons(n):                             # of n different items, a random one is the pivot
+    if n <= 1:
+        return 0
+    smaller = random.randrange(n)               # so many are smaller than it
+    return n - 1 + comparisons(smaller) + comparisons(n - 1 - smaller)
+
+random.seed(1)
+for n in (100, 1000, 10_000):
+    average = sum(comparisons(n) for _ in range(20)) / 20
+    exact = 2 * (n + 1) * sum(1 / k for k in range(1, n + 1)) - 4 * n
+    print(f"n = {n:>5}: counted {average:>8.0f}   calculated {exact:>8.0f}   n log2 n = {n * log2(n):.0f}")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+long comparisons(int n) {                       // of n different items, a random one is the pivot
+    if (n <= 1) return 0;
+    int smaller = rand() % n;                   // so many are smaller than it
+    return n - 1 + comparisons(smaller) + comparisons(n - 1 - smaller);
+}
+
+int main(void) {
+    srand(1);
+    for (int n = 100; n <= 10000; n *= 10) {
+        double total = 0, harmonic = 0;
+        for (int i = 0; i < 20; i++) total += comparisons(n);
+        for (int k = 1; k <= n; k++) harmonic += 1.0 / k;
+        printf("n = %5d: counted %8.0f   calculated %8.0f   n log2 n = %.0f\n", n, total / 20, 2 * (n + 1) * harmonic - 4.0 * n, n * log2(n));
+    }
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep The k-th smallest in O(n), guaranteed]]
+Quickselect is O(n) on average, but O(n²) with bad luck. In 1973, five famous computer scientists (Blum, Floyd, Pratt, Rivest, Tarjan) published a way to choose a *guaranteed good* pivot: the **median of medians**.
+
+Divide the items into groups of five. Take the median of each group. Of these n/5 medians, find the median recursively. That's the pivot.
+
+Why is it good? Half of the groups have a median below the pivot, and in each of these groups three items are at most as large as it. So at least about 3/10 of all items lie on each side. The rest has at most 7/10 · n items. So
+
+T(n) = T(n/5) + T(7n/10) + n, and 1/5 + 7/10 = 9/10 is less than 1.
+
+So the work shrinks from level to level, and the whole thing is O(n). In practice, chance is faster, but this algorithm proves something important: finding the median is *easier* than sorting.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Nuts and bolts]]
+n nuts and n bolts of different sizes, in a mess. You may only test a nut against a bolt: too small, fits, too large. You can't compare two nuts or two bolts. Write `match(nuts, bolts, test)`, which returns the list of pairs, sorted by size. `test(nut, bolt)` returns −1 if the nut is too small, 0 if it fits, and 1 if it's too large. Idea: partition the bolts with a nut, and then the nuts with the bolt that fits.
+[[start]]
+import random
+
+def match(nuts, bolts, test):
+    return []
+
+calls = 0
+def test(nut, bolt):
+    global calls
+    calls += 1
+    a, b = int(nut[1:]), int(bolt[1:])
+    return (a > b) - (a < b)
+
+small = match(["n3", "n1", "n2"], ["b2", "b3", "b1"], test)
+calls = 0
+big = match([f"n{i * 37 % 1009}" for i in range(1, 1009)], [f"b{i * 101 % 1009}" for i in range(1, 1009)], test)
+used = calls
+[[tests]]
+small == [("n1", "b1"), ("n2", "b2"), ("n3", "b3")]
+big == [(f"n{i}", f"b{i}") for i in range(1, 1009)]
+used < 100_000
+match([], [], test) == []
+[[sol]]
+import random
+
+def match(nuts, bolts, test):
+    if not nuts:
+        return []
+    nut = random.choice(nuts)
+    sides = [test(nut, b) for b in bolts]
+    bolt = bolts[sides.index(0)]
+    small_bolts = [b for b, s in zip(bolts, sides) if s > 0]
+    large_bolts = [b for b, s in zip(bolts, sides) if s < 0]
+    sides = [test(x, bolt) for x in nuts]
+    small_nuts = [x for x, s in zip(nuts, sides) if s < 0]
+    large_nuts = [x for x, s in zip(nuts, sides) if s > 0]
+    return match(small_nuts, small_bolts, test) + [(nut, bolt)] + match(large_nuts, large_bolts, test)
+
+calls = 0
+def test(nut, bolt):
+    global calls
+    calls += 1
+    a, b = int(nut[1:]), int(bolt[1:])
+    return (a > b) - (a < b)
+
+small = match(["n3", "n1", "n2"], ["b2", "b3", "b1"], test)
+calls = 0
+big = match([f"n{i * 37 % 1009}" for i in range(1, 1009)], [f"b{i * 101 % 1009}" for i in range(1, 1009)], test)
+used = calls
+---
+Quicksort on two lists at once, each of which provides the pivot for the other. O(n log n) on average.
+[[C]]
+n nuts and n bolts of different sizes, in a mess. You may only compare a nut with a bolt by `test(nut, bolt)`: negative = nut too small, 0 = fits, positive = too large. Write `match(nuts, bolts, n)`, which sorts *both* arrays by size, without ever comparing two nuts or two bolts. Idea: partition the bolts with a nut, and then the nuts with the bolt that fits.
+[[start]]
+#include <stdlib.h>
+#include "show.h"
+
+long calls;
+int test(int nut, int bolt) {
+    calls++;
+    return nut - bolt;
+}
+
+void swap(int a[], int i, int j) {
+    int t = a[i];
+    a[i] = a[j];
+    a[j] = t;
+}
+
+void match(int nuts[], int bolts[], int n) {
+}
+[[tests]]
+do: int a[] = {3, 1, 2}, b[] = {2, 3, 1}; match(a, b, 3);
+show(a, 3) == "[1, 2, 3]"
+show(b, 3) == "[1, 2, 3]"
+do: static int c[1008], d[1008]; for (int i = 0; i < 1008; i++) { c[i] = (i + 1) * 37 % 1009; d[i] = (i + 1) * 101 % 1009; } calls = 0; match(c, d, 1008);
+do: int wrong = 0; for (int i = 0; i < 1008; i++) wrong += c[i] != i + 1 || d[i] != i + 1;
+wrong == 0
+calls > 0
+calls < 100000
+avoid: qsort
+[[sol]]
+#include <stdlib.h>
+#include "show.h"
+
+long calls;
+int test(int nut, int bolt) {
+    calls++;
+    return nut - bolt;
+}
+
+void swap(int a[], int i, int j) {
+    int t = a[i];
+    a[i] = a[j];
+    a[j] = t;
+}
+
+void match(int nuts[], int bolts[], int n) {
+    if (n <= 1) return;
+    swap(nuts, 0, rand() % n);                      // the pivot nut is at the front
+    int small = 0, fits = 0;
+    while (test(nuts[0], bolts[fits]) != 0) fits++;
+    swap(bolts, fits, n - 1);                       // the bolt that fits waits at the end
+    for (int i = 0; i < n - 1; i++) if (test(nuts[0], bolts[i]) > 0) swap(bolts, small++, i);
+    swap(bolts, small, n - 1);                      // and now it comes into the middle
+    swap(nuts, 0, n - 1);
+    for (int i = 0, k = 0; i < n - 1; i++) if (test(nuts[i], bolts[small]) < 0) swap(nuts, k++, i);
+    swap(nuts, small, n - 1);
+    match(nuts, bolts, small);
+    match(nuts + small + 1, bolts + small + 1, n - small - 1);
+}
+---
+Quicksort on two arrays at once, each of which provides the pivot for the other. O(n log n) on average.
+[[/try]]
+[[/deep]]
+=== binary-search-on-the-answer
+[[deep Two sorted rows, one median]]
+Two sorted rows with a total of n numbers. Merging them gives the median in O(n). Can it be done in O(log n)? The question with yes and no is: "How many of the first half come from row a?"
+
+If i come from a, then half − i come from b. The cut is right if everything to the left of it is at most as large as everything to the right, and only two comparisons *across* are necessary: a[i − 1] ≤ b[j] and b[j − 1] ≤ a[i]. If a[i − 1] > b[j], i was too large. That's a monotonic question, so binary search over i works.
+
+[[run The median without merging]]
+def median(a, b):
+    if len(a) > len(b):
+        a, b = b, a                            # search in the shorter one
+    half = (len(a) + len(b) + 1) // 2
+    low, high = 0, len(a)
+    while True:
+        i = (low + high) // 2
+        j = half - i
+        a1 = a[i - 1] if i > 0 else float("-inf")
+        a2 = a[i] if i < len(a) else float("inf")
+        b1 = b[j - 1] if j > 0 else float("-inf")
+        b2 = b[j] if j < len(b) else float("inf")
+        if a1 > b2:
+            high = i - 1
+        elif b1 > a2:
+            low = i + 1
+        elif (len(a) + len(b)) % 2:
+            return max(a1, b1)
+        else:
+            return (max(a1, b1) + min(a2, b2)) / 2
+
+print(median([1, 3], [2]), median([1, 2], [3, 4]), median([], [7]), median([5], [1, 2, 3, 4, 6, 7, 8]))
+[[C]]
+#include <math.h>
+#include <stdio.h>
+
+double median(const int *a, int n, const int *b, int m) {
+    if (n > m) return median(b, m, a, n);                 // search in the shorter one
+    int half = (n + m + 1) / 2, low = 0, high = n;
+    for (;;) {
+        int i = (low + high) / 2, j = half - i;
+        double a1 = i > 0 ? a[i - 1] : -INFINITY, a2 = i < n ? a[i] : INFINITY;
+        double b1 = j > 0 ? b[j - 1] : -INFINITY, b2 = j < m ? b[j] : INFINITY;
+        if (a1 > b2) high = i - 1;
+        else if (b1 > a2) low = i + 1;
+        else if ((n + m) % 2) return fmax(a1, b1);
+        else return (fmax(a1, b1) + fmin(a2, b2)) / 2;
+    }
+}
+
+int main(void) {
+    printf("%g ", median((int[]){1, 3}, 2, (int[]){2}, 1));
+    printf("%g ", median((int[]){1, 2}, 2, (int[]){3, 4}, 2));
+    printf("%g ", median(NULL, 0, (int[]){7}, 1));
+    printf("%g\n", median((int[]){5}, 1, (int[]){1, 2, 3, 4, 6, 7, 8}, 7));
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The k-th smallest in a times table]]
+The times table with m rows and n columns contains i · j in row i, column j. Write `kth(m, n, k)`: the k-th smallest number in it (equal ones are counted several times). Don't create the table: m and n can be 30,000. Question for the binary search: how many numbers are at most x?
+[[start]]
+def kth(m, n, k):
+    return sorted(i * j for i in range(1, m + 1) for j in range(1, n + 1))[k - 1]
+[[tests]]
+kth(3, 3, 5) == 3
+kth(2, 3, 6) == 6
+kth(1, 10, 7) == 7
+kth(10, 10, 55) == 27
+kth(1000, 1000, 1_000_000) == 1000000
+kth(1000, 1000, 1) == 1
+avoid: sorted
+[[sol]]
+def kth(m, n, k):
+    low, high = 1, m * n
+    while low < high:
+        x = (low + high) // 2
+        if sum(min(x // i, n) for i in range(1, m + 1)) >= k:
+            high = x
+        else:
+            low = x + 1
+    return low
+---
+Row i contains min(x // i, n) numbers up to x. How do we know that the result really occurs in the table? It's the *first* x for which the number of smaller or equal ones reaches k. So something must have been added just at x.
+[[C]]
+The times table with m rows and n columns contains i · j in row i, column j. Write `kth(m, n, k)`: the k-th smallest number in it (equal ones are counted several times). Don't create the table: m and n can be 30,000. Question for the binary search: how many numbers are at most x?
+[[start]]
+int kth(int m, int n, int k) {
+    return k;
+}
+[[tests]]
+kth(3, 3, 5) == 3
+kth(2, 3, 6) == 6
+kth(1, 10, 7) == 7
+kth(10, 10, 55) == 27
+kth(30000, 30000, 900000000) == 900000000
+kth(30000, 30000, 1) == 1
+[[sol]]
+int kth(int m, int n, int k) {
+    int low = 1, high = m * n;
+    while (low < high) {
+        int x = low + (high - low) / 2, count = 0;
+        for (int i = 1; i <= m; i++) count += x / i < n ? x / i : n;
+        if (count >= k) high = x;
+        else low = x + 1;
+    }
+    return low;
+}
+---
+Row i contains the smaller one of x / i and n numbers up to x. How do we know that the result really occurs in the table? It's the *first* x for which the number of smaller or equal ones reaches k. So something must have been added just at x.
+[[/try]]
+[[/deep]]
+=== checkpoint-2
+T(n) = 2T(n/2) + n². Which level decides? || The leaves | All levels equally | *The root, so it's O(n²) | None || The factor a/bᶜ = 2/4 is smaller than 1.
+How many multiplications of half the size does Karatsuba need? || 4 | *3 | 2 | n || (a + b)(c + d) − ac − bd gives the middle part.
+In the strip between the halves, each point is compared with how many of the next ones? || All | *At most 7 | 1 | log n || There's no room for more points at a distance of at least d.
+How many comparisons does quicksort make on average? || n² / 2 | *about 1.39 · n · log₂ n | exactly n log₂ n | n || 2n · ln n.
+What does the "median of medians" guarantee? || The exact median | *That about 3/10 of the items or more lie on each side | That it's faster than chance | That it's stable || So selecting takes O(n) even in the worst case.
+In which form are two polynomials multiplied in O(n)? || As coefficients | *As values at enough points | As zeros only | Never || The FFT changes between the two forms in n log n.

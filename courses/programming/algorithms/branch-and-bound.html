@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search, but prove as you go, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Branch and bound.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/branch-and-bound.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="branch-and-bound">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="backtracking" class=""></i><i data-stop="branch-and-bound" class="now opt"></i><i data-stop="hard-problems" class=""></i><i data-stop="reductions" class="opt"></i><i data-stop="local-search" class="opt"></i><i data-stop="randomness" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/backtracking.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/hard-problems.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Trying, and the limits<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Search, but prove as you go</h1>
+<p class="lead">Backtracking gives up when something is <i>forbidden</i>. If you're looking for the <i>best</i> solution, you can give up much earlier: as soon as it's clear that nothing better can come in this branch. With this idea, round trips through 85,900 places have been solved exactly.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Calculate a bound that's never too pessimistic</li><li>Search the promising branches first</li><li>Say at any time how good the present solution is</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-bound">The bound</a></li><li><a href="#three-levers">Three levers</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-bound">The bound</h2>
+<p>Let's take the knapsack once more, but with 40 items and weights so large that the table doesn't fit. Two things are needed:</p>
+<ul><li>The <b>best solution so far</b>, for example from a greedy method.</li><li>An <b>optimistic estimate</b> for each branch: it can't get better than this. For the knapsack, pretend that the items may be <i>cut up</i>. Then greedy by value per kilo is the exact solution (the fractional knapsack). And whoever may cut up is never worse off than someone who may not.</li></ul>
+<p>If the optimistic estimate of a branch isn't better than what you've already got, cut off the whole branch. This is no guess, but a proof.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Knapsack with a bound</h3><div class="l-c"><div class="py" data-lang="c" data-key="branch-and-bound-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct { int w, v; } Thing;\nThing t[40];\nint n, use_bound;\nlong best, nodes;\n\nint by_ratio(const void *a, const void *b) {             // best value per kilo first\n    const Thing *x = a, *y = b;\n    long d = (long)y->v * x->w - (long)x->v * y->w;\n    return (d > 0) - (d < 0);\n}\n\ndouble bound(int i, int room, long value) {\n    for (; i < n && t[i].w <= room; i++) {\n        room -= t[i].w;\n        value += t[i].v;\n    }\n    return i < n ? value + (double)t[i].v * room / t[i].w : value;     // cut up the one that doesn't fit\n}\n\nvoid go(int i, int room, long value) {\n    nodes++;\n    if (value > best) best = value;\n    if (i == n || (use_bound && bound(i, room, value) <= best)) return;\n    if (t[i].w <= room) go(i + 1, room - t[i].w, value + t[i].v);      // first take it: that looks better\n    go(i + 1, room, value);\n}\n\nvoid solve(const char *name, int items, int limit, int with_bound) {\n    srand(3);\n    n = items;\n    for (int i = 0; i < n; i++) {\n        t[i].w = 1000 + rand() % 9000;\n        t[i].v = 1000 + rand() % 9000;\n    }\n    qsort(t, n, sizeof t[0], by_ratio);\n    best = nodes = 0;\n    use_bound = with_bound;\n    go(0, limit, 0);\n    printf(\"%s best %ld, %ld nodes\\n\", name, best, nodes);\n}\n\nint main(void) {\n    solve(\"18 items, without a bound:\", 18, 40000, 0);\n    solve(\"18 items, with a bound:   \", 18, 40000, 1);\n    solve(\"40 items, with a bound:   \", 40, 90000, 1);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct { int w, v; } Thing;
+Thing t[40];
+int n, use_bound;
+long best, nodes;
+
+int by_ratio(const void *a, const void *b) {             // best value per kilo first
+    const Thing *x = a, *y = b;
+    long d = (long)y-&gt;v * x-&gt;w - (long)x-&gt;v * y-&gt;w;
+    return (d &gt; 0) - (d &lt; 0);
+}
+
+double bound(int i, int room, long value) {
+    for (; i &lt; n &amp;&amp; t[i].w &lt;= room; i++) {
+        room -= t[i].w;
+        value += t[i].v;
+    }
+    return i &lt; n ? value + (double)t[i].v * room / t[i].w : value;     // cut up the one that doesn&#x27;t fit
+}
+
+void go(int i, int room, long value) {
+    nodes++;
+    if (value &gt; best) best = value;
+    if (i == n || (use_bound &amp;&amp; bound(i, room, value) &lt;= best)) return;
+    if (t[i].w &lt;= room) go(i + 1, room - t[i].w, value + t[i].v);      // first take it: that looks better
+    go(i + 1, room, value);
+}
+
+void solve(const char *name, int items, int limit, int with_bound) {
+    srand(3);
+    n = items;
+    for (int i = 0; i &lt; n; i++) {
+        t[i].w = 1000 + rand() % 9000;
+        t[i].v = 1000 + rand() % 9000;
+    }
+    qsort(t, n, sizeof t[0], by_ratio);
+    best = nodes = 0;
+    use_bound = with_bound;
+    go(0, limit, 0);
+    printf(&quot;%s best %ld, %ld nodes\n&quot;, name, best, nodes);
+}
+
+int main(void) {
+    solve(&quot;18 items, without a bound:&quot;, 18, 40000, 0);
+    solve(&quot;18 items, with a bound:   &quot;, 18, 40000, 1);
+    solve(&quot;40 items, with a bound:   &quot;, 40, 90000, 1);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="branch-and-bound-1"><script type="application/json">{"code": "import random\n\ndef knapsack(things, limit, use_bound=True):\n    things = sorted(things, key=lambda t: t[1] / t[0], reverse=True)       # best value per kilo first\n    best = nodes = 0\n\n    def bound(i, room, value):\n        for w, v in things[i:]:\n            if w > room:\n                return value + v * room / w                                # cut up the one that doesn't fit\n            room, value = room - w, value + v\n        return value\n\n    def go(i, room, value):\n        nonlocal best, nodes\n        nodes += 1\n        best = max(best, value)\n        if i == len(things) or (use_bound and bound(i, room, value) <= best):\n            return\n        w, v = things[i]\n        if w <= room:\n            go(i + 1, room - w, value + v)                                 # first take it: that looks better\n        go(i + 1, room, value)\n\n    go(0, limit, 0)\n    return best, nodes\n\nrandom.seed(3)\nthings = [(random.randint(1000, 9999), random.randint(1000, 9999)) for _ in range(18)]\nprint(\"without a bound:\", knapsack(things, 40_000, False))\nprint(\"with a bound:   \", knapsack(things, 40_000))\nmore = [(random.randint(1000, 9999), random.randint(1000, 9999)) for _ in range(40)]\nprint(\"40 items:       \", knapsack(more, 90_000))"}</script><noscript><pre>import random
+
+def knapsack(things, limit, use_bound=True):
+    things = sorted(things, key=lambda t: t[1] / t[0], reverse=True)       # best value per kilo first
+    best = nodes = 0
+
+    def bound(i, room, value):
+        for w, v in things[i:]:
+            if w &gt; room:
+                return value + v * room / w                                # cut up the one that doesn&#x27;t fit
+            room, value = room - w, value + v
+        return value
+
+    def go(i, room, value):
+        nonlocal best, nodes
+        nodes += 1
+        best = max(best, value)
+        if i == len(things) or (use_bound and bound(i, room, value) &lt;= best):
+            return
+        w, v = things[i]
+        if w &lt;= room:
+            go(i + 1, room - w, value + v)                                 # first take it: that looks better
+        go(i + 1, room, value)
+
+    go(0, limit, 0)
+    return best, nodes
+
+random.seed(3)
+things = [(random.randint(1000, 9999), random.randint(1000, 9999)) for _ in range(18)]
+print(&quot;without a bound:&quot;, knapsack(things, 40_000, False))
+print(&quot;with a bound:   &quot;, knapsack(things, 40_000))
+more = [(random.randint(1000, 9999), random.randint(1000, 9999)) for _ in range(40)]
+print(&quot;40 items:       &quot;, knapsack(more, 90_000))</pre></noscript></div></div></div>
+<p>Without the bound, 40 items would have up to a trillion nodes.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> The bound of a branch is 130, and the best solution so far has the value 130. May you cut off the branch?</p><div class="opts"><button type="button">No, there could be an equally good one</button><button type="button">Yes, as nothing better can come, if one best solution is enough</button><button type="button">Only if the bound is exact</button></div><p class="why" aria-live="polite" hidden>If you want <i>all</i> of the best solutions, you have to go on.</p></div>
+<h2 id="three-levers">Three levers</h2>
+<ol class="steps"><li><b>A better bound.</b> It costs more per node, and saves many nodes. The closer the estimate is to the truth, the earlier it cuts.</li><li><b>A good solution early on.</b> Begin with a heuristic, and search the promising side first. Then the bound takes effect from the start.</li><li><b>The order of the decisions.</b> The ones with the largest effect belong at the top.</li></ol>
+<p>And there's a practical gift: the program can be stopped at any time. Then it says, for example: "My best solution costs 1,040, and it's proved that none is below 1,000." So it's at most 4 percent away from the best. This gap is what practitioners look at.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Alpha-beta: how chess programs cut</span></summary><div><p>Two players, one maximises and the other minimises. I'm considering a move, and I already have an alternative worth 5. While examining the new move, I find that my opponent has an answer that gives me only 3. Then I needn't look at his other answers: the move is worth <i>at most</i> 3, and I've got 5.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Cut in a game tree</h3><div class="l-c"><div class="py" data-lang="c" data-key="branch-and-bound-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n\n// A game tree with 3 levels and 3 moves each, stored as in a heap: the leaves are 13 to 39.\nint leaf[27] = {8, 2, 5, 9, 1, 3, 8, 7, 4, 6, 5, 2, 9, 8, 7, 3, 4, 5, 7, 6, 1, 2, 9, 9, 4, 4, 4}, looked;\n\nint value(int node, int low, int high, bool my_turn) {      // low: what I'm sure of, high: the opponent\n    if (node >= 13) {\n        looked++;\n        return leaf[node - 13];\n    }\n    for (int k = 1; k <= 3; k++) {\n        int v = value(3 * node + k, low, high, !my_turn);\n        if (my_turn && v > low) low = v;\n        if (!my_turn && v < high) high = v;\n        if (low >= high) break;                             // the other one would never let it come to this\n    }\n    return my_turn ? low : high;\n}\n\nint main(void) {\n    int v = value(0, -99, 99, true);\n    printf(\"value: %d  leaves looked at: %d of 27\\n\", v, looked);\n    return 0;\n}", "steps": "6dae556ee80911ee"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+// A game tree with 3 levels and 3 moves each, stored as in a heap: the leaves are 13 to 39.
+int leaf[27] = {8, 2, 5, 9, 1, 3, 8, 7, 4, 6, 5, 2, 9, 8, 7, 3, 4, 5, 7, 6, 1, 2, 9, 9, 4, 4, 4}, looked;
+
+int value(int node, int low, int high, bool my_turn) {      // low: what I&#x27;m sure of, high: the opponent
+    if (node &gt;= 13) {
+        looked++;
+        return leaf[node - 13];
+    }
+    for (int k = 1; k &lt;= 3; k++) {
+        int v = value(3 * node + k, low, high, !my_turn);
+        if (my_turn &amp;&amp; v &gt; low) low = v;
+        if (!my_turn &amp;&amp; v &lt; high) high = v;
+        if (low &gt;= high) break;                             // the other one would never let it come to this
+    }
+    return my_turn ? low : high;
+}
+
+int main(void) {
+    int v = value(0, -99, 99, true);
+    printf(&quot;value: %d  leaves looked at: %d of 27\n&quot;, v, looked);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="branch-and-bound-2"><script type="application/json">{"code": "looked = 0\n\ndef value(node, low, high, my_turn):\n    \"\"\"low: what I'm sure of, high: what the opponent is sure of.\"\"\"\n    global looked\n    if isinstance(node, int):\n        looked += 1\n        return node\n    for kid in node:\n        v = value(kid, low, high, not my_turn)\n        if my_turn:\n            low = max(low, v)\n        else:\n            high = min(high, v)\n        if low >= high:                  # the other one would never let it come to this\n            break\n    return low if my_turn else high\n\ntree = [[[5, 6], [7, 4, 5]], [[3]], [[6], [6, 9]], [[5], [9, 8]]]\nprint(\"value:\", value(tree, -99, 99, True), \" leaves looked at:\", looked, \"of 11\")"}</script><noscript><pre>looked = 0
+
+def value(node, low, high, my_turn):
+    &quot;&quot;&quot;low: what I&#x27;m sure of, high: what the opponent is sure of.&quot;&quot;&quot;
+    global looked
+    if isinstance(node, int):
+        looked += 1
+        return node
+    for kid in node:
+        v = value(kid, low, high, not my_turn)
+        if my_turn:
+            low = max(low, v)
+        else:
+            high = min(high, v)
+        if low &gt;= high:                  # the other one would never let it come to this
+            break
+    return low if my_turn else high
+
+tree = [[[5, 6], [7, 4, 5]], [[3]], [[6], [6, 9]], [[5], [9, 8]]]
+print(&quot;value:&quot;, value(tree, -99, 99, True), &quot; leaves looked at:&quot;, looked, &quot;of 11&quot;)</pre></noscript></div></div></div>
+<p>With a good order of moves, this doubles the depth that can be searched in the same time. So chess programs spend a lot of effort on guessing the best move first.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Integer programming: the general tool</span></summary><div><p>Many practical problems (timetables, routes, cutting glass, sports leagues) can be written as: "Make this sum as large as possible, where these inequalities hold, and the variables are whole numbers." Without the last condition, it can be solved very quickly (<i>linear programming</i>), and gives an excellent bound. With it, one uses branch and bound: if x = 3.7 comes out, branch into x ≤ 3 and x ≥ 4.</p>
+<p>Programs for this (HiGHS and CBC are free) have become millions of times faster since 1990 through better <i>algorithms</i> alone. Before you write a clever search of your own, try one of them. <span class="l-c"></span><span class="l-py">In Python: <code>scipy.optimize.milp</code>.</span></p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Divide the work fairly</h3><div class="l-c"><p>n tasks (at most 20) with the given durations are to be shared among k people (at most 10). Write <code>finish(tasks, n, k)</code>: when is the last one finished at the earliest? You may sort the tasks. Backtracking with three cuts: 1. Long tasks first. 2. If someone would take at least as long as the best solution so far, don't go on. 3. If several people have nothing to do yet, give the task only to the first of them (the others would be the same again).</p></div><div class="l-py"><p>Tasks with the given durations are to be shared among k people. Write <code>finish(tasks, k)</code>: when is the last one finished at the earliest? Backtracking with three cuts: 1. Long tasks first. 2. If someone would take at least as long as the best solution so far, don't go on. 3. If several people have nothing to do yet, give the task only to the first of them (the others would be the same again).</p></div><div class="l-c"><div class="py" data-lang="c" data-key="branch-and-bound-c-3"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdlib.h>\n\nint finish(int tasks[], int n, int k) {\n    int total = 0;\n    for (int i = 0; i < n; i++) total += tasks[i];\n    return total;\n}", "tests": "finish((int[]){3, 2, 3}, 3, 3) == 3\nfinish((int[]){1, 2, 4, 7, 8}, 5, 2) == 11\nfinish((int[]){5, 5, 4, 4, 3, 3}, 6, 2) == 12\nfinish((int[]){12, 13, 14, 23, 31, 22, 20, 7, 10, 11, 31, 27}, 12, 4) == 56\nfinish((int[]){7}, 1, 5) == 7"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+int finish(int tasks[], int n, int k) {
+    int total = 0;
+    for (int i = 0; i &lt; n; i++) total += tasks[i];
+    return total;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="branch-and-bound-3"><script type="application/json">{"code": "def finish(tasks, k):\n    return sum(tasks)", "tests": "finish([3, 2, 3], 3) == 3\nfinish([1, 2, 4, 7, 8], 2) == 11\nfinish([5, 5, 4, 4, 3, 3], 2) == 12\nfinish([12, 13, 14, 23, 31, 22, 20, 7, 10, 11, 31, 27], 4) == 56\nfinish([7], 5) == 7"}</script><noscript><pre>def finish(tasks, k):
+    return sum(tasks)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+static int *task, count, people, best, load[10];
+
+static int falling(const void *a, const void *b) { return *(const int *)b - *(const int *)a; }
+
+static void go(int i) {
+    if (i == count) {
+        best = 0;                                     // certainly smaller than before, otherwise it would have been cut
+        for (int p = 0; p &lt; people; p++) if (load[p] &gt; best) best = load[p];
+        return;
+    }
+    for (int p = 0; p &lt; people; p++) {
+        bool same = false;                            // equal loads lead to the same situation
+        for (int q = 0; q &lt; p; q++) same = same || load[q] == load[p];
+        if (same || load[p] + task[i] &gt;= best) continue;
+        load[p] += task[i];
+        go(i + 1);
+        load[p] -= task[i];
+    }
+}
+
+int finish(int tasks[], int n, int k) {
+    task = tasks;
+    count = n;
+    people = k;
+    best = 0;
+    for (int i = 0; i &lt; n; i++) best += tasks[i];
+    for (int p = 0; p &lt; k; p++) load[p] = 0;
+    qsort(tasks, n, sizeof tasks[0], falling);
+    go(0);
+    return best;
+}</pre><p>The third cut in a more general form: not only <i>empty</i> people are interchangeable, but all those with the same load. Symmetries like this often save more than any bound.</p></div><div class="l-py"><pre class="pycode" data-lang="">def finish(tasks, k):
+    tasks = sorted(tasks, reverse=True)
+    best, load = sum(tasks), [0] * k
+    def go(i):
+        nonlocal best
+        if i == len(tasks):
+            best = max(load)                          # certainly smaller, otherwise it would have been cut
+            return
+        tried = set()
+        for p in range(k):
+            if load[p] in tried or load[p] + tasks[i] &gt;= best:
+                continue
+            tried.add(load[p])                        # equal loads lead to the same situation
+            load[p] += tasks[i]
+            go(i + 1)
+            load[p] -= tasks[i]
+    go(0)
+    return best</pre><p>The third cut in a more general form: not only <i>empty</i> people are interchangeable, but all those with the same load. Symmetries like this often save more than any bound.</p></div></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>For the shortest round trip, you need an optimistic estimate for the cities that are still missing. Suggest two, and compare them.<details><summary>Show solution</summary><div>1. Every city still has to be left and entered: for each one, add its two cheapest edges, and halve the sum. Quick to calculate, rather weak. 2. A minimum spanning tree over the missing cities, plus the cheapest connections from both ends of the present path. Every round trip without one edge is a spanning tree, and no spanning tree is cheaper than the minimum one. Better, but it costs a Kruskal per node. 3. The best known one comes from linear programming, and lies usually within 1 percent of the truth. That's what the records are made with.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>David Applegate, Robert Bixby, Vašek Chvátal, William Cook: <i>The Traveling Salesman Problem: A Computational Study</i>, 2006</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>An optimistic bound says what a branch can give at best</li><li>If it isn't better than the best so far, the whole branch goes</li><li>Good solutions early, good bounds and broken symmetries save the most</li><li>The gap between best and bound says how good the answer is</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/backtracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Backtracking</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/hard-problems.html"><span>Problems that are hard</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>

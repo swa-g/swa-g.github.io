@@ -1,0 +1,757 @@
+=== dijkstra
+[[deep Why the nearest one is final: the proof]]
+Claim: when a node u is taken out of the heap, its distance d(u) is the true shortest one.
+
+Suppose there were a shorter way to u. Somewhere it has to leave the area of the nodes that are already settled. Let y be the first node outside on this way. Its predecessor is settled, so when it was settled, y got at most the length of this way *up to y*. So d(y) ≤ length of the way up to y ≤ length of the whole way < d(u). But then y would have been taken out of the heap before u, a contradiction.
+
+Where was it used that no edge is negative? In "up to y ≤ the whole way". With a negative edge after y, the way could become shorter again, and the whole argument falls apart.
+[[/deep]]
+
+[[deep Everybody to everybody: Floyd and Warshall]]
+The distances between *all* pairs of nodes, in five lines. Number the nodes. In round k, node k becomes allowed as an intermediate stop. So the shortest way from i to j either doesn't use k, or it goes from i to k and then from k to j:
+
+[[run Five lines for all distances]]
+from math import inf
+
+names = "ABCD"
+d = [[0, 3, inf, 7],
+     [8, 0, 2, inf],
+     [5, inf, 0, 1],
+     [2, inf, inf, 0]]
+
+for k in range(4):
+    for i in range(4):
+        for j in range(4):
+            d[i][j] = min(d[i][j], d[i][k] + d[k][j])
+
+for name, row in zip(names, d):
+    print(name, row)
+[[C]]
+#include <stdio.h>
+
+enum { N = 4, FAR = 1000000 };
+
+int main(void) {
+    int d[N][N] = {{0, 3, FAR, 7}, {8, 0, 2, FAR}, {5, FAR, 0, 1}, {2, FAR, FAR, 0}};
+    for (int k = 0; k < N; k++)
+        for (int i = 0; i < N; i++)
+            for (int j = 0; j < N; j++)
+                if (d[i][k] + d[k][j] < d[i][j]) d[i][j] = d[i][k] + d[k][j];
+    for (int i = 0; i < N; i++) {
+        printf("%c", 'A' + i);
+        for (int j = 0; j < N; j++) printf(" %d", d[i][j]);
+        printf("\n");
+    }
+    return 0;
+}
+[[/run]]
+
+It's DP with the state (k, i, j), and the k dimension can be left out, because row k and column k don't change in round k. The order of the loops is essential: **k outside**. With i outside it looks just as good, and is wrong.
+
+It costs n³, whatever the number of edges. For 500 nodes that's 125 million steps, fine. For road maps, one prefers n runs of Dijkstra. Negative edges are allowed, and if d[i][i] becomes negative at the end, there's a negative cycle. With "or" and "and" in place of min and +, the same loops answer "who can reach whom at all?".
+[[/deep]]
+
+[[deep Money out of nothing]]
+Exchange rates: 1 euro gives 0.9 pounds, 1 pound gives 1.3 dollars, 1 dollar gives 0.88 euros. Once round: 0.9 · 1.3 · 0.88 = 1.0296. Three percent profit! How does one find such circles in a table with 100 currencies?
+
+Rates are multiplied, but shortest paths add up. The logarithm turns products into sums: a path with a product greater than 1 has a sum of logarithms greater than 0. With the weight −log(rate), a profitable circle becomes a *negative cycle*, and Bellman-Ford or the five lines above find it. On real markets, programs do this thousands of times per second, so there's hardly ever anything left over.
+
+Translating a problem so that a known algorithm fits is often the shortest way to a solution.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | At most k changes]]
+Flights (from, to, price). Write `cheapest(n, flights, a, b, k)`: the lowest price from a to b with *at most k stops in between*, or −1. Dijkstra can't simply forget more expensive ways here, as they may have fewer stops. Idea: k + 1 rounds of Bellman-Ford, and in each round use only the prices of the round before.
+[[start]]
+def cheapest(n, flights, a, b, k):
+    return -1
+
+F = [(0, 1, 100), (1, 2, 100), (0, 2, 500), (2, 3, 50), (1, 3, 600)]
+[[tests]]
+cheapest(4, F, 0, 2, 1) == 200
+cheapest(4, F, 0, 2, 0) == 500
+cheapest(4, F, 0, 3, 2) == 250
+cheapest(4, F, 0, 3, 1) == 550
+cheapest(4, F, 3, 0, 5) == -1
+[[sol]]
+def cheapest(n, flights, a, b, k):
+    price = [float("inf")] * n
+    price[a] = 0
+    for _ in range(k + 1):
+        new = price[:]                          # so that nobody flies twice in one round
+        for x, y, p in flights:
+            new[y] = min(new[y], price[x] + p)
+        price = new
+    return price[b] if price[b] < float("inf") else -1
+
+F = [(0, 1, 100), (1, 2, 100), (0, 2, 500), (2, 3, 50), (1, 3, 600)]
+---
+After round r, the price of every node is right for at most r flights. So the "weakness" of Bellman-Ford, its rounds, is just what's needed here.
+[[C]]
+Flights {from, to, price}, m of them. Write `cheapest(n, f, m, a, b, k)`: the lowest price from a to b with *at most k stops in between*, or −1. Dijkstra can't simply forget more expensive ways here, as they may have fewer stops. Idea: k + 1 rounds of Bellman-Ford, and in each round use only the prices of the round before. n is at most 100.
+[[start]]
+#include <string.h>
+
+int cheapest(int n, int f[][3], int m, int a, int b, int k) {
+    return -1;
+}
+[[tests]]
+do: int F[][3] = {{0, 1, 100}, {1, 2, 100}, {0, 2, 500}, {2, 3, 50}, {1, 3, 600}};
+cheapest(4, F, 5, 0, 2, 1) == 200
+cheapest(4, F, 5, 0, 2, 0) == 500
+cheapest(4, F, 5, 0, 3, 2) == 250
+cheapest(4, F, 5, 0, 3, 1) == 550
+cheapest(4, F, 5, 3, 0, 5) == -1
+[[sol]]
+#include <string.h>
+
+enum { FAR = 1000000000 };
+
+int cheapest(int n, int f[][3], int m, int a, int b, int k) {
+    int price[100], new[100];
+    for (int i = 0; i < n; i++) price[i] = FAR;
+    price[a] = 0;
+    for (int round = 0; round <= k; round++) {
+        memcpy(new, price, sizeof price);            // so that nobody flies twice in one round
+        for (int i = 0; i < m; i++) {
+            int x = f[i][0], y = f[i][1], p = f[i][2];
+            if (price[x] < FAR && price[x] + p < new[y]) new[y] = price[x] + p;
+        }
+        memcpy(price, new, sizeof price);
+    }
+    return price[b] < FAR ? price[b] : -1;
+}
+---
+After round r, the price of every node is right for at most r flights. So the "weakness" of Bellman-Ford, its rounds, is just what's needed here.
+[[/try]]
+[[/deep]]
+=== a-star
+[[deep A* is Dijkstra on a bent map]]
+Change every edge length: new length = length − h(from) + h(to), where h is the estimate. On each path from the start to the goal, the h values of all the intermediate nodes cancel out. What remains is the old length − h(start) + h(goal), and that's the same constant for *all* paths. So the shortest way stays the shortest.
+
+If h never drops by more than an edge is long (h(a) ≤ length + h(b)), all new lengths are ≥ 0. Then Dijkstra works on the new map, and it visits the nodes in exactly the order in which A* does. So A* is nothing new, but Dijkstra on a map on which "towards the goal" goes downhill. And everything that was proved for Dijkstra also holds for A*.
+
+This condition is called **consistent**. It's a bit stronger than "never exaggerates" (**admissible**). If h is only admissible, a settled node may have to be opened again.
+[[/deep]]
+
+[[deep Where do good estimates come from?]]
+One recipe fits nearly everything: *make the problem easier, and solve the easier one exactly*. Its solution is never longer than the real one, so it never exaggerates.
+
+- Road map: forget the roads, and fly. That gives the straight line.
+- Grid: forget the walls. That gives the Manhattan distance.
+- Sliding puzzle: pretend that a tile may pass over others. That gives the sum of the distances of all tiles.
+- Better still for the puzzle: look at only 7 of the 15 tiles, and store the exact solution for all their positions in a table with 58 million entries (*pattern database*). The remaining tiles get a table of their own.
+
+Of several admissible estimates, you may always take the largest. And for road maps: calculate the distances of all places from some **landmarks** in advance. With the triangle inequality, |d(L, goal) − d(L, here)| is an estimate that knows mountains and bridges.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | The eight puzzle]]
+Tiles 1 to 8 on a 3 × 3 board, and one field is empty (0). In each move, a neighbour slides into the empty field. Write `moves(board)`: the smallest number of moves to the goal (1, 2, 3, 4, 5, 6, 7, 8, 0), with A* and the sum of Manhattan distances of all tiles. All boards in the tests can be solved.
+[[start]]
+import heapq
+
+def estimate(board):
+    return 0
+
+def moves(board):
+    return 0
+[[tests]]
+estimate((1, 2, 3, 4, 5, 6, 7, 0, 8)) == 1
+estimate((8, 1, 3, 4, 0, 2, 7, 6, 5)) == 10
+moves((1, 2, 3, 4, 5, 6, 7, 8, 0)) == 0
+moves((1, 2, 3, 4, 5, 6, 0, 7, 8)) == 2
+moves((0, 1, 3, 4, 2, 5, 7, 8, 6)) == 4
+moves((8, 1, 3, 4, 0, 2, 7, 6, 5)) == 14
+[[sol]]
+import heapq
+
+def estimate(board):
+    total = 0
+    for i, t in enumerate(board):
+        if t:                                        # the empty field doesn't count
+            total += abs(i // 3 - (t - 1) // 3) + abs(i % 3 - (t - 1) % 3)
+    return total
+
+def moves(board):
+    goal = (1, 2, 3, 4, 5, 6, 7, 8, 0)
+    heap, best = [(estimate(board), 0, board)], {board: 0}
+    while heap:
+        _, steps, b = heapq.heappop(heap)
+        if b == goal:
+            return steps
+        if steps > best[b]:
+            continue
+        e = b.index(0)
+        for r, c in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nr, nc = e // 3 + r, e % 3 + c
+            if 0 <= nr < 3 and 0 <= nc < 3:
+                n = list(b)
+                n[e], n[3 * nr + nc] = n[3 * nr + nc], 0
+                n = tuple(n)
+                if steps + 1 < best.get(n, 99):
+                    best[n] = steps + 1
+                    heapq.heappush(heap, (steps + 1 + estimate(n), steps + 1, n))
+---
+The graph has 181,440 reachable nodes, and nobody ever wrote it down. If you counted the empty field too, the estimate would exaggerate: one move changes the position of *two* fields, but costs only 1.
+[[C]]
+Tiles 1 to 8 on a 3 × 3 board, and one field is empty (0). In each move, a neighbour slides into the empty field. The estimate for A* is the sum of the Manhattan distances of all tiles from their goal (1, 2, 3, 4, 5, 6, 7, 8, 0). Write `estimate(board)` and `moves(board)`, the smallest number of moves. An economical way without a heap and without a table is **IDA***: depth-first search that gives up as soon as steps + estimate exceeds a limit. Start with the estimate as the limit, and raise it by 2 until it works (each move changes the sum by exactly ±1). All boards in the tests can be solved.
+[[start]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+int estimate(const int b[9]) {
+    return 0;
+}
+
+int moves(const int board[9]) {
+    return 0;
+}
+[[tests]]
+estimate((int[]){1, 2, 3, 4, 5, 6, 7, 0, 8}) == 1
+estimate((int[]){8, 1, 3, 4, 0, 2, 7, 6, 5}) == 10
+moves((int[]){1, 2, 3, 4, 5, 6, 7, 8, 0}) == 0
+moves((int[]){1, 2, 3, 4, 5, 6, 0, 7, 8}) == 2
+moves((int[]){0, 1, 3, 4, 2, 5, 7, 8, 6}) == 4
+moves((int[]){8, 1, 3, 4, 0, 2, 7, 6, 5}) == 14
+[[sol]]
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+
+int estimate(const int b[9]) {
+    int total = 0;
+    for (int i = 0; i < 9; i++) {
+        int t = b[i] - 1;
+        if (t >= 0) total += abs(i / 3 - t / 3) + abs(i % 3 - t % 3);      // the empty field doesn't count
+    }
+    return total;
+}
+
+static bool search(int b[9], int empty, int before, int steps, int limit) {
+    int e = estimate(b);
+    if (e == 0) return true;
+    if (steps + e > limit) return false;
+    for (int d = 0; d < 4; d++) {
+        int r = empty / 3 + (d == 0) - (d == 1), c = empty % 3 + (d == 2) - (d == 3), next = 3 * r + c;
+        if (r < 0 || r > 2 || c < 0 || c > 2 || next == before) continue;  // not straight back again
+        b[empty] = b[next];
+        b[next] = 0;
+        bool done = search(b, next, empty, steps + 1, limit);
+        b[next] = b[empty];
+        b[empty] = 0;
+        if (done) return true;
+    }
+    return false;
+}
+
+int moves(const int board[9]) {
+    int b[9], empty = 0;
+    memcpy(b, board, sizeof b);
+    while (b[empty] != 0) empty++;
+    for (int limit = estimate(b);; limit += 2) if (search(b, empty, -1, 0, limit)) return limit;
+}
+---
+IDA* repeats the early levels again and again, but the last round has by far the most nodes, so that hardly matters. It needs only as much memory as the solution is long. This was how the 15 puzzle was first solved optimally (Richard Korf, 1985).
+[[/try]]
+[[/deep]]
+=== topological-order
+[[deep The critical path]]
+"When will it be finished?" gives the *earliest* time for each task. If you go through the same order backwards, you get the *latest* time at which each one has to be finished so that the whole isn't delayed. The difference is called **slack**. Tasks with slack 0 form the critical path: if one of them takes a day longer, so does the whole project.
+
+[[run Slack]]
+tasks = {"plan": (3, ""), "order": (10, "plan"), "walls": (7, "plan"), "roof": (4, "walls"),
+         "windows": (2, "walls order"), "paint": (3, "roof windows")}
+
+end = {}
+for t, (days, needs) in tasks.items():                 # already in a topological order here
+    end[t] = days + max((end[n] for n in needs.split()), default=0)
+total = max(end.values())
+
+latest = {t: total for t in tasks}
+for t, (days, needs) in reversed(tasks.items()):
+    for n in needs.split():
+        latest[n] = min(latest[n], latest[t] - days)
+
+print("total:", total, "days")
+for t in tasks:
+    print(f"{t:<8} done on day {end[t]:>2}, slack {latest[t] - end[t]}", "<- critical" if latest[t] == end[t] else "")
+[[C]]
+#include <stdio.h>
+
+enum { N = 6 };
+typedef struct { const char *name; int days, n, needs[2]; } Task;
+
+int max(int a, int b) { return a > b ? a : b; }
+int min(int a, int b) { return a < b ? a : b; }
+
+int main(void) {
+    Task t[N] = {{"plan", 3, 0}, {"order", 10, 1, {0}}, {"walls", 7, 1, {0}}, {"roof", 4, 1, {2}},
+                 {"windows", 2, 2, {2, 1}}, {"paint", 3, 2, {3, 4}}};      // already in a topological order
+    int end[N], latest[N], total = 0;
+    for (int i = 0; i < N; i++) {
+        int start = 0;
+        for (int k = 0; k < t[i].n; k++) start = max(start, end[t[i].needs[k]]);
+        end[i] = start + t[i].days;
+        total = max(total, end[i]);
+    }
+    for (int i = 0; i < N; i++) latest[i] = total;
+    for (int i = N - 1; i >= 0; i--) {
+        for (int k = 0; k < t[i].n; k++) latest[t[i].needs[k]] = min(latest[t[i].needs[k]], latest[i] - t[i].days);
+    }
+    printf("total: %d days\n", total);
+    for (int i = 0; i < N; i++) {
+        printf("%-8s done on day %2d, slack %d%s\n", t[i].name, end[i], latest[i] - end[i], latest[i] == end[i] ? " <- critical" : "");
+    }
+    return 0;
+}
+[[/run]]
+
+It was developed in the 1950s for chemical plants and for the Polaris rocket. And it's the longest path in a graph: NP-hard in general, but linear *without cycles*.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The secret alphabet]]
+Words in a foreign language, sorted by *its* alphabet. Write `alphabet(words)`: the order of the letters as a text (only the letters that occur). Compare neighbours: the first different letter gives one arrow. If several letters are free, take the one that's first in our alphabet. If it's contradictory, return `""`. (A word followed by its own beginning, like "abc", "ab", is also a contradiction.)
+[[start]]
+import heapq
+
+def alphabet(words):
+    return ""
+[[tests]]
+alphabet(["wrt", "wrf", "er", "ett", "rftt"]) == "wertf"
+alphabet(["z", "x"]) == "zx"
+alphabet(["z", "x", "z"]) == ""
+alphabet(["abc", "ab"]) == ""
+alphabet(["ba"]) == "ab"
+[[sol]]
+import heapq
+
+def alphabet(words):
+    after = {c: set() for w in words for c in w}
+    waits = {c: 0 for c in after}
+    for a, b in zip(words, words[1:]):
+        pair = next(((x, y) for x, y in zip(a, b) if x != y), None)
+        if pair is None:
+            if len(a) > len(b):
+                return ""
+        elif pair[1] not in after[pair[0]]:
+            after[pair[0]].add(pair[1])
+            waits[pair[1]] += 1
+    free, out = [c for c in waits if waits[c] == 0], []
+    heapq.heapify(free)
+    while free:
+        c = heapq.heappop(free)
+        out.append(c)
+        for d in after[c]:
+            waits[d] -= 1
+            if waits[d] == 0:
+                heapq.heappush(free, d)
+    return "".join(out) if len(out) == len(after) else ""
+---
+Only the *first* difference tells something. And each arrow may be counted only once, otherwise a letter waits forever. If letters are left over at the end, there's a cycle.
+[[C]]
+Words in a foreign language (letters a to z), sorted by *its* alphabet. Write `alphabet(words, n, out)`: the order of the letters as a text (only the letters that occur). Compare neighbours: the first different letter gives one arrow. If several letters are free, take the one that's first in our alphabet. If it's contradictory, write `""`. (A word followed by its own beginning, like "abc", "ab", is also a contradiction.)
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+void alphabet(const char *words[], int n, char *out) {
+    out[0] = '\0';
+}
+[[tests]]
+do: char o[30]; alphabet((const char *[]){"wrt", "wrf", "er", "ett", "rftt"}, 5, o);
+o == "wertf"
+do: alphabet((const char *[]){"z", "x"}, 2, o);
+o == "zx"
+do: alphabet((const char *[]){"z", "x", "z"}, 3, o);
+o == ""
+do: alphabet((const char *[]){"abc", "ab"}, 2, o);
+o == ""
+do: alphabet((const char *[]){"ba"}, 1, o);
+o == "ab"
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+void alphabet(const char *words[], int n, char *out) {
+    bool occurs[26] = {false}, before[26][26] = {{false}};      // before[x][y]: x comes before y
+    int letters = 0, k = 0;
+    out[0] = '\0';
+    for (int i = 0; i < n; i++) {
+        for (const char *c = words[i]; *c; c++) occurs[*c - 'a'] = true;
+        if (i == 0) continue;
+        const char *a = words[i - 1], *b = words[i];
+        while (*a && *a == *b) {
+            a++;
+            b++;
+        }
+        if (*a && !*b) return;                                  // the longer one comes first: a contradiction
+        if (*a) before[*a - 'a'][*b - 'a'] = true;
+    }
+    for (int c = 0; c < 26; c++) letters += occurs[c];
+    while (k < letters) {
+        int found = -1;
+        for (int c = 25; c >= 0; c--) {                         // the first free letter
+            bool free = occurs[c];
+            for (int x = 0; x < 26; x++) free = free && !(occurs[x] && before[x][c]);
+            if (free) found = c;
+        }
+        if (found < 0) {                                        // a cycle
+            out[0] = '\0';
+            return;
+        }
+        occurs[found] = false;
+        out[k++] = 'a' + found;
+        out[k] = '\0';
+    }
+}
+---
+Only the *first* difference tells something. With 26 letters at most, one may simply look through the matrix in each round, instead of counting the arrows. If nobody is free any more, there's a cycle.
+[[/try]]
+[[/deep]]
+=== spanning-trees
+[[deep The cut property: one proof for all methods]]
+Divide the nodes into two groups in any way. Claim: the cheapest edge between the two groups belongs to a cheapest spanning tree (if all costs are different).
+
+Proof: suppose it weren't in the tree T. If you add this edge e to T, a circle is created. It has to cross the border between the groups a second time, with another edge f. f is more expensive than e. Exchange f for e: still a tree, but cheaper. A contradiction.
+
+All the methods only choose their cuts differently. **Kruskal**: the cheapest edge between two different groups. **Prim**: the cut between the tree so far and the rest. **Borůvka** (1926, for the power network of Moravia, so the oldest one): *all* groups choose their cheapest edge at the same time. The number of groups at least halves in each round, and the rounds can be calculated in parallel.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The bottleneck]]
+Bridges with a maximum load. Write `heaviest(n, bridges, a, b)`: the heaviest lorry that gets from a to b (bridges as (x, y, load) in both directions), or 0. Idea: add the bridges from the strongest to the weakest. At the moment when a and b belong together, the last one decides.
+[[start]]
+def heaviest(n, bridges, a, b):
+    return 0
+
+B = [(0, 1, 4), (0, 2, 7), (1, 2, 8), (1, 3, 5), (2, 3, 3)]
+[[tests]]
+heaviest(4, B, 0, 3) == 5
+heaviest(4, B, 0, 1) == 7
+heaviest(5, B, 0, 4) == 0
+heaviest(2, [(0, 1, 9)], 1, 0) == 9
+[[sol]]
+def heaviest(n, bridges, a, b):
+    boss = list(range(n))
+    def find(x):
+        while boss[x] != x:
+            boss[x] = x = boss[boss[x]]
+        return x
+    for x, y, load in sorted(bridges, key=lambda e: -e[2]):
+        boss[find(x)] = find(y)
+        if find(a) == find(b):
+            return load
+    return 0
+
+B = [(0, 1, 4), (0, 2, 7), (1, 2, 8), (1, 3, 5), (2, 3, 3)]
+---
+So the widest way between any two places lies in the *maximum* spanning tree. One tree answers the question for all pairs.
+[[C]]
+Bridges with a maximum load. Write `heaviest(n, bridges, m, a, b)`: the heaviest lorry that gets from a to b (bridges as {x, y, load} in both directions), or 0. Idea: add the bridges from the strongest to the weakest. At the moment when a and b belong together, the last one decides. n is at most 1,000, and you may sort the bridges.
+[[start]]
+#include <stdlib.h>
+
+int heaviest(int n, int bridges[][3], int m, int a, int b) {
+    return 0;
+}
+[[tests]]
+do: int B[][3] = {{0, 1, 4}, {0, 2, 7}, {1, 2, 8}, {1, 3, 5}, {2, 3, 3}};
+heaviest(4, B, 5, 0, 3) == 5
+heaviest(4, B, 5, 0, 1) == 7
+heaviest(5, B, 5, 0, 4) == 0
+heaviest(2, (int[][3]){{0, 1, 9}}, 1, 1, 0) == 9
+[[sol]]
+#include <stdlib.h>
+
+static int boss[1000];
+
+static int find(int x) {
+    while (boss[x] != x) x = boss[x] = boss[boss[x]];
+    return x;
+}
+
+static int stronger_first(const void *p, const void *q) { return ((const int *)q)[2] - ((const int *)p)[2]; }
+
+int heaviest(int n, int bridges[][3], int m, int a, int b) {
+    for (int i = 0; i < n; i++) boss[i] = i;
+    qsort(bridges, m, sizeof bridges[0], stronger_first);
+    for (int i = 0; i < m; i++) {
+        boss[find(bridges[i][0])] = find(bridges[i][1]);
+        if (find(a) == find(b)) return bridges[i][2];
+    }
+    return 0;
+}
+---
+So the widest way between any two places lies in the *maximum* spanning tree. One tree answers the question for all pairs.
+[[/try]]
+[[/deep]]
+=== maximum-flow | How much gets through? | Maximum flow and minimum cut | 0 | flow | after:spanning-trees
+A network of pipes, each with a capacity: how much water per second gets from the source to the sink at most? The same calculation assigns crews to flights, separates a person in a photo from the background, and finds the weakest point of a network.
+
+[[goals: Find a maximum flow with augmenting paths | Explain why the way back is needed | Use flow for pairing and for cuts]]
+
+## Paths, and permission to change your mind
+Idea: as long as there's a path from s to t with free capacity, send as much along it as fits. Is that enough? No. In this network, everything has the capacity 1:
+
+[[code plain]]
+        A
+      /   \
+    s  (A→B) t         edges: s→A, s→B, A→B, A→t, B→t
+      \   /
+        B
+[[/code]]
+
+If you're unlucky, you take s → A → B → t first. Then nothing more goes through: s → B is free, but B → t is full. But 2 would be possible: s → A → t and s → B → t.
+
+The solution by Ford and Fulkerson (1956): for each unit that flows from A to B, note one unit of free capacity *backwards*, from B to A. Using it means: "I take back what I sent there". So the second path s → B → A → t is possible. It cancels the flow over A → B, and the result is the right one. Edmonds and Karp: if you always take the path with the *fewest edges* (breadth-first search), it ends after at most n · m rounds.
+
+[[run Edmonds and Karp]]
+from collections import deque
+
+def max_flow(capacity, s, t):
+    left = {a: dict(b) for a, b in capacity.items()}        # the free capacity
+    for a in capacity:
+        for b in capacity[a]:
+            left.setdefault(b, {}).setdefault(a, 0)          # the way back begins with 0
+    total = 0
+    while True:
+        came, queue = {s: None}, deque([s])
+        while queue and t not in came:
+            a = queue.popleft()
+            for b, free in left[a].items():
+                if free and b not in came:
+                    came[b] = a
+                    queue.append(b)
+        if t not in came:
+            return total, set(came)                          # whoever can still be reached: one side of the cut
+        path = [t]
+        while path[-1] != s:
+            path.append(came[path[-1]])
+        path.reverse()
+        amount = min(left[a][b] for a, b in zip(path, path[1:]))
+        for a, b in zip(path, path[1:]):
+            left[a][b] -= amount
+            left[b][a] += amount                             # permission to take it back
+        total += amount
+        print(" ".join(path), "+", amount)
+
+net = {"s": {"A": 10, "C": 8}, "A": {"B": 5, "C": 2}, "B": {"t": 7}, "C": {"D": 10}, "D": {"B": 8, "t": 10}}
+flow, side = max_flow(net, "s", "t")
+print("maximum:", flow, "  side of the source:", sorted(side))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+enum { N = 6 };                                              // s A B C D t
+const char *name = "sABCDt";
+int left[N][N];                                              // the free capacity, and the way back as well
+
+int find_path(int s, int t, int came[]) {
+    int queue[N], from = 0, to = 0;
+    for (int i = 0; i < N; i++) came[i] = -1;
+    came[s] = s;
+    queue[to++] = s;
+    while (from < to) {
+        int a = queue[from++];
+        for (int b = 0; b < N; b++) {
+            if (left[a][b] == 0 || came[b] >= 0) continue;
+            came[b] = a;
+            queue[to++] = b;
+        }
+    }
+    return came[t] >= 0;
+}
+
+int main(void) {
+    int edges[][3] = {{0, 1, 10}, {0, 3, 8}, {1, 2, 5}, {1, 3, 2}, {2, 5, 7}, {3, 4, 10}, {4, 2, 8}, {4, 5, 10}};
+    int came[N], total = 0, s = 0, t = 5;
+    for (int i = 0; i < 8; i++) left[edges[i][0]][edges[i][1]] = edges[i][2];
+    while (find_path(s, t, came)) {
+        int amount = 1000000;
+        char path[N + 1] = "";
+        for (int b = t; b != s; b = came[b]) if (left[came[b]][b] < amount) amount = left[came[b]][b];
+        for (int b = t; b != s; b = came[b]) {
+            left[came[b]][b] -= amount;
+            left[b][came[b]] += amount;                      // permission to take it back
+            memmove(path + 1, path, strlen(path) + 1);
+            path[0] = name[b];
+        }
+        total += amount;
+        printf("s%s + %d\n", path, amount);
+    }
+    printf("maximum: %d   side of the source:", total);
+    for (int i = 0; i < N; i++) if (came[i] >= 0) printf(" %c", name[i]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+## The cut: proof that it can't be more
+At the end, the search reaches only some of the nodes. All edges that lead out of this group are *full*. Everything that gets from s to t has to go over them. So it can't be more than their total capacity, and it's exactly that much. This is a famous theorem:
+
+**The maximum flow is equal to the smallest cut**: the cheapest set of edges that one has to cut so that s and t are separated.
+
+Beautiful about it: the algorithm provides a *proof* along with its answer. You don't have to trust the program. You can add up the capacities of the cut yourself.
+
+[[check: In a network, you've found a flow of 12 and a cut with a total capacity of 12. What follows? || Perhaps more is possible | *The flow is the largest possible, and the cut the smallest | There's a mistake in it || No flow is larger than any cut. If both are equal, neither can be better.]]
+
+## Who takes which task?
+Five people, five tasks, and a list of who can do what. Assign as many as possible. That's flow: source → each person → possible tasks → sink, everything with the capacity 1. In this special case, the algorithm becomes very short. Each person tries to get a task. If it's taken, ask its owner whether he can change to *another* one. That's the way back again!
+
+[[run As many pairs as possible]]
+can = {"Ana": "XY", "Ben": "X", "Cleo": "XY", "Dan": "YZ", "Eva": "ZW"}
+
+owner = {}
+def find(person, asked):
+    for task in can[person]:
+        if task not in asked:
+            asked.add(task)
+            if task not in owner or find(owner[task], asked):     # free, or its owner can move
+                owner[task] = person
+                return True
+    return False
+
+count = sum(find(p, set()) for p in can)
+print(count, "pairs:", dict(sorted(owner.items())))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+enum { PEOPLE = 5, TASKS = 4 };
+const char *person[] = {"Ana", "Ben", "Cleo", "Dan", "Eva"}, *task = "XYZW";
+bool can[PEOPLE][TASKS] = {{1, 1, 0, 0}, {1, 0, 0, 0}, {1, 1, 0, 0}, {0, 1, 1, 0}, {0, 0, 1, 1}};
+int owner[TASKS] = {-1, -1, -1, -1};
+
+bool find(int p, bool asked[]) {
+    for (int t = 0; t < TASKS; t++) {
+        if (!can[p][t] || asked[t]) continue;
+        asked[t] = true;
+        if (owner[t] < 0 || find(owner[t], asked)) {        // free, or its owner can move
+            owner[t] = p;
+            return true;
+        }
+    }
+    return false;
+}
+
+int main(void) {
+    int count = 0;
+    for (int p = 0; p < PEOPLE; p++) {
+        bool asked[TASKS] = {false};
+        count += find(p, asked);
+    }
+    printf("%d pairs:", count);
+    for (int t = 0; t < TASKS; t++) if (owner[t] >= 0) printf("  %c: %s", task[t], person[owner[t]]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+Ana, Ben and Cleo together can do only X and Y. So one of them has to go without, whatever you do. Such a group is the "cut" here, and it's the only kind of obstacle there is (Philip Hall, 1935).
+
+[[deep Problems that are flow in disguise]]
+- **Cut out a person from a photo.** Each pixel is a node, connected with its neighbours: the more similar, the stronger. The source is "person", the sink "background". The smallest cut runs along the edges in the picture.
+- **Which projects pay?** Some bring money, others cost, and some need others first. The smallest cut finds the best selection.
+- **Independent ways.** How many ways from a to b have no road in common? With capacity 1 everywhere, the flow is this number. And the cut says how many roads must be blocked (Karl Menger, 1927).
+- **Can this team still win the league?** From the remaining matches, one builds a network, and a full flow means yes.
+
+Faster methods: Dinic (1970) sends flow along many shortest paths at once. In 2022, a method with nearly linear running time was found, a sensation in theory, which isn't fast in practice yet.
+[[/deep]]
+
+## Exercises
+[[try Core | How many independent ways?]]
+Write `independent(n, roads, a, b)`: how many ways from a to b have no road in common? The roads (x, y) can be used in both directions. Repeat: find a way, and "use" its roads. For a road in both directions, set the capacity to 1 in each direction. Then the way back is taken care of automatically.
+[[start]]
+def independent(n, roads, a, b):
+    return 0
+[[tests]]
+independent(4, [(0, 1), (0, 2), (1, 3), (2, 3)], 0, 3) == 2
+independent(4, [(0, 1), (1, 2), (2, 3)], 0, 3) == 1
+independent(4, [(0, 1), (0, 2), (1, 2), (1, 3), (2, 3)], 0, 3) == 2
+independent(3, [(0, 1)], 0, 2) == 0
+independent(6, [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (4, 5), (3, 5)], 0, 5) == 2
+[[sol]]
+def independent(n, roads, a, b):
+    left = [[0] * n for _ in range(n)]
+    for x, y in roads:
+        left[x][y] += 1
+        left[y][x] += 1
+    def go(x, seen):
+        if x == b:
+            return True
+        seen.add(x)
+        for y in range(n):
+            if left[x][y] and y not in seen and go(y, seen):
+                left[x][y] -= 1
+                left[y][x] += 1
+                return True
+        return False
+    count = 0
+    while go(a, set()):
+        count += 1
+    return count
+---
+With depth-first search, it's only a few lines, and since the result is small, the number of rounds is too. Networks are built so that this number is at least 2 between all important points.
+[[C]]
+Write `independent(n, roads, m, a, b)`: how many ways from a to b have no road in common? The m roads {x, y} can be used in both directions, and n is at most 20. Repeat: find a way, and "use" its roads. For a road in both directions, set the capacity to 1 in each direction. Then the way back is taken care of automatically.
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+int independent(int n, int roads[][2], int m, int a, int b) {
+    return 0;
+}
+[[tests]]
+independent(4, (int[][2]){{0, 1}, {0, 2}, {1, 3}, {2, 3}}, 4, 0, 3) == 2
+independent(4, (int[][2]){{0, 1}, {1, 2}, {2, 3}}, 3, 0, 3) == 1
+independent(4, (int[][2]){{0, 1}, {0, 2}, {1, 2}, {1, 3}, {2, 3}}, 5, 0, 3) == 2
+independent(3, (int[][2]){{0, 1}}, 1, 0, 2) == 0
+independent(6, (int[][2]){{0, 1}, {0, 2}, {1, 3}, {2, 3}, {3, 4}, {4, 5}, {3, 5}}, 7, 0, 5) == 2
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+static int left[20][20];
+
+static bool go(int n, int x, int b, bool seen[]) {
+    if (x == b) return true;
+    seen[x] = true;
+    for (int y = 0; y < n; y++) {
+        if (left[x][y] == 0 || seen[y] || !go(n, y, b, seen)) continue;
+        left[x][y]--;
+        left[y][x]++;
+        return true;
+    }
+    return false;
+}
+
+int independent(int n, int roads[][2], int m, int a, int b) {
+    memset(left, 0, sizeof left);
+    for (int i = 0; i < m; i++) {
+        left[roads[i][0]][roads[i][1]]++;
+        left[roads[i][1]][roads[i][0]]++;
+    }
+    for (int count = 0;; count++) {
+        bool seen[20] = {false};
+        if (!go(n, a, b, seen)) return count;
+    }
+}
+---
+With depth-first search, it's only a few lines, and since the result is small, the number of rounds is too. Networks are built so that this number is at least 2 between all important points.
+[[/try]]
+
+[[ex Challenge]]On a chessboard, some fields are missing. Can the rest be covered completely with dominoes (each covers two neighbouring fields)? How do you decide that with an algorithm from this lesson?[[sol]]Each domino covers a white and a black field. So: people = white fields, tasks = black fields, and "can do" means "is a neighbour". The floor can be covered if there are as many white as black fields and the largest pairing covers all of them. Well known: if two opposite corners are missing, both have the same colour, so 30 to 32, and it's impossible without any calculation.[[/ex]]
+
+[[read: Lester Ford, Delbert Fulkerson: *Maximal Flow through a Network*, 1956]]
+
+[[sum: Send flow along paths with free capacity, until there are none | The way back allows earlier decisions to be undone | The maximum flow equals the smallest cut, which also proves it | Pairing people with tasks is flow with capacity 1]]
+=== checkpoint-6
+In which order do the three loops of Floyd-Warshall stand? || i, j, k | *k outside, then i and j | It doesn't matter | j, k, i || k is the intermediate stop that becomes allowed.
+How do you find profitable circles of exchange rates? || With sorting | *With −log(rate) as the length, as negative cycles | With a spanning tree | Not at all || The logarithm turns products into sums.
+A good estimate for A* comes from || guessing | *solving an easier version of the problem exactly | the average | the longest path || Such a solution is never longer than the real one.
+A task with slack 0 || is superfluous | *lies on the critical path | can wait | comes first || Each delay of it delays the whole.
+What does the cut property say? || Every cut costs the same | *The cheapest edge between two groups belongs to a cheapest spanning tree | Trees have no cuts | Cycles are forbidden || Kruskal, Prim and Borůvka all follow from it.
+What are the backward edges in a flow network for? || For two-way pipes | *To take back earlier decisions | For speed | To find cycles || Otherwise one can get stuck below the maximum.
+Maximum flow 12. Then the smallest cut has the capacity || less than 12 | *exactly 12 | more than 12 | any || Flow and cut meet.

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ranges as states, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="What happens last?.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/dp-over-ranges.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="dp-over-ranges">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dp-idea" class=""></i><i data-stop="knapsack" class=""></i><i data-stop="comparing-texts" class=""></i><i data-stop="dp-over-ranges" class="now opt"></i><i data-stop="dp-over-sets" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/comparing-texts.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/dp-over-sets.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Dynamic programming<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Ranges as states</h1>
+<p class="lead">In the DP problems so far, you went from left to right. Some problems can't be cut like that. There, the state is a <b>range</b> from i to j, and the decisive question is often not "What do I do first?" but "What happens <i>last</i>?".</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use ranges as states and fill the table by length</li><li>Find the best order for a chain of matrix multiplications</li><li>Turn a question round so that the parts become independent</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-order-of-multiplications">The order of multiplications</a></li><li><a href="#balloons-turn-the-question-round">Balloons: turn the question round</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-order-of-multiplications">The order of multiplications</h2>
+<p>Multiplying a matrix with p rows and q columns by one with q rows and r columns costs p · q · r multiplications. For three matrices, (AB)C and A(BC) give the same result, but the cost can be completely different. Sizes 10 × 100, 100 × 5, 5 × 50:</p>
+<ul><li>(AB)C: 10 · 100 · 5 + 10 · 5 · 50 = 7,500</li><li>A(BC): 100 · 5 · 50 + 10 · 100 · 50 = 75,000</li></ul>
+<p>For n matrices there are as many orders as binary trees, so a Catalan number. Trying them all is hopeless for 30.</p>
+<p><b>What happens last?</b> Some multiplication is the last one. It joins the matrices i to k with those from k + 1 to j. And both sides are independent problems of the same kind! So</p>
+<p>best(i, j) = smallest over all k of best(i, k) + best(k + 1, j) + cost of the last multiplication</p>
+<p>There are n²/2 ranges, and up to n places k for each: O(n³).</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The matrix chain</h3><div class="l-c"><div class="py" data-lang="c" data-key="dp-over-ranges-c-1"><script type="application/json">{"code": "#include <limits.h>\n#include <stdio.h>\n\nint best[10][10], cut[10][10];\n\nvoid show(int i, int j) {\n    if (i == j) {\n        printf(\"%c\", 'A' + i);\n        return;\n    }\n    printf(\"(\");\n    show(i, cut[i][j]);\n    show(cut[i][j] + 1, j);\n    printf(\")\");\n}\n\nvoid chain(const int sizes[], int n) {              // matrix i has sizes[i] rows and sizes[i + 1] columns\n    for (int length = 2; length <= n; length++) {   // short ranges first\n        for (int i = 0; i + length <= n; i++) {\n            int j = i + length - 1;\n            best[i][j] = INT_MAX;\n            for (int k = i; k < j; k++) {\n                int c = best[i][k] + best[k + 1][j] + sizes[i] * sizes[k + 1] * sizes[j + 1];\n                if (c < best[i][j]) {\n                    best[i][j] = c;\n                    cut[i][j] = k;\n                }\n            }\n        }\n    }\n    printf(\"%d \", best[0][n - 1]);\n    show(0, n - 1);\n    printf(\"\\n\");\n}\n\nint main(void) {\n    chain((int[]){10, 100, 5, 50}, 3);\n    chain((int[]){30, 35, 15, 5, 10, 20, 25}, 6);\n    return 0;\n}"}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+int best[10][10], cut[10][10];
+
+void show(int i, int j) {
+    if (i == j) {
+        printf(&quot;%c&quot;, &#x27;A&#x27; + i);
+        return;
+    }
+    printf(&quot;(&quot;);
+    show(i, cut[i][j]);
+    show(cut[i][j] + 1, j);
+    printf(&quot;)&quot;);
+}
+
+void chain(const int sizes[], int n) {              // matrix i has sizes[i] rows and sizes[i + 1] columns
+    for (int length = 2; length &lt;= n; length++) {   // short ranges first
+        for (int i = 0; i + length &lt;= n; i++) {
+            int j = i + length - 1;
+            best[i][j] = INT_MAX;
+            for (int k = i; k &lt; j; k++) {
+                int c = best[i][k] + best[k + 1][j] + sizes[i] * sizes[k + 1] * sizes[j + 1];
+                if (c &lt; best[i][j]) {
+                    best[i][j] = c;
+                    cut[i][j] = k;
+                }
+            }
+        }
+    }
+    printf(&quot;%d &quot;, best[0][n - 1]);
+    show(0, n - 1);
+    printf(&quot;\n&quot;);
+}
+
+int main(void) {
+    chain((int[]){10, 100, 5, 50}, 3);
+    chain((int[]){30, 35, 15, 5, 10, 20, 25}, 6);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dp-over-ranges-1"><script type="application/json">{"code": "def chain(sizes):\n    n = len(sizes) - 1                              # matrix i has sizes[i] rows and sizes[i + 1] columns\n    best = [[0] * n for _ in range(n)]\n    cut = [[0] * n for _ in range(n)]\n    for length in range(2, n + 1):                  # short ranges first\n        for i in range(n - length + 1):\n            j = i + length - 1\n            best[i][j], cut[i][j] = min(\n                (best[i][k] + best[k + 1][j] + sizes[i] * sizes[k + 1] * sizes[j + 1], k) for k in range(i, j))\n    def text(i, j):\n        if i == j:\n            return \"ABCDEFGH\"[i]\n        return f\"({text(i, cut[i][j])}{text(cut[i][j] + 1, j)})\"\n    return best[0][n - 1], text(0, n - 1)\n\nprint(chain([10, 100, 5, 50]))\nprint(chain([30, 35, 15, 5, 10, 20, 25]))"}</script><noscript><pre>def chain(sizes):
+    n = len(sizes) - 1                              # matrix i has sizes[i] rows and sizes[i + 1] columns
+    best = [[0] * n for _ in range(n)]
+    cut = [[0] * n for _ in range(n)]
+    for length in range(2, n + 1):                  # short ranges first
+        for i in range(n - length + 1):
+            j = i + length - 1
+            best[i][j], cut[i][j] = min(
+                (best[i][k] + best[k + 1][j] + sizes[i] * sizes[k + 1] * sizes[j + 1], k) for k in range(i, j))
+    def text(i, j):
+        if i == j:
+            return &quot;ABCDEFGH&quot;[i]
+        return f&quot;({text(i, cut[i][j])}{text(cut[i][j] + 1, j)})&quot;
+    return best[0][n - 1], text(0, n - 1)
+
+print(chain([10, 100, 5, 50]))
+print(chain([30, 35, 15, 5, 10, 20, 25]))</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why is the outer loop over the length, and not over i?</p><div class="opts"><button type="button">It's faster</button><button type="button">A range needs all shorter ranges inside it, so these have to be finished</button><button type="button">So that no range is calculated twice</button></div><p class="why" aria-live="polite" hidden>Any order in which shorter ones come before longer ones works.</p></div>
+<h2 id="balloons-turn-the-question-round">Balloons: turn the question round</h2>
+<p>Balloons with numbers stand in a row. If you burst one, you get its number times the numbers of its two <i>present</i> neighbours (outside the row, count 1). Then the row closes up. In which order do you get the most?</p>
+<p>"Which one do I burst <i>first</i>?" leads nowhere: the two halves then touch each other, and aren't independent. Turn it round: which one in the range bursts <b>last</b>? When it's its turn, everything else in the range is gone. So its neighbours are the ones <i>just outside</i> the range, and they're known! And the left and right parts had nothing to do with each other, because this balloon stood between them all the time.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Burst them all</h3><div class="l-c"><div class="py" data-lang="c" data-key="dp-over-ranges-c-2"><script type="application/json">{"code": "#include <stdio.h>\n\nint balloons(const int numbers[], int n) {\n    int a[52], best[52][52] = {0};                      // best[i][j]: everything strictly between i and j\n    a[0] = a[n + 1] = 1;\n    for (int i = 0; i < n; i++) a[i + 1] = numbers[i];\n    for (int gap = 2; gap <= n + 1; gap++) {\n        for (int i = 0; i + gap <= n + 1; i++) {\n            int j = i + gap;\n            for (int k = i + 1; k < j; k++) {           // k is the last one\n                int c = best[i][k] + a[i] * a[k] * a[j] + best[k][j];\n                if (c > best[i][j]) best[i][j] = c;\n            }\n        }\n    }\n    return best[0][n + 1];\n}\n\nint main(void) {\n    printf(\"%d\\n\", balloons((int[]){3, 1, 5, 8}, 4));\n    return 0;\n}", "steps": "97e7f653e51920fe"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int balloons(const int numbers[], int n) {
+    int a[52], best[52][52] = {0};                      // best[i][j]: everything strictly between i and j
+    a[0] = a[n + 1] = 1;
+    for (int i = 0; i &lt; n; i++) a[i + 1] = numbers[i];
+    for (int gap = 2; gap &lt;= n + 1; gap++) {
+        for (int i = 0; i + gap &lt;= n + 1; i++) {
+            int j = i + gap;
+            for (int k = i + 1; k &lt; j; k++) {           // k is the last one
+                int c = best[i][k] + a[i] * a[k] * a[j] + best[k][j];
+                if (c &gt; best[i][j]) best[i][j] = c;
+            }
+        }
+    }
+    return best[0][n + 1];
+}
+
+int main(void) {
+    printf(&quot;%d\n&quot;, balloons((int[]){3, 1, 5, 8}, 4));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dp-over-ranges-2"><script type="application/json">{"code": "def balloons(a):\n    a = [1] + a + [1]\n    n = len(a)\n    best = [[0] * n for _ in range(n)]                  # best[i][j]: everything strictly between i and j\n    for gap in range(2, n):\n        for i in range(n - gap):\n            j = i + gap\n            best[i][j] = max(best[i][k] + a[i] * a[k] * a[j] + best[k][j] for k in range(i + 1, j))      # k is the last one\n    return best[0][n - 1]\n\nprint(balloons([3, 1, 5, 8]))"}</script><noscript><pre>def balloons(a):
+    a = [1] + a + [1]
+    n = len(a)
+    best = [[0] * n for _ in range(n)]                  # best[i][j]: everything strictly between i and j
+    for gap in range(2, n):
+        for i in range(n - gap):
+            j = i + gap
+            best[i][j] = max(best[i][k] + a[i] * a[k] * a[j] + best[k][j] for k in range(i + 1, j))      # k is the last one
+    return best[0][n - 1]
+
+print(balloons([3, 1, 5, 8]))</pre></noscript></div></div></div>
+<p>The general lesson: if the parts influence each other, try a different question. First or last? From the left or from the middle? What's the <i>cut</i> after which both sides know nothing of each other?</p>
+<details class="deep"><summary><span><em>Go deeper</em> Two players: the other one plays well, too</span></summary><div><p>Coins lie in a row. Two players take one in turn, from the left or the right end. Both play as well as possible. By how much can the first one win?</p>
+<p>The state is the range of coins that are still there. And now there's an adversary: let d(i, j) be the best <i>difference</i> (mine minus yours) for the one whose turn it is. If I take the left coin, I get a[i], and then the other one is in the same situation with the rest: he'll lead by d(i + 1, j), and that counts against me.</p>
+<p>d(i, j) = larger one of a[i] − d(i + 1, j) and a[j] − d(i, j − 1)</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Who wins the coins?</h3><div class="l-c"><div class="py" data-lang="c" data-key="dp-over-ranges-c-3"><script type="application/json">{"code": "#include <stdio.h>\n\nint lead(const int a[], int n) {\n    int d[50];                                          // d[i] is d(i, j) for the present length\n    for (int i = 0; i < n; i++) d[i] = a[i];\n    for (int length = 2; length <= n; length++) {\n        for (int i = 0; i + length <= n; i++) {\n            int left = a[i] - d[i + 1], right = a[i + length - 1] - d[i];\n            d[i] = left > right ? left : right;\n        }\n    }\n    return d[0];\n}\n\nint main(void) {\n    printf(\"4 5 1:    lead of the first player: %d\\n\", lead((int[]){4, 5, 1}, 3));\n    printf(\"5 3 7 10: lead of the first player: %d\\n\", lead((int[]){5, 3, 7, 10}, 4));\n    printf(\"1 100 3:  lead of the first player: %d\\n\", lead((int[]){1, 100, 3}, 3));\n    return 0;\n}", "steps": "fc668b433cea4954"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int lead(const int a[], int n) {
+    int d[50];                                          // d[i] is d(i, j) for the present length
+    for (int i = 0; i &lt; n; i++) d[i] = a[i];
+    for (int length = 2; length &lt;= n; length++) {
+        for (int i = 0; i + length &lt;= n; i++) {
+            int left = a[i] - d[i + 1], right = a[i + length - 1] - d[i];
+            d[i] = left &gt; right ? left : right;
+        }
+    }
+    return d[0];
+}
+
+int main(void) {
+    printf(&quot;4 5 1:    lead of the first player: %d\n&quot;, lead((int[]){4, 5, 1}, 3));
+    printf(&quot;5 3 7 10: lead of the first player: %d\n&quot;, lead((int[]){5, 3, 7, 10}, 4));
+    printf(&quot;1 100 3:  lead of the first player: %d\n&quot;, lead((int[]){1, 100, 3}, 3));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dp-over-ranges-3"><script type="application/json">{"code": "from functools import cache\n\ndef lead(a):\n    @cache\n    def d(i, j):\n        return 0 if i > j else max(a[i] - d(i + 1, j), a[j] - d(i, j - 1))\n    return d(0, len(a) - 1)\n\nfor row in ([4, 5, 1], [5, 3, 7, 10], [1, 100, 3]):\n    print(row, \"lead of the first player:\", lead(tuple(row)))"}</script><noscript><pre>from functools import cache
+
+def lead(a):
+    @cache
+    def d(i, j):
+        return 0 if i &gt; j else max(a[i] - d(i + 1, j), a[j] - d(i, j - 1))
+    return d(0, len(a) - 1)
+
+for row in ([4, 5, 1], [5, 3, 7, 10], [1, 100, 3]):
+    print(row, &quot;lead of the first player:&quot;, lead(tuple(row)))</pre></noscript></div></div></div>
+<p>This is called <b>minimax</b>. Chess programs calculate in the same way, only that they can't look at all positions and have to estimate at some depth.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Cut the log</h3><div class="l-c"><p>A log of length <code>length</code> is to be sawn at the n given places (at most 100). Each cut costs the length of the piece that's being sawn. Write <code>saw(length, cuts, n)</code>: the smallest total cost. Example: length 7, cuts at 1, 3, 4, 5. The order 3, 5, 1, 4 costs 7 + 4 + 3 + 2 = 16. The places need not be sorted.</p></div><div class="l-py"><p>A log of length <code>length</code> is to be sawn at the given places. Each cut costs the length of the piece that's being sawn. Write <code>saw(length, cuts)</code>: the smallest total cost. Example: length 7, cuts at 1, 3, 4, 5. The order 3, 5, 1, 4 costs 7 + 4 + 3 + 2 = 16.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="dp-over-ranges-c-4"><script type="application/json">{"code": "#include <limits.h>\n#include <stdlib.h>\n\nint saw(int length, const int cuts[], int n) {\n    return length * n;\n}", "tests": "saw(7, (int[]){1, 3, 4, 5}, 4) == 16\nsaw(9, (int[]){5, 6, 1, 4, 2}, 5) == 22\nsaw(10, NULL, 0) == 0\nsaw(10, (int[]){5}, 1) == 10\ndo: int many[99]; for (int i = 0; i < 99; i++) many[i] = 10 * (i + 1);\nsaw(1000, many, 99) == 6720"}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &lt;stdlib.h&gt;
+
+int saw(int length, const int cuts[], int n) {
+    return length * n;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dp-over-ranges-4"><script type="application/json">{"code": "def saw(length, cuts):\n    return length * len(cuts)", "tests": "saw(7, [1, 3, 4, 5]) == 16\nsaw(9, [5, 6, 1, 4, 2]) == 22\nsaw(10, []) == 0\nsaw(10, [5]) == 10\nsaw(1000, list(range(10, 1000, 10))) == 6720"}</script><noscript><pre>def saw(length, cuts):
+    return length * len(cuts)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;limits.h&gt;
+#include &lt;stdlib.h&gt;
+
+static int rising(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+
+int saw(int length, const int cuts[], int n) {
+    int p[102], best[102][102] = {0};                 // best[i][j]: the piece from p[i] to p[j]
+    p[0] = 0;
+    p[1] = length;
+    for (int i = 0; i &lt; n; i++) p[i + 2] = cuts[i];
+    qsort(p, n + 2, sizeof p[0], rising);
+    for (int gap = 2; gap &lt; n + 2; gap++) {
+        for (int i = 0; i + gap &lt; n + 2; i++) {
+            int j = i + gap, least = INT_MAX;
+            for (int k = i + 1; k &lt; j; k++) if (best[i][k] + best[k][j] &lt; least) least = best[i][k] + best[k][j];
+            best[i][j] = p[j] - p[i] + least;
+        }
+    }
+    return best[0][n + 1];
+}</pre><p>This time it's the <i>first</i> cut that separates the two sides: after it, the two pieces have nothing to do with each other. What counts is always independence. By the way: read backwards, it's joining of ropes, where only neighbours may be joined.</p></div><div class="l-py"><pre class="pycode" data-lang="">def saw(length, cuts):
+    p = [0] + sorted(cuts) + [length]
+    n = len(p)
+    best = [[0] * n for _ in range(n)]                # the piece from p[i] to p[j]
+    for gap in range(2, n):
+        for i in range(n - gap):
+            j = i + gap
+            best[i][j] = p[j] - p[i] + min(best[i][k] + best[k][j] for k in range(i + 1, j))
+    return best[0][n - 1]</pre><p>This time it's the <i>first</i> cut that separates the two sides: after it, the two pieces have nothing to do with each other. What counts is always independence. By the way: read backwards, it's joining of ropes, where only neighbours may be joined.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>The longest palindrome that one gets from a text by <i>deleting</i> letters: for "character" it's "carac", 5 letters. Set up the recurrence. Which known problem is it equal to?<details><summary>Show solution</summary><div>State: L(i, j) for the piece from i to j. If the first and last letters are equal, both belong to it: L(i, j) = 2 + L(i + 1, j − 1). Otherwise, at least one of them has to go: the larger one of L(i + 1, j) and L(i, j − 1). L(i, i) = 1. O(n²). The same number comes out if you calculate the longest common subsequence of the text and its <i>reversal</i>.</div></details></div></div></details></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>The state is a range, and short ranges are calculated first</li><li>Look for the cut after which both sides are independent</li><li>If "first" doesn't work, ask for the last one</li><li>With two players, the value is mine minus the best of the other</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/comparing-texts.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Comparing texts</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/dp-over-sets.html"><span>Sets as states</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>

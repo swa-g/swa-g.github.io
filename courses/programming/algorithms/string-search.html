@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search in text, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Never look back.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/string-search.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="string-search">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="two-pointers" class=""></i><i data-stop="sliding-window" class=""></i><i data-stop="prefix-sums" class=""></i><i data-stop="string-search" class="now opt"></i><i data-stop="geometry" class="opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/prefix-sums.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/geometry.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 3: One pass is enough<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Search in text</h1>
+<p class="lead">Ctrl + F in a file with a billion letters. The simple way tries every position, and compares letter by letter until something doesn't fit. Most of the time that's good enough. But for <code>aaaaaab</code> in <code>aaaaaaaaaaaaaa…</code> it takes n · m steps. In this lesson the pointer in the text never goes back.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Calculate the border table of a pattern</li><li>Search with Knuth, Morris and Pratt in O(n + m)</li><li>Compare with Boyer-Moore</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#what-do-we-know-already">What do we know already?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="what-do-we-know-already">What do we know already?</h2>
+<p>Pattern <code>ababc</code>. We've compared four letters, <code>abab</code>, and the fifth doesn't fit. The simple method moves on by one place and starts again from scratch. But we <i>know</i> what's in the text: <code>abab</code>. Its end <code>ab</code> is at the same time a beginning of the pattern! So we may move the pattern on by two places, and go on comparing at the third letter.</p>
+<pre class="pycode plain" data-lang="">text:     a b a b a b c
+pattern:  a b a b c            does not fit at the 5th letter
+              a b a b c        the last "ab" is also the beginning: go on from here</pre>
+<p>What we need is a table for the pattern: for each length, the longest <b>border</b>, that is, a piece which is both a beginning and an end (but not the whole).</p>
+<div class="scroll"><table><thead><tr><th>Length</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody><tr><td>Piece</td><td>a</td><td>ab</td><td>aba</td><td>abab</td><td>ababc</td></tr><tr><td>Border</td><td>0</td><td>0</td><td>1</td><td>2</td><td>0</td></tr></tbody></table></div>
+<p>The table is calculated with the same trick, by searching the pattern within itself:</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Knuth, Morris, Pratt</h3><div class="l-c"><div class="py" data-lang="c" data-key="string-search-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n#include \"show.h\"\n\nvoid borders(const char *p, int b[]) {\n    int k = 0;                              // the length of the border so far\n    b[0] = 0;\n    for (int i = 1; p[i] != '\\0'; i++) {\n        while (k > 0 && p[i] != p[k]) k = b[k - 1];      // try the next shorter border\n        if (p[i] == p[k]) k++;\n        b[i] = k;\n    }\n}\n\nvoid find_all(const char *text, const char *p) {\n    int b[100], k = 0, m = strlen(p);\n    borders(p, b);\n    for (int i = 0; text[i] != '\\0'; i++) {              // i never goes back\n        while (k > 0 && text[i] != p[k]) k = b[k - 1];\n        if (text[i] == p[k]) k++;\n        if (k == m) {\n            printf(\"%d \", i - m + 1);\n            k = b[k - 1];                                // the next hit may overlap\n        }\n    }\n    printf(\"\\n\");\n}\n\nint main(void) {\n    int b[100];\n    borders(\"ababc\", b);\n    printf(\"%s\\n\", show(b, 5));\n    borders(\"aabaaab\", b);\n    printf(\"%s\\n\", show(b, 7));\n    find_all(\"abababcababc\", \"ababc\");\n    find_all(\"aaaa\", \"aa\");\n    return 0;\n}", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}, "steps": "7d62e826b1448ca5"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &quot;show.h&quot;
+
+void borders(const char *p, int b[]) {
+    int k = 0;                              // the length of the border so far
+    b[0] = 0;
+    for (int i = 1; p[i] != &#x27;\0&#x27;; i++) {
+        while (k &gt; 0 &amp;&amp; p[i] != p[k]) k = b[k - 1];      // try the next shorter border
+        if (p[i] == p[k]) k++;
+        b[i] = k;
+    }
+}
+
+void find_all(const char *text, const char *p) {
+    int b[100], k = 0, m = strlen(p);
+    borders(p, b);
+    for (int i = 0; text[i] != &#x27;\0&#x27;; i++) {              // i never goes back
+        while (k &gt; 0 &amp;&amp; text[i] != p[k]) k = b[k - 1];
+        if (text[i] == p[k]) k++;
+        if (k == m) {
+            printf(&quot;%d &quot;, i - m + 1);
+            k = b[k - 1];                                // the next hit may overlap
+        }
+    }
+    printf(&quot;\n&quot;);
+}
+
+int main(void) {
+    int b[100];
+    borders(&quot;ababc&quot;, b);
+    printf(&quot;%s\n&quot;, show(b, 5));
+    borders(&quot;aabaaab&quot;, b);
+    printf(&quot;%s\n&quot;, show(b, 7));
+    find_all(&quot;abababcababc&quot;, &quot;ababc&quot;);
+    find_all(&quot;aaaa&quot;, &quot;aa&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="string-search-1"><script type="application/json">{"code": "def borders(p):\n    b, k = [0] * len(p), 0                  # k: the length of the border so far\n    for i in range(1, len(p)):\n        while k and p[i] != p[k]:\n            k = b[k - 1]                    # try the next shorter border\n        if p[i] == p[k]:\n            k += 1\n        b[i] = k\n    return b\n\ndef find_all(text, p):\n    b, k, found = borders(p), 0, []\n    for i, c in enumerate(text):            # i never goes back\n        while k and c != p[k]:\n            k = b[k - 1]\n        if c == p[k]:\n            k += 1\n        if k == len(p):\n            found.append(i - k + 1)\n            k = b[k - 1]                    # the next hit may overlap\n    return found\n\nprint(borders(\"ababc\"), borders(\"aabaaab\"))\nprint(find_all(\"abababcababc\", \"ababc\"))\nprint(find_all(\"aaaa\", \"aa\"))"}</script><noscript><pre>def borders(p):
+    b, k = [0] * len(p), 0                  # k: the length of the border so far
+    for i in range(1, len(p)):
+        while k and p[i] != p[k]:
+            k = b[k - 1]                    # try the next shorter border
+        if p[i] == p[k]:
+            k += 1
+        b[i] = k
+    return b
+
+def find_all(text, p):
+    b, k, found = borders(p), 0, []
+    for i, c in enumerate(text):            # i never goes back
+        while k and c != p[k]:
+            k = b[k - 1]
+        if c == p[k]:
+            k += 1
+        if k == len(p):
+            found.append(i - k + 1)
+            k = b[k - 1]                    # the next hit may overlap
+    return found
+
+print(borders(&quot;ababc&quot;), borders(&quot;aabaaab&quot;))
+print(find_all(&quot;abababcababc&quot;, &quot;ababc&quot;))
+print(find_all(&quot;aaaa&quot;, &quot;aa&quot;))</pre></noscript></div></div></div>
+<p>Why O(n + m), in spite of the inner loop? k grows by at most 1 per letter of the text, and each round of the while loop makes it smaller. So it can't shrink more often than it has grown: at most n times.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What's the longest border of "abcabcab"?</p><div class="opts"><button type="button">ab</button><button type="button">abcab</button><button type="button">abcabc</button></div><p class="why" aria-live="polite" hidden>The piece begins and ends with abcab, and the two may overlap.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> What borders reveal: repetitions</span></summary><div><p>Let b be the longest border of a text with length n. Then the text has the <b>period</b> n − b: each letter is equal to the one n − b places further on. <code>abcabcab</code>: 8 − 5 = 3, so it consists of repetitions of <code>abc</code>, the last one cut off. If n − b divides n, the text is exactly a repetition.</p>
+<p>So whether a text like <code>abababab</code> is made of copies of a shorter one is answered by one table, in O(n).</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Boyer and Moore: compare from the back</span></summary><div><p>Programs such as <code>grep</code> are fast because they <i>don't even look at</i> most letters. Place the pattern at the text and compare its <b>last</b> letter first. Suppose there's an <code>x</code> in the text, and no <code>x</code> occurs in the pattern at all. Then the whole pattern can jump past it: m places at once. So the longer the pattern, the faster the search: about n/m looks in the best case.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The simplified version by Horspool</h3><div class="l-c"><div class="py" data-lang="c" data-key="string-search-c-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\nint horspool(const char *text, const char *p, int *looks) {\n    int n = strlen(text), m = strlen(p), jump[256];\n    for (int c = 0; c < 256; c++) jump[c] = m;\n    for (int i = 0; i < m - 1; i++) jump[(unsigned char)p[i]] = m - 1 - i;      // distance from the end\n    *looks = 0;\n    for (int i = 0; i + m <= n; i += jump[(unsigned char)text[i + m - 1]]) {\n        int k = m - 1;\n        while (k >= 0 && ++*looks && text[i + k] == p[k]) k--;\n        if (k < 0) return i;\n    }\n    return -1;\n}\n\nint main(void) {\n    const char *text = \"the quick brown fox jumps over the lazy dog while the needle hides in the haystack\";\n    int looks, at = horspool(text, \"haystack\", &looks);\n    printf(\"%d letters; found at %d, letters looked at: %d\\n\", (int)strlen(text), at, looks);\n    return 0;\n}", "steps": "fe824c607063dd8d"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int horspool(const char *text, const char *p, int *looks) {
+    int n = strlen(text), m = strlen(p), jump[256];
+    for (int c = 0; c &lt; 256; c++) jump[c] = m;
+    for (int i = 0; i &lt; m - 1; i++) jump[(unsigned char)p[i]] = m - 1 - i;      // distance from the end
+    *looks = 0;
+    for (int i = 0; i + m &lt;= n; i += jump[(unsigned char)text[i + m - 1]]) {
+        int k = m - 1;
+        while (k &gt;= 0 &amp;&amp; ++*looks &amp;&amp; text[i + k] == p[k]) k--;
+        if (k &lt; 0) return i;
+    }
+    return -1;
+}
+
+int main(void) {
+    const char *text = &quot;the quick brown fox jumps over the lazy dog while the needle hides in the haystack&quot;;
+    int looks, at = horspool(text, &quot;haystack&quot;, &amp;looks);
+    printf(&quot;%d letters; found at %d, letters looked at: %d\n&quot;, (int)strlen(text), at, looks);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="string-search-2"><script type="application/json">{"code": "def horspool(text, p):\n    m = len(p)\n    jump = {c: m - 1 - i for i, c in enumerate(p[:-1])}      # distance from the end, for the last occurrence\n    i, looks = 0, 0\n    while i + m <= len(text):\n        k = m - 1\n        while k >= 0 and text[i + k] == p[k]:\n            k -= 1\n        looks += m - 1 - k + (k >= 0)\n        if k < 0:\n            return i, looks\n        i += jump.get(text[i + m - 1], m)\n    return -1, looks\n\ntext = \"the quick brown fox jumps over the lazy dog while the needle hides in the haystack\"\nat, looks = horspool(text, \"haystack\")\nprint(f\"{len(text)} letters; found at {at}, letters looked at: {looks}\")"}</script><noscript><pre>def horspool(text, p):
+    m = len(p)
+    jump = {c: m - 1 - i for i, c in enumerate(p[:-1])}      # distance from the end, for the last occurrence
+    i, looks = 0, 0
+    while i + m &lt;= len(text):
+        k = m - 1
+        while k &gt;= 0 and text[i + k] == p[k]:
+            k -= 1
+        looks += m - 1 - k + (k &gt;= 0)
+        if k &lt; 0:
+            return i, looks
+        i += jump.get(text[i + m - 1], m)
+    return -1, looks
+
+text = &quot;the quick brown fox jumps over the lazy dog while the needle hides in the haystack&quot;
+at, looks = horspool(text, &quot;haystack&quot;)
+print(f&quot;{len(text)} letters; found at {at}, letters looked at: {looks}&quot;)</pre></noscript></div></div></div></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Many patterns at once</span></summary><div><p>A virus scanner looks for 100,000 patterns in each file. Searching 100,000 times is out of the question. Alfred Aho and Margaret Corasick combined two ideas in 1975: put all patterns into a <b>trie</b>, and give each node a border arrow as in the method above: "if nothing fits here, go on there". Then a single pass through the text finds all occurrences of all patterns. The original <code>fgrep</code> was built on it.</p>
+<p>With the rolling hash from Data Structures (the method of Rabin and Karp), several patterns of the same length are easy as well: put their hashes into a set.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Made of repetitions?</h3><div class="l-c"><p>Write <code>unit(text)</code>: the <i>length</i> of the shortest piece whose repetition gives the whole text. "abcabcabc" → 3, "abca" → 4. In O(n), with the border table. The text has at most 100,000 letters.</p></div><div class="l-py"><p>Write <code>unit(text)</code>: the shortest piece whose repetition gives the whole text. "abcabcabc" → "abc", "abca" → "abca". In O(n), with the border table.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="string-search-c-3"><script type="application/json">{"code": "#include <string.h>\n\nint unit(const char *text) {\n    return strlen(text);\n}", "tests": "unit(\"abcabcabc\") == 3\nunit(\"abca\") == 4\nunit(\"aaaa\") == 1\nunit(\"abab\") == 2\nunit(\"aabaa\") == 5\nunit(\"\") == 0\ndo: static char big[100001]; for (int i = 0; i < 100000; i++) big[i] = \"xy\"[i % 2];\nunit(big) == 2"}</script><noscript><pre>#include &lt;string.h&gt;
+
+int unit(const char *text) {
+    return strlen(text);
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="string-search-3"><script type="application/json">{"code": "def unit(text):\n    return text", "tests": "unit(\"abcabcabc\") == \"abc\"\nunit(\"abca\") == \"abca\"\nunit(\"aaaa\") == \"a\"\nunit(\"abab\") == \"ab\"\nunit(\"aabaa\") == \"aabaa\"\nunit(\"\") == \"\"\nunit(\"xy\" * 20000) == \"xy\""}</script><noscript><pre>def unit(text):
+    return text</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;string.h&gt;
+
+int unit(const char *text) {
+    static int b[100001];
+    int n = strlen(text), k = 0;
+    b[0] = 0;
+    for (int i = 1; i &lt; n; i++) {
+        while (k &gt; 0 &amp;&amp; text[i] != text[k]) k = b[k - 1];
+        if (text[i] == text[k]) k++;
+        b[i] = k;
+    }
+    int period = n - k;
+    return n &gt; 0 &amp;&amp; n % period == 0 ? period : n;
+}</pre><p>"aabaa" has the border "aa", so the period 3. But 3 doesn't divide 5, so it's not an exact repetition.</p></div><div class="l-py"><pre class="pycode" data-lang="">def unit(text):
+    n = len(text)
+    b, k = [0] * (n + 1), 0
+    for i in range(1, n):
+        while k and text[i] != text[k]:
+            k = b[k - 1]
+        if text[i] == text[k]:
+            k += 1
+        b[i] = k
+    period = n - k
+    return text[:period] if n and n % period == 0 else text</pre><p>"aabaa" has the border "aa", so the period 3. But 3 doesn't divide 5, so it's not an exact repetition.</p></div></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Make a palindrome</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Make a palindrome</h3><div class="l-c"><p>Write <code>missing(text)</code>: how many letters must be put <i>in front of</i> the text at least, so that it becomes a palindrome? "aacecaaa" → 1. Idea: which is the longest beginning that's a palindrome already? It's a border of text + "#" + reversed text. The text has at most 50,000 letters.</p></div><div class="l-py"><p>Write <code>palindrome(text)</code>: put as few letters as possible <i>in front of</i> the text so that it becomes a palindrome. "aacecaaa" → "aaacecaaa". Idea: which is the longest beginning that's a palindrome already? It's a border of text + "#" + reversed text.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="string-search-c-4"><script type="application/json">{"code": "#include <string.h>\n\nint missing(const char *text) {\n    return strlen(text);\n}", "tests": "missing(\"aacecaaa\") == 1\nmissing(\"abcd\") == 3\nmissing(\"aba\") == 0\nmissing(\"\") == 0\ndo: static char big[50001]; memset(big, 'a', 49999); big[49999] = 'b';\nmissing(big) == 1"}</script><noscript><pre>#include &lt;string.h&gt;
+
+int missing(const char *text) {
+    return strlen(text);
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="string-search-4"><script type="application/json">{"code": "def palindrome(text):\n    return text[::-1] + text", "tests": "palindrome(\"aacecaaa\") == \"aaacecaaa\"\npalindrome(\"abcd\") == \"dcbabcd\"\npalindrome(\"aba\") == \"aba\"\npalindrome(\"\") == \"\"\npalindrome(\"a\" * 30000 + \"b\") == \"b\" + \"a\" * 30000 + \"b\""}</script><noscript><pre>def palindrome(text):
+    return text[::-1] + text</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;string.h&gt;
+
+int missing(const char *text) {
+    static char both[100002];
+    static int b[100002];
+    int n = strlen(text), k = 0;
+    memcpy(both, text, n);
+    both[n] = '#';
+    for (int i = 0; i &lt; n; i++) both[n + 1 + i] = text[n - 1 - i];
+    b[0] = 0;
+    for (int i = 1; i &lt; 2 * n + 1; i++) {
+        while (k &gt; 0 &amp;&amp; both[i] != both[k]) k = b[k - 1];
+        if (both[i] == both[k]) k++;
+        b[i] = k;
+    }
+    return n - k;
+}</pre><p>The "#" prevents the border from becoming longer than the text. Recognising that a question is one about borders is the real work here.</p></div><div class="l-py"><pre class="pycode" data-lang="">def palindrome(text):
+    both = text + "#" + text[::-1]
+    b, k = [0] * len(both), 0
+    for i in range(1, len(both)):
+        while k and both[i] != both[k]:
+            k = b[k - 1]
+        if both[i] == both[k]:
+            k += 1
+        b[i] = k
+    return text[k:][::-1] + text</pre><p>The "#" prevents the border from becoming longer than the text. Recognising that a question is one about borders is the real work here.</p></div></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li>Donald Knuth, James Morris, Vaughan Pratt: <i>Fast Pattern Matching in Strings</i>, 1977</li><li>Robert Boyer, J Moore: <i>A Fast String Searching Algorithm</i>, 1977</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A border is both a beginning and an end of a piece</li><li>With the border table, the pointer in the text never goes back: O(n + m)</li><li>The length minus the longest border is the period</li><li>Comparing from the back lets long patterns jump</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/prefix-sums.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Prefix sums</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/geometry.html"><span>Algorithms with points</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>

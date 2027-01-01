@@ -1,0 +1,758 @@
+=== greedy-choice
+[[deep Smith's rule: another exchange argument]]
+You have jobs with a duration tᵢ and a weight (importance) wᵢ. Each customer waits until his job is finished. In which order should you work, so that the *weighted sum of all waiting times* is smallest?
+
+If all are equally important: the shortest first. If all take the same time: the most important first. And when both vary? Look at two neighbours i, j in any order. Swapping them changes nothing for all the others. In the order i, j, job j waits tᵢ longer, which costs wⱼ · tᵢ. In the order j, i, job i waits tⱼ longer: wᵢ · tⱼ. So i should go first if
+
+wⱼ · tᵢ < wᵢ · tⱼ, that is, if wᵢ / tᵢ > wⱼ / tⱼ
+
+So sort by weight divided by duration. Each order that's different has somewhere two neighbours in the wrong order, and swapping them makes it better. So only the sorted one can be the best.
+
+[[run Check against all orders]]
+from itertools import permutations
+import random
+
+def cost(order):
+    now = total = 0
+    for t, w in order:
+        now += t
+        total += w * now
+    return total
+
+random.seed(2)
+for _ in range(100):
+    jobs = [(random.randint(1, 9), random.randint(1, 9)) for _ in range(6)]
+    smith = sorted(jobs, key=lambda j: j[1] / j[0], reverse=True)
+    assert cost(smith) == min(cost(p) for p in permutations(jobs))
+print("100 random cases: always the best")
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { N = 6 };
+typedef struct { int t, w; } Job;
+
+int smith(const void *a, const void *b) {             // larger w / t first, without division
+    const Job *x = a, *y = b;
+    return y->w * x->t - x->w * y->t;
+}
+
+int cost(const Job j[]) {
+    int now = 0, total = 0;
+    for (int i = 0; i < N; i++) {
+        now += j[i].t;
+        total += j[i].w * now;
+    }
+    return total;
+}
+
+void swap(Job *a, Job *b) {
+    Job t = *a;
+    *a = *b;
+    *b = t;
+}
+
+int best_of_all(Job j[], int from) {                  // try every order
+    if (from == N) return cost(j);
+    int best = 1000000;
+    for (int i = from; i < N; i++) {
+        swap(&j[from], &j[i]);
+        int c = best_of_all(j, from + 1);
+        if (c < best) best = c;
+        swap(&j[from], &j[i]);
+    }
+    return best;
+}
+
+int main(void) {
+    int wrong = 0;
+    srand(2);
+    for (int round = 0; round < 100; round++) {
+        Job j[N];
+        for (int i = 0; i < N; i++) {
+            j[i].t = rand() % 9 + 1;
+            j[i].w = rand() % 9 + 1;
+        }
+        int best = best_of_all(j, 0);
+        qsort(j, N, sizeof j[0], smith);
+        wrong += cost(j) != best;
+    }
+    printf("100 random cases, %d of them not the best\n", wrong);
+    return 0;
+}
+[[/run]]
+
+A random test like this should come *before* any attempt at a proof. Most greedy ideas already fail within the first ten cases.
+[[/deep]]
+
+[[deep Matroids: when greedy always works]]
+Is there a theory that says when "always take the best that's still allowed" is right? For a large class of problems, there is. Call some sets "allowed", with two properties:
+
+1. Each part of an allowed set is allowed.
+2. If A and B are allowed, and B is larger, then there's something in B that can be added to A, and A stays allowed.
+
+Such a system is called a **matroid**. And there's a theorem: if the first property holds, greedy finds the best for *every* choice of weights exactly if the allowed sets form a matroid.
+
+Edges without a cycle are a matroid: that's why Kruskal's algorithm works. Jobs that can all be finished before their deadlines are one as well. Events that don't overlap aren't: there, greedy by *value* fails. If all have the same value, there's still a greedy way, but by the end, and it needs a proof of its own.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Jobs with deadlines]]
+Each job takes one day and is worth something if it's finished by its deadline (day 1, 2, …). Write `profit(jobs)` for a list of (deadline, value): the largest total value. Idea: go through the jobs by deadline, and put each into a heap. If there are now more jobs in it than days until this deadline, throw out the least valuable one.
+[[start]]
+import heapq
+
+def profit(jobs):
+    return sum(v for _, v in jobs)
+[[tests]]
+profit([(2, 100), (1, 19), (2, 27), (1, 25), (3, 15)]) == 142
+profit([(1, 5), (1, 9)]) == 9
+profit([(4, 20), (1, 10), (1, 40), (1, 30)]) == 60
+profit([]) == 0
+[[sol]]
+import heapq
+
+def profit(jobs):
+    chosen = []
+    for deadline, value in sorted(jobs):
+        heapq.heappush(chosen, value)
+        if len(chosen) > deadline:
+            heapq.heappop(chosen)           # better not do the cheapest one after all
+    return sum(chosen)
+---
+"Accept, and regret it later if necessary": a greedy method that can correct itself. The heap makes regretting cheap. Altogether O(n log n).
+[[C]]
+Each job takes one day and is worth something if it's finished by its deadline (day 1, 2, …). Write `profit(jobs, n)`: the largest total value. Idea: go through the jobs by deadline, and put each value into a heap (`heap.h`). If there are now more jobs in it than days until this deadline, throw out the least valuable one.
+[[start]]
+#include <stdlib.h>
+#include "heap.h"
+
+typedef struct { int deadline, value; } Job;
+
+int profit(Job jobs[], int n) {
+    int total = 0;
+    for (int i = 0; i < n; i++) total += jobs[i].value;
+    return total;
+}
+[[tests]]
+profit((Job[]){{2, 100}, {1, 19}, {2, 27}, {1, 25}, {3, 15}}, 5) == 142
+profit((Job[]){{1, 5}, {1, 9}}, 2) == 9
+profit((Job[]){{4, 20}, {1, 10}, {1, 40}, {1, 30}}, 4) == 60
+profit(NULL, 0) == 0
+[[sol]]
+#include <stdlib.h>
+#include "heap.h"
+
+typedef struct { int deadline, value; } Job;
+
+static int by_deadline(const void *a, const void *b) {
+    return ((const Job *)a)->deadline - ((const Job *)b)->deadline;
+}
+
+int profit(Job jobs[], int n) {
+    static Heap chosen;
+    int total = 0;
+    chosen.n = 0;
+    if (n > 0) qsort(jobs, n, sizeof jobs[0], by_deadline);
+    for (int i = 0; i < n; i++) {
+        push(&chosen, jobs[i].value, 0);
+        total += jobs[i].value;
+        if (chosen.n > jobs[i].deadline) total -= pop(&chosen).key;     // better not do the cheapest one after all
+    }
+    return total;
+}
+---
+"Accept, and regret it later if necessary": a greedy method that can correct itself. The heap makes regretting cheap. Altogether O(n log n).
+[[/try]]
+
+[[try Challenge | Refuel as rarely as possible]]
+A car with a full tank goes `reach` kilometres. Petrol stations are at the given positions (sorted), and the goal is at `goal`. Write `stops(reach, goal, stations)`: the smallest number of stops, or −1. Then explain with an exchange argument why it's right.
+[[start]]
+def stops(reach, goal, stations):
+    return len(stations)
+[[tests]]
+stops(400, 950, [200, 375, 550, 750]) == 2
+stops(3, 10, [1, 2, 5, 9]) == -1
+stops(200, 200, [100]) == 0
+stops(5, 15, [5, 10]) == 2
+stops(5, 16, [5, 10]) == -1
+[[sol]]
+def stops(reach, goal, stations):
+    count, last, tank = 0, 0, 0                # last: the last station we've passed; tank: where we filled up
+    for s in stations + [goal]:
+        if s - last > reach:
+            return -1                          # this gap is too large for any plan
+        if s - tank > reach:
+            count, tank = count + 1, last      # s can't be reached any more: we should have filled up at last
+        last = s
+    return count
+---
+Always drive on to the last station that you can just reach. Exchange: let any best plan stop for the first time earlier, at s. Move this stop to the last reachable station. Then you have at least as much petrol everywhere afterwards, and it isn't more stops. Step by step, every best plan can be turned into ours.
+[[C]]
+A car with a full tank goes `reach` kilometres. n petrol stations are at the given positions (sorted), and the goal is at `goal`. Write `stops(reach, goal, s, n)`: the smallest number of stops, or −1. Then explain with an exchange argument why it's right.
+[[start]]
+int stops(int reach, int goal, const int s[], int n) {
+    return n;
+}
+[[tests]]
+stops(400, 950, (int[]){200, 375, 550, 750}, 4) == 2
+stops(3, 10, (int[]){1, 2, 5, 9}, 4) == -1
+stops(200, 200, (int[]){100}, 1) == 0
+stops(5, 15, (int[]){5, 10}, 2) == 2
+stops(5, 16, (int[]){5, 10}, 2) == -1
+[[sol]]
+int stops(int reach, int goal, const int s[], int n) {
+    int count = 0, last = 0, tank = 0;             // last: the last station we've passed; tank: where we filled up
+    for (int i = 0; i <= n; i++) {
+        int next = i < n ? s[i] : goal;
+        if (next - last > reach) return -1;        // this gap is too large for any plan
+        if (next - tank > reach) {                 // it can't be reached any more:
+            count++;
+            tank = last;                           // we should have filled up at last
+        }
+        last = next;
+    }
+    return count;
+}
+---
+Always drive on to the last station that you can just reach. Exchange: let any best plan stop for the first time earlier, at s. Move this stop to the last reachable station. Then you have at least as much petrol everywhere afterwards, and it isn't more stops. Step by step, every best plan can be turned into ours.
+[[/try]]
+[[/deep]]
+=== stable-matching | Who goes with whom? | Stable pairs | 0 | hand | after:greedy-choice
+Each year, tens of thousands of young doctors in the United States are assigned to hospitals. The doctors have a list of wishes, and so do the hospitals. How do you assign them so that nobody regrets it? The algorithm behind it is from 1962, and in 2012 the theory was honoured with a Nobel Prize in economics.
+
+[[goals: Say what "stable" means | Carry out the Gale-Shapley algorithm | Prove that it ends, and who has the advantage]]
+
+## What must not happen
+Suppose Ana has got hospital X, and Ben hospital Y. But Ana would prefer Y, *and* Y would prefer Ana to Ben. Then the two would agree behind everyone's back, and the whole plan would fall apart. Such a pair is called **blocking**. An assignment without any blocking pair is **stable**.
+
+Does one always exist? Is it found quickly? David Gale and Lloyd Shapley answered both with an algorithm that's almost a proof:
+
+1. Each free doctor applies to the best hospital on the list where he or she hasn't applied yet.
+2. Each hospital *provisionally* keeps the best of its applicants, and refuses the others.
+3. Repeat until nobody is free any more.
+
+[[run Proposals and refusals]]
+doctors = {"Ana": "XYZ", "Ben": "XZY", "Cleo": "XZY"}
+hospitals = {"X": ["Ben", "Cleo", "Ana"], "Y": ["Ana", "Ben", "Cleo"], "Z": ["Ana", "Ben", "Cleo"]}
+
+def stable(doctors, hospitals):
+    rank = {h: {d: i for i, d in enumerate(wish)} for h, wish in hospitals.items()}
+    next_, has, free = {d: 0 for d in doctors}, {}, list(doctors)
+    while free:
+        d = free.pop(0)
+        h = doctors[d][next_[d]]
+        next_[d] += 1
+        old = has.get(h)
+        if old is None or rank[h][d] < rank[h][old]:
+            has[h] = d
+            print(f"{d} -> {h}: accepted" + (f", {old} is free again" if old else ""))
+            if old:
+                free.append(old)
+        else:
+            free.append(d)
+            print(f"{d} -> {h}: refused")
+    return has
+
+print(stable(doctors, hospitals))
+[[C]]
+#include <stdio.h>
+
+enum { N = 3 };
+const char *doctor[] = {"Ana", "Ben", "Cleo"}, *hospital = "XYZ";
+int wish[N][N] = {{0, 1, 2}, {0, 2, 1}, {0, 2, 1}};            // wish[d]: the hospitals, best first
+int rank[N][N] = {{2, 0, 1}, {0, 1, 2}, {0, 1, 2}};            // rank[h][d]: place of d at hospital h
+
+int main(void) {
+    int next[N] = {0}, has[N] = {-1, -1, -1}, queue[N * N + N], from = 0, to = 0;
+    for (int d = 0; d < N; d++) queue[to++] = d;
+    while (from < to) {
+        int d = queue[from++], h = wish[d][next[d]++], old = has[h];
+        if (old < 0 || rank[h][d] < rank[h][old]) {
+            has[h] = d;
+            printf("%s -> %c: accepted", doctor[d], hospital[h]);
+            if (old >= 0) {
+                printf(", %s is free again", doctor[old]);
+                queue[to++] = old;
+            }
+            printf("\n");
+        } else {
+            printf("%s -> %c: refused\n", doctor[d], hospital[h]);
+            queue[to++] = d;
+        }
+    }
+    for (int h = 0; h < N; h++) printf("%c: %s  ", hospital[h], doctor[has[h]]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+## Three short proofs
+**It ends.** Each doctor applies to each hospital at most once: at most n² applications.
+
+**All are assigned.** Once a hospital has had an applicant, it's never empty again. If a doctor had been refused everywhere, all n hospitals would be occupied, by n others. But there are only n − 1 others.
+
+**It's stable.** Suppose Ana would prefer Y to what she has. Then she applied to Y before, and was refused or replaced. So Y had somebody better, and hospitals only ever improve. So Y doesn't want her.
+
+[[check: Who's better off in this algorithm? || Both the same | The hospitals | *The side that applies || Each doctor gets the best place that's possible in any stable assignment, and each hospital gets its worst. If the hospitals apply, it's the other way round.]]
+
+[[deep Is it worth lying?]]
+For the side that applies, honesty is the best strategy: one can prove that no doctor gets a better place by giving a false list. For the other side, this isn't true. A hospital can sometimes gain by pretending to like someone less.
+
+That's one reason why the American system was redesigned in the 1990s by Alvin Roth and Elliott Peranson: since then, it has been the doctors who apply in the algorithm, and no longer the hospitals. Related methods distribute school places in New York and Boston, and bring together kidney donors and patients in circles. Roth shared the Nobel Prize with Shapley.
+
+The theory behind it is called *mechanism design*: inventing rules under which it pays for everyone to tell the truth.
+[[/deep]]
+
+## Exercises
+[[try Core | Find the blocking pair]]
+Write `blocking(doctors, hospitals, has)`: a sorted list of all blocking pairs (doctor, hospital) for an assignment `has` (hospital → doctor). If it's empty, the assignment is stable.
+[[start]]
+def blocking(doctors, hospitals, has):
+    return []
+
+D = {"Ana": "XY", "Ben": "XY"}
+H = {"X": ["Ana", "Ben"], "Y": ["Ana", "Ben"]}
+[[tests]]
+blocking(D, H, {"X": "Ana", "Y": "Ben"}) == []
+blocking(D, H, {"X": "Ben", "Y": "Ana"}) == [("Ana", "X")]
+blocking({"a": "XY", "b": "YX"}, {"X": ["b", "a"], "Y": ["a", "b"]}, {"X": "b", "Y": "a"}) == []
+[[sol]]
+def blocking(doctors, hospitals, has):
+    of = {d: h for h, d in has.items()}
+    out = []
+    for d, wishes in doctors.items():
+        for h in wishes[:wishes.index(of[d])]:              # all that d would prefer
+            if hospitals[h].index(d) < hospitals[h].index(has[h]):
+                out.append((d, h))
+    return sorted(out)
+
+D = {"Ana": "XY", "Ben": "XY"}
+H = {"X": ["Ana", "Ben"], "Y": ["Ana", "Ben"]}
+---
+A checker is always the first thing to write: with it, you can test your algorithm on thousands of random wish lists.
+[[C]]
+Write `blocking(n, wish, rank, has)`: the number of blocking pairs. `wish[d]` is the list of hospitals of doctor d, best first. `rank[h][d]` is the place of d at hospital h (0 is the best), and `has[h]` the doctor assigned to h. If it's 0, the assignment is stable.
+[[start]]
+int blocking(int n, int wish[][4], int rank[][4], const int has[]) {
+    return 0;
+}
+[[tests]]
+do: int w[4][4] = {{0, 1}, {0, 1}}, r[4][4] = {{0, 1}, {0, 1}};
+blocking(2, w, r, (int[]){0, 1}) == 0
+blocking(2, w, r, (int[]){1, 0}) == 1
+do: int w2[4][4] = {{0, 1}, {1, 0}}, r2[4][4] = {{1, 0}, {0, 1}};
+blocking(2, w2, r2, (int[]){1, 0}) == 0
+blocking(2, w2, r2, (int[]){0, 1}) == 0
+[[sol]]
+int blocking(int n, int wish[][4], int rank[][4], const int has[]) {
+    int count = 0;
+    for (int d = 0; d < n; d++) {
+        for (int k = 0; has[wish[d][k]] != d; k++) {        // all that d would prefer
+            int h = wish[d][k];
+            count += rank[h][d] < rank[h][has[h]];
+        }
+    }
+    return count;
+}
+---
+A checker is always the first thing to write: with it, you can test your algorithm on thousands of random wish lists. The last two tests show that there can be several stable assignments.
+[[/try]]
+
+[[ex Challenge]]Among four students who share two double rooms (so everyone can go with everyone), there need not be a stable solution. Find wish lists that show it.[[sol]]Ana wants Ben, Ben wants Cleo, Cleo wants Ana (each as the first choice), and all three have Dan last. Whoever shares with Dan, say Ana, is the first choice of someone: Cleo wants Ana most of all. And Ana prefers Cleo to Dan. So Ana and Cleo form a blocking pair. In the same way with Ben and Cleo. So no assignment is stable. The proof above needs the two separate sides. For roommates, there's an algorithm by Robert Irving (1985) that finds a stable solution, or proves that there's none.[[/ex]]
+
+[[read: David Gale, Lloyd Shapley: *College Admissions and the Stability of Marriage*, 1962, only a few pages and hardly any formulas]]
+
+[[sum: Stable means: no two would rather have each other than what they've got | One side applies, and the other provisionally keeps the best | It ends after at most n² applications, and all are assigned | The side that applies gets its best possible result]]
+=== huffman
+[[deep Why is Huffman the best possible?]]
+The proof has two parts.
+
+**The two rarest letters can lie side by side at the very bottom.** Take a best code tree. At the lowest level there are two siblings (if one were alone, it could move up and save a bit). If the two rarest letters aren't there, swap them with those that are. Rarer letters go down, more frequent ones up: the total can only become shorter, or stay equal.
+
+**The rest is the same problem, one smaller.** Join the two into a single letter with the sum of their frequencies. A tree for the smaller alphabet becomes one for the larger one by splitting this leaf. That costs exactly the sum of the two frequencies, whatever the tree looks like. So: best tree for the smaller one gives best tree for the larger one. With induction, it's done.
+
+Greedy choice plus smaller problem of the same kind: that's the pattern of most such proofs.
+[[/deep]]
+
+[[deep Canonical codes: storing the tree for free]]
+Whoever unpacks needs the code table. Storing the tree costs space. But different trees can have the same *lengths*, and only the lengths matter for the size. So there's an agreement: sort the letters by length, then alphabetically, and hand out the codes in rising order. Then the list of lengths is enough, and both sides build the same table.
+
+[[run Codes from nothing but lengths]]
+lengths = {"a": 1, "b": 3, "c": 3, "d": 3, "e": 4, "f": 4}
+
+code, before = 0, 0
+for letter, n in sorted(lengths.items(), key=lambda x: (x[1], x[0])):
+    code <<= n - before                       # longer: append zeros
+    print(f"{letter}: {code:0{n}b}")
+    code, before = code + 1, n
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    const char *letters = "abcdef";                   // already sorted by length, then alphabetically
+    int lengths[] = {1, 3, 3, 3, 4, 4}, code = 0, before = 0;
+    for (int i = 0; i < 6; i++) {
+        code <<= lengths[i] - before;                 // longer: append zeros
+        printf("%c: ", letters[i]);
+        for (int b = lengths[i] - 1; b >= 0; b--) printf("%d", code >> b & 1);
+        printf("\n");
+        before = lengths[i];
+        code++;
+    }
+    return 0;
+}
+[[/run]]
+
+ZIP, PNG and JPEG store their tables in this way. And decoding becomes faster too, as the codes of one length are consecutive numbers.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Joining ropes, with k at a time]]
+Joining ropes of lengths a and b costs a + b (that's Huffman's problem in disguise). Now a machine can join up to k ropes at once, for the sum of their lengths. Write `join(ropes, k)`: the smallest total cost. Watch out: if the number doesn't work out, the *first* step must take fewer. Trick: add ropes of length 0 until (n − 1) is divisible by (k − 1).
+[[start]]
+import heapq
+
+def join(ropes, k):
+    return sum(ropes)
+[[tests]]
+join([4, 3, 2, 6], 2) == 29
+join([1, 2, 3, 4, 5], 3) == 21
+join([1, 1, 1, 10], 3) == 15
+join([7], 2) == 0
+join([2, 2, 2, 2, 2, 2, 2], 7) == 14
+[[sol]]
+import heapq
+
+def join(ropes, k):
+    heap = ropes + [0] * (-(len(ropes) - 1) % (k - 1))
+    heapq.heapify(heap)
+    total = 0
+    while len(heap) > 1:
+        piece = sum(heapq.heappop(heap) for _ in range(k))
+        total += piece
+        heapq.heappush(heap, piece)
+    return total
+---
+With [1, 1, 1, 10] and k = 3: first only *two* (1 + 1 = 2), then all three that remain (2 + 1 + 10 = 13). Together 15. Taking three first would cost 3 + 13 = 16. It's the same for merging sorted files.
+[[C]]
+Joining ropes of lengths a and b costs a + b (that's Huffman's problem in disguise). Now a machine can join up to k ropes at once, for the sum of their lengths. Write `join(ropes, n, k)`: the smallest total cost. Watch out: if the number doesn't work out, the *first* step must take fewer. Trick: add ropes of length 0 until (n − 1) is divisible by (k − 1). Use `heap.h`.
+[[start]]
+#include "heap.h"
+
+int join(const int ropes[], int n, int k) {
+    return 0;
+}
+[[tests]]
+join((int[]){4, 3, 2, 6}, 4, 2) == 29
+join((int[]){1, 2, 3, 4, 5}, 5, 3) == 21
+join((int[]){1, 1, 1, 10}, 4, 3) == 15
+join((int[]){7}, 1, 2) == 0
+join((int[]){2, 2, 2, 2, 2, 2, 2}, 7, 7) == 14
+[[sol]]
+#include "heap.h"
+
+int join(const int ropes[], int n, int k) {
+    static Heap h;
+    int total = 0;
+    h.n = 0;
+    for (int i = 0; i < n; i++) push(&h, ropes[i], 0);
+    while ((h.n - 1) % (k - 1) != 0) push(&h, 0, 0);
+    while (h.n > 1) {
+        int piece = 0;
+        for (int i = 0; i < k; i++) piece += pop(&h).key;
+        total += piece;
+        push(&h, piece, 0);
+    }
+    return total;
+}
+---
+With {1, 1, 1, 10} and k = 3: first only *two* (1 + 1 = 2), then all three that remain (2 + 1 + 10 = 13). Together 15. Taking three first would cost 3 + 13 = 16. It's the same for merging sorted files.
+[[/try]]
+[[/deep]]
+=== how-zip-works | How ZIP works | Repetitions, then bits | 0 | box | after:huffman
+Huffman uses the fact that some letters are more frequent than others. But in "the cat, the dog, the bird", it doesn't notice that "the " occurs again and again. Abraham Lempel and Jacob Ziv had the idea for this in 1977. Together, the two are inside ZIP, PNG, and a large part of the web.
+
+[[goals: Replace repetitions with references | Unpack, even when a reference overlaps itself | Explain why not everything can be compressed]]
+
+## Point back
+Walk through the text. If the next letters have occurred before, write a **reference** instead: "go back d letters and copy n". Otherwise write the letter itself. ZIP looks back up to 32,768 letters, and copies between 3 and 258.
+
+[[run Compress and restore]]
+def compress(text, window=1000):
+    out, i = [], 0
+    while i < len(text):
+        best, far = 0, 0
+        for j in range(max(0, i - window), i):
+            n = 0
+            while i + n < len(text) and text[j + n] == text[i + n]:      # may run past i: overlapping
+                n += 1
+            if n > best:
+                best, far = n, i - j
+        if best >= 3:
+            out.append((far, best))
+            i += best
+        else:
+            out.append(text[i])
+            i += 1
+    return out
+
+def restore(parts):
+    text = []
+    for p in parts:
+        if isinstance(p, str):
+            text.append(p)
+        else:
+            for _ in range(p[1]):
+                text.append(text[-p[0]])           # one letter at a time!
+    return "".join(text)
+
+for t in ["the cat, the dog, the bird", "aaaaaaaaaaaa", "blah blah blah!"]:
+    parts = compress(t)
+    print("".join(map(str, parts)), restore(parts) == t)
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { int far, length; char letter; } Part;       // far = 0: a letter
+
+int compress(const char *text, Part out[]) {
+    int n = strlen(text), k = 0;
+    for (int i = 0; i < n;) {
+        int best = 0, far = 0;
+        for (int j = 0; j < i; j++) {
+            int m = 0;
+            while (i + m < n && text[j + m] == text[i + m]) m++;      // may run past i: overlapping
+            if (m > best) {
+                best = m;
+                far = i - j;
+            }
+        }
+        if (best >= 3) {
+            out[k++] = (Part){far, best, 0};
+            i += best;
+        } else {
+            out[k++] = (Part){0, 1, text[i++]};
+        }
+    }
+    return k;
+}
+
+void restore(const Part p[], int k, char *text) {
+    int n = 0;
+    for (int i = 0; i < k; i++) {
+        if (p[i].far == 0) text[n++] = p[i].letter;
+        else for (int m = 0; m < p[i].length; m++, n++) text[n] = text[n - p[i].far];      // one letter at a time!
+    }
+    text[n] = '\0';
+}
+
+int main(void) {
+    const char *texts[] = {"the cat, the dog, the bird", "aaaaaaaaaaaa", "blah blah blah!"};
+    for (int t = 0; t < 3; t++) {
+        Part p[100];
+        char back[100];
+        int k = compress(texts[t], p);
+        for (int i = 0; i < k; i++) {
+            if (p[i].far > 0) printf("(%d, %d)", p[i].far, p[i].length);
+            else printf("%c", p[i].letter);
+        }
+        restore(p, k, back);
+        printf("   %s\n", strcmp(back, texts[t]) == 0 ? "ok" : "WRONG");
+    }
+    return 0;
+}
+[[/run]]
+
+Look at the twelve a's: one letter, and then "back 1, copy 11". The copy uses letters that it's only just creating. That's allowed, if you copy one at a time. So one rule covers repetitions of any kind. {{`memcpy` would be wrong here, as the areas overlap ^ A slice would be wrong here, as most of it doesn't exist yet}}.
+
+[[check: What does "ab" followed by the reference (2, 5) give? || abab | *abababa | abaaaaa || Back 2, copy 5: a, b, a, b, a. Together with the "ab" that's seven letters.]]
+
+## Then Huffman
+The result is a mixture of letters, lengths and distances, and some of them are more frequent than others. So Huffman is applied to it afterwards, with canonical codes, and with a new table for each block. This combination is called **DEFLATE** (Phil Katz, around 1990). gzip, ZIP and PNG all use it.
+
+Our search for the longest match compares everything with everything. Real programs put the next three letters into a hash table which leads to all earlier places with the same beginning. The levels 1 to 9 of gzip mainly decide how hard it looks for a better match.
+
+[[deep Not everything can be smaller]]
+Is there a program that makes *every* file smaller? No, and the proof is just counting. There are 2ⁿ files with n bits. There are only 2ⁿ − 1 files that are shorter. So two different files would have to become the same one, and one of them couldn't be restored.
+
+So each method that makes some files smaller makes others larger. We're only lucky that the files that interest us (texts, pictures, programs) are full of patterns. Random data and files that are already compressed can't be reduced any more. And encrypt only *after* compressing: good encryption looks like chance.
+
+How small can a particular file become at best? The length of the shortest program that prints it is called its **Kolmogorov complexity**. A million digits of π look random, but a program of a few hundred letters prints them. And a famous result says: this number can't be calculated by any program.
+[[/deep]]
+
+[[deep Sort to compress: Burrows and Wheeler]]
+bzip2 begins quite differently. It sorts all rotations of the text, and writes down their last letters. For English text, the same letters then stand in groups: before "he " there's nearly always a "t". Groups are easy to compress. And the amazing thing is that one can get the original back from this muddle.
+
+[[run The transform, there and back]]
+def forward(text):
+    text += "$"                                          # an end mark, which counts as the smallest
+    key = lambda t: [-1 if c == "$" else ord(c) for c in t]
+    rotations = sorted((text[i:] + text[:i] for i in range(len(text))), key=key)
+    return "".join(r[-1] for r in rotations)
+
+def back(last):
+    key = lambda i: -1 if last[i] == "$" else ord(last[i])
+    order = sorted(range(len(last)), key=key)            # stable: the same letters keep their order
+    i, out = order[0], []
+    for _ in range(len(last) - 1):
+        i = order[i]
+        out.append(last[i])
+    return "".join(out)
+
+t = "she sells sea shells by the sea shore"
+print(forward(t))
+print(back(forward(t)))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char text[200];
+static int n;
+
+int rotation(const void *a, const void *b) {
+    int i = *(const int *)a, j = *(const int *)b;
+    for (int k = 0; k < n; k++) {
+        int d = text[(i + k) % n] - text[(j + k) % n];
+        if (d != 0) return d;
+    }
+    return 0;
+}
+
+int main(void) {
+    int order[200], start[257] = {0};
+    char last[200], out[200];
+    strcpy(text, "she sells sea shells by the sea shore");
+    n = strlen(text) + 1;                                         // the final '\0' is a fine end mark
+    for (int i = 0; i < n; i++) order[i] = i;
+    qsort(order, n, sizeof order[0], rotation);
+    for (int i = 0; i < n; i++) {
+        last[i] = text[(order[i] + n - 1) % n];
+        putchar(last[i] == '\0' ? '$' : last[i]);
+    }
+    printf("\n");
+
+    for (int i = 0; i < n; i++) start[last[i] + 1]++;             // back: sort the letters, stably
+    for (int c = 0; c < 256; c++) start[c + 1] += start[c];
+    for (int i = 0; i < n; i++) order[start[(int)last[i]]++] = i;
+    for (int k = 0, i = order[0]; k < n; k++) {
+        i = order[i];
+        out[k] = last[i];
+    }
+    printf("%s\n", out);
+    return 0;
+}
+[[/run]]
+
+The same transform is the basis of programs that find billions of short pieces in the human genome.
+[[/deep]]
+
+## Exercises
+[[try Core | Count runs]]
+The simplest compression of all: *run-length encoding*. "aaabcc" becomes "3ab2c": a number is written only from two on. Write `pack(text)` and `unpack(packed)`. The text contains no digits.
+[[start]]
+def pack(text):
+    return text
+
+def unpack(packed):
+    return packed
+[[tests]]
+pack("aaabcc") == "3ab2c"
+pack("") == ""
+pack("a" * 12) == "12a"
+unpack("3ab2c") == "aaabcc"
+unpack("12a") == "a" * 12
+unpack(pack("  hello!!!  ")) == "  hello!!!  "
+pack("abc") == "abc"
+[[sol]]
+from itertools import groupby
+
+def pack(text):
+    out = []
+    for c, group in groupby(text):
+        n = len(list(group))
+        out.append((str(n) if n > 1 else "") + c)
+    return "".join(out)
+
+def unpack(packed):
+    out, n = [], 0
+    for c in packed:
+        if c.isdigit():
+            n = 10 * n + int(c)
+        else:
+            out.append(c * (n or 1))
+            n = 0
+    return "".join(out)
+---
+Fax machines worked with runs of white and black dots like this, and with Huffman codes for their lengths. For ordinary text it gains next to nothing.
+[[C]]
+The simplest compression of all: *run-length encoding*. "aaabcc" becomes "3ab2c": a number is written only from two on. Write `pack(text, out)` and `unpack(packed, out)`. The text contains no digits.
+[[start]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+void pack(const char *text, char *out) {
+    strcpy(out, text);
+}
+
+void unpack(const char *packed, char *out) {
+    strcpy(out, packed);
+}
+[[tests]]
+do: char o[100], b[100]; pack("aaabcc", o);
+o == "3ab2c"
+do: pack("aaaaaaaaaaaa", o);
+o == "12a"
+do: unpack("12ab", o);
+o == "aaaaaaaaaaaab"
+do: pack("  hello!!!  ", o); unpack(o, b);
+o == "2 he2lo3!2 "
+b == "  hello!!!  "
+do: pack("", o);
+o == ""
+[[sol]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+void pack(const char *text, char *out) {
+    while (*text != '\0') {
+        int n = 1;
+        while (text[n] == *text) n++;
+        if (n > 1) out += sprintf(out, "%d", n);
+        *out++ = *text;
+        text += n;
+    }
+    *out = '\0';
+}
+
+void unpack(const char *packed, char *out) {
+    int n = 0;
+    for (; *packed != '\0'; packed++) {
+        if (isdigit((unsigned char)*packed)) {
+            n = 10 * n + (*packed - '0');
+        } else {
+            do *out++ = *packed; while (--n > 0);
+            n = 0;
+        }
+    }
+    *out = '\0';
+}
+---
+Fax machines worked with runs of white and black dots like this, and with Huffman codes for their lengths. For ordinary text it gains next to nothing.
+[[/try]]
+
+[[ex Core]]Which of these files can be made much smaller with ZIP, and why: a) a program log of 100 MB, b) a folder of JPEG photos, c) a screenshot stored without compression, d) an encrypted backup, e) the same photo stored 100 times uncompressed, with 5 MB each?[[sol]]a) Very much, often to a tenth: the same words in every line. b) Hardly: JPEG already contains Huffman codes. c) Very much: large areas of the same colour. d) Not at all: it looks like chance. e) Less than you'd hope! ZIP looks back only 32 KB, but the previous copy is 5 MB away. Newer methods such as zstd or xz can have windows of many megabytes, and would reduce it to about a hundredth.[[/ex]]
+
+[[read: Jacob Ziv, Abraham Lempel: *A Universal Algorithm for Sequential Data Compression*, 1977]]
+
+[[sum: Repetitions become references: back d, copy n | References may overlap themselves, so copy letter by letter | DEFLATE is references plus Huffman codes | By counting alone: no method can make all files smaller]]
+=== checkpoint-4
+Jobs with duration t and weight w: in which order is the weighted waiting time smallest? || By duration | By weight | *By w / t, falling | It doesn't matter || Proved by swapping two neighbours.
+What should you do before you try to prove a greedy idea? || Program it in C | *Test it against all possibilities on small random cases | Ask somebody | Sort the data || Most ideas fail at once.
+When is an assignment stable? || When everyone has got the first choice | *When no two prefer each other to what they have | When it's unique | When all lists are equal || Otherwise these two would agree secretly.
+Who gets the best possible result in the Gale-Shapley algorithm? || The side that's asked | *The side that applies | Nobody | The first in the list || And for it, honesty is the best strategy.
+"a" followed by the reference (1, 4) gives || aaaa | *aaaaa | a1414 | an error || The copy may use letters that it has only just created.
+Why can't there be a program that makes every file smaller? || Computers are too slow | *There are fewer short files than long ones, so two files would have to become the same | Huffman proved it with trees | Because of the headers || Pure counting.

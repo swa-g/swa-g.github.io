@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How libraries really sort, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Radix, runs and mixtures.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/real-sorting.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=20">
+</head>
+<body data-course="algorithms" data-stop="real-sorting">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="cost-again" class=""></i><i data-stop="search-and-sort-again" class=""></i><i data-stop="real-sorting" class="now opt"></i><i data-stop="recursion-again" class=""></i><i data-stop="number-algorithms" class="opt"></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/search-and-sort-again.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/recursion-again.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 1: A short refresher<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>How libraries really sort</h1>
+<p class="lead">Nobody uses pure merge sort or pure quicksort. What runs in the libraries is a mixture, tuned over decades. And for numbers, there's a method that doesn't compare at all. This lesson takes them apart.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Sort numbers digit by digit</li><li>Explain the tricks in Timsort and introsort</li><li>Choose a method for a given situation</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#digit-by-digit-radix-sort">Digit by digit: radix sort</a></li><li><a href="#three-ideas-that-every-library-uses">Three ideas that every library uses</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="digit-by-digit-radix-sort">Digit by digit: radix sort</h2>
+<p>Sort the numbers by their <i>last</i> digit first, then by the one before it, and so on. It sounds like the wrong way round, but it works, provided that each pass is <b>stable</b>: numbers with the same digit keep their order from the previous pass.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Least significant digit first</h3><div class="l-c"><div class="py" data-lang="c" data-key="real-sorting-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n#include \"show.h\"\n\nvoid radix_sort(int a[], int n) {\n    int out[100], largest = 0;\n    for (int i = 0; i < n; i++) if (a[i] > largest) largest = a[i];\n    for (int digit = 1; digit <= largest; digit *= 10) {\n        int start[11] = {0};\n        for (int i = 0; i < n; i++) start[a[i] / digit % 10 + 1]++;      // count\n        for (int d = 0; d < 10; d++) start[d + 1] += start[d];           // where does each digit begin?\n        for (int i = 0; i < n; i++) out[start[a[i] / digit % 10]++] = a[i];     // stable: in the old order\n        memcpy(a, out, n * sizeof a[0]);\n        printf(\"%s\\n\", show(a, n));\n    }\n}\n\nint main(void) {\n    int a[] = {170, 45, 75, 90, 802, 24, 2, 66};\n    radix_sort(a, 8);\n    return 0;\n}", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}, "steps": "fa739002d1aaf038"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &quot;show.h&quot;
+
+void radix_sort(int a[], int n) {
+    int out[100], largest = 0;
+    for (int i = 0; i &lt; n; i++) if (a[i] &gt; largest) largest = a[i];
+    for (int digit = 1; digit &lt;= largest; digit *= 10) {
+        int start[11] = {0};
+        for (int i = 0; i &lt; n; i++) start[a[i] / digit % 10 + 1]++;      // count
+        for (int d = 0; d &lt; 10; d++) start[d + 1] += start[d];           // where does each digit begin?
+        for (int i = 0; i &lt; n; i++) out[start[a[i] / digit % 10]++] = a[i];     // stable: in the old order
+        memcpy(a, out, n * sizeof a[0]);
+        printf(&quot;%s\n&quot;, show(a, n));
+    }
+}
+
+int main(void) {
+    int a[] = {170, 45, 75, 90, 802, 24, 2, 66};
+    radix_sort(a, 8);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="real-sorting-1"><script type="application/json">{"code": "def radix_sort(a, show=False):\n    digit = 1\n    while digit <= max(a):\n        buckets = [[] for _ in range(10)]\n        for x in a:\n            buckets[x // digit % 10].append(x)        # stable: appended in the old order\n        a = [x for b in buckets for x in b]\n        if show:\n            print(a)\n        digit *= 10\n    return a\n\nradix_sort([170, 45, 75, 90, 802, 24, 2, 66], show=True)"}</script><noscript><pre>def radix_sort(a, show=False):
+    digit = 1
+    while digit &lt;= max(a):
+        buckets = [[] for _ in range(10)]
+        for x in a:
+            buckets[x // digit % 10].append(x)        # stable: appended in the old order
+        a = [x for b in buckets for x in b]
+        if show:
+            print(a)
+        digit *= 10
+    return a
+
+radix_sort([170, 45, 75, 90, 802, 24, 2, 66], show=True)</pre></noscript></div></div></div>
+<p>Proof by induction: after pass k, the numbers are sorted by their last k digits. In pass k + 1, numbers with different digits come into the right order. Those with the same digit keep the order from before, and that was right.</p>
+<p>With d digits it costs O(d · n). In practice one takes bytes instead of decimal digits: a 32-bit number has four of them, so four passes with 256 buckets. For millions of numbers, that's two to five times faster than comparing.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why doesn't radix sort contradict the lower bound of n log n comparisons?</p><div class="opts"><button type="button">The bound is wrong</button><button type="button">It doesn't compare the items with each other at all, but uses their digits as indexes</button><button type="button">It's only an approximation</button></div><p class="why" aria-live="polite" hidden>The bound holds only for methods that ask nothing but "is x smaller than y?".</p></div>
+<h2 id="three-ideas-that-every-library-uses">Three ideas that every library uses</h2>
+<p><b>1. Insertion sort for small pieces.</b> For 10 items, insertion sort is faster than anything clever: no recursion, no extra memory, neighbours in the cache. So merge sort and quicksort stop dividing below about 16 to 64 items.</p>
+<p><b>2. Use what's already sorted.</b> Real data is seldom random: a sorted list with a few new entries, two lists joined, a list in falling order. <b>Timsort</b> (Tim Peters, 2002, for Python; later also in Java and Android) first looks for <i>runs</i>, stretches that already rise or fall, turns the falling ones round, and merges them cleverly.</p>
+<p><b>3. Have a plan B.</b> <b>Introsort</b> (used by C++) begins as quicksort. If the recursion becomes deeper than about 2 · log₂ n, the pivots were unlucky, and it changes to heapsort. So the worst case stays O(n log n).</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Find the runs, then merge them</h3><div class="l-c"><div class="py" data-lang="c" data-key="real-sorting-c-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n#include \"show.h\"\n\nenum { MOST = 2000 };\n\nvoid reverse(int a[], int i, int j) {\n    for (j--; i < j; i++, j--) {\n        int t = a[i];\n        a[i] = a[j];\n        a[j] = t;\n    }\n}\n\nvoid merge(int a[], int i, int m, int j) {\n    static int out[MOST];\n    int x = i, y = m, k = i;\n    while (x < m && y < j) out[k++] = a[y] < a[x] ? a[y++] : a[x++];\n    while (x < m) out[k++] = a[x++];\n    while (y < j) out[k++] = a[y++];\n    memcpy(a + i, out + i, (j - i) * sizeof a[0]);\n}\n\nvoid sort(int a[], int n) {\n    static int start[MOST + 1];\n    int runs = 0;\n    for (int i = 0, j; i < n; i = j) {\n        j = i + 1;\n        if (j < n && a[j] < a[i]) {                 // strictly falling, so turning round stays stable\n            while (j < n && a[j] < a[j - 1]) j++;\n            reverse(a, i, j);\n        } else {\n            while (j < n && a[j] >= a[j - 1]) j++;\n        }\n        start[runs++] = i;\n    }\n    start[runs] = n;\n    printf(\"%d items, %d runs\\n\", n, runs);\n    while (runs > 1) {                              // merge neighbours, two by two\n        int k = 0;\n        for (int r = 0; r < runs; r += 2) {\n            if (r + 1 < runs) merge(a, start[r], start[r + 1], start[r + 2]);\n            start[k++] = start[r];\n        }\n        runs = k;\n        start[runs] = n;\n    }\n}\n\nint main(void) {\n    int a[] = {1, 4, 6, 9, 8, 5, 2, 3, 3, 7};\n    sort(a, 10);\n    printf(\"%s\\n\", show(a, 10));\n    static int nearly[1003];\n    for (int i = 0; i < 1000; i++) nearly[i] = i;\n    nearly[1000] = 500;\n    nearly[1001] = 20;\n    nearly[1002] = 999;\n    sort(nearly, 1003);\n    int ok = 1;\n    for (int i = 1; i < 1003; i++) ok = ok && nearly[i - 1] <= nearly[i];\n    printf(\"sorted: %d\\n\", ok);\n    return 0;\n}", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}, "steps": "981c81f43ef56a08"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &quot;show.h&quot;
+
+enum { MOST = 2000 };
+
+void reverse(int a[], int i, int j) {
+    for (j--; i &lt; j; i++, j--) {
+        int t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+    }
+}
+
+void merge(int a[], int i, int m, int j) {
+    static int out[MOST];
+    int x = i, y = m, k = i;
+    while (x &lt; m &amp;&amp; y &lt; j) out[k++] = a[y] &lt; a[x] ? a[y++] : a[x++];
+    while (x &lt; m) out[k++] = a[x++];
+    while (y &lt; j) out[k++] = a[y++];
+    memcpy(a + i, out + i, (j - i) * sizeof a[0]);
+}
+
+void sort(int a[], int n) {
+    static int start[MOST + 1];
+    int runs = 0;
+    for (int i = 0, j; i &lt; n; i = j) {
+        j = i + 1;
+        if (j &lt; n &amp;&amp; a[j] &lt; a[i]) {                 // strictly falling, so turning round stays stable
+            while (j &lt; n &amp;&amp; a[j] &lt; a[j - 1]) j++;
+            reverse(a, i, j);
+        } else {
+            while (j &lt; n &amp;&amp; a[j] &gt;= a[j - 1]) j++;
+        }
+        start[runs++] = i;
+    }
+    start[runs] = n;
+    printf(&quot;%d items, %d runs\n&quot;, n, runs);
+    while (runs &gt; 1) {                              // merge neighbours, two by two
+        int k = 0;
+        for (int r = 0; r &lt; runs; r += 2) {
+            if (r + 1 &lt; runs) merge(a, start[r], start[r + 1], start[r + 2]);
+            start[k++] = start[r];
+        }
+        runs = k;
+        start[runs] = n;
+    }
+}
+
+int main(void) {
+    int a[] = {1, 4, 6, 9, 8, 5, 2, 3, 3, 7};
+    sort(a, 10);
+    printf(&quot;%s\n&quot;, show(a, 10));
+    static int nearly[1003];
+    for (int i = 0; i &lt; 1000; i++) nearly[i] = i;
+    nearly[1000] = 500;
+    nearly[1001] = 20;
+    nearly[1002] = 999;
+    sort(nearly, 1003);
+    int ok = 1;
+    for (int i = 1; i &lt; 1003; i++) ok = ok &amp;&amp; nearly[i - 1] &lt;= nearly[i];
+    printf(&quot;sorted: %d\n&quot;, ok);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="real-sorting-2"><script type="application/json">{"code": "def runs(a):\n    out, i = [], 0\n    while i < len(a):\n        j = i + 1\n        if j < len(a) and a[j] < a[i]:                  # strictly falling, so turning round stays stable\n            while j < len(a) and a[j] < a[j - 1]:\n                j += 1\n            out.append(a[i:j][::-1])\n        else:\n            while j < len(a) and a[j] >= a[j - 1]:\n                j += 1\n            out.append(a[i:j])\n        i = j\n    return out\n\ndef merge(x, y):\n    out, i, j = [], 0, 0\n    while i < len(x) and j < len(y):\n        if y[j] < x[i]:\n            out.append(y[j]); j += 1\n        else:\n            out.append(x[i]); i += 1\n    return out + x[i:] + y[j:]\n\ndef sort(a):\n    parts = runs(a)\n    print(len(a), \"items,\", len(parts), \"runs\", parts if len(a) < 15 else \"\")\n    while len(parts) > 1:\n        parts = [merge(parts[k], parts[k + 1]) if k + 1 < len(parts) else parts[k] for k in range(0, len(parts), 2)]\n    return parts[0] if parts else []\n\nprint(sort([1, 4, 6, 9, 8, 5, 2, 3, 3, 7]))\nnearly = list(range(1000)) + [500, 20, 999]\nprint(sort(nearly) == sorted(nearly))"}</script><noscript><pre>def runs(a):
+    out, i = [], 0
+    while i &lt; len(a):
+        j = i + 1
+        if j &lt; len(a) and a[j] &lt; a[i]:                  # strictly falling, so turning round stays stable
+            while j &lt; len(a) and a[j] &lt; a[j - 1]:
+                j += 1
+            out.append(a[i:j][::-1])
+        else:
+            while j &lt; len(a) and a[j] &gt;= a[j - 1]:
+                j += 1
+            out.append(a[i:j])
+        i = j
+    return out
+
+def merge(x, y):
+    out, i, j = [], 0, 0
+    while i &lt; len(x) and j &lt; len(y):
+        if y[j] &lt; x[i]:
+            out.append(y[j]); j += 1
+        else:
+            out.append(x[i]); i += 1
+    return out + x[i:] + y[j:]
+
+def sort(a):
+    parts = runs(a)
+    print(len(a), &quot;items,&quot;, len(parts), &quot;runs&quot;, parts if len(a) &lt; 15 else &quot;&quot;)
+    while len(parts) &gt; 1:
+        parts = [merge(parts[k], parts[k + 1]) if k + 1 &lt; len(parts) else parts[k] for k in range(0, len(parts), 2)]
+    return parts[0] if parts else []
+
+print(sort([1, 4, 6, 9, 8, 5, 2, 3, 3, 7]))
+nearly = list(range(1000)) + [500, 20, 999]
+print(sort(nearly) == sorted(nearly))</pre></noscript></div></div></div>
+<p>With r runs, it costs O(n log r). A sorted list is recognised in O(n).</p>
+<details class="deep"><summary><span><em>Go deeper</em> A bug found by a proof</span></summary><div><p>Timsort merges runs in a clever order: it keeps them on a stack, and makes sure with certain rules that their lengths stay balanced. For 13 years, these rules were used in billions of devices. In 2015, a group of researchers tried to <i>prove</i> with a program that they're right. The proof failed, and in just the place where it failed, they found a real error: with certain inputs of more than 67 million items, the stack in Java overflowed.</p>
+<p>The tests had never found it. It's one of the best-known examples of why invariants aren't just something for textbooks.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Which method when?</span></summary><div><div class="scroll"><table><thead><tr><th>Situation</th><th>Choice</th></tr></thead><tbody><tr><td>Anything, without thinking</td><td>the library</td></tr><tr><td>Equal items must keep their order</td><td>merge sort, Timsort</td></tr><tr><td>Memory is scarce</td><td>quicksort, or heapsort if the worst case matters</td></tr><tr><td>Many numbers with few digits</td><td>radix sort, counting sort</td></tr><tr><td>A linked list</td><td>merge sort</td></tr><tr><td>More than fits into memory</td><td>external merge sort</td></tr><tr><td>Only the k best</td><td>a heap with k entries, or quickselect</td></tr><tr><td>Hardly anything out of place</td><td>insertion sort</td></tr></tbody></table></div>
+<p><span class="l-c">C's <code>qsort</code> promises neither stability nor a certain speed. The library on Linux used merge sort behind this name for decades</span><span class="l-py">Python's <code>sorted</code> is stable, and with <code>key=</code> it calculates each key only once</span>.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Sort words of the same length</h3><div class="l-c"><p>Write <code>radix_words(w, n)</code>, which sorts n words (at most 100) of the same length made of a to z, with radix sort: from the last letter to the first, and without comparing words. Only the pointers are moved.</p></div><div class="l-py"><p>Write <code>radix_words(words)</code>, which sorts words of the same length made of a to z, with radix sort: from the last letter to the first, and without comparing words.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="real-sorting-c-3"><script type="application/json">{"code": "#include <string.h>\n\nvoid radix_words(const char *w[], int n) {\n}", "tests": "do: const char *w[] = {\"dog\", \"cat\", \"ant\", \"cow\", \"bee\"}; radix_words(w, 5);\nw[0] == \"ant\"\nw[1] == \"bee\"\nw[3] == \"cow\"\nw[4] == \"dog\"\ndo: const char *v[] = {\"ba\", \"ab\", \"aa\", \"ab\"}; radix_words(v, 4);\nv[0] == \"aa\"\nv[3] == \"ba\"\navoid: strcmp"}</script><noscript><pre>#include &lt;string.h&gt;
+
+void radix_words(const char *w[], int n) {
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="real-sorting-3"><script type="application/json">{"code": "def radix_words(words):\n    return words", "tests": "radix_words([\"dog\", \"cat\", \"ant\", \"cow\", \"bee\"]) == [\"ant\", \"bee\", \"cat\", \"cow\", \"dog\"]\nradix_words([\"ba\", \"ab\", \"aa\", \"ab\"]) == [\"aa\", \"ab\", \"ab\", \"ba\"]\nradix_words([]) == []\navoid: sort\navoid: sorted"}</script><noscript><pre>def radix_words(words):
+    return words</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;string.h&gt;
+
+void radix_words(const char *w[], int n) {
+    const char *out[100];
+    for (int k = (int)strlen(w[0]) - 1; k &gt;= 0; k--) {
+        int start[27] = {0};
+        for (int i = 0; i &lt; n; i++) start[w[i][k] - 'a' + 1]++;
+        for (int c = 0; c &lt; 26; c++) start[c + 1] += start[c];
+        for (int i = 0; i &lt; n; i++) out[start[w[i][k] - 'a']++] = w[i];
+        memcpy(w, out, n * sizeof w[0]);
+    }
+}</pre><p>For words of different lengths, one begins at the <i>first</i> letter instead, and sorts each bucket recursively.</p></div><div class="l-py"><pre class="pycode" data-lang="">def radix_words(words):
+    for k in range(len(words[0]) - 1 if words else -1, -1, -1):
+        buckets = [[] for _ in range(26)]
+        for w in words:
+            buckets[ord(w[k]) - ord("a")].append(w)
+        words = [w for b in buckets for w in b]
+    return words</pre><p>For words of different lengths, one begins at the <i>first</i> letter instead, and sorts each bucket recursively.</p></div></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: The largest number</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The largest number</h3><div class="l-c"><p>Arrange the numbers so that, written one after the other, they give the largest possible number: {3, 30, 34, 5, 9} becomes "9534330". Write <code>largest(numbers, n, out)</code>. Sort with <code>qsort</code> and a comparison of your own: a comes before b if the text ab is larger than ba. n is at most 20.</p></div><div class="l-py"><p>Arrange the numbers so that, written one after the other, they give the largest possible number: [3, 30, 34, 5, 9] becomes "9534330". Write <code>largest(numbers)</code>, which returns a text. Sort with a comparison of your own: a comes before b if the text ab is larger than ba.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="real-sorting-c-4"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nvoid largest(const int numbers[], int n, char *out) {\n    out[0] = '\\0';\n    for (int i = 0; i < n; i++) sprintf(out + strlen(out), \"%d\", numbers[i]);\n}", "tests": "do: char o[200]; largest((int[]){3, 30, 34, 5, 9}, 5, o);\no == \"9534330\"\ndo: largest((int[]){10, 2}, 2, o);\no == \"210\"\ndo: largest((int[]){0, 0}, 2, o);\no == \"0\"\ndo: largest((int[]){121, 12}, 2, o);\no == \"12121\""}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+void largest(const int numbers[], int n, char *out) {
+    out[0] = &#x27;\0&#x27;;
+    for (int i = 0; i &lt; n; i++) sprintf(out + strlen(out), &quot;%d&quot;, numbers[i]);
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="real-sorting-4"><script type="application/json">{"code": "from functools import cmp_to_key\n\ndef largest(numbers):\n    return \"\".join(map(str, sorted(numbers, reverse=True)))", "tests": "largest([3, 30, 34, 5, 9]) == \"9534330\"\nlargest([10, 2]) == \"210\"\nlargest([0, 0]) == \"0\"\nlargest([121, 12]) == \"12121\""}</script><noscript><pre>from functools import cmp_to_key
+
+def largest(numbers):
+    return &quot;&quot;.join(map(str, sorted(numbers, reverse=True)))</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+static int compare(const void *a, const void *b) {
+    char ab[30], ba[30];
+    sprintf(ab, "%s%s", (const char *)a, (const char *)b);
+    sprintf(ba, "%s%s", (const char *)b, (const char *)a);
+    return strcmp(ba, ab);
+}
+
+void largest(const int numbers[], int n, char *out) {
+    char text[20][12];
+    for (int i = 0; i &lt; n; i++) sprintf(text[i], "%d", numbers[i]);
+    qsort(text, n, sizeof text[0], compare);
+    out[0] = '\0';
+    for (int i = 0; i &lt; n; i++) strcat(out, text[i]);
+    if (out[0] == '0') strcpy(out, "0");
+}</pre><p>A comparison is allowed for sorting only if it's <i>transitive</i>: from a before b and b before c must follow a before c. Here that's the case, as it amounts to comparing the periodic decimal numbers 0.aaa… and 0.bbb….</p></div><div class="l-py"><pre class="pycode" data-lang="">from functools import cmp_to_key
+
+def largest(numbers):
+    def compare(a, b):
+        return -1 if a + b &gt; b + a else a + b &lt; b + a
+    text = "".join(sorted(map(str, numbers), key=cmp_to_key(compare)))
+    return "0" if text.startswith("0") else text</pre><p>A comparison is allowed for sorting only if it's <i>transitive</i>: from a before b and b before c must follow a before c. Here that's the case, as it amounts to comparing the periodic decimal numbers 0.aaa… and 0.bbb….</p></div></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li>Tim Peters: <i>listsort.txt</i> in the source code of Python, a witty description of Timsort</li><li>David Musser: <i>Introspective Sorting and Selection Algorithms</i>, 1997</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Radix sort goes digit by digit from the back, and each pass must be stable</li><li>Small pieces are sorted by insertion</li><li>Timsort uses runs that are already there</li><li>Introsort changes to heapsort when quicksort is unlucky</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/search-and-sort-again.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Searching and sorting</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/recursion-again.html"><span>Recursion</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=20"></script>
+  <script src="/assets/course-widgets.js?v=20"></script>
+  <script src="/assets/courses.js?v=20"></script>
+  <script src="/assets/course-python.js?v=20"></script>
+</body>
+</html>
