@@ -1,0 +1,739 @@
+=== linear-search
+[[deep The sentinel trick]]
+In each round, a linear search makes *two* comparisons: "Am I at the end?" and "Is this it?" An old trick saves the first: put what you're looking for at the end of the list yourself. Then it's found in any case, and the question about the end isn't needed.
+
+[[run With a guard at the end]]
+def find(items, wanted):
+    items.append(wanted)          # the guard
+    i = 0
+    while items[i] != wanted:     # only one question per round
+        i += 1
+    items.pop()
+    return i if i < len(items) else -1
+
+print(find([7, 3, 9], 3), find([7, 3, 9], 5))
+[[/run]]
+
+In Python this is a curiosity (`in` and `.index()` are much faster, as they're written in C). In C itself it's really used. And the idea of a **sentinel** that makes a special case disappear will come up again and again.
+[[/deep]]
+
+[[deep When is linear search the best?]]
+It's underestimated. It needs no sorted list, no preparation and no extra memory. For up to a few dozen items it's the fastest method of all. And if you search only *once*, sorting first is a waste: sorting costs more than searching through.
+
+It also helps to put what's often asked for at the front. If 80 percent of the questions concern 20 percent of the items, that alone makes it several times as fast.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The majority]]
+In a vote, somebody has more than half of all the votes. Write `winner(votes)`, which finds out who, going through the list *once* and with only two variables (no dictionary, no sorting).
+[[start]]
+def winner(votes):
+    return votes[0]
+[[tests]]
+winner(["a", "b", "b", "a", "b"]) == "b"
+winner(["x"]) == "x"
+winner(["a", "a", "b", "b", "c", "b", "b"]) == "b"
+avoid: {
+avoid: sort
+avoid: count(
+[[sol]]
+def winner(votes):
+    leader, lead = None, 0
+    for vote in votes:
+        if lead == 0:
+            leader, lead = vote, 1
+        elif vote == leader:
+            lead += 1
+        else:
+            lead -= 1
+    return leader
+---
+Imagine that two different votes always cancel each other out. Whoever has more than half can't be cancelled out completely, and is left over at the end. Robert Boyer and J Moore found this in 1981. (If it isn't certain that there's a majority, count once more at the end.)
+[[/try]]
+[[/deep]]
+=== binary-search
+[[deep Search for an answer, not for an item]]
+Binary search is far more than looking things up in lists. It works for every question of the form "**from where on is it true?**", if the answers look like no, no, no, yes, yes, yes.
+
+"How large must a ship's capacity be so that these parcels (in this order) are taken across in 5 days?" For a given capacity, it's easy to check. And if 15 is enough, then 16 is, too. So halve:
+
+[[run The smallest ship that's enough]]
+def days_needed(parcels, capacity):
+    days, load = 1, 0
+    for p in parcels:
+        if load + p > capacity:
+            days, load = days + 1, 0
+        load += p
+    return days
+
+parcels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+low, high = max(parcels), sum(parcels)          # too small a guess and a certain one
+while low < high:
+    middle = (low + high) // 2
+    enough = days_needed(parcels, middle) <= 5
+    print(f"{middle}: {days_needed(parcels, middle)} days", "is enough" if enough else "is too small")
+    if enough:
+        high = middle
+    else:
+        low = middle + 1
+print("smallest capacity:", low)
+[[/run]]
+
+If you can *check* an answer quickly, you can often *find* it quickly.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | How often does it occur?]]
+Write `count(numbers, x)` for a *sorted* list: how many times does x occur? Use two binary searches: the first place that's ≥ x, and the first place that's > x.
+[[start]]
+def first_place(numbers, test):
+    """The first index i for which test(numbers[i]) is true, or len(numbers)."""
+    return 0
+
+def count(numbers, x):
+    return 0
+[[tests]]
+count([1, 2, 2, 2, 5, 7], 2) == 3
+count([1, 2, 2, 2, 5, 7], 3) == 0
+count([4] * 100000, 4) == 100000
+count([], 1) == 0
+first_place([1, 3, 5], lambda v: v >= 3) == 1
+avoid: .count
+[[sol]]
+def first_place(numbers, test):
+    """The first index i for which test(numbers[i]) is true, or len(numbers)."""
+    low, high = 0, len(numbers)
+    while low < high:
+        middle = (low + high) // 2
+        if test(numbers[middle]):
+            high = middle
+        else:
+            low = middle + 1
+    return low
+
+def count(numbers, x):
+    return first_place(numbers, lambda v: v > x) - first_place(numbers, lambda v: v >= x)
+---
+With `test` as a parameter, one correct binary search is enough for everything. If you find *one* 2 and then walk left and right from there, it takes 100,000 steps in the third test. Two searches take 34.
+[[/try]]
+[[/deep]]
+=== simple-sorting
+[[deep Is it really sorted? Stability]]
+You have a list of people sorted by name, and now sort it by city. Are the people within a city still sorted by name? If yes, the method is called **stable**: equal items keep their order.
+
+Insertion sort is stable, if you only move past items that are *strictly* larger. Selection sort isn't, because it swaps across long distances. Python's `sorted` is guaranteed to be stable. So you can sort by several criteria one after another: first by the less important one, and then by the more important one.
+
+[[run First the name, then the city]]
+people = [("Cleo", "Koper"), ("Ana", "Celje"), ("Bor", "Koper"), ("Di", "Celje")]
+people.sort(key=lambda p: p[0])
+people.sort(key=lambda p: p[1])
+print(people)
+[[/run]]
+[[/deep]]
+
+[[deep Sorting without comparing]]
+How do you sort 1,000 exam papers by points from 0 to 20? Nobody compares them in pairs. You make 21 piles and put each paper on its pile. One pass, and done: **counting sort**.
+
+[[run 21 piles]]
+import random
+random.seed(1)
+
+points = [random.randint(0, 20) for _ in range(1000)]
+piles = [0] * 21
+for p in points:
+    piles[p] += 1
+result = [p for p in range(21) for _ in range(piles[p])]
+print(result == sorted(points), piles)
+[[/run]]
+
+That's faster than any method that compares, but it works only if there are few different values. So knowledge about the *data* beats the cleverest general method.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Red, white, blue]]
+A list contains only 0, 1 and 2. Write `flag(items)`, which sorts it *in place*, in a single pass, only by swapping. (Three positions: up to `low` there are only 0s, from `high` on only 2s, and `i` runs through the middle.)
+[[start]]
+def flag(items):
+    pass
+
+def after(items):
+    flag(items)
+    return items
+[[tests]]
+after([2, 0, 1, 2, 0]) == [0, 0, 1, 2, 2]
+after([1, 1]) == [1, 1]
+after([2, 2, 0]) == [0, 2, 2]
+after([]) == []
+avoid: sort
+avoid: count
+[[sol]]
+def flag(items):
+    low, i, high = 0, 0, len(items)
+    while i < high:
+        if items[i] == 0:
+            items[low], items[i] = items[i], items[low]
+            low += 1
+            i += 1
+        elif items[i] == 2:
+            high -= 1
+            items[high], items[i] = items[i], items[high]
+        else:
+            i += 1
+
+def after(items):
+    flag(items)
+    return items
+---
+The invariant: items[:low] are 0s, items[low:i] are 1s, items[high:] are 2s, and in between it's unknown. With a 2, i mustn't move on: what was swapped to this place hasn't been looked at yet! Edsger Dijkstra, a Dutchman, named the problem after his flag. It's in every quicksort library.
+[[/try]]
+[[/deep]]
+=== measuring-cost
+[[deep What grows how fast]]
+Suppose a program needs one second for n = 1,000. How long for more?
+
+| Type | n = 2,000 | n = 10,000 | n = 1,000,000
+| O(log n) | 1.1 s | 1.3 s | 2 s
+| O(n) | 2 s | 10 s | 17 minutes
+| O(n log n) | 2.2 s | 13 s | 33 minutes
+| O(n²) | 4 s | 100 s | 12 days
+| O(n³) | 8 s | 17 minutes | 32 years
+| O(2ⁿ) | longer than the universe has existed | – | –
+
+And now buy a computer that's ten times as fast. With O(n), you can process ten times as much in the same time. With O(n²), only about three times as much. With O(2ⁿ), your n grows by 3. Not ten times: from 1,000 to 1,003. A better algorithm beats better hardware.
+[[/deep]]
+
+[[deep The exact definition]]
+"f is O(g)" means: from some size on, f is never larger than g times a constant. So 3n² + 50n + 1,000 is O(n²), because from n = 60 on, for instance, it's always below 5n².
+
+What may be left out: constant factors (they depend on the computer) and smaller terms (they disappear for large n). That's practical, but hides something: a method with 100n steps loses against one with n²/10 up to n = 1,000. So for small data, measure.
+[[/deep]]
+
+[[deep Estimate like Fermi]]
+Enrico Fermi was famous for estimating anything with a few rough numbers. Programmers can do that as well:
+
+*Can my laptop check whether any two of a million photos are the same?* Pairs: 10¹²/2. At 10 million comparisons per second in Python, that's 50,000 seconds, so 14 hours, if each comparison were tiny, which it isn't. Too slow. With a fingerprint (hash) per photo and a set: 1 million times reading 3 MB = 3 TB, at 1 GB/s about an hour. Feasible.
+
+Two minutes of thinking, and you know which program *not* to write.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]Which type is it? a) `for i in range(n): for j in range(10): …` b) `i = n; while i > 0: i //= 2` c) `for i in range(n): if x in numbers: …` with a list of length n d) the same with a set e) `for i in range(n): for j in range(i, n): for k in range(3): …`[[sol]]a) O(n): the inner loop is always the same length. b) O(log n). c) O(n²): `in` on a list is a hidden loop. d) O(n). e) O(n²): n(n + 1)/2 times 3.[[/ex]]
+
+[[try Core | Common items, fast]]
+Write `common(a, b)`: the sorted list of the numbers that occur in both (each once). For two lists of 20,000 numbers, it has to be finished in less than half a second.
+[[start]]
+def common(a, b):
+    return sorted(set(x for x in a if x in b))
+
+import time
+def seconds():
+    a = list(range(0, 40000, 2))
+    b = list(range(0, 60000, 3))
+    start = time.perf_counter()
+    common(a, b)
+    return time.perf_counter() - start
+[[tests]]
+common([3, 1, 2, 3], [2, 3, 4]) == [2, 3]
+common([], [1]) == []
+seconds() < 0.5
+[[sol]]
+def common(a, b):
+    return sorted(set(a) & set(b))
+
+import time
+def seconds():
+    a = list(range(0, 40000, 2))
+    b = list(range(0, 60000, 3))
+    start = time.perf_counter()
+    common(a, b)
+    return time.perf_counter() - start
+---
+`x in b` with a list b is a loop you can't see: 20,000 · 20,000 = 400 million comparisons. With sets it's about 40,000 steps. One little word `set(…)`, and it's a thousand times as fast.
+[[/try]]
+[[/deep]]
+=== recursion
+[[deep Pictures made of themselves]]
+A tree consists of a trunk with smaller trees on it. A snowflake, a coastline, the branching of your lungs: nature likes recursion. Such shapes are called **fractals**.
+
+[[run Sierpinski's triangle]]
+def triangle(n):
+    if n == 0:
+        return ["*"]
+    small = triangle(n - 1)
+    gap = " " * 2 ** (n - 1)
+    return [gap + row + gap for row in small] + [row + " " + row for row in small]
+
+print("\n".join(triangle(4)))
+[[/run]]
+
+Three copies of the smaller triangle: one on top, and two side by side below. Try `triangle(5)`. You don't describe the 32 rows, but only how a large one is made from small ones.
+[[/deep]]
+
+[[deep Every recursion can become a loop]]
+Python puts each call on the stack, and at about 1,000 it's over. But you can also keep the stack yourself, as a list:
+
+[[run Add up a nested list, in two ways]]
+def total(x):
+    if isinstance(x, int):
+        return x
+    return sum(total(part) for part in x)
+
+def total_loop(x):
+    result, to_do = 0, [x]
+    while to_do:
+        part = to_do.pop()
+        if isinstance(part, int):
+            result += part
+        else:
+            to_do.extend(part)
+    return result
+
+nested = [1, [2, 3], [[4], 5, [6, [7]]]]
+print(total(nested), total_loop(nested))
+[[/run]]
+
+The first is easier to understand, and the second has no limit for the depth.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | All orders]]
+Write `orders(items)`, which returns a list of all the possible orders. For `[1, 2, 3]` there are six. (Idea: each item may come first once, and after it come all the orders of the rest.) The order of the results doesn't matter.
+[[start]]
+def orders(items):
+    return [items]
+[[tests]]
+sorted(orders([1, 2, 3])) == [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
+len(orders([1, 2, 3, 4, 5])) == 120
+orders([]) == [[]]
+avoid: itertools
+[[sol]]
+def orders(items):
+    if not items:
+        return [[]]
+    result = []
+    for i in range(len(items)):
+        rest = items[:i] + items[i + 1:]
+        for order in orders(rest):
+            result.append([items[i]] + order)
+    return result
+---
+The empty list has exactly *one* order, namely the empty one: `[[]]` and not `[]`. With `[]`, nothing would come out at the end at all. With n items there are n! orders, so at 12 it's already 479 million.
+[[/try]]
+[[/deep]]
+=== try-and-go-back | Try, and go back | Backtracking: sudokus, queens and mazes | 0 | exit | after:recursion
+How do you solve a sudoku if you don't see the next step? You enter something with a pencil, and go on. If it goes wrong, you rub it out and try the next number. This is called **backtracking**, and it solves thousands of puzzles with the same ten lines.
+
+[[goals: Describe the pattern "choose, go on, take back" | Solve a puzzle by systematic trying | Cut off hopeless branches early]]
+
+## The pattern
+[[code]]
+def solve(state):
+    if finished(state):
+        return True
+    for choice in possible_choices(state):
+        do(choice)
+        if solve(state):          # can the rest be solved with it?
+            return True
+        undo(choice)              # no: take it back, and try the next one
+    return False                  # nothing fits: the mistake is further up
+[[/code]]
+
+The last line is the heart. "False" doesn't mean that the puzzle has no solution. It means: "*With what's been chosen so far*, there's none." Whoever made the last choice has to change it.
+
+## Eight queens
+Place eight queens on a chessboard so that none attacks another: no two in the same row, column or diagonal. Row by row, we look for a free column:
+
+[[run The first solution, and all of them]]
+def queens(n, columns=()):
+    row = len(columns)
+    if row == n:
+        yield columns
+        return
+    for c in range(n):
+        if all(c != old and abs(c - old) != row - r for r, old in enumerate(columns)):
+            yield from queens(n, columns + (c,))
+
+first = next(queens(8))
+for c in first:
+    print(". " * c + "Q " + ". " * (7 - c))
+print(len(list(queens(8))), "solutions")
+[[/run]]
+
+(`yield` returns one solution after another, without stopping. *Python Intermediate* explains it.) There are 64 · 63 · … · 57 ways to place eight queens, so 178 trillion. By checking at once after each queen, the program looks at only about 2,000 positions. In 1850, Carl Friedrich Gauss worked on this problem, and didn't find all 92 solutions.
+
+Diagonals: two queens are on the same one if the distance of their columns is equal to the distance of their rows. That's all.
+
+[[check: Why are so few positions enough? || The computer is fast | *If the first three queens already attack each other, all the billions of continuations are crossed out at once | Chance || Cutting off a branch high up saves everything below it.]]
+
+## Sudoku
+The same with numbers. The state is a grid, and a choice is a number in an empty square:
+
+[[run A sudoku in a second]]
+puzzle = """53..7....
+6..195...
+.98....6.
+8...6...3
+4..8.3..1
+7...2...6
+.6....28.
+...419..5
+....8..79"""
+grid = [list(row) for row in puzzle.split("\n")]
+attempts = 0
+
+def fits(r, c, d):
+    block = [grid[r // 3 * 3 + i][c // 3 * 3 + j] for i in range(3) for j in range(3)]
+    return d not in grid[r] and d not in [row[c] for row in grid] and d not in block
+
+def solve():
+    global attempts
+    for r in range(9):
+        for c in range(9):
+            if grid[r][c] == ".":
+                for d in "123456789":
+                    if fits(r, c, d):
+                        attempts += 1
+                        grid[r][c] = d
+                        if solve():
+                            return True
+                        grid[r][c] = "."
+                return False
+    return True
+
+solve()
+print("\n".join(" ".join(row) for row in grid))
+print(attempts, "attempts")
+[[/run]]
+
+`r // 3 * 3` is the first row of the block: 0, 3 or 6. Put in a puzzle from the newspaper.
+
+[[deep Choose the hardest place first]]
+Our program always takes the *first* empty square. It's much cleverer to take the one with the **fewest possibilities**. If only one number fits somewhere, there's nothing to guess. If none fits, you notice the dead end immediately. People play like this by themselves. With this one change, hard puzzles are solved with dozens of attempts instead of tens of thousands.
+
+It's a general rule for planning: first the appointment with the busiest person, and not the one that's most convenient.
+[[/deep]]
+
+[[deep Where it ends]]
+Backtracking is clever trying out, but in the worst case it's still exponential. For a sudoku of 9 × 9 that doesn't matter. For a timetable of a school with 50 classes it does. Then one combines it with better tests for dead ends, or is content with good solutions instead of perfect ones. The lesson on choosing an algorithm says more about it.
+[[/deep]]
+
+## Exercises
+[[try Core | Pay exactly]]
+Write `pick(numbers, target)`: returns a list of numbers from `numbers` (each used at most once, in the original order) whose sum is exactly `target`, or None. All numbers are positive.
+[[start]]
+def pick(numbers, target):
+    return None
+[[tests]]
+pick([5, 3, 9, 7], 12) == [5, 7]
+pick([5, 3, 9], 11) == None
+pick([1, 2, 3], 6) == [1, 2, 3]
+pick([4], 0) == []
+[[sol]]
+def pick(numbers, target):
+    if target == 0:
+        return []
+    if not numbers or target < 0:
+        return None
+    first, rest = numbers[0], numbers[1:]
+    with_first = pick(rest, target - first)
+    if with_first is not None:
+        return [first] + with_first
+    return pick(rest, target)
+---
+For each number there are two choices: take it or leave it. `target < 0` cuts off the branches that are already too large. Important: `is not None`, because the empty list is a genuine solution and yet counts as false.
+[[/try]]
+
+[[try Challenge | A word in the grid]]
+Write `hidden(grid, word)`: can the word be read in the grid by going from letter to letter (up, down, left, right) without using a square twice?
+[[start]]
+def hidden(grid, word):
+    return False
+
+G = ["CATS", "XODE", "RBUG"]
+[[tests]]
+hidden(G, "CAT") == True
+hidden(G, "CODE") == False
+hidden(G, "TODE") == False
+hidden(G, "ODE") == True
+hidden(G, "BUG") == True
+hidden(G, "ATA") == False
+hidden(G, "STAODU") == True
+[[sol]]
+def hidden(grid, word):
+    def go(r, c, i, used):
+        if i == len(word):
+            return True
+        if not (0 <= r < len(grid) and 0 <= c < len(grid[0])) or grid[r][c] != word[i] or (r, c) in used:
+            return False
+        used = used | {(r, c)}
+        return any(go(r + dr, c + dc, i + 1, used) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+    return any(go(r, c, 0, frozenset()) for r in range(len(grid)) for c in range(len(grid[0])))
+
+G = ["CATS", "XODE", "RBUG"]
+---
+`used | {…}` makes a *new* set for each branch, so nothing needs to be taken back. With one set for all, you'd have to remove the square again after the attempt. For "ATA", the second A would have to be the same one as the first, and that's forbidden.
+[[/try]]
+
+[[sum: Choose, go on, and take it back if it doesn't work out | False means: not with the choices so far | The earlier a dead end is noticed, the more is saved | Begin where there are the fewest possibilities]]
+=== merge-sort
+[[deep Divide and conquer, calculated exactly]]
+How much work is it for n items? Draw the tree of calls: on top there's one list with n, below it two with n/2, then four with n/4, … On *each* level, merging costs n steps in total. And there are log₂(n) levels. So n · log₂(n).
+
+For a million items: 1,000,000 · 20 = 20 million steps. Insertion sort needs about 250 billion. A day against a few seconds.
+
+This way of calculating (levels times work per level) helps with all methods that divide. If the halves are equally large and joining them costs n, it's always n log n.
+[[/deep]]
+
+[[deep What Python really uses]]
+`sorted` is **Timsort**, written by Tim Peters in 2002 for Python. The idea: real data is rarely completely mixed up. Mostly there are pieces that are already sorted. Timsort looks for such *runs*, extends short ones with insertion sort, and merges them cleverly. If the list is already sorted, it takes only n steps. Java, Swift and Android have taken it over.
+
+In 2015, researchers tried to *prove* that it's correct, and found a mistake in it that had been there for 13 years. It only occurred with lists of more than 2⁴⁹ items. Python fixed it anyway.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Merge many]]
+Write `merge_all(lists)`, which merges any number of sorted lists into one, by merging them in pairs until only one is left. `merge(a, b)` is yours to write, too. Without `sorted`.
+[[start]]
+def merge(a, b):
+    return a + b
+
+def merge_all(lists):
+    return lists[0]
+[[tests]]
+merge([1, 4], [2, 3, 5]) == [1, 2, 3, 4, 5]
+merge_all([[1, 9], [2, 8], [3], [0, 7]]) == [0, 1, 2, 3, 7, 8, 9]
+merge_all([]) == []
+merge_all([[], [1], []]) == [1]
+avoid: sort
+[[sol]]
+def merge(a, b):
+    result, i, j = [], 0, 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            result.append(a[i])
+            i += 1
+        else:
+            result.append(b[j])
+            j += 1
+    return result + a[i:] + b[j:]
+
+def merge_all(lists):
+    if not lists:
+        return []
+    while len(lists) > 1:
+        lists = [merge(lists[k], lists[k + 1]) if k + 1 < len(lists) else lists[k] for k in range(0, len(lists), 2)]
+    return lists[0]
+---
+With k lists, there are log₂(k) rounds, as in a knock-out tournament. If you merged one list after the other into the growing result, the first ones would be copied k times. This is how data is sorted that doesn't fit into memory: sort pieces, write them to disk, and merge.
+[[/try]]
+[[/deep]]
+=== remember-and-build | Never calculate anything twice | A first look at dynamic programming | 0 | layers | after:merge-sort
+Some recursive solutions are beautifully short and hopelessly slow, because they calculate the same thing again and again. The remedy is so simple that it's almost embarrassing: **write down what you've already worked out.** With a big name, it's called *dynamic programming*, and it's in spell checkers, navigation systems and DNA research.
+
+[[goals: Recognise when something is calculated repeatedly | Fill in a table from small to large | Find the solution itself, and not just its value]]
+
+## The problem
+You're going up a staircase, taking one or two steps at a time. In how many ways can you get up 30 steps? For the last move there are two possibilities: from step 29 or from step 28. So:
+
+ways(n) = ways(n − 1) + ways(n − 2)
+
+[[run The same again and again]]
+calls = 0
+
+def ways(n):
+    global calls
+    calls += 1
+    if n <= 1:
+        return 1
+    return ways(n - 1) + ways(n - 2)
+
+for n in (5, 10, 20, 24):
+    calls = 0
+    print(f"{n} steps: {ways(n)} ways, {calls} calls")
+[[/run]]
+
+For 24 steps, 150,000 calls, although there are only 25 different questions! `ways(3)` alone is worked out tens of thousands of times.
+
+## The remedy, in two forms
+**From the top, with a notebook**: before calculating, look whether the answer is already there.
+
+**From the bottom, with a table**: start with the smallest, and always use what's already known.
+
+[[run Remember, or build up]]
+from functools import cache
+
+@cache                              # Python keeps the notebook for us
+def ways(n):
+    return 1 if n <= 1 else ways(n - 1) + ways(n - 2)
+
+def ways_table(n):
+    table = [1, 1]
+    for k in range(2, n + 1):
+        table.append(table[k - 1] + table[k - 2])
+    return table[n]
+
+print(ways(30), ways_table(30), ways_table(300))
+[[/run]]
+
+From exponential to linear, with one line. (They're the Fibonacci numbers, by the way.)
+
+[[check: When does it help to remember results? || Always | *If the same sub-questions come up several times | Only with numbers || In merge sort, each half occurs only once. Remembering it would bring nothing.]]
+
+## Pay with as few coins as possible
+A country has coins of 1, 4 and 5. What's the best way to pay 8? "The largest first" gives 5 + 1 + 1 + 1: four coins. But 4 + 4 are only two! The greedy method is wrong here.
+
+With a table, it's always right. For each amount, we ask: "Which coin was the last one?" and take the best answer:
+
+[[run Best of all, guaranteed]]
+def fewest(coins, amount):
+    best = [0] + [None] * amount              # best[a]: the fewest coins for the amount a
+    last = [None] * (amount + 1)              # and which one was the last
+    for a in range(1, amount + 1):
+        for c in coins:
+            if c <= a and best[a - c] is not None and (best[a] is None or best[a - c] + 1 < best[a]):
+                best[a] = best[a - c] + 1
+                last[a] = c
+    if best[amount] is None:
+        return None
+    used = []
+    while amount > 0:                         # walk back through the table
+        used.append(last[amount])
+        amount -= last[amount]
+    return used
+
+print(fewest([1, 4, 5], 8))
+print(fewest([1, 2, 5, 10, 20, 50], 88))
+print(fewest([4, 6], 7))
+[[/run]]
+
+Look at the second part: the table `last` says how the best solution came about. By going back from the end, you get the coins themselves. The car in the final project finds its way in the same manner.
+
+## Three steps for every such problem
+1. **What's the sub-question?** "The fewest coins for the amount a."
+2. **How does the answer follow from smaller ones?** "Try out every last coin."
+3. **In which order do you fill in the table?** From small to large.
+
+The first question is the difficult one, and it takes practice. The rest is craft.
+
+[[deep How different are two words?]]
+Your phone suggests "house" when you type "huose". For this it needs a measure: how many changes (insert, delete, replace a letter) lead from one word to the other? A table with the beginnings of both words:
+
+[[run The distance between words]]
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        new = [i]
+        for j, y in enumerate(b, 1):
+            new.append(min(row[j] + 1, new[j - 1] + 1, row[j - 1] + (x != y)))
+        row = new
+    return row[-1]
+
+words = ["house", "horse", "mouse", "use", "hour", "those"]
+print(sorted((distance("huose", w), w) for w in words))
+[[/run]]
+
+Vladimir Levenshtein described this distance in 1965. Biologists compare DNA with it, to find out how closely two species are related. The algorithms course has a whole chapter on such methods.
+[[/deep]]
+
+## Exercises
+[[try Core | The way with the most treasure]]
+In a grid of numbers, you start at the top left and go to the bottom right, only to the right or downwards. Write `most(grid)`: the largest sum that you can collect.
+[[start]]
+def most(grid):
+    return grid[0][0]
+[[tests]]
+most([[1, 3, 1], [1, 5, 1], [4, 2, 1]]) == 12
+most([[5]]) == 5
+most([[1, 2, 3]]) == 6
+most([[1] * 30 for _ in range(30)]) == 59
+[[sol]]
+def most(grid):
+    best = []
+    for r, row in enumerate(grid):
+        best.append([])
+        for c, value in enumerate(row):
+            above = best[r - 1][c] if r > 0 else 0
+            left = best[r][c - 1] if c > 0 else 0
+            best[r].append(value + max(above, left))
+    return best[-1][-1]
+---
+The sub-question: "How much can I have collected at most when I get to (r, c)?" I came either from above or from the left. In the last test there are about 30 million billion ways, and only 900 squares in the table.
+[[/try]]
+
+[[try Challenge | Longest rise]]
+Write `rise(numbers)`: the length of the longest row of ascending numbers that you can pick out of the list from left to right, with gaps allowed. For [3, 1, 4, 1, 5, 9, 2, 6] it's 4 (3, 4, 5, 9 or 1, 4, 5, 6).
+[[start]]
+def rise(numbers):
+    return 0
+[[tests]]
+rise([3, 1, 4, 1, 5, 9, 2, 6]) == 4
+rise([5, 4, 3]) == 1
+rise([1, 2, 3, 4]) == 4
+rise([2, 2, 2]) == 1
+rise([]) == 0
+[[sol]]
+def rise(numbers):
+    best = []                     # best[i]: the longest rise that ends with numbers[i]
+    for i, x in enumerate(numbers):
+        before = [best[j] for j in range(i) if numbers[j] < x]
+        best.append(1 + max(before, default=0))
+    return max(best, default=0)
+---
+The trick is in the sub-question: not "the longest up to here", but "the longest that *ends* with this number". Only then can you say whether the next number fits.
+[[/try]]
+
+[[sum: If the same sub-question comes up several times, remember the answer | Sub-question, connection, order: three steps | The greedy method is often wrong, and the table is always right | Write down which choice was the best, and you can walk the solution back]]
+=== choosing-an-algorithm
+[[deep Greedy: when is it allowed?]]
+"Always take the best at the moment" is the simplest strategy. For coins of 1, 4 and 5 it goes wrong. For others it's *provably* right:
+
+**As many meetings as possible in one room.** Take the shortest first? Wrong. The one that begins first? Wrong as well. Right: always the one that **ends earliest**. It leaves the most time for the rest.
+
+[[run As many as possible]]
+meetings = [(9, 12, "planning"), (9, 10, "coffee"), (10, 11, "call"), (11, 14, "workshop"), (11, 12, "review"), (13, 15, "tour")]
+free_from, chosen = 0, []
+for start, end, name in sorted(meetings, key=lambda m: m[1]):
+    if start >= free_from:
+        chosen.append(name)
+        free_from = end
+print(chosen)
+[[/run]]
+
+Why is it right? Take any best plan, and replace its first meeting by the one that ends earliest. It still fits, and it's no worse. So there's always a best plan that begins with our choice. Such an *exchange argument* is the standard proof for greedy methods. If you can't find one, look for a counterexample.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Boats]]
+People with the weights `weights` cross a river. Each boat takes at most two people and at most `limit` kg. Write `boats(weights, limit)`: the smallest number of boats. Nobody is heavier than the limit.
+[[start]]
+def boats(weights, limit):
+    return len(weights)
+[[tests]]
+boats([70, 50, 80, 50], 100) == 3
+boats([60, 40, 30, 70], 100) == 2
+boats([90, 90], 100) == 2
+boats([], 100) == 0
+boats([10, 20, 30, 40, 50], 60) == 3
+[[sol]]
+def boats(weights, limit):
+    weights = sorted(weights)
+    light, heavy = 0, len(weights) - 1
+    count = 0
+    while light <= heavy:
+        if weights[light] + weights[heavy] <= limit:
+            light += 1
+        heavy -= 1
+        count += 1
+    return count
+---
+The heaviest person has to go in any case. If the *lightest* fits in as well, take him along. If even he doesn't fit, nobody does. Two pointers and a greedy choice. The exchange argument: if the heaviest can take anyone along, then he can take the lightest, and the others are at least as flexible afterwards.
+[[/try]]
+[[/deep]]
+=== checkpoint-8
+For which questions does binary search work? || Only for lists | *For all in which from some point on the answer stays yes | For all | Only for numbers || "From which size on is it enough?"
+What does "stable" mean for sorting? || It doesn't crash | *Equal items keep their order | It's always equally fast | It needs no memory || So you can sort by several criteria one after another.
+A computer ten times as fast, and an O(2ⁿ) method. By how much does the largest possible n grow? || Ten times | Twice | *By about 3 | Not at all || 2³ is 8, and 2⁴ is already 16.
+In backtracking, what does "return False" mean? || The puzzle has no solution | *There's none with the choices made so far | A mistake | It's finished || The one above tries the next choice.
+Which empty square do you best take first in a sudoku? || The top left one | *The one with the fewest possibilities | The one in the middle | Any one || Dead ends are noticed immediately.
+When does remembering results help? || Always | *If the same sub-question comes up several times | With sorting | Never || In merge sort, it'd bring nothing.
+Coins of 1, 4 and 5, amount 8. "The largest first" needs || 2 coins | *4 coins, although 2 would be enough | 3 coins | 8 coins || 5 + 1 + 1 + 1 instead of 4 + 4.

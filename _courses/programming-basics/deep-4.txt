@@ -1,0 +1,696 @@
+=== while-loops
+[[deep Three questions for every loop]]
+Before you write a loop, answer three questions. Then hardly anything can go wrong:
+
+1. **Start**: what has to be true before the first round?
+2. **Condition**: for how long should it go on? Say it positively: "*as long as* there's still money", and not "until it's gone".
+3. **Progress**: what changes in each round, so that the condition becomes false at some point?
+
+If the third answer is missing, you've got an endless loop. If the first is wrong, the result is often off by one.
+
+[[run How often can you fold paper?]]
+thickness = 0.1              # mm
+folds = 0
+while thickness < 384_400_000_000:      # the distance to the Moon in mm
+    thickness = thickness * 2
+    folds = folds + 1
+print(folds, "folds reach the Moon")
+[[/run]]
+
+Start: 0.1 mm and 0 folds. Condition: as long as we aren't there yet. Progress: the thickness doubles, so it will certainly get there. And it's much sooner than anyone would guess.
+[[/deep]]
+
+[[deep The oldest algorithm still in use]]
+Around 300 BC, Euclid described how to find the **greatest common divisor** of two numbers. His idea: whatever divides both a and b also divides what's left of a after taking away b. So replace the larger number by the remainder, again and again:
+
+[[run 2,300 years old]]
+a, b = 1071, 462
+while b != 0:
+    print(a, b)
+    a, b = b, a % b
+print("the greatest common divisor is", a)
+[[/run]]
+
+With this you can reduce fractions: 462/1071 = 22/51. And it's surprisingly fast: every two rounds, the numbers at least halve. Even with 100 digits it's finished after a few hundred rounds.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Square root, the Babylonian way]]
+4,000 years ago in Babylon, people calculated roots like this: guess something, for example x = a. If x is too large, then a / x is too small. So take the middle of the two, and repeat. Read a number a ≥ 1, and improve x until x · x differs from a by less than 0.000001. Print x with 4 decimals.
+[[start]]
+a = float(input())
+x = a
+[[tests]]
+in: 2 => 1.4142
+in: 9 => 3.0000
+in: 1 => 1.0000
+in: 1000000 => 1000.0000
+avoid: sqrt
+avoid: **
+[[sol]]
+a = float(input())
+x = a
+while abs(x * x - a) >= 0.000001:
+    x = (x + a / x) / 2
+print(f"{x:.4f}")
+---
+The number of correct digits roughly *doubles* in each round. For a = 2, four rounds are enough. Your calculator still does it like this today. (For huge a, the fixed limit 0.000001 can't be reached because of rounding. Then a relative limit is better: `>= 1e-12 * a`.)
+[[/try]]
+
+[[try Core | Turned around]]
+Read a positive whole number and print it backwards, without turning it into a text. Zeros at the end disappear: 120 becomes 21.
+[[start]]
+n = int(input())
+[[tests]]
+in: 1234 => 4321
+in: 120 => 21
+in: 7 => 7
+avoid: str
+avoid: [
+[[sol]]
+n = int(input())
+result = 0
+while n > 0:
+    result = result * 10 + n % 10
+    n = n // 10
+print(result)
+---
+`n % 10` takes the last digit, and `n // 10` removes it. `result * 10 + …` pushes everything to the left and attaches the digit. This pair, taking apart and building up, also converts between number systems: take 2 instead of 10.
+[[/try]]
+[[/deep]]
+=== for-and-range
+[[deep range counts like a fence]]
+A fence of 10 metres with a post every metre needs *eleven* posts. This *fencepost error* is the most frequent mistake with loops. `range(a, b)` avoids it with a clever decision: a is included, b isn't. Three nice things follow from it:
+
+- The number of values is simply `b - a`.
+- `range(0, 5)` and `range(5, 10)` fit together without a gap and without overlapping.
+- `range(n)` has exactly n values.
+
+Edsger Dijkstra explained in a famous handwritten note in 1982 why of the four possible ways to write an interval, this one is the best.
+
+If you need the last one as well, write `range(1, n + 1)`. And backwards: `range(10, 0, -1)` runs from 10 to 1.
+[[/deep]]
+
+[[deep for goes through anything]]
+`for` isn't limited to numbers. It takes everything that can be gone through one by one:
+
+[[run Letters, words, pairs]]
+for letter in "sea":
+    print(letter, end="-")
+print()
+for word in ["one", "two"]:
+    print(word, len(word))
+for i, letter in enumerate("abc"):
+    print(i, letter, end="; ")
+print()
+for a, b in zip("abc", [10, 20, 30]):
+    print(a, b, end="; ")
+[[/run]]
+
+`enumerate` also gives the number, and `zip` walks through two things side by side, like a zip fastener. With these two you'll hardly ever need `range(len(…))`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | FizzBuzz]]
+The best-known question in job interviews: for the numbers from 1 to n (read n), print one line each: `Fizz` if divisible by 3, `Buzz` if by 5, `FizzBuzz` if by both, and otherwise the number.
+[[start]]
+n = int(input())
+[[tests]]
+in: 5 => 1\n2\nFizz\n4\nBuzz
+in: 15 => 1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz
+[[sol]]
+n = int(input())
+for i in range(1, n + 1):
+    if i % 15 == 0:
+        print("FizzBuzz")
+    elif i % 3 == 0:
+        print("Fizz")
+    elif i % 5 == 0:
+        print("Buzz")
+    else:
+        print(i)
+---
+The special case first. A more elegant way builds the text up: `text = "Fizz" * (i % 3 == 0) + "Buzz" * (i % 5 == 0)` and then `print(text or i)`. Both tricks are from Chapter 3.
+[[/try]]
+
+[[try Core | A diamond]]
+Read an odd number n and print a diamond of stars with n rows, without spaces at the ends of the lines.
+[[start]]
+n = int(input())
+[[tests]]
+in: 1 => *
+in: 3 =>  *\n***\n *
+in: 5 =>   *\n ***\n*****\n ***\n  *
+[[sol]]
+n = int(input())
+for row in range(n):
+    gap = abs(n // 2 - row)
+    print(" " * gap + "*" * (n - 2 * gap))
+---
+The key is the distance to the middle row: `abs(n // 2 - row)` is 2, 1, 0, 1, 2. So you don't need two loops for the upper and the lower half. It's often worth looking for the quantity that makes a drawing simple.
+[[/try]]
+[[/deep]]
+=== counting-and-summing
+[[deep Averages that lie]]
+Nine people earn 2,000 euros, and one earns 100,000. The average is 11,800, and nobody earns anything close to it. The **median**, the value in the middle, is 2,000, and describes the group much better. So whenever you hear "on average", ask how the values are distributed.
+
+And be careful with averages of averages. You drive there at 60 km/h and back at 30. What's your average speed? Not 45! For 60 km each way, you need 1 hour and 2 hours: 120 km in 3 hours are 40 km/h. You spend more *time* at the slow speed, so it counts for more.
+[[/deep]]
+
+[[deep Sums that go on forever]]
+What's 1 + 1/2 + 1/4 + 1/8 + …? And 1 + 1/2 + 1/3 + 1/4 + …? The two look alike:
+
+[[run To infinity?]]
+halves = 0
+harmonic = 0
+for k in range(1, 1_000_001):
+    halves = halves + 1 / 2 ** min(k - 1, 1000)
+    harmonic = harmonic + 1 / k
+    if k in (10, 1000, 100_000, 1_000_000):
+        print(f"{k:>9} terms: {halves:.6f}   {harmonic:.4f}")
+[[/run]]
+
+The first never gets above 2, however long you go on. The second grows beyond every limit, but terribly slowly: for 20 you'd need about 270 million terms, and for 100 more than there are atoms in the universe. A program can only ever suggest such things. For certainty you need a proof: 1/3 + 1/4 is more than 1/2, and so is 1/5 + … + 1/8, and so is 1/9 + … + 1/16, and so on, without end.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The two largest]]
+Read whole numbers until `stop` comes (at least two). Print the largest and the second-largest (they may be equal), without a list and without sorting.
+[[start]]
+
+[[tests]]
+in: 3 | 9 | 4 | stop => 9 4
+in: 5 | 5 | 1 | stop => 5 5
+in: -7 | -3 | stop => -3 -7
+in: 1 | 2 | 3 | 4 | stop => 4 3
+in: 4 | 3 | 2 | 1 | stop => 4 3
+avoid: sort
+avoid: [
+[[sol]]
+a = int(input())
+b = int(input())
+if b > a:
+    a, b = b, a
+line = input()
+while line != "stop":
+    n = int(line)
+    if n > a:
+        a, b = n, a
+    elif n > b:
+        b = n
+    line = input()
+print(a, b)
+---
+If a new champion comes, the old one drops to second place: it must not be forgotten. This is the most frequent mistake. And the start: with 0 and 0, it would go wrong for negative numbers.
+[[/try]]
+[[/deep]]
+=== simulation | Ask chance | Experiments with a million tries | 0 | loop | after:counting-and-summing
+How likely is it that two people in a class have the same birthday? Should you switch the door in the quiz show? You can work out such questions with mathematics. Or you can simply *play it through* a hundred thousand times, and count. This is called a **simulation**, and it's one of the most powerful things loops can do.
+
+[[goals: Turn a question about chance into an experiment | Count how often something happens | Judge how exact the result is]]
+
+## The pattern
+It's always the same: repeat very often, play through one case, count the hits, divide at the end.
+
+[[run Two dice: how often is the sum 7?]]
+import random
+
+tries = 100_000
+hits = 0
+for _ in range(tries):
+    if random.randint(1, 6) + random.randint(1, 6) == 7:
+        hits += 1
+print(hits / tries, "  calculated:", 6 / 36)
+[[/run]]
+
+`_` is the usual name for a variable that isn't needed. Run it several times: the result varies a little, around 0.1667.
+
+## The quiz show
+Behind one of three doors there's a car, and behind the others there are goats. You choose a door. The host, who knows where the car is, opens another one with a goat behind it, and asks: "Do you want to switch?" Does it make any difference?
+
+When Marilyn vos Savant wrote in 1990 that one should switch, she got 10,000 angry letters, nearly 1,000 of them from people with a doctorate. Instead of arguing, we play:
+
+[[run Stay or switch?]]
+import random
+
+games = 20_000
+stay = switch = 0
+for _ in range(games):
+    car = random.randint(1, 3)
+    choice = random.randint(1, 3)
+    for door in (1, 2, 3):                       # the host looks for a goat
+        if door != choice and door != car:
+            opened = door
+    other = 6 - choice - opened                  # the door that's left: 1 + 2 + 3 = 6
+    stay += choice == car
+    switch += other == car
+print(f"stay: {stay / games:.1%}   switch: {switch / games:.1%}")
+[[/run]]
+
+Switching *doubles* the chance. Why? At the beginning, your door is right in one of three cases. It stays like that. In the other two, the car is behind one of the other doors, and the host has just shown you which one it isn't.
+
+Whoever writes the simulation understands it while writing: `switch` wins exactly when `choice` was wrong.
+
+[[check: What makes simulations so convincing, even for people who can't do probability? || Computers are always right | *You only have to describe the rules of the game, not the solution | They're exact || But the rules must be right. If the host opened a door *at random*, the result would be different.]]
+
+## π from raindrops
+Draw a square with a quarter of a circle in it, and let it rain. The share of the drops inside the circle is π/4:
+
+[[run π out of chance]]
+import random
+
+inside = 0
+n = 0
+for step in range(1, 200_001):
+    x, y = random.random(), random.random()
+    n += 1
+    inside += x * x + y * y < 1
+    if step in (100, 1_000, 10_000, 200_000):
+        print(f"{step:>7} drops: {4 * inside / n:.4f}")
+[[/run]]
+
+It works, but slowly. For *one* more correct digit, you need 100 times as many drops: the error falls with the *square root* of the number. That's a law for all simulations of this kind. They're called **Monte Carlo methods**, after the casino. Physicists invented them in 1946, during the work on nuclear weapons, and today they're used for weather forecasts, for films and for financial risks.
+
+[[deep The birthday problem]]
+[[run Sharing a birthday]]
+import random
+
+for people in (10, 23, 40, 60):
+    hits = 0
+    for _ in range(3000):
+        days = [random.randint(1, 365) for _ in range(people)]
+        hits += len(set(days)) < people
+    print(f"{people} people: {hits / 3000:.0%}")
+[[/run]]
+
+With only 23 people it's already 50:50! That feels wrong because we think of *our own* birthday. But it's about *any* two of them, and among 23 people there are 23 · 22 / 2 = 253 pairs. (Lists and sets come in Chapter 7. `set(days)` throws duplicates away, so if it's shorter afterwards, there was one.)
+[[/deep]]
+
+[[deep The gambler's ruin]]
+You have 10 euros and keep betting 1 euro on red. In roulette, red wins in 18 of 37 cases, because the 0 belongs to the bank. You stop at 20 euros, or when everything's gone.
+
+[[run Double or nothing, step by step]]
+import random
+
+def evening(money, goal):
+    while 0 < money < goal:
+        money += 1 if random.random() < 18 / 37 else -1
+    return money == goal
+
+for start in (10, 50, 100):
+    won = sum(evening(start, 2 * start) for _ in range(100))
+    print(f"{start} euros doubled: {won}% of the evenings")
+[[/run]]
+
+The bank's advantage per game is only 2.7 percent. But the longer you play, the more certain it gets. With 100 euros in small bets, it's practically hopeless. That's why casinos give away free drinks: they want you to stay.
+[[/deep]]
+
+## Exercises
+[[try Core | How long until a six?]]
+On average, how many times do you have to roll a dice until the first six comes? Simulate 2,000 attempts, and store the average in `average`.
+[[start]]
+import random
+random.seed(1)
+
+average = 0
+[[tests]]
+5.5 < average < 6.5
+uses: random
+uses: while
+[[sol]]
+import random
+random.seed(1)
+
+total = 0
+for _ in range(2000):
+    rolls = 1
+    while random.random() >= 1 / 6:
+        rolls += 1
+    total += rolls
+average = total / 2000
+print(average)
+---
+6, and that's no coincidence: if something happens with the probability p, you wait 1/p attempts on average. We've used `random.random() < 1 / 6` as the dice. `random.randint(1, 6) == 6` works just as well outside the check. (Inside the check, `randint` always delivers the same number, so that tests can be repeated.)
+[[/try]]
+
+[[try Core | A drunken walk]]
+Somebody starts at 0 and takes `steps` steps, each time at random to the left (−1) or to the right (+1). Store in `mean_distance` the average distance |position| from the start after 100 steps, over 1,000 walks.
+[[start]]
+import random
+random.seed(5)
+steps = 100
+
+mean_distance = 0
+[[tests]]
+7 < mean_distance < 9
+[[sol]]
+import random
+random.seed(5)
+steps = 100
+
+total = 0
+for _ in range(1000):
+    position = 0
+    for _ in range(steps):
+        position += 1 if random.random() < 0.5 else -1
+    total += abs(position)
+mean_distance = total / 1000
+print(mean_distance)
+---
+After 100 steps, one is on average only 8 away from the start. In general it's about 0.8 · √n: for twice the distance, one needs four times as long. This is how smells spread in a room, and share prices roughly move like this, too. It's the same square root as in the error of the simulation, and it has the same cause.
+[[/try]]
+
+[[sum: Repeat, play through, count, divide | You describe the rules, not the solution | 100 times as many attempts give one more digit | If intuition and simulation disagree, check the rules, and then believe the simulation]]
+=== nested-loops
+[[deep How often does the inside run?]]
+For nested loops, you multiply. 24 hours · 60 minutes · 60 seconds = 86,400 rounds. If the inner loop depends on the outer one, you have to add up:
+
+| Loops | Rounds inside
+| `for i in range(n): for j in range(n)` | n²
+| `for i in range(n): for j in range(i)` | 0 + 1 + … + (n − 1) = n(n − 1)/2
+| three, each up to n | n³
+
+A computer manages about 10 to 50 million simple rounds per second in Python. With n = 1,000: two loops take a blink, and three take a minute. With n = 10,000: two take a few seconds, and three take a day. Chapter 8 makes a whole theory out of this.
+[[/deep]]
+
+[[deep Worked problem: all the ways to pay 1 euro]]
+In how many ways can you pay 1 euro with coins of 10, 20 and 50 cents? Try out all combinations:
+
+[[run Ten cents, twenty, fifty]]
+ways = 0
+for fifties in range(3):
+    for twenties in range(6):
+        rest = 100 - 50 * fifties - 20 * twenties
+        if rest >= 0:
+            ways += 1
+            print(f"{fifties} x 50, {twenties} x 20, {rest // 10} x 10")
+print(ways, "ways")
+[[/run]]
+
+The trick: no third loop for the tens. Once the other two are fixed, the number of tens *follows*, and needn't be tried out. One loop less makes the program ten times as fast. Always ask: which quantity results from the others?
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A chessboard]]
+Read a size n and print a board: `#` and `.` alternate, and the top left is `#`.
+[[start]]
+n = int(input())
+[[tests]]
+in: 1 => #
+in: 3 => #.#\n.#.\n#.#
+in: 4 => #.#.\n.#.#\n#.#.\n.#.#
+[[sol]]
+n = int(input())
+for row in range(n):
+    line = ""
+    for column in range(n):
+        if (row + column) % 2 == 0:
+            line += "#"
+        else:
+            line += "."
+    print(line)
+---
+The colour depends on whether row *plus* column is even. One step to the right or down changes it, and a diagonal step changes it twice, so not at all.
+[[/try]]
+
+[[try Challenge | Send more money]]
+A famous puzzle of 1924: SEND + MORE = MONEY. Each letter stands for a different digit, and M is 1. With M = 1, O must be 0 and S must be 9 (think about why). Find E, N, D, R and Y with nested loops. Store the three numbers in `send`, `more` and `money`.
+[[start]]
+send = more = money = 0
+M, O, S = 1, 0, 9
+
+[[tests]]
+send + more == money
+send == 9567
+more == 1085
+[[sol]]
+send = more = money = 0
+M, O, S = 1, 0, 9
+
+for E in range(2, 9):
+    for N in range(2, 9):
+        for D in range(2, 9):
+            for R in range(2, 9):
+                a = 1000 * S + 100 * E + 10 * N + D
+                b = 1000 * M + 100 * O + 10 * R + E
+                c = a + b
+                Y = c % 10
+                if c // 10 == 1000 * M + 100 * O + 10 * N + E and len({E, N, D, R, Y, M, O, S}) == 8:
+                    send, more, money = a, b, c
+print(send, "+", more, "=", money)
+---
+Y results from the sum, so four loops are enough: 7⁴ = 2,401 attempts. Thinking first was worth it: with all eight letters and no thinking, it would have been 10⁸. `{…}` is a set and throws out duplicates: if there are still 8, all of them are different.
+[[/try]]
+[[/deep]]
+=== leaving-a-loop
+[[deep Search well]]
+Nearly every loop with `break` is a search: "go through, and stop as soon as you've found it." There are three ways to write it, all of them right:
+
+[[code]]
+# 1. with a marker                # 2. with for ... else           # 3. as a function
+found = None                      for n in numbers:                def first_even(numbers):
+for n in numbers:                     if n % 2 == 0:                   for n in numbers:
+    if n % 2 == 0:                        print("found", n)                if n % 2 == 0:
+        found = n                         break                                return n
+        break                     else:                                return None
+                                      print("none")
+[[/code]]
+
+The third is usually the clearest one, because `return` says everything at once. In the next chapter you'll learn to write functions, and then you'll hardly need `break` any more.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The next prime]]
+Read a whole number n ≥ 1 and print the smallest prime number that's larger than n.
+[[start]]
+n = int(input())
+[[tests]]
+in: 1 => 2
+in: 2 => 3
+in: 13 => 17
+in: 89 => 97
+in: 7919 => 7927
+[[sol]]
+n = int(input())
+while True:
+    n += 1
+    for d in range(2, n):
+        if d * d > n:
+            d = 0
+            break
+        if n % d == 0:
+            break
+    else:
+        d = 0
+    if d == 0:
+        print(n)
+        break
+---
+Here d = 0 means "no divisor found". A divisor larger than √n always has a partner that's smaller, so we may stop at d · d > n. And the `else` of the loop catches n = 2, for which there are no candidates at all. You see that with two loops inside each other, `break` becomes confusing. With a function `is_prime(n)` this would be three lines.
+[[/try]]
+[[/deep]]
+=== number-riddles | Riddles nobody has solved | Simple rules, open questions | 0 | star | after:leaving-a-loop
+With loops and remainders, you can now explore questions that have kept mathematicians awake for centuries. Some of them are so simple that a child understands them, and yet nobody in the world knows the answer.
+
+[[goals: Explore a question with a program | Find patterns, and doubt them | Tell a pattern from a proof]]
+
+## 3n + 1
+Take any number. If it's even, halve it. If it's odd, multiply by 3 and add 1. Repeat. What happens?
+
+[[run Try your own number]]
+n = 27
+steps = 0
+highest = n
+while n != 1:
+    if n % 2 == 0:
+        n = n // 2
+    else:
+        n = 3 * n + 1
+    steps += 1
+    highest = max(highest, n)
+print(steps, "steps, and the highest point was", highest)
+[[/run]]
+
+Every number that anyone has ever tried ends up at 1. Everything up to more than 10²⁰ has been checked. But whether it's true for *all* numbers, nobody knows. Lothar Collatz asked the question in 1937. Paul Erdős said that mathematics isn't ready for such problems yet.
+
+So this loop is a strange thing: we don't know whether it always ends!
+
+## Two primes
+Every even number from 4 on seems to be the sum of two prime numbers: 10 = 3 + 7, 28 = 5 + 23. Christian Goldbach wrote this to Leonhard Euler in 1742. It's unproved to this day.
+
+[[run In how many ways?]]
+def is_prime(n):
+    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))
+
+for even in range(4, 41, 2):
+    ways = 0
+    for p in range(2, even // 2 + 1):
+        if is_prime(p) and is_prime(even - p):
+            ways += 1
+    print(f"{even:>3}", "*" * ways)
+[[/run]]
+
+(The function in the first two lines is a look ahead to Chapter 5.) The larger the number, the more ways there are. Nothing points to an exception. And yet that isn't a proof.
+
+## Why patterns aren't enough
+"It's true for a thousand examples, so it's true!" Not so fast:
+
+[[run A promising formula]]
+def is_prime(n):
+    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))
+
+n = 0
+while is_prime(n * n + n + 41):
+    n += 1
+print("n² + n + 41 is prime for n = 0 to", n - 1)
+print("but not for", n, "since", n * n + n + 41, "= 41 · 41")
+[[/run]]
+
+Forty times in a row, then it's over. And there are worse cases. A conjecture of George Pólya from 1919 is right for all numbers up to 906,150,256, and wrong for the next one. That's the difference between mathematics and testing: a test can show that something's *wrong*. Only a proof shows that it's always right. With programs it's just the same.
+
+[[check: You test your program with 1,000 random inputs, and all are right. What do you know? || It's correct | *There were no mistakes in these 1,000 cases, and no more than that | It's fast || But you can be more confident now. And if you think about edge cases as well, even more.]]
+
+[[deep Perfect numbers]]
+6 = 1 + 2 + 3, so 6 is the sum of its divisors. 28 = 1 + 2 + 4 + 7 + 14 as well. The Greeks called such numbers **perfect**, and knew four of them.
+
+[[run The first ones]]
+for n in range(2, 9000):
+    total = 1
+    d = 2
+    while d * d <= n:
+        if n % d == 0:
+            total += d
+            if d * d != n:
+                total += n // d
+        d += 1
+    if total == n:
+        print(n, "=", bin(n)[2:])
+[[/run]]
+
+Look at the binary form! Euclid already knew the rule behind it, and Euler proved that all even perfect numbers look like this. Only about 50 are known. Is there an odd one? After more than 2,000 years, nobody knows.
+[[/deep]]
+
+[[deep Numbers that describe themselves]]
+153 = 1³ + 5³ + 3³. Numbers that are the sum of their own digits, each raised to the power of the number of digits, are called *narcissistic*. There are exactly 88 of them, and the largest has 39 digits. Why can't there be any with 61 digits or more? Because 61 · 9⁶¹ has only 60 digits, so the sum can never become large enough. A tiny proof that makes an infinite search finite.
+[[/deep]]
+
+## Exercises
+[[try Core | The longest way]]
+Which starting number below `limit` needs the most steps to reach 1 with the 3n + 1 rule? Store it in `best`, and its steps in `most`.
+[[start]]
+limit = 1000
+best = 0
+most = 0
+[[tests]]
+best == 871
+most == 178
+[[sol]]
+limit = 1000
+best = 0
+most = 0
+for start in range(1, limit):
+    n = start
+    steps = 0
+    while n != 1:
+        if n % 2 == 0:
+            n = n // 2
+        else:
+            n = 3 * n + 1
+        steps += 1
+    if steps > most:
+        best = start
+        most = steps
+print(best, most)
+---
+The pattern "find the largest" around the loop from above. Important: `n = start`, and not `start` itself, since the inner loop uses up its number.
+[[/try]]
+
+[[try Core | Twins]]
+Prime twins are two primes that differ by 2, such as 11 and 13. Nobody knows whether there are infinitely many. Count those below `limit` in `twins`.
+[[start]]
+limit = 1000
+twins = 0
+[[tests]]
+twins == 35
+[[sol]]
+limit = 1000
+twins = 0
+before = False                      # was the last odd number prime?
+for n in range(3, limit, 2):
+    prime = True
+    for d in range(3, n, 2):
+        if d * d > n:
+            break
+        if n % d == 0:
+            prime = False
+            break
+    if prime and before:
+        twins += 1
+    before = prime
+print(twins)
+---
+We only look at odd numbers and remember whether the previous one was prime. In 2013, Yitang Zhang, who had been an almost unknown lecturer until then, proved that there are infinitely many pairs with a distance of at most 70 million. Since then, the 70 million have been brought down to 246. Only 2 is still missing.
+[[/try]]
+
+[[read: Simon Singh: <b>Fermat's Last Theorem</b>, a thriller about a riddle that remained unsolved for 358 years]]
+
+[[sum: Simple loops can lead to questions that nobody can answer | A counterexample refutes, and a thousand examples prove nothing | Programs help to find patterns, and thinking helps to understand them]]
+=== infinite-loops
+[[deep Loops that are supposed to be endless]]
+Not every endless loop is a mistake. The program in a pacemaker, a web server, a traffic light, and the operating system itself: they all run until somebody switches them off. At the heart there's always
+
+[[code]]
+while True:
+    event = wait_for_something()
+    react(event)
+[[/code]]
+
+This is called an **event loop**. Even the browser in which you're reading this is waiting in such a loop for your next tap. The requirement here isn't "it ends", but "every *single* round ends, and soon". If a round takes too long, the window freezes.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]Does this loop end? For which starting values? `while n != 10: n = n + 3`[[sol]]Only if n ≤ 10 and the distance to 10 is divisible by 3, so for 10, 7, 4, 1, −2, … For all others, n jumps over the 10 and runs on forever. With `while n < 10` it always ends. As a rule: conditions with `<` are safer than those with `!=`. With floats, `!=` is nearly always wrong: `x = 0.0`, and then `while x != 1.0: x += 0.1` never ends, because of the rounding.[[/ex]]
+[[/deep]]
+=== loop-invariants
+[[deep Why it's worth it: a mistake in every second book]]
+Binary search is on two pages in every textbook. In 1988, Richard Pattis looked at 20 books and found it correct in only five. In 2006 it turned out that even the version in the Java library, which had been proven "correct" and used millions of times for nine years, contained a mistake: for huge lists, `(low + high) / 2` overflowed.
+
+The loop was right, but the assumption "numbers can become as large as you like" was missing in the proof. Write down your assumptions. In Python, this particular mistake can't occur, as its numbers have no limit.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | Divide like a pupil]]
+Calculate the quotient `q` and the remainder `r` of a divided by b (both positive) using only +, − and comparisons, and keep the invariant a == q * b + r in each round. Check it with an `assert`. Make it fast: double b as often as it fits, and then go back.
+[[start]]
+a, b = 1_000_003, 7
+q, r = 0, a
+[[tests]]
+q == 142857
+r == 4
+avoid: //
+avoid: %
+uses: assert
+[[sol]]
+a, b = 1_000_003, 7
+q, r = 0, a
+while r >= b:
+    part, times = b, 1
+    while part + part <= r:
+        part += part
+        times += times
+    r -= part
+    q += times
+    assert a == q * b + r
+print(q, r)
+---
+At the start, a = 0 · b + a is true. Each round takes `times` · b away from r and adds `times` to q, so the equation stays true. At the end, r < b, and this together with the invariant means: q and r are quotient and remainder. By doubling, we need about 20 · 20 steps instead of 142,857. This is how processors divide, in binary.
+[[/try]]
+[[/deep]]
+=== checkpoint-4
+What are the three questions for every loop? || Who, what, when | *Start, condition, progress | In, out, stop | One, two, many || If the progress is missing, it runs forever.
+How many values does `range(a, b)` have? || b − a + 1 | *b − a | b | b + 1 || a is included, b isn't.
+You drive there at 60 and back at 30. Your average speed is || 45 | *40 | 50 | 35 || You spend more time at the slow speed.
+For one more correct digit, a simulation needs about || twice as many attempts | 10 times as many | *100 times as many | one more || The error falls with the square root.
+Should you switch doors in the quiz show? || It doesn't matter | *Yes, it doubles your chance | No | Only with luck || Your first choice is wrong in two of three cases.
+A formula gives prime numbers 40 times in a row. What does that prove? || It always does | *Nothing about the 41st time | It's false | It's Euler's || n² + n + 41 fails at n = 40.
+Three nested loops up to n = 10,000 have how many rounds? || 30,000 | 100 million | *A trillion | 10,000 || n³. In Python that's about a day.

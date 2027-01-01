@@ -1,0 +1,401 @@
+=== tracing
+[[deep Your head has seven slots]]
+In 1956, the psychologist George Miller showed that people can keep only about seven things in mind at the same time. A loop with four variables over six rounds has 24 values. Nobody can do that in their head, not even professionals.
+
+So the table on paper isn't a crutch for beginners. It takes the remembering off your hands, so that your head is free for thinking. And it forces you to do what matters: calculate what's *really there*, and not what should be there.
+[[/deep]]
+
+[[deep Let the program write the table]]
+For long loops, have the table printed. An f-string with fixed widths is enough:
+
+[[run A table of every round]]
+a, b = 252, 198
+print(f"{'a':>5} {'b':>5} {'a % b':>6}")
+while b:
+    print(f"{a:>5} {b:>5} {a % b:>6}")
+    a, b = b, a % b
+print("result:", a)
+[[/run]]
+
+Compare this table with the one on paper. The first row in which they differ shows the mistake: either in the program, or in your understanding. Both are worth knowing.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]Work out on paper what's in `s` at the end: it starts with `s = "abc"`, and then, for i = 0, 1 and 2, comes `s = s[i] + s[1:] + str(i)`. Write one row per round.[[sol]]Round 0: `s[0]` is "a", the rest "bc", and "0" is attached: "abc0". Round 1: `s[1]` is "b", the rest "bc0", plus "1": "bbc01". Round 2: `s[2]` is "c", the rest "bc01", plus "2": "cbc012". If you got something else, the reason is probably that you took the letter from the *original* text. In each round, s is already the new one.[[/ex]]
+
+[[predict]]
+a, b = 1, 1
+for i in range(4):
+    a, b = b, a + b
+print(a, b)
+[[opts]]
+4 5 | *5 8 | 3 5 | 8 13 || Row by row: (1, 2), (2, 3), (3, 5), (5, 8). The Fibonacci numbers.
+[[/predict]]
+[[/deep]]
+=== debugging
+[[deep Think like a scientist]]
+Looking for a mistake is a small research project. The professional's method is the scientific one:
+
+1. **Observe**: what exactly happens? With which input? Always, or only sometimes?
+2. **Hypothesis**: "I believe that `total` is still a text."
+3. **Prediction**: "If so, `print(type(total))` shows str."
+4. **Experiment**: look.
+5. **Conclusion**: right? Then repair it. Wrong? Good, one possibility less.
+
+Beginners often skip step 2 and change things until it works by chance. Then the mistake comes back. The rule: *don't change anything before you can explain the mistake.*
+[[/deep]]
+
+[[deep Make it small]]
+A program with 300 lines crashes for a file with 10,000 entries. What now? Make the *example* smaller: half of the file. Does it still crash? Then halve it again. If not, take the other half. After 13 steps, you've found the one line that causes the crash.
+
+[[run Find the bad entry by halving]]
+def crashes(entries):                     # stands in for your big program
+    try:
+        sum(int(e) for e in entries)
+        return False
+    except ValueError:
+        return True
+
+entries = [str(i) for i in range(10_000)]
+entries[7342] = "12O"                     # somebody typed the letter O
+steps = 0
+while len(entries) > 1:
+    half = len(entries) // 2
+    entries = entries[:half] if crashes(entries[:half]) else entries[half:]
+    steps += 1
+print("after", steps, "steps:", entries)
+[[/run]]
+
+With a *smallest example*, you've mostly solved the riddle already. And if you have to ask somebody for help, it's the best gift that you can bring. By the way: `git bisect` uses the same method for *versions*. "It worked in March, and today it doesn't": after a few halvings you know which change it was.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Three bugs in one statistic]]
+`stats(values)` should return the smallest, the largest and the average value, and for an empty list `None`. There are three bugs in it. Find them with examples, before you change anything.
+[[start]]
+def stats(values):
+    low = 0
+    high = 0
+    total = 0
+    for i in range(1, len(values)):
+        v = values[i]
+        if v < low:
+            low = v
+        elif v > high:
+            high = v
+        total += v
+    return low, high, total / len(values)
+[[tests]]
+stats([3, 1, 2]) == (1, 3, 2.0)
+stats([5]) == (5, 5, 5.0)
+stats([-4, -2]) == (-4, -2, -3.0)
+stats([]) == None
+[[sol]]
+def stats(values):
+    if len(values) == 0:
+        return None
+    low = values[0]
+    high = values[0]
+    total = 0
+    for v in values:
+        if v < low:
+            low = v
+        elif v > high:
+            high = v
+        total += v
+    return low, high, total / len(values)
+---
+(1) The loop begins at 1 and leaves out the first value. (2) The start value 0 is wrong if all are positive or all are negative. (3) The empty list divides by 0. Each of the tests [3, 1, 2], [−4, −2] and [] catches another one. The third can also be found just by thinking about edge cases.
+[[/try]]
+[[/deep]]
+=== detective-work | Five cases for a detective | Real bugs, and the traces they leave | 0 | search | after:debugging
+Every mistake leaves traces. In this lesson you get five programs, each with a complaint by a user. First read the complaint and guess. Then run the program, and look at the traces. Only then read the solution.
+
+[[goals: Conclude from a symptom which kinds of mistake are possible | Recognise five classic mistakes | Write a test for each mistake that you repair]]
+
+## Case 1: "It's always one day too few"
+[[run The holiday calculator]]
+def days_of_holiday(first, last):
+    return last - first
+
+print("From the 3rd to the 7th:", days_of_holiday(3, 7), "days")
+[[/run]]
+
+The user counts on his fingers: 3, 4, 5, 6, 7. That's five. **Trace**: always exactly one too few. **Kind**: fencepost error. Between 3 and 7 there are four *steps*, but five *days*. The repair: `last - first + 1`.
+
+Whenever a result is off by exactly one, look at borders: `range`, `<` or `<=`, first and last.
+
+## Case 2: "On the second try it's wrong"
+[[run The shopping list]]
+def add(item, shopping=[]):
+    shopping.append(item)
+    return shopping
+
+print(add("milk"))
+print(add("bread"))
+print(add("eggs"))
+[[/run]]
+
+**Trace**: the first call is right, and later ones contain remains from before. **Kind**: something *survives* between the calls. Here it's the default value, which is created only once. (You know it from Chapter 5.) The repair: `shopping=None`, and inside `if shopping is None: shopping = []`.
+
+If the same call gives different results, there's a hidden memory somewhere: a default value, a global variable, a file, the clock, or chance.
+
+## Case 3: "It works with small orders"
+[[run The cheapest shipping]]
+def shipping(weights):
+    weights = sorted(weights)
+    return "lightest: " + weights[0] + " kg, heaviest: " + weights[-1] + " kg"
+
+print(shipping(["3", "7", "5"]))
+print(shipping(["3", "12", "5"]))
+[[/run]]
+
+**Trace**: wrong as soon as numbers have two digits. **Kind**: numbers that are really texts. "12" comes before "3" as the character 1 comes before 3. The repair: convert when reading, and not later: `[int(w) for w in …]`.
+
+This mistake is nasty because nothing crashes. It's always found where data comes *in*: `input`, files, web pages.
+
+## Case 4: "Two customers have the same basket"
+[[run The online shop]]
+empty = {"items": [], "total": 0}
+ana = empty
+bor = empty
+ana["items"].append("book")
+print("Bor's basket:", bor["items"])
+[[/run]]
+
+**Trace**: a change here appears over there. **Kind**: two names, *one* thing. Chapter 7 explains it in full. The repair: create a new one for each customer, for example with a function `new_basket()`.
+
+## Case 5: "It sometimes hangs"
+[[run The coin machine]]
+def coins(amount):
+    n = 0
+    while amount > 0 and n < 1000:          # the limit is only for this page
+        amount = amount - 0.1
+        n += 1
+    return n
+
+print(coins(0.3), "coins of 10 cents for 0.30")
+print(coins(1.0), "coins of 10 cents for 1.00")
+[[/run]]
+
+**Trace**: right for some amounts, and wrong for others, without any visible system. **Kind**: floats. 0.3 − 0.1 − 0.1 − 0.1 isn't 0, but a tiny bit less or more. If the condition were `while amount != 0`, the program would really hang. The repair: calculate in cents, with whole numbers.
+
+[[check: A result is wrong, but only in the *first* row of a table. Which kind of mistake do you suspect? || Floats | *The start: an initial value, or the loop begins one too late | A text instead of a number | Chance || Problems with the first or last row nearly always have to do with the start or the end of a loop.]]
+
+## The detective's table
+| What you see | Look first for
+| off by exactly 1 | borders, `range`, `<` / `<=`
+| the first call is right, later ones aren't | something that survives
+| wrong for large numbers | texts instead of numbers, or an overflow in other languages
+| changes appear in two places | two names for one thing
+| tiny deviations such as 0.30000000000000004 | floats
+| wrong only for empty input | the edge case was forgotten
+| works for me, not for others | paths, versions, language settings, time zone
+| sometimes right, sometimes wrong | chance, time, order, several things at once
+
+[[deep Famous cases]]
+- **1962, Mariner 1**: a missing overbar in a handwritten formula. The rocket had to be blown up after five minutes: 18 million dollars.
+- **1985–87, Therac-25**: a radiation machine gave some patients 100 times the dose, if the operator corrected an input *quickly*. Two things happened at the same time, and the programmer hadn't thought of it. At least three people died.
+- **1999, Mars Climate Orbiter**: one part calculated in pounds, the other in newtons.
+- **2012, Knight Capital**: on one of eight servers, an old version was still running. Within 45 minutes the company lost 440 million dollars.
+
+Hardly any of these mistakes would have been difficult to find. What was missing were tests, a second pair of eyes, or somebody who listened when the operators reported strange things.
+[[/deep]]
+
+[[deep The Heisenbug]]
+Some mistakes disappear as soon as you look for them. You add a `print`, and suddenly it works. Programmers call this a *Heisenbug*, after the physicist. The usual reason is *time*: the print slows the program down a little, and two things no longer get in each other's way. What helps: write everything into a list and only print it at the end, or force the unlucky order on purpose.
+[[/deep]]
+
+## Exercises
+[[try Core | Case 6: the last word]]
+"My search for the longest line sometimes overlooks the last line." Repair `longest(text)`, and don't use `split`. In case of a tie, the first one wins.
+[[start]]
+def longest(text):
+    best = ""
+    current = ""
+    for c in text:
+        if c == "\n":
+            if len(current) > len(best):
+                best = current
+            current = ""
+        else:
+            current += c
+    return best
+[[tests]]
+longest("a\nbbb\ncc\n") == "bbb"
+longest("a\nbbb\ncccc") == "cccc"
+longest("one") == "one"
+longest("") == ""
+avoid: split
+[[sol]]
+def longest(text):
+    best = ""
+    current = ""
+    for c in text + "\n":
+        if c == "\n":
+            if len(current) > len(best):
+                best = current
+            current = ""
+        else:
+            current += c
+    return best
+---
+The comparison only takes place at a line end. If the last line has none, it's never compared. Instead of repeating the comparison after the loop, we simply attach a line end: a *sentinel*. This mistake at the end of a loop is one of the most frequent in all programs that read something.
+[[/try]]
+
+[[try Core | Case 7: the disappearing numbers]]
+"I want to delete all the even numbers, but some survive." Explain it with [2, 4, 5] on paper, and repair it.
+[[start]]
+def remove_even(numbers):
+    for n in numbers:
+        if n % 2 == 0:
+            numbers.remove(n)
+    return numbers
+[[tests]]
+remove_even([2, 4, 5]) == [5]
+remove_even([1, 2, 2, 2, 3]) == [1, 3]
+remove_even([]) == []
+remove_even([8, 8]) == []
+[[sol]]
+def remove_even(numbers):
+    return [n for n in numbers if n % 2 == 1]
+---
+`for` remembers a position: 0, 1, 2. If the 2 at position 0 is removed, the 4 moves up to position 0. But the loop goes on with position 1, and that's the 5. The 4 was skipped. Never change a list that you're just going through: build a new one.
+[[/try]]
+
+[[sum: From the symptom you can conclude what kind of mistake it is | Off by one: borders. Survives: a hidden memory. Two places: one thing with two names | Explain it first, then repair it, and then write a test | Most disasters were simple mistakes that nobody had looked for]]
+=== writing-tests
+[[deep How good are your tests?]]
+Tests find mistakes in the program. But who finds the gaps in the tests? A clever idea: put a mistake into the program *on purpose*, and see whether a test notices. This is called **mutation testing**.
+
+[[run Do the tests notice?]]
+def price(age):
+    if age < 6: return 0
+    if age < 18: return 5
+    return 10
+
+mutants = {
+    "< 6 becomes <= 6": lambda age: 0 if age <= 6 else 5 if age < 18 else 10,
+    "18 becomes 19": lambda age: 0 if age < 6 else 5 if age < 19 else 10,
+    "10 becomes 11": lambda age: 0 if age < 6 else 5 if age < 18 else 11,
+}
+tests = [(3, 0), (10, 5), (40, 10)]
+for name, mutant in mutants.items():
+    caught = any(mutant(age) != want for age, want in tests)
+    print(f"{name:<18}", "caught" if caught else "NOT NOTICED")
+[[/run]]
+
+Three reasonable tests, and two of three mistakes slip through. Add `(6, 5)` and `(18, 10)` to the tests: the borders. Then all are caught.
+[[/deep]]
+
+[[deep Tests without knowing the answer]]
+For sorting 10,000 random numbers, you don't know the right answer. But you know its **properties**: it's ascending, and it contains the same numbers. For others there's a way *back*: decompress(compress(x)) must be x. Or there's a slow but simple solution for comparing:
+
+[[run A thousand tests in five lines]]
+import random
+
+def fast_gcd(a, b):
+    while b:
+        a, b = b, a % b
+    return a
+
+def slow_gcd(a, b):
+    return max(d for d in range(1, min(a, b) + 1) if a % d == 0 and b % d == 0)
+
+for _ in range(1000):
+    a, b = random.randint(1, 200), random.randint(1, 200)
+    assert fast_gcd(a, b) == slow_gcd(a, b), (a, b)
+print("1,000 comparisons, no difference")
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Write the tests]]
+Four functions claim to be `is_leap`, and only one is right. Write `tests`, a list of pairs (year, True or False), which exposes all three wrong ones. At most 4 pairs.
+[[start]]
+def right(y): return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+def wrong1(y): return y % 4 == 0
+def wrong2(y): return y % 4 == 0 and y % 100 != 0
+def wrong3(y): return y % 400 == 0 or y % 100 != 0
+
+tests = [(2024, True)]
+[[tests]]
+len(tests) <= 4
+all(right(y) == want for y, want in tests) == True
+all(wrong1(y) == want for y, want in tests) == False
+all(wrong2(y) == want for y, want in tests) == False
+all(wrong3(y) == want for y, want in tests) == False
+[[sol]]
+def right(y): return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+def wrong1(y): return y % 4 == 0
+def wrong2(y): return y % 4 == 0 and y % 100 != 0
+def wrong3(y): return y % 400 == 0 or y % 100 != 0
+
+tests = [(2024, True), (2023, False), (1900, False), (2000, True)]
+---
+1900 exposes wrong1, 2000 exposes wrong2, and 2023 exposes wrong3. The year 2000 was a rare special case, by the way, and some programs of the 1990s did it wrong.
+[[/try]]
+[[/deep]]
+=== reading-code
+[[deep How professionals read]]
+Programmers spend far more time reading code than writing it. Experiments with eye trackers show: beginners read line by line, as in a novel. Experts jump. They look for the main function, follow the calls, and skip what isn't important at the moment.
+
+A recipe for an unknown program:
+
+1. **What does it do?** Run it, before you read it. Read the README and the tests.
+2. **Where does it start?** Look for the last lines, or for `main`.
+3. **What's the central data structure?** "Show me your tables, and I won't usually need your flowcharts," wrote Fred Brooks in 1975.
+4. **Follow *one* example** all the way through, from the input to the output.
+5. **Change something small**, and predict what happens. If you're right, you've understood it.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | What's this supposed to do?]]
+Find out what `mystery` does, by trying it out with a few lists. Then write `clear(numbers)`, which does the same in one or two lines with good names.
+[[start]]
+def mystery(a):
+    b = 0
+    c = len(a) - 1
+    d = True
+    while b < c:
+        if a[b] != a[c]:
+            d = False
+            b = c
+        else:
+            b += 1
+            c -= 1
+    return d
+
+def clear(numbers):
+    return None
+[[tests]]
+all(clear(x) == mystery(x) for x in ([], [1], [1, 1], [1, 2], [1, 2, 1], [1, 2, 3, 1], [3, 4, 4, 3])) == True
+clear([5, 6, 5]) == True
+[[sol]]
+def mystery(a):
+    b = 0
+    c = len(a) - 1
+    d = True
+    while b < c:
+        if a[b] != a[c]:
+            d = False
+            b = c
+        else:
+            b += 1
+            c -= 1
+    return d
+
+def clear(numbers):
+    return numbers == numbers[::-1]
+---
+It checks whether the list reads the same from both ends: a palindrome. `[::-1]` is the list backwards. `b` and `c` come from both ends and meet in the middle. With the names `left`, `right` and `same`, you'd have seen it at once.
+[[/try]]
+[[/deep]]
+=== checkpoint-6
+What should you do before you change anything? || Save | *Be able to explain the mistake | Ask somebody | Start again || Otherwise it only disappears by chance.
+A file with 10,000 lines crashes your program. How many halvings find the bad line? || 5,000 | 100 | *About 14 | 1 || 2¹⁴ is 16,384.
+The same call gives different results. What do you look for? || A typing error | *A hidden memory, the clock or chance | A missing bracket | Too little memory || Something survives between the calls.
+"12" comes before "3". What's the reason? || Sorting is broken | *They're texts, and the character 1 comes before 3 | 12 is even | It's sorted backwards || Convert as soon as the data comes in.
+What does mutation testing check? || The program | *Whether the tests notice mistakes | The speed | The names || Put in a mistake, and see whether a test fails.
+How do you test sorting without knowing the result? || Not at all | *By its properties: ascending, and the same items | By looking | With one example || Or compare with a slow, simple solution.
+Why mustn't you delete from a list while going through it? || It's slow | *Items move up, and the next one is skipped | It's forbidden | It sorts itself || Build a new list instead.

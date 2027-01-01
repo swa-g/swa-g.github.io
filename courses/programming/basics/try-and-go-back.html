@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try, and go back, Programming Basics | Swarnendu Ghosh</title>
+  <meta name="description" content="Backtracking: sudokus, queens and mazes.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/basics/try-and-go-back.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=24">
+</head>
+<body data-course="programming-basics" data-stop="try-and-go-back">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/basics/">Programming Basics</a></nav><div class="segs" aria-hidden="true"><i data-stop="linear-search" class=""></i><i data-stop="binary-search" class=""></i><i data-stop="simple-sorting" class=""></i><i data-stop="measuring-cost" class=""></i><i data-stop="recursion" class="opt"></i><i data-stop="try-and-go-back" class="now opt"></i><i data-stop="merge-sort" class="opt"></i><i data-stop="remember-and-build" class="opt"></i><i data-stop="choosing-an-algorithm" class=""></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/basics/recursion.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/basics/merge-sort.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Algorithms<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Try, and go back</h1>
+<p class="lead">How do you solve a sudoku if you don't see the next step? You enter something with a pencil, and go on. If it goes wrong, you rub it out and try the next number. This is called <b>backtracking</b>, and it solves thousands of puzzles with the same ten lines.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Describe the pattern "choose, go on, take back"</li><li>Solve a puzzle by systematic trying</li><li>Cut off hopeless branches early</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-pattern">The pattern</a></li><li><a href="#eight-queens">Eight queens</a></li><li><a href="#sudoku">Sudoku</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-pattern">The pattern</h2>
+<pre class="pycode">def solve(state):
+    if finished(state):
+        return True
+    for choice in possible_choices(state):
+        do(choice)
+        if solve(state):          # can the rest be solved with it?
+            return True
+        undo(choice)              # no: take it back, and try the next one
+    return False                  # nothing fits: the mistake is further up</pre>
+<p>The last line is the heart. "False" doesn't mean that the puzzle has no solution. It means: "<i>With what's been chosen so far</i>, there's none." Whoever made the last choice has to change it.</p>
+<h2 id="eight-queens">Eight queens</h2>
+<p>Place eight queens on a chessboard so that none attacks another: no two in the same row, column or diagonal. Row by row, we look for a free column:</p>
+<div class="widget"><h3>The first solution, and all of them</h3><div class="py" data-key="try-and-go-back-1"><script type="application/json">{"code": "def queens(n, columns=()):\n    row = len(columns)\n    if row == n:\n        yield columns\n        return\n    for c in range(n):\n        if all(c != old and abs(c - old) != row - r for r, old in enumerate(columns)):\n            yield from queens(n, columns + (c,))\n\nfirst = next(queens(8))\nfor c in first:\n    print(\". \" * c + \"Q \" + \". \" * (7 - c))\nprint(len(list(queens(8))), \"solutions\")"}</script><noscript><pre>def queens(n, columns=()):
+    row = len(columns)
+    if row == n:
+        yield columns
+        return
+    for c in range(n):
+        if all(c != old and abs(c - old) != row - r for r, old in enumerate(columns)):
+            yield from queens(n, columns + (c,))
+
+first = next(queens(8))
+for c in first:
+    print(&quot;. &quot; * c + &quot;Q &quot; + &quot;. &quot; * (7 - c))
+print(len(list(queens(8))), &quot;solutions&quot;)</pre></noscript></div></div>
+<p>(<code>yield</code> returns one solution after another, without stopping. <i>Python Intermediate</i> explains it.) There are 64 · 63 · … · 57 ways to place eight queens, so 178 trillion. By checking at once after each queen, the program looks at only about 2,000 positions. In 1850, Carl Friedrich Gauss worked on this problem, and didn't find all 92 solutions.</p>
+<p>Diagonals: two queens are on the same one if the distance of their columns is equal to the distance of their rows. That's all.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why are so few positions enough?</p><div class="opts"><button type="button">The computer is fast</button><button type="button">If the first three queens already attack each other, all the billions of continuations are crossed out at once</button><button type="button">Chance</button></div><p class="why" aria-live="polite" hidden>Cutting off a branch high up saves everything below it.</p></div>
+<h2 id="sudoku">Sudoku</h2>
+<p>The same with numbers. The state is a grid, and a choice is a number in an empty square:</p>
+<div class="widget"><h3>A sudoku in a second</h3><div class="py" data-key="try-and-go-back-2"><script type="application/json">{"code": "puzzle = \"\"\"53..7....\n6..195...\n.98....6.\n8...6...3\n4..8.3..1\n7...2...6\n.6....28.\n...419..5\n....8..79\"\"\"\ngrid = [list(row) for row in puzzle.split(\"\\n\")]\nattempts = 0\n\ndef fits(r, c, d):\n    block = [grid[r // 3 * 3 + i][c // 3 * 3 + j] for i in range(3) for j in range(3)]\n    return d not in grid[r] and d not in [row[c] for row in grid] and d not in block\n\ndef solve():\n    global attempts\n    for r in range(9):\n        for c in range(9):\n            if grid[r][c] == \".\":\n                for d in \"123456789\":\n                    if fits(r, c, d):\n                        attempts += 1\n                        grid[r][c] = d\n                        if solve():\n                            return True\n                        grid[r][c] = \".\"\n                return False\n    return True\n\nsolve()\nprint(\"\\n\".join(\" \".join(row) for row in grid))\nprint(attempts, \"attempts\")"}</script><noscript><pre>puzzle = &quot;&quot;&quot;53..7....
+6..195...
+.98....6.
+8...6...3
+4..8.3..1
+7...2...6
+.6....28.
+...419..5
+....8..79&quot;&quot;&quot;
+grid = [list(row) for row in puzzle.split(&quot;\n&quot;)]
+attempts = 0
+
+def fits(r, c, d):
+    block = [grid[r // 3 * 3 + i][c // 3 * 3 + j] for i in range(3) for j in range(3)]
+    return d not in grid[r] and d not in [row[c] for row in grid] and d not in block
+
+def solve():
+    global attempts
+    for r in range(9):
+        for c in range(9):
+            if grid[r][c] == &quot;.&quot;:
+                for d in &quot;123456789&quot;:
+                    if fits(r, c, d):
+                        attempts += 1
+                        grid[r][c] = d
+                        if solve():
+                            return True
+                        grid[r][c] = &quot;.&quot;
+                return False
+    return True
+
+solve()
+print(&quot;\n&quot;.join(&quot; &quot;.join(row) for row in grid))
+print(attempts, &quot;attempts&quot;)</pre></noscript></div></div>
+<p><code>r // 3 &#42; 3</code> is the first row of the block: 0, 3 or 6. Put in a puzzle from the newspaper.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Choose the hardest place first</span></summary><div><p>Our program always takes the <i>first</i> empty square. It's much cleverer to take the one with the <b>fewest possibilities</b>. If only one number fits somewhere, there's nothing to guess. If none fits, you notice the dead end immediately. People play like this by themselves. With this one change, hard puzzles are solved with dozens of attempts instead of tens of thousands.</p>
+<p>It's a general rule for planning: first the appointment with the busiest person, and not the one that's most convenient.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Where it ends</span></summary><div><p>Backtracking is clever trying out, but in the worst case it's still exponential. For a sudoku of 9 × 9 that doesn't matter. For a timetable of a school with 50 classes it does. Then one combines it with better tests for dead ends, or is content with good solutions instead of perfect ones. The lesson on choosing an algorithm says more about it.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Pay exactly</h3><p>Write <code>pick(numbers, target)</code>: returns a list of numbers from <code>numbers</code> (each used at most once, in the original order) whose sum is exactly <code>target</code>, or None. All numbers are positive.</p><div class="py" data-key="try-and-go-back-3"><script type="application/json">{"code": "def pick(numbers, target):\n    return None", "tests": "pick([5, 3, 9, 7], 12) == [5, 7]\npick([5, 3, 9], 11) == None\npick([1, 2, 3], 6) == [1, 2, 3]\npick([4], 0) == []"}</script><noscript><pre>def pick(numbers, target):
+    return None</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def pick(numbers, target):
+    if target == 0:
+        return []
+    if not numbers or target &lt; 0:
+        return None
+    first, rest = numbers[0], numbers[1:]
+    with_first = pick(rest, target - first)
+    if with_first is not None:
+        return [first] + with_first
+    return pick(rest, target)</pre><p>For each number there are two choices: take it or leave it. <code>target &lt; 0</code> cuts off the branches that are already too large. Important: <code>is not None</code>, because the empty list is a genuine solution and yet counts as false.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: A word in the grid</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A word in the grid</h3><p>Write <code>hidden(grid, word)</code>: can the word be read in the grid by going from letter to letter (up, down, left, right) without using a square twice?</p><div class="py" data-key="try-and-go-back-4"><script type="application/json">{"code": "def hidden(grid, word):\n    return False\n\nG = [\"CATS\", \"XODE\", \"RBUG\"]", "tests": "hidden(G, \"CAT\") == True\nhidden(G, \"CODE\") == False\nhidden(G, \"TODE\") == False\nhidden(G, \"ODE\") == True\nhidden(G, \"BUG\") == True\nhidden(G, \"ATA\") == False\nhidden(G, \"STAODU\") == True"}</script><noscript><pre>def hidden(grid, word):
+    return False
+
+G = [&quot;CATS&quot;, &quot;XODE&quot;, &quot;RBUG&quot;]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def hidden(grid, word):
+    def go(r, c, i, used):
+        if i == len(word):
+            return True
+        if not (0 &lt;= r &lt; len(grid) and 0 &lt;= c &lt; len(grid[0])) or grid[r][c] != word[i] or (r, c) in used:
+            return False
+        used = used | {(r, c)}
+        return any(go(r + dr, c + dc, i + 1, used) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+    return any(go(r, c, 0, frozenset()) for r in range(len(grid)) for c in range(len(grid[0])))
+
+G = ["CATS", "XODE", "RBUG"]</pre><p><code>used | {…}</code> makes a <i>new</i> set for each branch, so nothing needs to be taken back. With one set for all, you'd have to remove the square again after the attempt. For "ATA", the second A would have to be the same one as the first, and that's forbidden.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Choose, go on, and take it back if it doesn't work out</li><li>False means: not with the choices so far</li><li>The earlier a dead end is noticed, the more is saved</li><li>Begin where there are the fewest possibilities</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/basics/recursion.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Recursion</span></a><a class="btn primary" data-finish href="/courses/programming/basics/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/basics/merge-sort.html"><span>Merge sort</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/basics/outline.js?v=24"></script>
+  <script src="/assets/course-widgets.js?v=24"></script>
+  <script src="/assets/courses.js?v=24"></script>
+  <script src="/assets/course-python.js?v=24"></script>
+</body>
+</html>

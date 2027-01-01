@@ -36,7 +36,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "23"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "24"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -364,7 +364,8 @@ def expand(s):
     s = re.sub(r"\[\[sum: (.*?)\]\](?=[ \t]*(?:\n|$))", lambda m: '<div class="summary"><h2>Key points</h2><ul>%s</ul></div>' % items(m.group(1)), s)
     s = re.sub(r"\[\[read: (.*?)\]\](?=[ \t]*(?:\n|$|</div>))", lambda m: '<div class="reading"><h3>Read further</h3><ul>%s</ul></div>' % items(m.group(1)), s)
     def ex(m):
-        h = '<div class="ex"><small class="lvl">%s</small>%s<details><summary>Show solution</summary><div>%s</div></details></div>' % m.groups()
+        para = lambda x: x if re.match(r"\s*<(p|div|h\d|pre|ul|ol|table|blockquote)\b", x) else "<p>%s</p>" % x.strip()
+        h = '<div class="ex"><small class="lvl">%s</small>%s<details><summary>Show solution</summary><div>%s</div></details></div>' % (m.group(1), para(m.group(2)), para(m.group(3)))
         return deeper("A challenge", h) if m.group(1) == "Challenge" else h
     s = re.sub(r"\[\[ex (.+?)\]\](.*?)\[\[sol\]\](.*?)\[\[/ex\]\]", ex, s, flags=re.S)
     s = re.sub(r"\[\[deep (.+?)\]\](.*?)\[\[/deep\]\]", lambda m: deeper(m.group(1), m.group(2)), s, flags=re.S)
@@ -491,7 +492,10 @@ def add_deep(path, chapters):
             stops.insert(at + 1, {"id": x[0], "title": x[1], "desc": x[2], "min": study_time(body), "extra": 0, "icon": x[4], "opt": True, "part": "", "body": body})
             continue
         s = next(s for s in stops if s["id"] == x[0])
-        if "[[/quiz]]" in s["body"]:
+        if not s["body"]:                                                # a lesson in an HTML file of its own
+            s["more"] = body
+            s["extra"] += study_time(body)
+        elif "[[/quiz]]" in s["body"]:
             new = ["+ " + y for y in body.split("\n") if y.strip()]
             s["body"] = s["body"].replace("[[/quiz]]", "\n".join(new) + "\n[[/quiz]]")
             s["extra"] += 5 * max(1, round(len(new) / 5))
@@ -525,7 +529,11 @@ def lesson_html(folder, s):
     STOP.update(id=s["id"], n=0)
     if s["body"]:
         return say(expand(md(marks(s["body"]) if LANG["two"] else s["body"], lead=True)))
-    return expand((SRC / folder / (s["id"] + ".html")).read_text(encoding="utf-8")).rstrip()
+    text = (SRC / folder / (s["id"] + ".html")).read_text(encoding="utf-8")
+    if s.get("more"):
+        at = text.rindex("\n[[sum:")
+        text = text[:at] + "\n" + md("## In depth\n\n" + s["more"]) + "\n" + text[at:]
+    return expand(text).rstrip()
 
 
 def hours(m):

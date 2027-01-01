@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A car that learns, Programming Basics | Swarnendu Ghosh</title>
+  <meta name="description" content="Nobody tells it the rules.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/basics/learning-car.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=24">
+</head>
+<body data-course="programming-basics" data-stop="learning-car">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/basics/">Programming Basics</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-car" class=""></i><i data-stop="build-the-car" class=""></i><i data-stop="test-the-car" class=""></i><i data-stop="improve-the-car" class=""></i><i data-stop="with-a-nose" class="opt"></i><i data-stop="learning-car" class="now opt"></i><i data-stop="present-the-car" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/basics/with-a-nose.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/basics/present-the-car.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 9: Final project: a car that finds its way<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A car that learns</h1>
+<p class="lead">So far you've told the car what to do: first every turn, then a rule, then a search with a map. Now comes something completely different. You tell it <i>nothing</i>. It tries things out, and gets a reward at the goal and a penalty for an accident. After a few hundred attempts it drives like an expert. This is <b>reinforcement learning</b>, and it's what my own research is about.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain learning by reward and penalty</li><li>Follow how a table of experience fills up</li><li>Name the limits of the method</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#experience-as-a-table">Experience as a table</a></li><li><a href="#how-does-the-news-travel-backwards">How does the news travel backwards?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="experience-as-a-table">Experience as a table</h2>
+<p>The car keeps a notebook. For each square and each direction, it contains a number: <i>how good has it turned out to be, to go in this direction from here?</i> At the beginning, everything's 0. It knows nothing.</p>
+<p>After each step, it corrects the number a little:</p>
+<p><b>new = old + a little · (reward + best value of the next square · 0.95 − old)</b></p>
+<p>In words: "This step was as good as what it brought immediately, plus what I can expect from there on." The 0.95 makes what's further away count a bit less, so that a shorter way is better than a long one.</p>
+<div class="widget"><h3>Watch it learn</h3><div class="py" data-key="learning-car-1"><script type="application/json">{"code": "import random\nrandom.seed(7)\n\ncity = [\"S...#\", \".#...\", \".#X#.\", \"...#G\"]                       # X is a hole in the road\nMOVES = {\"^\": (-1, 0), \">\": (0, 1), \"v\": (1, 0), \"<\": (0, -1)}\nvalue = {}                                                        # (square, move) -> experience\n\ndef drive(r, c, move):\n    \"\"\"Where do I end up, what's the reward, is it over?\"\"\"\n    nr, nc = r + MOVES[move][0], c + MOVES[move][1]\n    if not (0 <= nr < 4 and 0 <= nc < 5) or city[nr][nc] == \"#\":\n        return r, c, -1, False                                    # bumped into something: stay\n    if city[nr][nc] == \"G\":\n        return nr, nc, 100, True\n    if city[nr][nc] == \"X\":\n        return nr, nc, -100, True\n    return nr, nc, -1, False                                      # every step costs a little\n\ndef best(square):\n    return max(MOVES, key=lambda m: value.get((square, m), 0))\n\nfor attempt in range(1, 401):\n    r, c, steps, over = 0, 0, 0, False\n    while not over and steps < 100:\n        curious = random.random() < 0.2\n        move = random.choice(list(MOVES)) if curious else best((r, c))\n        nr, nc, reward, over = drive(r, c, move)\n        future = 0 if over else max(value.get(((nr, nc), m), 0) for m in MOVES)\n        old = value.get(((r, c), move), 0)\n        value[(r, c), move] = old + 0.3 * (reward + 0.95 * future - old)\n        r, c, steps = nr, nc, steps + 1\n    if attempt in (1, 5, 20, 100, 400):\n        print(f\"attempt {attempt:>3}: {steps:>3} steps,\", \"goal!\" if city[r][c] == \"G\" else \"fell into the hole\" if city[r][c] == \"X\" else \"gave up\")\n\nprint()\nfor r in range(4):\n    print(\" \".join(city[r][c] if city[r][c] in \"#XG\" else best((r, c)) for c in range(5)))"}</script><noscript><pre>import random
+random.seed(7)
+
+city = [&quot;S...#&quot;, &quot;.#...&quot;, &quot;.#X#.&quot;, &quot;...#G&quot;]                       # X is a hole in the road
+MOVES = {&quot;^&quot;: (-1, 0), &quot;&gt;&quot;: (0, 1), &quot;v&quot;: (1, 0), &quot;&lt;&quot;: (0, -1)}
+value = {}                                                        # (square, move) -&gt; experience
+
+def drive(r, c, move):
+    &quot;&quot;&quot;Where do I end up, what&#x27;s the reward, is it over?&quot;&quot;&quot;
+    nr, nc = r + MOVES[move][0], c + MOVES[move][1]
+    if not (0 &lt;= nr &lt; 4 and 0 &lt;= nc &lt; 5) or city[nr][nc] == &quot;#&quot;:
+        return r, c, -1, False                                    # bumped into something: stay
+    if city[nr][nc] == &quot;G&quot;:
+        return nr, nc, 100, True
+    if city[nr][nc] == &quot;X&quot;:
+        return nr, nc, -100, True
+    return nr, nc, -1, False                                      # every step costs a little
+
+def best(square):
+    return max(MOVES, key=lambda m: value.get((square, m), 0))
+
+for attempt in range(1, 401):
+    r, c, steps, over = 0, 0, 0, False
+    while not over and steps &lt; 100:
+        curious = random.random() &lt; 0.2
+        move = random.choice(list(MOVES)) if curious else best((r, c))
+        nr, nc, reward, over = drive(r, c, move)
+        future = 0 if over else max(value.get(((nr, nc), m), 0) for m in MOVES)
+        old = value.get(((r, c), move), 0)
+        value[(r, c), move] = old + 0.3 * (reward + 0.95 * future - old)
+        r, c, steps = nr, nc, steps + 1
+    if attempt in (1, 5, 20, 100, 400):
+        print(f&quot;attempt {attempt:&gt;3}: {steps:&gt;3} steps,&quot;, &quot;goal!&quot; if city[r][c] == &quot;G&quot; else &quot;fell into the hole&quot; if city[r][c] == &quot;X&quot; else &quot;gave up&quot;)
+
+print()
+for r in range(4):
+    print(&quot; &quot;.join(city[r][c] if city[r][c] in &quot;#XG&quot; else best((r, c)) for c in range(5)))</pre></noscript></div></div>
+<p>The arrows at the end show what it would do in each square. Nobody has told it that the hole is dangerous, or where the goal is. It fell in and remembered. In the bottom left corner, some arrows make little sense: it was hardly ever there. Without experience, there's no good advice.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why is it <i>curious</i> in 20 percent of the cases and does something at random?</p><div class="opts"><button type="button">So that it doesn't get bored</button><button type="button">Otherwise it would stick to the first way it finds, and never notice that there's a better one</button><button type="button">To avoid the hole</button></div><p class="why" aria-live="polite" hidden>Trying out new things or using what you know: this dilemma is called <i>exploration and exploitation</i>. You have it, too, with every restaurant visit.</p></div>
+<h2 id="how-does-the-news-travel-backwards">How does the news travel backwards?</h2>
+<p>Look at the formula again. In the first successful attempt, only the <i>last</i> step before the goal gets a good value. In the next one, the step before it notices: "From here I get to a square that's good." So the value seeps back from the goal to the start, one square per attempt. It's the wave of breadth-first search again, but the other way round, and learned from experience alone instead of from a map.</p>
+<details class="deep"><summary><span><em>Go deeper</em> When the table gets too large</span></summary><div><p>Our city has 20 squares and 4 directions: 80 numbers. Chess has more positions than there are atoms in the Earth, and a camera image has millions of pixels. No table is large enough for that.</p>
+<p>So you replace the table by a <i>function</i> that estimates the value and can also judge positions it's never seen: a neural network. In this way, in 2013 a program learned to play Atari games from the screen pixels, and in 2016 AlphaGo beat the best Go player in the world. It had played millions of games against itself.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Why isn't this already in every car?</span></summary><div><p>Because learning by trial and error needs <i>errors</i>. A game can be lost a million times, a car can't. So one learns in a <b>simulation</b> first, and that brings the next difficulty: reality is always a little different. Further open questions:</p>
+<ul><li><b>The reward</b>: if you only reward speed, it drives dangerously. If you punish every risk, it stays in the garage. Saying exactly what you want is as hard as ever.</li><li><b>The others</b>: in our city, nothing moves. In traffic there are people who react to you, and who sometimes do crazy things.</li><li><b>Explaining</b>: why did it brake? With a table you can look it up. With a neural network of millions of numbers, hardly.</li></ul>
+<p>Just these questions are what I'm working on in the <a href="/LANCER/">LANCER</a> project: cars that learn in dense traffic, in the middle of others.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>One step of learning</h3><p>Write <code>learn(old, reward, future, speed=0.5, patience=0.9)</code>, which returns the corrected value: old + speed · (reward + patience · future − old). Then <code>value_after(n)</code>: a step always leads directly to the goal (reward 100, future 0), and its value starts at 0. What is it after n repetitions?</p><div class="py" data-key="learning-car-2"><script type="application/json">{"code": "def learn(old, reward, future, speed=0.5, patience=0.9):\n    return old\n\ndef value_after(n):\n    return 0", "tests": "learn(0, 100, 0) == 50.0\nlearn(50, 100, 0) == 75.0\nlearn(0, -1, 100) == 44.5\nvalue_after(0) == 0\nvalue_after(3) == 87.5\n99 < value_after(10) < 100"}</script><noscript><pre>def learn(old, reward, future, speed=0.5, patience=0.9):
+    return old
+
+def value_after(n):
+    return 0</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def learn(old, reward, future, speed=0.5, patience=0.9):
+    return old + speed * (reward + patience * future - old)
+
+def value_after(n):
+    value = 0
+    for _ in range(n):
+        value = learn(value, 100, 0)
+    return value</pre><p>Each time, the distance to the truth is halved. With <code>speed=1</code> it would be right immediately, but then it'd also believe every chance event. In an uncertain world, it's wiser to change your opinion only a little at a time.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small><p>A cleaning robot gets one point for every piece of dirt that it sucks up. After a week of learning, it empties its bag onto the floor again and again. What went wrong, and how would you change the reward?</p><details><summary>Show solution</summary><div><p>Nothing went wrong in the learning: it found the best strategy for <i>this</i> reward. The reward was wrong. Better: points for a clean floor (at the end of the day, say), and a deduction for emptying the bag anywhere but the bin. This is called <i>reward hacking</i>. In a real experiment in 2016, a simulated boat drove in circles to collect bonus points again and again, instead of finishing the race.</p></div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Richard Sutton, Andrew Barto: <b>Reinforcement Learning: An Introduction</b>, the standard work, free online</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Nobody says what's right. There's only reward and penalty</li><li>The table remembers how good each move turned out to be</li><li>The value seeps back from the goal, step by step</li><li>Be curious now and then, or you'll never find anything better</li><li>You get what you reward, and not what you mean</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/basics/with-a-nose.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Search with a nose</span></a><a class="btn primary" data-finish href="/courses/programming/basics/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/basics/present-the-car.html"><span>Present</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/basics/outline.js?v=24"></script>
+  <script src="/assets/course-widgets.js?v=24"></script>
+  <script src="/assets/courses.js?v=24"></script>
+  <script src="/assets/course-python.js?v=24"></script>
+</body>
+</html>

@@ -1,0 +1,418 @@
+=== plan-the-car
+[[deep Sensing, thinking, acting]]
+Every robot, from a vacuum cleaner to a self-driving car, goes through the same loop, many times per second:
+
+1. **Sense**: what do I see? (`blocked()`, `position()`, in reality cameras and radar)
+2. **Think**: what follows from it? (your program)
+3. **Act**: do it. (`forward()`, in reality steering, throttle and brakes)
+
+Your first version in the next lesson has hardly any "think": it *reacts*. Right free? Then right. Such **reactive** robots are simple and robust. The second version *plans*: it thinks the whole way through before it moves a single metre. Real cars do both at the same time: a planner works out the route, and a fast reactive part brakes when a child runs onto the road. Nobody would want to wait for the planner there.
+[[/deep]]
+
+[[deep How large is the task?]]
+Before you build, estimate. A map of 20 × 20 has 400 squares. How many different *routes* are there? Even if only going right and down, over 35 billion. So "try out all the routes and take the shortest" is ruled out. But there are only 400 *squares*. A method that treats each square once needs about 400 · 4 steps. That's the whole secret of the lesson "Improve", and you know it already before writing a single line: **count squares, not routes.**
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]The task says: "The car should drive to the flag without hitting a building." Find at least three questions that you'd have to ask the customer.[[sol]]For example: may it drive over the same square twice? Does the car know the map, or only what's directly in front of it? Is time important, or the number of turns (or the petrol)? Can the map change while driving, for instance through roadworks? What should it do if there's no way? Are there other cars? Each answer changes the program. A large part of programming consists of such conversations.[[/ex]]
+[[/deep]]
+=== build-the-car
+[[deep When does the wall rule work, exactly?]]
+Imagine the buildings as one single piece of clay, including the edge of the map. If all the walls are connected, your hand walks along the complete outline, and passes every place on it. If the goal is at a wall, you're bound to arrive.
+
+If there's a building standing alone like an island, and your hand is on *its* wall, you'll go round and round it. So the rule works for certain if start and goal are on the outer edge or if all the walls are connected. This kind of sentence, "it works under this condition", is worth more than "it has always worked so far".
+
+There's an improved rule by Jean-Jacques Pledge: count your turns (right +1, left −1), and let go of the wall when the counter is at 0. In this way one gets *out* of any maze. Pledge was 12 years old when he found it.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Left or right?]]
+Write a program that drives with the *left* hand on the wall, and compare: it prints `left: n` with the number of calls of `step()`. On this map, the left hand is better.
+[[maps]]
+S..G
+#.#.
+#...
+[[start]]
+steps = 0
+
+[[tests]]
+goal
+in: -> left: 3
+[[sol]]
+def step():
+    if left_free():
+        left()
+        forward()
+    elif not blocked():
+        forward()
+    else:
+        right()
+
+steps = 0
+while not at_goal() and steps < 100:
+    step()
+    steps += 1
+print("left:", steps)
+---
+The car faces east, and the edge of the map is on its left. So it drives straight on. With the right hand, it would first have gone down into the lower street. Neither hand is always better: mirror the map, and it's the other way round.
+[[/try]]
+[[/deep]]
+=== test-the-car
+[[deep Random cities, and what they teach]]
+A single map shows one case. A thousand random ones show how *often* something goes wrong. First a generator, then a judge that knows whether there's a way at all:
+
+[[run A thousand cities]]
+import random
+random.seed(2)
+
+def city(size, share):
+    grid = [["#" if random.random() < share else "." for _ in range(size)] for _ in range(size)]
+    grid[0][0], grid[-1][-1] = "S", "G"
+    return grid
+
+def reachable(grid):
+    seen, to_do = {(0, 0)}, [(0, 0)]
+    while to_do:
+        r, c = to_do.pop()
+        for y, x in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= y < len(grid) and 0 <= x < len(grid) and grid[y][x] != "#" and (y, x) not in seen:
+                seen.add((y, x))
+                to_do.append((y, x))
+    return (len(grid) - 1, len(grid) - 1) in seen
+
+for share in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6):
+    hits = sum(reachable(city(20, share)) for _ in range(150))
+    print(f"{share:.0%} buildings: {'#' * (hits // 4)} {hits / 150:.0%} have a way")
+[[/run]]
+
+Something remarkable happens: with 10 percent, there's nearly always a way, and from 50 percent on practically never. In between it tips over, and the larger the city, the more *suddenly*: in huge cities, just below 41 percent. Physicists call this a **phase transition**, as when water freezes. The same mathematics describes forest fires, epidemics, and water seeping through coffee grounds (*percolation*).
+
+For your tests this means: cities near the tipping point are the most interesting ones. Below it everything's easy, and above it there's nothing to find.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | How many turns?]]
+Write `turns(route)`: how often does a car have to change its direction on a route such as `["east", "east", "south"]`? It starts facing east. Turning round counts as 2.
+[[start]]
+ORDER = ["north", "east", "south", "west"]
+
+def turns(route):
+    return 0
+[[tests]]
+turns(["east", "east", "south"]) == 1
+turns(["south", "south", "east"]) == 2
+turns(["west"]) == 2
+turns([]) == 0
+turns(["north", "west", "south", "east"]) == 4
+[[sol]]
+ORDER = ["north", "east", "south", "west"]
+
+def turns(route):
+    facing = 1
+    count = 0
+    for direction in route:
+        new = ORDER.index(direction)
+        difference = (new - facing) % 4
+        count += min(difference, 4 - difference)
+        facing = new
+    return count
+---
+Directions lie in a circle, so `% 4`. A difference of 3 to the right is the same as 1 to the left: that's what the `min` is for.
+[[/try]]
+[[/deep]]
+=== improve-the-car
+[[deep Watch the wave]]
+[[run How the search spreads]]
+from collections import deque
+
+city = ["S...#....", ".##.#.##.", ".#..#.#..", ".#.##.#.#", "...#....G"]
+
+def distances(city):
+    start = (0, 0)
+    far = {start: 0}
+    queue = deque([start])
+    while queue:
+        r, c = queue.popleft()
+        for y, x in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= y < len(city) and 0 <= x < len(city[0]) and city[y][x] != "#" and (y, x) not in far:
+                far[y, x] = far[r, c] + 1
+                queue.append((y, x))
+    return far
+
+far = distances(city)
+for r, row in enumerate(city):
+    print(" ".join(f"{far[r, c]:>2}" if (r, c) in far else " ?" if sign != "#" else "##" for c, sign in enumerate(row)))
+[[/run]]
+
+Each number says how many steps away the square is from the start. Going back from the goal, you simply always go to a neighbour whose number is smaller by 1. Here the right half shows question marks: it can't be reached at all. So the search also answers the question "is there a way?".
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The nearest charging station]]
+A city has several charging stations `E`. Write `nearest(city)`: the smallest number of steps from `S` to any of them, or None.
+[[start]]
+def nearest(city):
+    return None
+[[tests]]
+nearest(["S..E", "....", "E..."]) == 2
+nearest(["S#E", "...", "E#."]) == 2
+nearest(["S#E"]) == None
+nearest(["E..", ".#.", "..S"]) == 4
+[[sol]]
+from collections import deque
+
+def nearest(city):
+    start = next((r, c) for r, row in enumerate(city) for c, sign in enumerate(row) if sign == "S")
+    queue, seen = deque([(start, 0)]), {start}
+    while queue:
+        (r, c), steps = queue.popleft()
+        if city[r][c] == "E":
+            return steps
+        for y, x in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= y < len(city) and 0 <= x < len(city[0]) and city[y][x] != "#" and (y, x) not in seen:
+                seen.add((y, x))
+                queue.append(((y, x), steps + 1))
+    return None
+---
+You don't need a search for each station. The wave spreads evenly, so the *first* one it hits is the nearest. If you want to know this for *every* square of the city, start the wave at all the stations at once.
+[[/try]]
+[[/deep]]
+=== with-a-nose | Search with a nose | A*, the algorithm in games and navigation systems | 0 | search | after:improve-the-car
+Breadth-first search finds the shortest way, but it's a bit stupid: it searches just as eagerly in the wrong direction as in the right one. If you're in Ljubljana and want to go to the sea, you don't look for streets to Hungary. In this lesson the search gets a nose for the direction.
+
+[[goals: Use an estimate to guide a search | Explain why the result is still the shortest way | Compare the work of two methods]]
+
+## An estimate
+For each square, we can say at once how far it is to the goal *at least*: as if there were no buildings. In a grid that's the number of rows plus the number of columns in between. This is called the **Manhattan distance**, after the streets of New York.
+
+Now judge each square by a sum:
+
+**steps so far + estimated rest**
+
+and always go on with the square where this sum is smallest. Peter Hart, Nils Nilsson and Bertram Raphael invented this in 1968 for Shakey, the first robot that could plan its actions. They called it **A\***, "A star".
+
+[[run Who looks at fewer squares?]]
+import heapq
+
+city = ["....................", "....................", "....................", "......########......",
+        ".S...........#....G.", ".............#......", "......########......", "....................", "....................", "...................."]
+
+def find(sign):
+    return next((r, c) for r, row in enumerate(city) for c, s in enumerate(row) if s == sign)
+
+def search(nose):
+    start, goal = find("S"), find("G")
+    def rest(square):
+        return abs(square[0] - goal[0]) + abs(square[1] - goal[1]) if nose else 0
+    steps, came_from = {start: 0}, {}
+    queue, looked_at = [(rest(start), start)], set()
+    while queue:
+        _, here = heapq.heappop(queue)
+        if here in looked_at:
+            continue
+        looked_at.add(here)
+        if here == goal:
+            break
+        r, c = here
+        for new in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= new[0] < len(city) and 0 <= new[1] < len(city[0]) and city[new[0]][new[1]] != "#" and steps[here] + 1 < steps.get(new, 9999):
+                steps[new] = steps[here] + 1
+                came_from[new] = here
+                heapq.heappush(queue, (steps[new] + rest(new), new))
+    way, here = {goal}, goal
+    while here in came_from:
+        here = came_from[here]
+        way.add(here)
+    for r, row in enumerate(city):
+        print("".join(s if s in "SG#" else "o" if (r, c) in way else "~" if (r, c) in looked_at else "." for c, s in enumerate(row)))
+    print(steps[goal], "steps,", len(looked_at), "squares looked at\n")
+
+search(nose=False)
+search(nose=True)
+[[/run]]
+
+`~` marks the squares that were looked at, `o` the way. Both find a way of the same length, but the one with a nose leaves large parts of the map untouched. (`heapq` is a queue from which the *smallest* always comes out first.)
+
+[[check: What happens if the estimate is always 0? || It finds nothing | *It's breadth-first search again | It gets faster || The nose is switched off: exactly the first call above.]]
+
+## Why is it still the shortest way?
+Because the estimate never **exaggerates**. It says "at least", and the real way can only be longer. Suppose the search reached the goal by a detour of 30 steps, although there's a way with 25. Then somewhere a square of the better way would still be waiting in the queue, with the sum of steps so far + estimate ≤ 25. It would have come before the 30. So it can't happen.
+
+If the estimate exaggerates, the search becomes faster, but the way is sometimes not the best. Many games do this on purpose: nobody notices if a monster takes two steps too many, but everybody notices if the game stutters.
+
+[[deep How does a navigation system find a way across Europe in a fraction of a second?]]
+Europe has over 100 million crossings. Even A* would be too slow there. The trick: work in advance. At night, large computers work out *shortcuts*: "from this motorway junction to that one it's 83 minutes, and the villages in between don't matter". When you ask, the search only goes from your street up to the large roads, over the shortcuts, and down again at the goal. This is called *contraction hierarchies*. It looks at a few hundred crossings instead of millions, and the result is still provably the best.
+
+And traffic jams? The phones of all the other drivers report how fast they're moving. So the map isn't made of distances, but of minutes, and these change all the time.
+[[/deep]]
+
+## Exercises
+[[try Core | Choose the estimate]]
+The car may now also drive diagonally (one step for a diagonal move). Write `estimate(a, b)` for two squares (row, column): the smallest number of steps if nothing's in the way. It must never exaggerate, and should be as large as possible.
+[[start]]
+def estimate(a, b):
+    return 0
+[[tests]]
+estimate((0, 0), (3, 3)) == 3
+estimate((0, 0), (0, 5)) == 5
+estimate((2, 7), (4, 1)) == 6
+estimate((1, 1), (1, 1)) == 0
+[[sol]]
+def estimate(a, b):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+---
+A diagonal step moves you forwards in both directions at once. So only the larger of the two distances counts. The Manhattan distance (the sum) would exaggerate here: for (3, 3) it says 6, but 3 steps are enough. It's the king's distance in chess.
+[[/try]]
+
+[[ex Core]]In a city with motorways (100 km/h) and streets (50 km/h), you're looking for the *fastest* way. Which estimate for the remaining time is allowed, if only the distance as the crow flies is known?[[sol]]Distance as the crow flies divided by 100 km/h, so by the *highest* speed there is. Nobody can be faster. If you divided by 50, you'd exaggerate the time for ways on the motorway, and the search might overlook a detour over the motorway that's faster.[[/ex]]
+
+[[sum: Steps so far plus an estimate of the rest decides who's next | If the estimate never exaggerates, the result is the shortest way | The better the estimate, the less has to be searched | Work done in advance makes even continents small]]
+=== learning-car | A car that learns | Nobody tells it the rules | 0 | star | after:with-a-nose
+So far you've told the car what to do: first every turn, then a rule, then a search with a map. Now comes something completely different. You tell it *nothing*. It tries things out, and gets a reward at the goal and a penalty for an accident. After a few hundred attempts it drives like an expert. This is **reinforcement learning**, and it's what my own research is about.
+
+[[goals: Explain learning by reward and penalty | Follow how a table of experience fills up | Name the limits of the method]]
+
+## Experience as a table
+The car keeps a notebook. For each square and each direction, it contains a number: *how good has it turned out to be, to go in this direction from here?* At the beginning, everything's 0. It knows nothing.
+
+After each step, it corrects the number a little:
+
+**new = old + a little · (reward + best value of the next square · 0.95 − old)**
+
+In words: "This step was as good as what it brought immediately, plus what I can expect from there on." The 0.95 makes what's further away count a bit less, so that a shorter way is better than a long one.
+
+[[run Watch it learn]]
+import random
+random.seed(7)
+
+city = ["S...#", ".#...", ".#X#.", "...#G"]                       # X is a hole in the road
+MOVES = {"^": (-1, 0), ">": (0, 1), "v": (1, 0), "<": (0, -1)}
+value = {}                                                        # (square, move) -> experience
+
+def drive(r, c, move):
+    """Where do I end up, what's the reward, is it over?"""
+    nr, nc = r + MOVES[move][0], c + MOVES[move][1]
+    if not (0 <= nr < 4 and 0 <= nc < 5) or city[nr][nc] == "#":
+        return r, c, -1, False                                    # bumped into something: stay
+    if city[nr][nc] == "G":
+        return nr, nc, 100, True
+    if city[nr][nc] == "X":
+        return nr, nc, -100, True
+    return nr, nc, -1, False                                      # every step costs a little
+
+def best(square):
+    return max(MOVES, key=lambda m: value.get((square, m), 0))
+
+for attempt in range(1, 401):
+    r, c, steps, over = 0, 0, 0, False
+    while not over and steps < 100:
+        curious = random.random() < 0.2
+        move = random.choice(list(MOVES)) if curious else best((r, c))
+        nr, nc, reward, over = drive(r, c, move)
+        future = 0 if over else max(value.get(((nr, nc), m), 0) for m in MOVES)
+        old = value.get(((r, c), move), 0)
+        value[(r, c), move] = old + 0.3 * (reward + 0.95 * future - old)
+        r, c, steps = nr, nc, steps + 1
+    if attempt in (1, 5, 20, 100, 400):
+        print(f"attempt {attempt:>3}: {steps:>3} steps,", "goal!" if city[r][c] == "G" else "fell into the hole" if city[r][c] == "X" else "gave up")
+
+print()
+for r in range(4):
+    print(" ".join(city[r][c] if city[r][c] in "#XG" else best((r, c)) for c in range(5)))
+[[/run]]
+
+The arrows at the end show what it would do in each square. Nobody has told it that the hole is dangerous, or where the goal is. It fell in and remembered. In the bottom left corner, some arrows make little sense: it was hardly ever there. Without experience, there's no good advice.
+
+[[check: Why is it *curious* in 20 percent of the cases and does something at random? || So that it doesn't get bored | *Otherwise it would stick to the first way it finds, and never notice that there's a better one | To avoid the hole || Trying out new things or using what you know: this dilemma is called *exploration and exploitation*. You have it, too, with every restaurant visit.]]
+
+## How does the news travel backwards?
+Look at the formula again. In the first successful attempt, only the *last* step before the goal gets a good value. In the next one, the step before it notices: "From here I get to a square that's good." So the value seeps back from the goal to the start, one square per attempt. It's the wave of breadth-first search again, but the other way round, and learned from experience alone instead of from a map.
+
+[[deep When the table gets too large]]
+Our city has 20 squares and 4 directions: 80 numbers. Chess has more positions than there are atoms in the Earth, and a camera image has millions of pixels. No table is large enough for that.
+
+So you replace the table by a *function* that estimates the value and can also judge positions it's never seen: a neural network. In this way, in 2013 a program learned to play Atari games from the screen pixels, and in 2016 AlphaGo beat the best Go player in the world. It had played millions of games against itself.
+[[/deep]]
+
+[[deep Why isn't this already in every car?]]
+Because learning by trial and error needs *errors*. A game can be lost a million times, a car can't. So one learns in a **simulation** first, and that brings the next difficulty: reality is always a little different. Further open questions:
+
+- **The reward**: if you only reward speed, it drives dangerously. If you punish every risk, it stays in the garage. Saying exactly what you want is as hard as ever.
+- **The others**: in our city, nothing moves. In traffic there are people who react to you, and who sometimes do crazy things.
+- **Explaining**: why did it brake? With a table you can look it up. With a neural network of millions of numbers, hardly.
+
+Just these questions are what I'm working on in the <a href="/LANCER/">LANCER</a> project: cars that learn in dense traffic, in the middle of others.
+[[/deep]]
+
+## Exercises
+[[try Core | One step of learning]]
+Write `learn(old, reward, future, speed=0.5, patience=0.9)`, which returns the corrected value: old + speed · (reward + patience · future − old). Then `value_after(n)`: a step always leads directly to the goal (reward 100, future 0), and its value starts at 0. What is it after n repetitions?
+[[start]]
+def learn(old, reward, future, speed=0.5, patience=0.9):
+    return old
+
+def value_after(n):
+    return 0
+[[tests]]
+learn(0, 100, 0) == 50.0
+learn(50, 100, 0) == 75.0
+learn(0, -1, 100) == 44.5
+value_after(0) == 0
+value_after(3) == 87.5
+99 < value_after(10) < 100
+[[sol]]
+def learn(old, reward, future, speed=0.5, patience=0.9):
+    return old + speed * (reward + patience * future - old)
+
+def value_after(n):
+    value = 0
+    for _ in range(n):
+        value = learn(value, 100, 0)
+    return value
+---
+Each time, the distance to the truth is halved. With `speed=1` it would be right immediately, but then it'd also believe every chance event. In an uncertain world, it's wiser to change your opinion only a little at a time.
+[[/try]]
+
+[[ex Core]]A cleaning robot gets one point for every piece of dirt that it sucks up. After a week of learning, it empties its bag onto the floor again and again. What went wrong, and how would you change the reward?[[sol]]Nothing went wrong in the learning: it found the best strategy for *this* reward. The reward was wrong. Better: points for a clean floor (at the end of the day, say), and a deduction for emptying the bag anywhere but the bin. This is called *reward hacking*. In a real experiment in 2016, a simulated boat drove in circles to collect bonus points again and again, instead of finishing the race.[[/ex]]
+
+[[read: Richard Sutton, Andrew Barto: <b>Reinforcement Learning: An Introduction</b>, the standard work, free online]]
+
+[[sum: Nobody says what's right. There's only reward and penalty | The table remembers how good each move turned out to be | The value seeps back from the goal, step by step | Be curious now and then, or you'll never find anything better | You get what you reward, and not what you mean]]
+=== present-the-car
+[[deep Traffic jams out of nothing]]
+In your city there's only one car. What happens with many? In 1992, the physicists Kai Nagel and Michael Schreckenberg described traffic with four rules for each car: accelerate if possible; don't drive faster than the gap in front of you allows; dawdle now and then by chance; drive.
+
+[[run A ring road from above]]
+import random
+random.seed(3)
+
+length, limit = 70, 5
+cars = {i: 0 for i in range(0, length, 4)}              # position -> speed
+for moment in range(22):
+    print("".join(str(cars[i]) if i in cars else "." for i in range(length)))
+    new = {}
+    for i, speed in cars.items():
+        gap = next(d for d in range(1, length + 1) if (i + d) % length in cars) - 1
+        speed = min(speed + 1, limit, gap)
+        if speed > 0 and random.random() < 0.3:
+            speed -= 1                                  # somebody dawdles
+        new[(i + speed) % length] = speed
+    cars = new
+[[/run]]
+
+Each row is a moment, and the digit is a car's speed. Look for groups of 0s: that's a jam. Nobody has had an accident, and no lane is blocked. One dawdles, the next one has to brake, the one behind him more strongly. And look: the jam moves *backwards*, against the direction of travel. Real jams do just that, at about 15 km/h, all over the world.
+
+Change the 4 in `range(0, length, 4)` to 10: with few cars, all jams dissolve. There's the tipping point again. And a few learning cars that keep their distance smoothly could prevent many jams for everybody.
+[[/deep]]
+
+[[deep How do you show something like this?]]
+Three minutes, for somebody who can't program. Proven order:
+
+1. **The problem**, in one sentence: "A car should find its way in a city it doesn't know."
+2. **Show it at once**: let it drive, before you explain anything.
+3. **One idea**, and not ten: "It pours water on the map, and looks at where the water came from."
+4. **A failure**: "With the first rule it drove in circles here." That makes people believe the rest.
+5. **What's next**, and a question back.
+
+Don't show code unless somebody asks. And test your demonstration beforehand on the computer on which you'll show it.
+[[/deep]]

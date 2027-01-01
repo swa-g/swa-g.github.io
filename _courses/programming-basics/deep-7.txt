@@ -1,0 +1,683 @@
+=== lists
+[[deep What a list is in memory]]
+A list is a row of boxes lying side by side, and in each box there isn't the value itself, but a *reference*: "the value is over there". That explains nearly everything about lists:
+
+- `a[i]` is always equally fast, whether i is 3 or 3 million: the address can be calculated.
+- A list may contain different types, since all references are equally large.
+- `append` is fast, because Python keeps some boxes free in reserve.
+- `insert(0, x)` is slow, because all the others have to move up by one.
+
+[[run Front or back?]]
+import time
+
+for where in ("at the end", "at the front"):
+    numbers = []
+    start = time.perf_counter()
+    for i in range(30_000):
+        if where == "at the end":
+            numbers.append(i)
+        else:
+            numbers.insert(0, i)
+    print(f"{where:<13} {(time.perf_counter() - start) * 1000:7.1f} ms")
+[[/run]]
+[[/deep]]
+
+[[deep Slices, completely]]
+`a[start:end:step]` takes a part. All three can be left out, and negative numbers count from the back:
+
+[[run Cut it up]]
+a = [10, 20, 30, 40, 50, 60]
+print(a[1:4], a[:2], a[-2:])
+print(a[::2], a[1::2], a[::-1])
+print(a[4:100], a[9:])
+a[1:3] = ["x"]
+print(a)
+[[/run]]
+
+As with `range`, the start is included and the end isn't. So `a[:k]` and `a[k:]` always make up the whole list together. And a slice outside the borders isn't an error, but is simply shorter.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Turn the wheel]]
+Write `rotate(items, k)`, which returns a *new* list, moved to the left by k places: `rotate([1, 2, 3, 4, 5], 2)` is `[3, 4, 5, 1, 2]`. k may also be negative or larger than the list, and the list may be empty.
+[[start]]
+def rotate(items, k):
+    return items
+[[tests]]
+rotate([1, 2, 3, 4, 5], 2) == [3, 4, 5, 1, 2]
+rotate([1, 2, 3, 4, 5], -1) == [5, 1, 2, 3, 4]
+rotate([1, 2, 3], 7) == [2, 3, 1]
+rotate([], 3) == []
+[[sol]]
+def rotate(items, k):
+    if not items:
+        return []
+    k = k % len(items)
+    return items[k:] + items[:k]
+---
+`% len(items)` brings every k into the right range, including negative ones: that's the clock from Chapter 2. An empty list needs its own line, since you can't divide by 0.
+[[/try]]
+[[/deep]]
+=== looping-over-lists
+[[deep Two pointers]]
+Many tasks with a *sorted* list can be solved elegantly with two positions that move towards each other. "Are there two numbers with the sum 50?"
+
+[[run From both ends]]
+numbers = [3, 8, 14, 21, 27, 36, 45]
+left, right = 0, len(numbers) - 1
+while left < right:
+    total = numbers[left] + numbers[right]
+    print(numbers[left], "+", numbers[right], "=", total)
+    if total == 50:
+        print("found")
+        break
+    if total < 50:
+        left += 1
+    else:
+        right -= 1
+[[/run]]
+
+Why doesn't it overlook anything? If the sum is too small, the left number can't fit with *any* of the others: even with the largest one it's too small. So it may be crossed out. In this way, one number is dropped in each step, and after at most n steps it's finished, instead of n²/2 pairs.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The longest streak]]
+Write `streak(days)`: the largest number of `True`s in a row. That's how habit trackers and language apps count.
+[[start]]
+def streak(days):
+    return 0
+[[tests]]
+streak([True, True, False, True, True, True, False]) == 3
+streak([False, False]) == 0
+streak([True] * 5) == 5
+streak([]) == 0
+[[sol]]
+def streak(days):
+    best = current = 0
+    for done in days:
+        if done:
+            current += 1
+            best = max(best, current)
+        else:
+            current = 0
+    return best
+---
+Two variables: the current run and the best one so far. If you only updated `best` at the end of a run, you'd miss a run that lasts to the end of the list.
+[[/try]]
+
+[[try Challenge | The best time to buy and sell]]
+`prices` are the prices of a share on consecutive days. Write `best_profit(prices)`: you may buy once and sell once later. What's the largest profit? 0 if there's none. Go through only once.
+[[start]]
+def best_profit(prices):
+    return 0
+[[tests]]
+best_profit([7, 1, 5, 3, 6, 4]) == 5
+best_profit([7, 6, 4, 3]) == 0
+best_profit([2, 9, 1, 5]) == 7
+best_profit([]) == 0
+[[sol]]
+def best_profit(prices):
+    best = 0
+    lowest = None
+    for price in prices:
+        if lowest is None or price < lowest:
+            lowest = price
+        best = max(best, price - lowest)
+    return best
+---
+For each day, ask: "If I sold today, when should I have bought?" On the cheapest day so far. So it's enough to remember the lowest price. Trying out all pairs would take n² steps. (And in real life you only know it afterwards.)
+[[/try]]
+[[/deep]]
+=== changing-and-copying
+[[deep == or is?]]
+`==` asks: "Is the content the same?" `is` asks: "Is it the very same thing?" Twins are `==`, but not `is`.
+
+[[run Twins]]
+a = [1, 2]
+b = [1, 2]
+c = a
+print(a == b, a is b, a is c)
+c.append(3)
+print(a == b, a, b)
+[[/run]]
+
+Use `is` practically only for `None`: `if x is None`. For all others, `==` is right. With small numbers and short texts, `is` is sometimes true by chance, because Python saves memory and reuses them. Don't rely on it.
+[[/deep]]
+
+[[deep Who may be changed?]]
+| Can be changed (*mutable*) | Can't be changed (*immutable*)
+| list, dictionary, set | int, float, bool, str, tuple
+
+If something can't be changed, sharing it is harmless. So with texts and numbers you never need to think about copies. `text.upper()` doesn't change the text, but makes a new one. That's why `text.upper()` alone in a line has no effect: you need `text = text.upper()`. With lists it's just the other way round: `numbers.sort()` changes the list and returns `None`, and `numbers = numbers.sort()` throws everything away.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]What's printed? `a = [1, 2]; b = [a, a]; b[0].append(3); print(b); b[1] = [9]; print(a, b)`[[sol]]First `[[1, 2, 3], [1, 2, 3]]`: both places in b refer to the same list. Then `[1, 2, 3] [[1, 2, 3], [9]]`: `b[1] = …` ties the second *place* to a new list, and a isn't affected. Changing a thing and tying a label to another thing are two different things.[[/ex]]
+[[/deep]]
+=== strings
+[[deep Searching for patterns]]
+"Find all the phone numbers in this text." With `find` and `split`, that's laborious. For this there's a small language of its own, **regular expressions**:
+
+[[run Find all that look like this]]
+import re
+
+text = "Call Ana at 031 555 123 or Bor at 040-222-987. Meeting on 12.5.2027 or 3.11.2027."
+print(re.findall(r"\d{3}[ -]\d{3}[ -]\d{3}", text))
+print(re.findall(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", text))
+print(re.sub(r"\d", "*", text))
+[[/run]]
+
+`\d` is any digit, `{3}` means exactly three times, `[ -]` a space or a hyphen, `+` at least one. The course *Python Fundamentals* has a lesson on them. Use them for patterns, but not for everything: for "does it start with http", `startswith` is clearer.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Anagrams]]
+Two texts are anagrams if they consist of the same letters: "Dormitory" and "Dirty room". Write `anagram(a, b)`. Capital letters, spaces and punctuation don't count.
+[[start]]
+def anagram(a, b):
+    return False
+[[tests]]
+anagram("Dormitory", "Dirty room") == True
+anagram("The eyes", "They see") == True
+anagram("abc", "abb") == False
+anagram("aab", "abb") == False
+[[sol]]
+def letters(text):
+    return sorted(c for c in text.lower() if c.isalpha())
+
+def anagram(a, b):
+    return letters(a) == letters(b)
+---
+Bring both into the same *normal form*, and then compare. Sorted letters are equal exactly if the same letters occur equally often. This trick also finds duplicates in address lists.
+[[/try]]
+
+[[try Challenge | Shorten]]
+Write `pack(text)`, which replaces runs of the same character by number and character ("aaab" → "3ab"; a single character gets no number), and `unpack(text)` for the way back. The texts contain no digits.
+[[start]]
+def pack(text):
+    return text
+
+def unpack(text):
+    return text
+[[tests]]
+pack("aaab") == "3ab"
+pack("WWWWWWWWWWWWBB") == "12W2B"
+pack("") == ""
+unpack("12W2B") == "WWWWWWWWWWWWBB"
+unpack("3ab") == "aaab"
+all(unpack(pack(t)) == t for t in ("", "a", "abc", "aabbbcc", "z" * 105)) == True
+[[sol]]
+def pack(text):
+    result = ""
+    i = 0
+    while i < len(text):
+        j = i
+        while j < len(text) and text[j] == text[i]:
+            j += 1
+        n = j - i
+        result += (str(n) if n > 1 else "") + text[i]
+        i = j
+    return result
+
+def unpack(text):
+    result = ""
+    number = ""
+    for c in text:
+        if c.isdigit():
+            number += c
+        else:
+            result += c * int(number or "1")
+            number = ""
+    return result
+---
+The most important test is the last one: there and back gives the original. In `unpack`, the digits are collected until the character comes. `number or "1"` takes the 1 if there was no number.
+[[/try]]
+[[/deep]]
+=== crack-the-code | Crack the secret code | How a pattern gives the secret away | 0 | search | after:strings
+Julius Caesar moved each letter by three places. In the last lesson you built this cipher yourself. Now change sides: you've intercepted a secret message, and don't know the key. With lists and a bit of counting, it's cracked in a fraction of a second.
+
+[[goals: Break a cipher by trying out and by counting | Explain why frequencies give a text away | Say what makes a cipher really secure]]
+
+## Attack 1: try out everything
+There are only 25 possible shifts. So print them all, and a person can see the right one:
+
+[[run 25 attempts]]
+def shift(text, k):
+    result = ""
+    for c in text:
+        if c.isalpha():
+            result += chr((ord(c.lower()) - 97 + k) % 26 + 97)
+        else:
+            result += c
+    return result
+
+secret = "qeb hbv fp rkabo qeb pqlkb"
+for k in range(1, 26):
+    print(f"{k:>2} {shift(secret, k)}")
+[[/run]]
+
+(`ord` gives the number of a character, `chr` the character for a number, and `% 26` closes the circle.) You see it immediately. But could the computer see it by itself, without understanding English?
+
+## Attack 2: count
+In every language, some letters are more frequent than others. In English texts E is at the top with about 12.7 percent, followed by T and A, and Z is hardly ever there. A shift moves the letters, but not the *pattern*:
+
+[[run The fingerprint of a language]]
+def shift(text, k):
+    return "".join(chr((ord(c) - 97 + k) % 26 + 97) if c.isalpha() else c for c in text.lower())
+
+text = ("the sea is everything it covers most of the globe its breath is pure and healthy it is an immense desert "
+        "where man is never lonely for he feels life stirring on all sides")
+
+def chart(text):
+    for letter in "abcdefghijklmnopqrstuvwxyz":
+        n = text.count(letter)
+        if n:
+            print(letter, "#" * n)
+
+chart(text)
+print("-- shifted by 3 --")
+chart(shift(text, 3))
+[[/run]]
+
+The same mountains, just moved by three. So: try every shift, and take the one whose frequencies fit English best. As a measure, we add up how typical each letter is:
+
+[[run Cracked without a human]]
+COMMON = {"e": 12.7, "t": 9.1, "a": 8.2, "o": 7.5, "i": 7.0, "n": 6.7, "s": 6.3, "h": 6.1, "r": 6.0, "d": 4.3, "l": 4.0, "u": 2.8,
+          "c": 2.8, "m": 2.4, "w": 2.4, "f": 2.2, "g": 2.0, "y": 2.0, "p": 1.9, "b": 1.5, "v": 1.0, "k": 0.8}
+
+def shift(text, k):
+    return "".join(chr((ord(c) - 97 + k) % 26 + 97) if c.isalpha() else c for c in text.lower())
+
+def score(text):
+    return sum(COMMON.get(c, 0) for c in text)
+
+def crack(secret):
+    return max((shift(secret, k) for k in range(26)), key=score)
+
+print(crack("qeb hbv fp rkabo qeb pqlkb"))
+print(crack("jxu jhuqikhu yi rkhyut kdtuh jxu ebt eqa jhuu"))
+[[/run]]
+
+This idea is over 1,100 years old. Al-Kindi, a scholar in Baghdad, described it around 850 in his *Manuscript on Deciphering Cryptographic Messages*. For nearly a thousand years after that, secret codes were broken with it. In 1587 it cost Mary, Queen of Scots, her head.
+
+[[check: Why does this method fail with the message "zyx"? || Too many letters | *Three letters are far too few for a typical frequency | z isn't in the table || The longer the text, the clearer the pattern. Statistics need data.]]
+
+## A better cipher
+What if each letter is moved by a *different* amount? With the key word SEA (18, 4, 0), the first letter is moved by 18, the second by 4, the third by 0, the fourth by 18 again, and so on. Then an E sometimes becomes W, sometimes I, sometimes E, and the mountains are levelled. This *Vigenère cipher* was regarded as unbreakable for 300 years.
+
+[[run Vigenère]]
+def vigenere(text, key, sign=1):
+    result = ""
+    i = 0
+    for c in text.lower():
+        if c.isalpha():
+            k = ord(key[i % len(key)]) - 97
+            result += chr((ord(c) - 97 + sign * k) % 26 + 97)
+            i += 1
+        else:
+            result += c
+    return result
+
+secret = vigenere("meet me at the old harbour at ten", "sea")
+print(secret)
+print(vigenere(secret, "sea", -1))
+[[/run]]
+
+And its weakness? The key *repeats*. If you guess that it has length 3, take every third letter: they've all been moved by the same amount, so it's a simple Caesar again! In 1854, Charles Babbage (the man with the cogwheel computer) found this out.
+
+[[deep Really unbreakable]]
+What if the key is as long as the message, completely random, and is never used a second time? Then *every* text of this length could be the right one, and there's nothing left to count. This is called a **one-time pad**, and Claude Shannon proved in 1949 that it's perfectly secure. The "red telephone" between Washington and Moscow worked with it.
+
+The catch: the key has to be exchanged secretly beforehand, and it's as long as everything you ever want to say. So for daily life there are methods such as **AES**: a key of only 256 bits, and the letters are mixed so thoroughly that nobody knows a better attack than trying out. With 2²⁵⁶ possibilities, that will take a while: it's a number with 78 digits.
+
+And one more rule by Auguste Kerckhoffs, from 1883: a method must remain secure even if everybody knows how it works. Only the *key* may be secret. So never trust anybody who says: "Our encryption is secure because we don't tell anyone how it works."
+[[/deep]]
+
+## Exercises
+[[try Core | Find the shift]]
+Write `find_shift(secret)`, which assumes that the most frequent letter stands for E, and returns by how much the text was shifted to the right (0 to 25).
+[[start]]
+def find_shift(secret):
+    return 0
+[[tests]]
+find_shift("wkh vhd lv hyhubwklqj") == 3
+find_shift("we were here") == 0
+find_shift("dl dlyl olyl") == 7
+[[sol]]
+def find_shift(secret):
+    best = max("abcdefghijklmnopqrstuvwxyz", key=secret.count)
+    return (ord(best) - ord("e")) % 26
+---
+`secret.count` without brackets hands over the function: "compare the letters by how often they occur in secret". With short texts, this simple rule is often wrong. Comparing *all* the letters, as in `score`, is more reliable.
+[[/try]]
+
+[[try Challenge | Crack Vigenère]]
+The key length 3 is known. Write `crack3(secret)` for a text in small letters *without* spaces: split it into three rows (every third letter), find the shift of each, and return the key as a word. The helper `best_shift` is ready.
+[[start]]
+COMMON = dict(zip("etaoinshrdlucmwfgypbvk", (12.7, 9.1, 8.2, 7.5, 7, 6.7, 6.3, 6.1, 6, 4.3, 4, 2.8, 2.8, 2.4, 2.4, 2.2, 2, 2, 1.9, 1.5, 1, .8)))
+
+def best_shift(text):
+    """By how much was this Caesar text shifted?"""
+    def score(k):
+        return sum(COMMON.get(chr((ord(c) - 97 - k) % 26 + 97), 0) for c in text)
+    return max(range(26), key=score)
+
+def crack3(secret):
+    return "aaa"
+
+def lock(text, key):
+    return "".join(chr((ord(c) + ord(key[i % len(key)]) - 194) % 26 + 97) for i, c in enumerate(text))
+PLAIN = "theseaiseverythingitcoversmostoftheglobeitsbreathispureandhealthyitisanimmensedesertwheremanisneverlonelyforhefeelslifestirringonallsides"
+[[tests]]
+crack3(lock(PLAIN, "sea")) == "sea"
+crack3(lock(PLAIN, "fox")) == "fox"
+crack3(PLAIN) == "aaa"
+[[sol]]
+COMMON = dict(zip("etaoinshrdlucmwfgypbvk", (12.7, 9.1, 8.2, 7.5, 7, 6.7, 6.3, 6.1, 6, 4.3, 4, 2.8, 2.8, 2.4, 2.4, 2.2, 2, 2, 1.9, 1.5, 1, .8)))
+
+def best_shift(text):
+    """By how much was this Caesar text shifted?"""
+    def score(k):
+        return sum(COMMON.get(chr((ord(c) - 97 - k) % 26 + 97), 0) for c in text)
+    return max(range(26), key=score)
+
+def crack3(secret):
+    return "".join(chr(97 + best_shift(secret[i::3])) for i in range(3))
+
+def lock(text, key):
+    return "".join(chr((ord(c) + ord(key[i % len(key)]) - 194) % 26 + 97) for i, c in enumerate(text))
+PLAIN = "theseaiseverythingitcoversmostoftheglobeitsbreathispureandhealthyitisanimmensedesertwheremanisneverlonelyforhefeelslifestirringonallsides"
+---
+`secret[i::3]` takes every third letter from position i on. A difficult problem has become three easy ones. That's the whole secret of cryptanalysis: find the place where something repeats.
+[[/try]]
+
+[[read: Simon Singh: <b>The Code Book</b>, from Mary Stuart to quantum cryptography]]
+
+[[sum: A cipher with few keys is broken by trying out | Frequencies betray every cipher that always replaces a letter in the same way | Repetition is the weak point | The key must be secret, and not the method]]
+=== grids
+[[deep A grid as a single list]]
+Instead of a list of lists, you can put all the rows one after the other into *one* list. The square in row r and column c then has the index `r * columns + c`. And back: `r = i // columns` and `c = i % columns`.
+
+This is exactly how images lie in your computer's memory, since memory knows only one long row of boxes. NumPy does it like this, too, and that's one of the reasons why it's so fast.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Turn the picture]]
+Write `turn(grid)`, which turns a grid (a list of texts) by 90 degrees to the right.
+[[start]]
+def turn(grid):
+    return grid
+[[tests]]
+turn(["ab", "cd"]) == ["ca", "db"]
+turn(["abc", "def"]) == ["da", "eb", "fc"]
+turn(["x"]) == ["x"]
+turn(turn(turn(turn(["abc", "def"])))) == ["abc", "def"]
+[[sol]]
+def turn(grid):
+    rows = len(grid)
+    result = []
+    for c in range(len(grid[0])):
+        line = ""
+        for r in range(rows - 1, -1, -1):
+            line += grid[r][c]
+        result.append(line)
+    return result
+---
+The first column, read from bottom to top, becomes the first row. In one line: `["".join(column) for column in zip(*grid[::-1])]`. And the best test: turning four times gives the original.
+[[/try]]
+[[/deep]]
+=== picture-lab | The picture laboratory | Brighten, blur, and find edges | 0 | screen | after:grids
+A black-and-white photo is a grid of numbers: 0 is black, 9 is white here (in reality it's 0 to 255). So whoever can work with grids can edit pictures. In this lesson you build the filters that are in every photo app.
+
+[[goals: Change each pixel by a rule | Calculate each pixel from its neighbours | Fill a connected area]]
+
+## One pixel at a time
+[[run Negative, brighter, more contrast]]
+PICTURE = ["0001111000", "0015555100", "0157777510", "0157997510", "0157777510", "0015555100", "0001111000"]
+SHADES = " .:-=+*#%@"
+
+def show(grid, title):
+    print(title)
+    for row in grid:
+        print("  ", "".join(SHADES[v] * 2 for v in row))
+
+def each(grid, rule):
+    return [[min(max(rule(v), 0), 9) for v in row] for row in grid]
+
+picture = [[int(c) for c in row] for row in PICTURE]
+show(picture, "original")
+show(each(picture, lambda v: 9 - v), "negative")
+show(each(picture, lambda v: v + 2), "brighter")
+show(each(picture, lambda v: 9 if v >= 5 else 0), "only black and white")
+[[/run]]
+
+`each` does the walking through, and the `rule` says what happens (you remember functions that take functions). The `min(max(…))` keeps the values between 0 and 9: whatever gets brighter than white stays white.
+
+## Look at the neighbours
+To blur a picture, each pixel becomes the **average** of itself and its eight neighbours:
+
+[[run Blur and find edges]]
+SHADES = " .:-=+*#%@"
+
+def show(grid, title):
+    print(title)
+    for row in grid:
+        print("  ", "".join(SHADES[v] * 2 for v in row))
+
+def around(grid, r, c):
+    values = []
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            if 0 <= r + dr < len(grid) and 0 <= c + dc < len(grid[0]):
+                values.append(grid[r + dr][c + dc])
+    return values
+
+def blur(grid):
+    return [[round(sum(around(grid, r, c)) / len(around(grid, r, c))) for c in range(len(grid[0]))] for r in range(len(grid))]
+
+def edges(grid):
+    return [[max(around(grid, r, c)) - min(around(grid, r, c)) for c in range(len(grid[0]))] for r in range(len(grid))]
+
+house = [[9 if (r >= 4 and 2 <= c <= 11) or (r < 4 and abs(c - 6.5) <= r + 1) else 0 for c in range(14)] for r in range(9)]
+show(house, "a house")
+show(blur(house), "blurred")
+show(edges(house), "only its edges")
+[[/run]]
+
+Three points to note:
+
+1. **Write into a new picture.** If you changed the original while walking through, the next pixel would already calculate with blurred neighbours. That's the same mistake as in the Game of Life.
+2. **The edge**: in the corner there are only four values. So divide by how many there really are.
+3. **An edge** is where brightness changes suddenly: the difference between the lightest and the darkest neighbour.
+
+[[check: What does blurring do to a completely even, grey area? || It gets darker | *Nothing at all | It gets lighter || The average of equal values is the value itself. Only where something changes does blurring have an effect. And edges finds 0 there.]]
+
+Finding edges is the first step of nearly every program that recognises something in pictures. In a neural network for images, the first layer learns precisely such filters by itself, and the following ones combine them into corners, circles, eyes, faces.
+
+## Pour in some paint
+The bucket in a painting program fills a *connected* area. Start at a square, colour it, and go on to all the neighbours of the same kind:
+
+[[run The bucket]]
+picture = ["..........", ".####..##.", ".#..#.#..#", ".#..###..#", ".####..##.", ".........."]
+
+def fill(picture, r, c, colour):
+    grid = [list(row) for row in picture]
+    old = grid[r][c]
+    to_do = [(r, c)]
+    while to_do and old != colour:
+        r, c = to_do.pop()
+        if 0 <= r < len(grid) and 0 <= c < len(grid[0]) and grid[r][c] == old:
+            grid[r][c] = colour
+            to_do += [(r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)]
+    return ["".join(row) for row in grid]
+
+for row in fill(picture, 2, 2, "o"):
+    print(row)
+print()
+for row in fill(picture, 0, 0, "~"):
+    print(row)
+[[/run]]
+
+The list `to_do` contains what's still to be looked at. It's almost the same program with which the car will find its way in the final project. And `old != colour` prevents an endless loop, if you pour white paint onto white.
+
+[[deep How does a phone make the background blurry?]]
+In "portrait mode", first a neural network decides for each pixel whether it belongs to the person (that's called *segmentation*). Then the background is blurred with a large version of our `blur`, and the person is put back sharply on top. At the edges, you can sometimes see that it's calculated: in the hair.
+
+And sharpening? That's done with a surprising trick: blur the picture, and see what was lost (original − blurred). Those are just the fine details. Then add them once more to the original.
+[[/deep]]
+
+## Exercises
+[[try Core | Count the islands]]
+Write `islands(city)`: how many connected areas of `#` are there? (Connected means up, down, left or right.)
+[[start]]
+def islands(city):
+    return 0
+[[tests]]
+islands(["#.#", "#..", "..#"]) == 3
+islands(["###", "#.#", "###"]) == 1
+islands(["...", "..."]) == 0
+islands(["#.", ".#"]) == 2
+[[sol]]
+def islands(city):
+    seen = set()
+    count = 0
+    for r in range(len(city)):
+        for c in range(len(city[0])):
+            if city[r][c] != "#" or (r, c) in seen:
+                continue
+            count += 1
+            to_do = [(r, c)]
+            while to_do:
+                y, x = to_do.pop()
+                if 0 <= y < len(city) and 0 <= x < len(city[0]) and city[y][x] == "#" and (y, x) not in seen:
+                    seen.add((y, x))
+                    to_do += [(y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)]
+    return count
+---
+Every time you come across land that hasn't been seen yet, it's a new island, and the bucket marks all of it at once. Doctors count cells under the microscope like this, and astronomers count stars.
+[[/try]]
+
+[[try Core | Half the size]]
+Write `half(grid)`: every 2 × 2 block of numbers becomes one pixel, the rounded average. Width and height are even.
+[[start]]
+def half(grid):
+    return grid
+[[tests]]
+half([[1, 3], [5, 7]]) == [[4]]
+half([[0, 0, 9, 9], [0, 0, 9, 9]]) == [[0, 9]]
+half([[2, 2], [2, 2], [8, 8], [8, 8]]) == [[2], [8]]
+[[sol]]
+def half(grid):
+    result = []
+    for r in range(0, len(grid), 2):
+        row = []
+        for c in range(0, len(grid[0]), 2):
+            total = grid[r][c] + grid[r][c + 1] + grid[r + 1][c] + grid[r + 1][c + 1]
+            row.append(round(total / 4))
+        result.append(row)
+    return result
+---
+Steps of two in both directions. That's how preview images are made. If you simply took every second pixel, thin lines would disappear or flicker.
+[[/try]]
+
+[[sum: A picture is a grid, and a filter is a rule for each square | If neighbours are needed, write into a new grid, and think of the edge | Blur is an average, edges are differences | Filling needs a list of squares still to visit]]
+=== dictionaries
+[[deep Dictionaries are everywhere]]
+Once you know them, you see them everywhere. Python itself keeps nearly everything in dictionaries: the global variables, the attributes of an object, the content of a module.
+
+[[run Look behind the curtain]]
+x = 42
+name = "Ana"
+print(globals()["x"], "name" in globals())
+globals()["y"] = 7        # please don't do this in real programs
+print(y)
+[[/run]]
+
+A variable is, strictly speaking, an entry in a dictionary: name → value. This is the label from Chapter 2.
+[[/deep]]
+
+[[deep Group, turn round, merge]]
+Three movements that come up all the time:
+
+[[run Three movements]]
+people = {"Ana": "Koper", "Bor": "Celje", "Cleo": "Koper"}
+
+by_city = {}
+for person, city in people.items():
+    by_city.setdefault(city, []).append(person)      # creates the list if it's missing
+print(by_city)
+
+numbers = {"one": 1, "two": 2}
+print({value: key for key, value in numbers.items()})
+
+defaults = {"colour": "blue", "size": 12}
+mine = {"size": 14}
+print(defaults | mine)                               # the one on the right wins
+[[/run]]
+
+Turning round works only if no value occurs twice. Otherwise, the last one wins without any warning.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Who knows whom?]]
+`friends` is a dictionary from a name to a list of friends. Write `suggestions(friends, me)`: people who are friends of my friends, but not yet my friends, and not me. Sorted by the number of friends in common (most first), then by the alphabet.
+[[start]]
+def suggestions(friends, me):
+    return []
+
+F = {"Ana": ["Bor", "Cleo"], "Bor": ["Ana", "Di", "Eva"], "Cleo": ["Ana", "Di"], "Di": ["Bor", "Cleo"], "Eva": ["Bor"]}
+[[tests]]
+suggestions(F, "Ana") == ["Di", "Eva"]
+suggestions(F, "Eva") == ["Ana", "Di"]
+suggestions(F, "Di") == ["Ana", "Eva"]
+[[sol]]
+def suggestions(friends, me):
+    count = {}
+    for friend in friends[me]:
+        for person in friends[friend]:
+            if person != me and person not in friends[me]:
+                count[person] = count.get(person, 0) + 1
+    return sorted(count, key=lambda p: (-count[p], p))
+
+F = {"Ana": ["Bor", "Cleo"], "Bor": ["Ana", "Di", "Eva"], "Cleo": ["Ana", "Di"], "Di": ["Bor", "Cleo"], "Eva": ["Bor"]}
+---
+"People you may know": the heart of every social network, in eight lines. The pair as a key sorts first by the number (downwards because of the minus) and then by the name.
+[[/try]]
+[[/deep]]
+=== choosing-a-structure
+[[deep The data decides about the program]]
+Linus Torvalds, the inventor of Linux and Git, once wrote: "Bad programmers worry about the code. Good programmers worry about data structures and their relationships."
+
+An example: you want to store a chess game. (a) A grid of 8 × 8 squares with a piece or nothing in each. (b) A dictionary from the square to the piece: only the occupied squares. (c) The list of all moves from the beginning. "What's on e4?" is simple with (a) and (b). "Where are all my knights?" is faster with (b). "Take back the last move" is only possible with (c). Good chess programs keep several at the same time.
+
+First write down the *questions* that your program has to answer often. Then choose the structure that makes these questions easy.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The fastest structure]]
+`visits` is a long list of pairs (person, page). Write `popular(visits)`, which returns the page with the most *different* visitors. In case of a tie, the one that comes first in the alphabet.
+[[start]]
+def popular(visits):
+    return ""
+[[tests]]
+popular([("a", "home"), ("a", "home"), ("a", "home"), ("b", "news"), ("c", "news")]) == "news"
+popular([("a", "x"), ("b", "y")]) == "x"
+popular([("a", "z"), ("b", "z"), ("a", "z"), ("a", "q")]) == "z"
+[[sol]]
+def popular(visits):
+    visitors = {}
+    for person, page in visits:
+        visitors.setdefault(page, set()).add(person)
+    return min(visitors, key=lambda page: (-len(visitors[page]), page))
+---
+A dictionary of sets: for each page, the set of its visitors. The set throws away repeated visits by itself. If you recognise the combination from the sentence ("for each page … the different visitors"), the program is almost finished.
+[[/try]]
+[[/deep]]
+=== checkpoint-7
+Why is `insert(0, x)` slower than `append(x)`? || It has to search | *All the other items have to move up | It sorts | It isn't || At the end there's room in reserve.
+What's `a[:k] + a[k:]`? || Shorter than a | *The same as a, as a new list | An error | a backwards || The start is included, and the end isn't.
+`numbers = numbers.sort()`. What's in numbers? || The sorted list | *None | The old list | An error || sort changes the list and returns nothing.
+Why can a shifted text be cracked by counting? || Because it's short | *The frequencies are only moved, not hidden | Because of the spaces | It can't || In English, E stands out.
+What should be secret in a good cipher? || The method | *Only the key | Both | The program || Kerckhoffs, 1883.
+Why must a blur filter write into a new picture? || It's faster | *Otherwise later pixels would calculate with values that have already been changed | Because of the colours | It needn't || The same as in the Game of Life.
+For "the different visitors of each page", what fits best? || A list of lists | *A dictionary of sets | A tuple | A text || for each → dictionary, different → set.
