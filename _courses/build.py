@@ -86,7 +86,12 @@ ART = {
     "dl": '<path d="M24 38 60 24M24 38l36 36M24 38l36 11M24 82l36-58M24 82l36-8M24 82l36-33M24 82l36 17M24 38l36 61M60 24l36 36M60 49l36 11M60 74l36-14M60 99l36-39" class="s thin"/><circle cx="24" cy="38" r="7" class="b"/><circle cx="24" cy="82" r="7" class="b"/><circle cx="60" cy="24" r="7" class="f"/><circle cx="60" cy="49" r="7" class="f"/><circle cx="60" cy="74" r="7" class="f"/><circle cx="60" cy="99" r="7" class="f"/><circle cx="96" cy="60" r="7" class="b"/>',
     "basics": '<rect x="34" y="34" width="52" height="52" rx="8" class="s"/><rect x="48" y="48" width="24" height="24" rx="4" class="f"/><path d="M46 34V18M60 34V18M74 34V18M46 102V86M60 102V86M74 102V86M34 46H18M34 60H18M34 74H18M102 46H86M102 60H86M102 74H86" class="s"/>',
     "pyfun": '<path d="M20 26h44" class="a"/><path d="M36 44h52M36 60h34" class="s"/><path d="M52 76h40" class="a"/><path d="M36 92h26" class="s"/><path d="M24 40v56" class="s thin"/>',
-    "pyadv": '<path d="M60 16 98 37 60 58 22 37z" class="s"/><path d="m22 58 38 21 38-21" class="a"/><path d="m22 79 38 21 38-21" class="s"/>',
+    "pyint": '<path d="M60 58C50 42 42 36 33 36a22 22 0 0 0 0 44c9 0 17-6 27-22" class="s"/><path d="M60 58c10 16 18 22 27 22a22 22 0 0 0 0-44c-9 0-17 6-27 22" class="a"/><path d="m64 41 -1 13 13-1" class="a"/>',
+    "pyadv": '<path d="M40 20c-10 0-12 5-12 13v12c0 8-3 13-10 14 7 1 10 6 10 14v12c0 8 2 13 12 13M80 20c10 0 12 5 12 13v12c0 8 3 13 10 14-7 1-10 6-10 14v12c0 8-2 13-12 13" class="s"/><path d="M44 50h30M66 42l8 8-8 8M76 70H46M54 62l-8 8 8 8" class="a"/>',
+    "struct": '<path d="M60 26 34 58M60 26l26 32M34 58 20 92M34 58l14 34M86 58 72 92M86 58l14 34" class="s"/><circle cx="60" cy="26" r="9" class="f"/><circle cx="34" cy="58" r="8" class="b"/><circle cx="86" cy="58" r="8" class="f"/><circle cx="20" cy="92" r="7" class="b"/><circle cx="48" cy="92" r="7" class="b"/><circle cx="72" cy="92" r="7" class="f"/><circle cx="100" cy="92" r="7" class="b"/>',
+    "algo": '<path d="M24 96V80M42 96V66M60 96V52" class="s" style="stroke-width:11"/><path d="M78 96V38M96 96V24" class="a" style="stroke-width:11"/><path d="M18 58 54 22M40 21l14 1 0 14" class="s"/>',
+    "c": '<path d="M84 40a30 30 0 1 0 0 40" class="a" style="stroke-width:12"/>',
+    "cpp": '<path d="M62 40a28 28 0 1 0 0 40" class="a" style="stroke-width:12"/><path d="M68 60h18M77 51v18M93 60h18M102 51v18" class="s" style="stroke-width:5"/>',
     "book": '<path d="M60 34c-10-8-26-9-40-6v58c14-3 30-2 40 6 10-8 26-9 40-6V28c-14-3-30-2-40 6zM60 34v58" class="s"/><path d="M30 42c7-1 14 0 20 3M30 54c7-1 14 0 20 3" class="s"/><path d="M70 45c6-3 13-4 20-3M70 57c6-3 13-4 20-3M70 69c6-3 13-4 20-3" class="a"/>',
     "live": '<circle cx="34" cy="66" r="10" class="s"/><path d="M16 98c0-12 8-18 18-18s18 6 18 18" class="s"/><circle cx="86" cy="66" r="10" class="f"/><path d="M68 98c0-12 8-18 18-18s18 6 18 18" class="a"/><path d="M18 20h32v20H36l-6 7v-7H18z" class="s"/><path d="M70 20h32v20H90l-6 7v-7H70z" class="a"/><path d="M25 30h18" class="s"/><path d="M77 30h18" class="a"/>',
 }
@@ -466,7 +471,12 @@ if __name__ == "__main__":
                [tile("Programming", "programming", "/courses/programming/", "1 course open"), tile("Machine Learning", "ml"), tile("Deep Learning", "dl")])
     tiles_page("courses/programming/index.html", "/courses/programming/", "Programming courses", "Programming courses by Swarnendu Ghosh.",
                "Programming", "Start with how a computer works, then learn to write code of your own.",
-               [tile("Programming Basics", "basics", "/courses/programming/basics/", "9 chapters"), tile("Python Fundamentals", "pyfun"), tile("Python Advanced", "pyadv")],
+               [tile("Programming Basics", "basics", "/courses/programming/basics/", "9 chapters"), tile("Python Fundamentals", "pyfun"),
+                # Planned: iterators and generators, decorators, testing, type hints, concurrency, performance
+                tile("Python Intermediate", "pyint"),
+                # Planned: common APIs
+                tile("Python Advanced", "pyadv"),
+                tile("Data Structures", "struct"), tile("Algorithms", "algo"), tile("C", "c"), tile("C++", "cpp")],
                crumbs(("/courses/", "Courses")))
     course("programming-basics")
     print("wrote %d pages" % len(WROTE))
