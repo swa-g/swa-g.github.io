@@ -1,0 +1,766 @@
+# Classes and objects
+=== first-class | Your first class | Keep data and functions together | 40+10 | box
+Suppose you manage bank accounts with dictionaries. Every function needs the dictionary, every typing mistake in a key goes unnoticed, and nothing stops anyone from setting the balance to −1,000,000. A **class** solves this: it bundles the data with the functions that may touch it.
+
+[[goals: Define a class with its own data and methods | Create objects and use them | Understand what self is]]
+
+## A plan and its objects
+[[run Two accounts]]
+class Account:
+    def __init__(self, owner, balance=0):
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(self, amount):
+        self.balance += amount
+
+a = Account("Ana", 100)
+b = Account("Luka")
+a.deposit(50)
+b.deposit(7)
+print(a.owner, a.balance)
+print(b.owner, b.balance)
+[[/run]]
+
+**Step through this one.** You'll see two boxes appear, each with its own `owner` and `balance`.
+
+- The **class** `Account` is the plan. Class names start with a capital letter.
+- `Account("Ana", 100)` builds an **object** from the plan. Objects are also called *instances*.
+- `owner` and `balance` are its **attributes**: variables that belong to the object.
+- `deposit` is a **method**: a function that belongs to the class.
+
+You've used objects all along. `"abc".upper()` calls a method of a text, and `[].append(1)` one of a list.
+
+## What is self?
+`self` is the object itself. When you write `a.deposit(50)`, Python calls `Account.deposit(a, 50)`. The object before the point becomes the first value:
+
+[[run The same call twice]]
+class Account:
+    def __init__(self, balance):
+        self.balance = balance
+    def deposit(self, amount):
+        self.balance += amount
+
+a = Account(10)
+a.deposit(5)
+Account.deposit(a, 5)
+print(a.balance)
+[[/run]]
+
+`__init__` runs automatically when an object is created and gives the attributes their first values. Say "dunder init", short for *double underscore*.
+
+[[predict]]
+class Counter:
+    def __init__(self):
+        self.n = 0
+    def press(self):
+        self.n += 1
+
+a = Counter()
+b = a
+c = Counter()
+a.press()
+b.press()
+print(a.n, b.n, c.n)
+[[opts]]
+1 1 0 | *2 2 0 | 2 2 2 || b = a gives the same object a second name. c is a new object.
+[[/predict]]
+
+[[myth: Inside a method I can just write balance += amount. || That would be a local variable, which doesn't exist yet: UnboundLocalError. The data of the object is only reachable through self.]]
+
+[[check: What's the difference between a class and an object? || None | *The class is the plan, and the object is one thing built from it | The object is the plan || One class Account, a thousand accounts.]]
+
+[[deep Attributes of the class]]
+An attribute defined directly in the class belongs to **all** objects together:
+
+[[run]]
+class Dog:
+    legs = 4                     # shared by all dogs
+    def __init__(self, name):
+        self.name = name         # different for each dog
+
+rex, bello = Dog("Rex"), Dog("Bello")
+print(rex.legs, bello.legs)
+Dog.legs = 3
+print(rex.legs, bello.legs)
+[[/run]]
+
+This is good for constants. Never use it for a list that each object should own: all objects would share the same list.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A rectangle]]
+Write a class `Rectangle` that gets a width and a height. Its methods `area()` and `perimeter()` return numbers.
+[[start]]
+class Rectangle:
+    def __init__(self, width, height):
+        pass
+[[tests]]
+Rectangle(3, 4).area() == 12
+Rectangle(3, 4).perimeter() == 14
+Rectangle(1, 1).width == 1
+[[sol]]
+class Rectangle:
+    def __init__(self, width, height):
+        self.width = width
+        self.height = height
+
+    def area(self):
+        return self.width * self.height
+
+    def perimeter(self):
+        return 2 * (self.width + self.height)
+[[/try]]
+
+[[try Core | A thermostat]]
+Write a class `Thermostat`. It starts at 20 degrees. `warmer()` and `colder()` change the temperature by one, but it never leaves the range from 5 to 30. The attribute is called `temperature`.
+[[start]]
+class Thermostat:
+    pass
+
+t = Thermostat()
+for _ in range(15):
+    t.warmer()
+u = Thermostat()
+for _ in range(40):
+    u.colder()
+[[tests]]
+Thermostat().temperature == 20
+t.temperature == 30
+u.temperature == 5
+[[sol]]
+class Thermostat:
+    def __init__(self):
+        self.temperature = 20
+
+    def warmer(self):
+        self.temperature = min(30, self.temperature + 1)
+
+    def colder(self):
+        self.temperature = max(5, self.temperature - 1)
+
+t = Thermostat()
+for _ in range(15):
+    t.warmer()
+u = Thermostat()
+for _ in range(40):
+    u.colder()
+---
+The rule stands in one place. No program that uses the class can forget it.
+[[/try]]
+
+[[try Core | A shopping basket]]
+Write `Basket`. `add(name, price, amount=1)` adds something, `total()` returns the sum, and `count()` returns the number of pieces.
+[[start]]
+class Basket:
+    pass
+
+b = Basket()
+b.add("tea", 2.5, 2)
+b.add("cake", 4)
+[[tests]]
+b.total() == 9.0
+b.count() == 3
+Basket().total() == 0
+[[sol]]
+class Basket:
+    def __init__(self):
+        self.items = []
+
+    def add(self, name, price, amount=1):
+        self.items.append((name, price, amount))
+
+    def total(self):
+        return sum(price * amount for _, price, amount in self.items)
+
+    def count(self):
+        return sum(amount for _, _, amount in self.items)
+
+b = Basket()
+b.add("tea", 2.5, 2)
+b.add("cake", 4)
+[[/try]]
+
+[[sum: A class is a plan, and an object is a thing built from it | __init__ sets the attributes of a new object | self is the object before the point | Put the rules for the data into the methods]]
+=== special-methods | Special methods | Make objects feel built in | 35+10 | star
+`print(account)` shows something like `<__main__.Account object at 0x7f...>`. Not very helpful. And why can you add two numbers but not two amounts of money? You can teach your class both, with special methods.
+
+[[goals: Give objects a readable form | Support ==, <, + and len | Use property for calculated attributes]]
+
+## A readable form
+[[run Show yourself]]
+class Money:
+    def __init__(self, amount, currency="EUR"):
+        self.amount = amount
+        self.currency = currency
+
+    def __repr__(self):
+        return f"Money({self.amount}, {self.currency!r})"
+
+    def __str__(self):
+        return f"{self.amount:.2f} {self.currency}"
+
+price = Money(4.5)
+print(price)          # __str__, for people
+print([price])        # __repr__, for programmers
+[[/run]]
+
+If you write only one of them, write `__repr__`. It's used everywhere, and `print` falls back on it.
+
+## Operators
+Every operator is a method with two underscores on each side:
+
+| You write | Python calls
+| `a + b` | `a.__add__(b)`
+| `a == b` | `a.__eq__(b)`
+| `a < b` | `a.__lt__(b)`, which is all that `sorted` needs
+| `len(a)` | `a.__len__()`
+| `a[i]` | `a.__getitem__(i)`
+| `x in a` | `a.__contains__(x)`
+
+[[run Money you can add]]
+class Money:
+    def __init__(self, amount):
+        self.amount = amount
+    def __repr__(self):
+        return f"Money({self.amount})"
+    def __add__(self, other):
+        return Money(self.amount + other.amount)
+    def __eq__(self, other):
+        return self.amount == other.amount
+    def __lt__(self, other):
+        return self.amount < other.amount
+
+print(Money(3) + Money(4))
+print(Money(3) == Money(3))
+print(sorted([Money(9), Money(2), Money(5)]))
+[[/run]]
+
+[[predict]]
+class P:
+    def __init__(self, x):
+        self.x = x
+
+print(P(1) == P(1))
+[[opts]]
+True | *False | An error || Without __eq__, two objects are equal only if they're the same object.
+[[/predict]]
+
+Only use an operator if everyone will guess its meaning. `basket + basket` is clear. `user + user` isn't.
+
+## Attributes that are calculated
+With `@property`, a method looks like an attribute. Nobody has to remember the brackets, and the value is always up to date:
+
+[[run property]]
+class Circle:
+    def __init__(self, radius):
+        self.radius = radius
+
+    @property
+    def area(self):
+        return 3.14159 * self.radius ** 2
+
+c = Circle(2)
+print(c.area)
+c.radius = 3
+print(c.area)
+[[/run]]
+
+[[check: Why not store area as an ordinary attribute in __init__? || That's not allowed | *It would be wrong as soon as the radius changes | It would be slower || Store each fact once, and calculate what follows from it.]]
+
+[[deep A property that checks]]
+With a *setter*, an assignment runs through your check. By convention, a leading underscore says "internal, please don't touch":
+
+[[run]]
+class Person:
+    def __init__(self, age):
+        self.age = age               # already goes through the check
+
+    @property
+    def age(self):
+        return self._age
+
+    @age.setter
+    def age(self, value):
+        if value < 0:
+            raise ValueError(f"age can't be {value}")
+        self._age = value
+
+p = Person(30)
+p.age = 31
+print(p.age)
+try:
+    p.age = -1
+except ValueError as e:
+    print(e)
+[[/run]]
+
+So you can start with a plain attribute and add a check later. The code that uses the class doesn't change.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A point]]
+Write `Point(x, y)` with a `__repr__` in the form `Point(2, 3)`, `==` and `+`.
+[[start]]
+class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+[[tests]]
+repr(Point(2, 3)) == "Point(2, 3)"
+(Point(1, 2) == Point(1, 2)) == True
+(Point(1, 2) == Point(2, 1)) == False
+repr(Point(1, 2) + Point(3, 4)) == "Point(4, 6)"
+[[sol]]
+class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+    def __repr__(self):
+        return f"Point({self.x}, {self.y})"
+
+    def __eq__(self, other):
+        return (self.x, self.y) == (other.x, other.y)
+
+    def __add__(self, other):
+        return Point(self.x + other.x, self.y + other.y)
+[[/try]]
+
+[[try Core | A playlist]]
+Write `Playlist(songs)` so that `len(p)`, `p[0]` and `"Song" in p` work. Inside, keep a list.
+[[start]]
+class Playlist:
+    def __init__(self, songs):
+        self.songs = list(songs)
+
+p = Playlist(["Blue", "Red", "Green"])
+[[tests]]
+len(p) == 3
+p[0] == "Blue"
+p[-1] == "Green"
+("Red" in p) == True
+("Pink" in p) == False
+[s.upper() for s in p] == ["BLUE", "RED", "GREEN"]
+[[sol]]
+class Playlist:
+    def __init__(self, songs):
+        self.songs = list(songs)
+
+    def __len__(self):
+        return len(self.songs)
+
+    def __getitem__(self, i):
+        return self.songs[i]
+
+    def __contains__(self, song):
+        return song in self.songs
+
+p = Playlist(["Blue", "Red", "Green"])
+---
+The last test loops over the playlist, and you never wrote anything for that. Python uses `__getitem__` with 0, 1, 2 and so on.
+[[/try]]
+
+[[try Core | Temperature in two units]]
+Write `Temperature(celsius)` with a property `fahrenheit` (times 9/5, plus 32). If `celsius` changes, `fahrenheit` must follow.
+[[start]]
+class Temperature:
+    def __init__(self, celsius):
+        self.celsius = celsius
+
+t = Temperature(100)
+before = t.fahrenheit
+t.celsius = 0
+[[tests]]
+before == 212
+t.fahrenheit == 32
+[[sol]]
+class Temperature:
+    def __init__(self, celsius):
+        self.celsius = celsius
+
+    @property
+    def fahrenheit(self):
+        return self.celsius * 9 / 5 + 32
+
+t = Temperature(100)
+before = t.fahrenheit
+t.celsius = 0
+[[/try]]
+
+[[sum: __repr__ gives an object a readable form | Operators are methods: __eq__, __add__, __lt__, __len__ | Without __eq__, == asks for the same object | @property calculates an attribute at the moment you read it]]
+=== dataclasses | Data classes | The short form for plain data | 25+10 | list
+Most classes start with the same boring lines: `self.x = x`, `self.y = y`, a `__repr__`, an `__eq__`. Python can write them for you.
+
+[[goals: Define a data class | Give default values, lists included | Make objects that can't be changed]]
+
+## All in four lines
+[[run A data class]]
+from dataclasses import dataclass
+
+@dataclass
+class Book:
+    title: str
+    year: int
+    price: float = 10.0
+
+a = Book("Emma", 1815)
+b = Book("Emma", 1815)
+print(a)
+print(a == b)
+a.price = 12.5
+print(a.price)
+[[/run]]
+
+After each name stands a **type hint**. Python doesn't check it, but it tells the reader (and your editor) what belongs there. From these lines, `@dataclass` makes `__init__`, `__repr__` and `__eq__`. You can add methods as usual.
+
+[[check: What does @dataclass NOT do for you? || Write __init__ | Write __eq__ | *Check that year really is a number || Hints are only notes. Book("Emma", "long ago") works without complaint.]]
+
+## Lists as default values
+Each object needs its own list. So give a function that makes one, with `field`:
+
+[[run Own list for each]]
+from dataclasses import dataclass, field
+
+@dataclass
+class Team:
+    name: str
+    members: list[str] = field(default_factory=list)
+
+a, b = Team("Red"), Team("Blue")
+a.members.append("Ana")
+print(a, b)
+[[/run]]
+
+Plain `members: list = []` is refused with an error, which protects you from one shared list.
+
+## Frozen
+`@dataclass(frozen=True)` makes objects that nobody can change. Then they can also serve as dictionary keys:
+
+[[run Frozen]]
+from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class Square:
+    row: int
+    col: int
+
+start = Square(0, 0)
+visited = {start: "start"}
+print(visited[Square(0, 0)])
+print(replace(start, col=5))      # a changed copy
+try:
+    start.row = 3
+except Exception as e:
+    print(type(e).__name__)
+[[/run]]
+
+[[myth: Data classes are only for data, so they can't have methods. || They're ordinary classes. Add as many methods and properties as you like.]]
+
+[[deep When to use what]]
+| Use | If
+| tuple | two or three values that obviously belong together, such as x and y
+| dictionary | the keys are known only when the program runs, such as word counts
+| data class | the fields are fixed and have names
+| ordinary class | there are rules to protect, or the inside should stay hidden
+
+`@dataclass(order=True)` adds `<` and `>`, comparing the fields from first to last.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A product]]
+Write a data class `Product` with `name`, `price` and `stock` (0 if nothing is given), and a method `value()` that returns price times stock.
+[[start]]
+from dataclasses import dataclass
+[[tests]]
+Product("tea", 2.5, 4).value() == 10.0
+Product("cake", 5).stock == 0
+Product("a", 1) == Product("a", 1, 0)
+uses: dataclass
+[[sol]]
+from dataclasses import dataclass
+
+@dataclass
+class Product:
+    name: str
+    price: float
+    stock: int = 0
+
+    def value(self):
+        return self.price * self.stock
+[[/try]]
+
+[[try Core | From a CSV row]]
+Write a data class `Person` with `name` (text) and `age` (int), and a function `load(name)` that reads the CSV file into a list of persons, sorted by age, youngest first.
+[[file people.csv]]
+name,age
+Ana,34
+Luka,9
+Maja,29
+[[start]]
+import csv
+from dataclasses import dataclass
+
+def load(name):
+    return []
+[[tests]]
+load("people.csv") == [Person("Luka", 9), Person("Maja", 29), Person("Ana", 34)]
+[[sol]]
+import csv
+from dataclasses import dataclass
+
+@dataclass
+class Person:
+    name: str
+    age: int
+
+def load(name):
+    with open(name, newline="") as file:
+        people = [Person(row["name"], int(row["age"])) for row in csv.DictReader(file)]
+    return sorted(people, key=lambda p: p.age)
+---
+From here on, a typing mistake such as `p.aeg` leads to a clear error, and `row["aeg"]` can only happen in one place.
+[[/try]]
+
+[[sum: @dataclass writes __init__, __repr__ and __eq__ from the field list | Use field(default_factory=list) for lists | frozen=True makes unchangeable objects, which can be keys | Type hints are notes, not checks]]
+=== inheritance | Inheritance and composition | Build classes from classes | 35+10 | tree
+A savings account is an account with interest. A car *has* an engine. These two sentences describe the two ways to build a class from others, and choosing the right one matters more than knowing the syntax.
+
+[[goals: Extend a class and use super | Let different objects answer the same call | Prefer "has a" when "is a" doesn't fit]]
+
+## is a: inheritance
+[[run A special account]]
+class Account:
+    def __init__(self, owner, balance=0):
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(self, amount):
+        self.balance += amount
+
+    def describe(self):
+        return f"{self.owner}: {self.balance:.2f}"
+
+class SavingsAccount(Account):
+    def __init__(self, owner, balance=0, rate=0.02):
+        super().__init__(owner, balance)     # let Account do its part
+        self.rate = rate
+
+    def add_interest(self):
+        self.deposit(self.balance * self.rate)
+
+    def describe(self):                      # replaces the inherited one
+        return super().describe() + f" at {self.rate:.0%}"
+
+s = SavingsAccount("Ana", 1000)
+s.add_interest()                             # new
+s.deposit(80)                                # inherited
+print(s.describe())
+print(isinstance(s, Account))
+[[/run]]
+
+`SavingsAccount` gets everything from `Account`, adds something and replaces something. `super()` reaches the version of the parent class.
+
+## One call, many forms
+This is where it pays off. A loop needn't know what kind of object it has. Each one knows for itself what to do:
+
+[[run Shapes]]
+class Circle:
+    def __init__(self, r):
+        self.r = r
+    def area(self):
+        return 3.14159 * self.r ** 2
+
+class Square:
+    def __init__(self, a):
+        self.a = a
+    def area(self):
+        return self.a ** 2
+
+shapes = [Circle(1), Square(2), Circle(2)]
+print(sum(s.area() for s in shapes))
+[[/run]]
+
+Notice that the two classes have no common parent. Python only asks whether the method exists. "If it walks like a duck and quacks like a duck, it's a duck", so it's called **duck typing**. Without it, you'd have a chain of `if kind == "circle"` in every function.
+
+[[predict]]
+class A:
+    def hi(self):
+        return "A"
+    def greet(self):
+        return "I am " + self.hi()
+
+class B(A):
+    def hi(self):
+        return "B"
+
+print(B().greet())
+[[opts]]
+I am A | *I am B || greet comes from A, but self is a B object. So self.hi() finds B's version first.
+[[/predict]]
+
+## has a: composition
+A team *is not* a list, even though it contains one. If `Team` inherits from `list`, it also gets `sort`, `reverse`, `clear` and everything else, and every one of them goes past your rules. Put the list **inside** instead:
+
+[[code]]
+class Team:
+    def __init__(self):
+        self.members = []                # has a list
+
+    def join(self, name):
+        if len(self.members) == 11:
+            raise ValueError("the team is full")
+        self.members.append(name)
+[[/code]]
+
+[[check: Which pair is a good case for inheritance? || Car and Engine | Order and Customer | *ElectricCar and Car || An electric car is a car. A car has an engine, and an order has a customer.]]
+
+[[myth: Object-oriented means: deep family trees of classes. || Trees with more than two levels are hard to understand, because every method may come from anywhere. Most good Python code uses composition and plain functions, with inheritance now and then.]]
+
+[[deep A parent that only makes demands]]
+An *abstract* class says which methods its children must have. You can't create objects of it:
+
+[[run]]
+from abc import ABC, abstractmethod
+
+class Exporter(ABC):
+    @abstractmethod
+    def export(self, rows): ...
+
+class CsvExporter(Exporter):
+    def export(self, rows):
+        return "\n".join(",".join(map(str, r)) for r in rows)
+
+print(CsvExporter().export([(1, 2), (3, 4)]))
+try:
+    Exporter()
+except TypeError as e:
+    print(e)
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Animals]]
+`Animal` has a name, and `speak()` returns "...". Write `Dog` and `Cat` as children. Their `speak()` returns "Woof" and "Meow". The method `intro()` is inherited by both and must not be written again.
+[[start]]
+class Animal:
+    def __init__(self, name):
+        self.name = name
+    def speak(self):
+        return "..."
+    def intro(self):
+        return f"{self.name} says {self.speak()}"
+[[tests]]
+Dog("Rex").intro() == "Rex says Woof"
+Cat("Mia").intro() == "Mia says Meow"
+isinstance(Dog("Rex"), Animal) == True
+("intro" in vars(Dog)) == False
+[[sol]]
+class Animal:
+    def __init__(self, name):
+        self.name = name
+    def speak(self):
+        return "..."
+    def intro(self):
+        return f"{self.name} says {self.speak()}"
+
+class Dog(Animal):
+    def speak(self):
+        return "Woof"
+
+class Cat(Animal):
+    def speak(self):
+        return "Meow"
+[[/try]]
+
+[[try Core | Employees]]
+`Employee(name, salary)` has `pay()`, which returns the salary. A `Manager(name, salary, bonus)` gets the bonus on top. Use `super()` in both methods, so that the rule for the basic pay exists only once.
+[[start]]
+class Employee:
+    def __init__(self, name, salary):
+        self.name, self.salary = name, salary
+    def pay(self):
+        return self.salary
+
+staff = [Employee("Ana", 2000), Manager("Luka", 2500, 400)]
+[[tests]]
+[e.pay() for e in staff] == [2000, 2900]
+staff[1].name == "Luka"
+uses: super
+[[sol]]
+class Employee:
+    def __init__(self, name, salary):
+        self.name, self.salary = name, salary
+    def pay(self):
+        return self.salary
+
+class Manager(Employee):
+    def __init__(self, name, salary, bonus):
+        super().__init__(name, salary)
+        self.bonus = bonus
+    def pay(self):
+        return super().pay() + self.bonus
+
+staff = [Employee("Ana", 2000), Manager("Luka", 2500, 400)]
+[[/try]]
+
+[[try Challenge | Undo]]
+Write `Editor` with the attribute `text` and the methods `write(s)` (adds to the text) and `undo()` (takes back the last write; with nothing to undo, nothing happens). Use composition: the editor *has* a list of old versions.
+[[start]]
+class Editor:
+    def __init__(self):
+        self.text = ""
+
+e = Editor()
+e.write("Hello")
+e.write(" world")
+full = e.text
+e.undo()
+once = e.text
+e.undo()
+e.undo()
+[[tests]]
+full == "Hello world"
+once == "Hello"
+e.text == ""
+[[sol]]
+class Editor:
+    def __init__(self):
+        self.text = ""
+        self.history = []
+
+    def write(self, s):
+        self.history.append(self.text)
+        self.text += s
+
+    def undo(self):
+        if self.history:
+            self.text = self.history.pop()
+
+e = Editor()
+e.write("Hello")
+e.write(" world")
+full = e.text
+e.undo()
+once = e.text
+e.undo()
+e.undo()
+---
+The list works as a *stack*: last in, first out. You'll meet it in Data Structures.
+[[/try]]
+
+[[sum: class Child(Parent) inherits everything, and may add and replace | super() reaches the parent's version | Objects with the same method can be used alike, related or not | Inherit for "is a", and store inside for "has a"]]
+=== checkpoint-5 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Classes are the biggest idea of this course. Make sure that it sits.
+
+[[quiz]]
+What is self in a method? || The class | *The object before the point | The first argument you write in the call | A keyword for "here" || a.run(5) calls Class.run(a, 5).
+When does `__init__` run? || When the class is defined | *Each time an object is created | When you call it | At the end || It gives the new object its first values.
+`a = Box(); b = a; b.size = 9`. What is a.size? || The old value | *9 | None | An error || a and b are two names for the same object.
+What makes `print([obj])` readable? || __str__ | *__repr__ | __print__ | __init__ || Containers show their items with repr.
+Two objects with equal attributes, without `__eq__`. What does == give? || True | *False | An error | None || Without __eq__, only the same object is equal.
+What does @dataclass write for you? || Type checks | *__init__, __repr__ and __eq__ | A database | Nothing || It uses the list of fields.
+What does `super().__init__(name)` do? || Creates a second object | *Runs the parent's __init__ for this object | Calls itself | Checks the type || The parent takes care of its own attributes.
+A library has books. Which design fits? || class Library(Book) | *Library stores a list of Book objects | class Book(Library) | One class for both || A library isn't a book. It has books.
++ Why is `members: list = []` refused in a data class? || Lists are slow | *All objects would share the same list | It needs a type | It isn't refused || default_factory makes a new list for each object.
++ What's the advantage of @property? || Speed | *A calculated value reads like an attribute and is never out of date | It makes attributes public | It saves memory || And later you can add a check without changing the callers.
++ What is duck typing? || Checking types strictly | *Using any object that has the needed methods | Writing with two fingers | A kind of inheritance || Python asks for the method, not for the family.
+[[/quiz]]

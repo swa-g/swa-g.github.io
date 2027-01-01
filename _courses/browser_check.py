@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Opens every page of a course in a real browser, in both modes, wide and narrow, and runs all its code there.
+Needs: pip install playwright.    python3 _courses/browser_check.py python-fundamentals [--pages] [--code]"""
+import functools, http.server, importlib.util, json, pathlib, sys, threading
+from playwright.sync_api import sync_playwright
+sys.dont_write_bytecode = True
+HERE = pathlib.Path(__file__).resolve().parent
+sp = importlib.util.spec_from_file_location("build", HERE / "build.py"); Bd = importlib.util.module_from_spec(sp); sp.loader.exec_module(Bd)
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(s, *a): pass
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Q, directory=str(HERE.parent))); threading.Thread(target=srv.serve_forever, daemon=True).start()
+LOOK = r"""()=>{const W=innerWidth,bad=[...document.querySelectorAll('main *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>W+1&&!e.closest('.scroll,pre,.car,.ed,.code,.frame,.slice,.sumgrid,svg,.wide')}).map(e=>e.tagName+'.'+e.className).slice(0,3);
+  const empty=[...document.querySelectorAll('[data-widget]')].filter(e=>e.textContent.trim().length<10).map(e=>e.dataset.widget);
+  return {over:document.documentElement.scrollWidth-W,bad,empty,deepOpen:[...document.querySelectorAll('details.deep')].every(d=>d.open),deepShut:[...document.querySelectorAll('details.deep')].every(d=>!d.open),raw:(/\*\*|(^|\s)\*[a-z]+|\[\[|\x00|`/.exec([...document.querySelectorAll('main p,main li,main td,main h2,main h3,main summary,main button')].map(x=>x.cloneNode(true)).map(x=>{x.querySelectorAll('code,script,pre').forEach(y=>y.remove());return x.textContent}).join(' '))||[null])[0],
+  next:(document.querySelector('.finish [data-go=next]')||{}).hidden?null:(document.querySelector('.finish [data-go=next]')||{}).href}}"""
+RUN = """async ([worker,jobs])=>{const w=new Worker(worker,{type:'module'});const wait=(send,ms)=>new Promise(r=>{let t=setTimeout(()=>r({fail:'TIMEOUT'}),ms);w.onmessage=e=>{if(e.data.ready||e.data.res||e.data.fail){clearTimeout(t);r(e.data)}};send&&send()});await wait(null,120000);const out=[];let slow=[0,''];
+  for(const [n,m,want] of jobs){const t=performance.now();const d=await wait(()=>w.postMessage({id:1,msg:JSON.stringify(m)}),90000);const dt=performance.now()-t;if(dt>slow[0])slow=[dt,n];if(d.fail){out.push([n,d.fail]);if(d.fail==='TIMEOUT')return [out,slow];continue}const q=d.res;
+  if(m.do==='check'){const ok=q.rows.every(x=>x.ok);if(ok!==want)out.push([n,JSON.stringify(q.rows.filter(x=>!x.ok)).slice(0,400)])}else{const f=!!(q.err||(q.halt&&m.do==='run'));if(f!==(want==='error')&&want!=='input')out.push([n,JSON.stringify(q.err||q.halt)])}}return [out,slow]}"""
+def jobs_of(folder, conf):
+    jobs, lim = [], conf.get("py", {}).get("limit", 400)
+    step = conf.get("py", {}).get("step", True)
+    for k in Bd.load(folder):
+        for s in k["stops"]:
+            Bd.BLOCKS.clear(); Bd.lesson_html(folder, s)
+            for x in Bd.BLOCKS:
+                base = {"car": x["maps"], "files": x.get("files"), "limit": lim, "lang": conf.get("lang", "")}
+                if x["kind"] == "try":
+                    for src, tag, ok in ((x["sol"], "", True), (x["code"], " (start)", False)):
+                        jobs.append([s["id"] + ": " + x["name"] + tag, {"do": "check", "src": src, "tests": x["tests"], "seed": 7, **base}, ok])
+                else:
+                    for do in ("run", "trace") if step and not conf.get("lang") else ("run",):
+                        jobs.append(["%s: %s %s" % (s["id"], do, x["code"][:30]), {"do": do, "src": x["code"], **base}, x["flag"]])
+    return jobs
+if __name__ == "__main__":
+    with sync_playwright() as p:
+        b = p.chromium.launch(); bad = 0
+        for folder in [a for a in sys.argv[1:] if not a.startswith("-")]:
+            conf = json.loads((HERE / folder / "course.json").read_text()); P = "http://127.0.0.1:%d%s" % (srv.server_address[1], conf["url"])
+            al = [s for k in Bd.load(folder) for s in k["stops"]]
+            if "--code" not in sys.argv:
+                for w in (1200, 390):
+                    for mode in ("light", "deep"):
+                        c = b.new_context(viewport={"width": w, "height": 850}, reduced_motion="reduce"); c.add_init_script("localStorage.setItem('courseMode','%s');localStorage.setItem('theme','%s')" % (mode, "noon" if mode == "light" else "night"))
+                        g = c.new_page(); errs = []; g.on("pageerror", lambda e: errs.append(str(e))); g.on("console", lambda m: errs.append(m.text) if m.type == "error" else None); g.on("response", lambda r: errs.append(r.url) if r.status >= 400 else None)
+                        opt = {x["id"] for x in al if x["opt"]}
+                        for s in [{"id": "index"}] + al:
+                            g.goto(P + s["id"] + ".html"); g.wait_for_timeout(40); o = g.evaluate(LOOK); nx = (o["next"] or "").split("/")[-1].replace(".html", "")
+                            if o["over"] > 0 or o["bad"] or o["empty"] or o["raw"] or (mode == "deep" and not o["deepOpen"]) or (mode == "light" and (not o["deepShut"] or nx in opt)): bad += 1; print(w, mode, s["id"], o)
+                        if errs: bad += 1; print(w, mode, "ERRORS", set(errs))
+                        c.close()
+            print(folder, len(al) + 1, "pages; problems so far:", bad)
+            if "--pages" not in sys.argv:
+                jobs = jobs_of(folder, conf); g = b.new_page(); g.goto(P); r = g.evaluate(RUN, [conf.get("worker", "/assets/py-worker.js") + "?q", jobs]); bad += len(r[0])
+                print(len(jobs), "runs in the browser; problems:", len(r[0]), "slowest %.1f s: %s" % (r[1][0] / 1000, r[1][1]))
+                for x in r[0][:25]: print("  ", x)
+        sys.exit(bool(bad))

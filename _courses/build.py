@@ -14,6 +14,7 @@
   [[run Title]] code [[/run]]      [[code]] code that is only shown [[/code]]      [[widget name | Title]]
   [[try Level | Title]] task [[start]] code [[tests]] tests [[sol]] code --- explanation [[/try]]    ([[maps]] adds the car)
   [[predict]] code [[opts]] a | *b | c || why [[/predict]]     [[order Title]] lines in the right order [[/order]]
+  [[file name.csv]] before [[start]] gives the program a file.   [[code plain]] shows text that is not in the language of the course.
   [[hint Title]] an answer or a hint that stays closed in both modes [[/hint]]
   [[quiz]] one question per line: question || a | *b | c || why   ("+ " in front: only in Deep Mode) [[/quiz]]
 - Looks: assets/courses.css     Saved progress, quick checks, quiz: assets/courses.js
@@ -27,7 +28,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "5"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "7"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -167,7 +168,7 @@ def parts(body, names):
     """Split a block at [[start]], [[tests]] and so on."""
     got, key = {"": []}, ""
     for line in body.strip("\n").split("\n"):
-        m = re.match(r"^\[\[(%s)\]\]$" % "|".join(names), line.strip())
+        m = re.match(r"^\[\[(%s|file [^\]]+)\]\]$" % "|".join(names), line.strip())
         if m:
             key = m.group(1)
             got[key] = []
@@ -180,27 +181,33 @@ def cities(t):
     return [[r.strip() for r in m.strip().split("\n")] for m in re.split(r"\n\s*\n", t.strip())]
 
 
-def pybox(code, tests=None, maps=None):
+def files_in(p):
+    return {k[5:]: v + "\n" for k, v in p.items() if k.startswith("file ")} or None
+
+
+def pybox(code, tests=None, maps=None, files=None):
     STOP["n"] += 1
     data = {"code": code}
     if tests:
         data["tests"] = tests
     if maps:
         data["maps"] = maps
+    if files:
+        data["files"] = files
     return '<div class="py" data-key="%s-%d"><script type="application/json">%s</script><noscript><pre>%s</pre></noscript></div>' % (
         STOP["id"], STOP["n"], json.dumps(data, ensure_ascii=False).replace("</", "<\\/"), html.escape(code))
 
 
-def pycode(code):
-    return '<pre class="pycode">%s</pre>' % html.escape(code.strip("\n"), quote=False)
+def pycode(code, kind=""):
+    return '<pre class="pycode%s">%s</pre>' % (" plain" if kind else "", html.escape(code.strip("\n"), quote=False))
 
 
 def b_run(title, body):
     p = parts(body, ["maps", "start"])
     title, _, flag = [x.strip() for x in title.partition("|")]
     code, maps = (p["start"] if "start" in p else p[""]), cities(p["maps"]) if "maps" in p else None
-    BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": code, "maps": maps, "flag": flag})
-    return '<div class="widget">%s%s</div>' % ("<h3>%s</h3>" % inline(title) if title else "", pybox(code, None, maps))
+    BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": code, "maps": maps, "files": files_in(p), "flag": flag})
+    return '<div class="widget">%s%s</div>' % ("<h3>%s</h3>" % inline(title) if title else "", pybox(code, None, maps, files_in(p)))
 
 
 def b_try(title, body):
@@ -208,9 +215,9 @@ def b_try(title, body):
     level, _, name = [x.strip() for x in title.partition("|")]
     maps = cities(p["maps"]) if "maps" in p else None
     sol, _, why = p["sol"].partition("\n---")
-    BLOCKS.append({"stop": STOP["id"], "kind": "try", "code": p.get("start", ""), "tests": p["tests"], "sol": sol, "maps": maps, "flag": "", "name": name})
+    BLOCKS.append({"stop": STOP["id"], "kind": "try", "code": p.get("start", ""), "tests": p["tests"], "sol": sol, "maps": maps, "files": files_in(p), "flag": "", "name": name})
     h = '<div class="ex"><small class="lvl">%s</small><h3>%s</h3>%s%s<details><summary>Show solution</summary><div>%s%s</div></details></div>' % (
-        level, inline(name), md(p[""]), pybox(p.get("start", ""), p["tests"], maps), pycode(sol), md(why) if why.strip() else "")
+        level, inline(name), md(p[""]), pybox(p.get("start", ""), p["tests"], maps, files_in(p)), pycode(sol), md(why) if why.strip() else "")
     return deeper("A challenge: " + name, h) if level == "Challenge" else h
 
 
@@ -261,7 +268,7 @@ def md(s, lead=False):
         kept.append(h)
         return "\n\n\x00%d\x00\n\n" % (len(kept) - 1)
     fn = {"run": b_run, "try": b_try, "predict": b_predict, "order": b_order, "quiz": b_quiz, "ex": b_ex,
-          "deep": lambda t, b: deeper(t, md(b)), "hint": lambda t, b: '<details class="hint"><summary>%s</summary><div>%s</div></details>' % (inline(t or "Hint"), md(b)), "code": lambda t, b: pycode(b), "example": lambda t, b: '<div class="example"><h3>%s</h3>%s</div>' % (inline(t), md(b))}
+          "deep": lambda t, b: deeper(t, md(b)), "hint": lambda t, b: '<details class="hint"><summary>%s</summary><div>%s</div></details>' % (inline(t or "Hint"), md(b)), "code": lambda t, b: pycode(b, t), "example": lambda t, b: '<div class="example"><h3>%s</h3>%s</div>' % (inline(t), md(b))}
     s = re.sub(r"^\[\[(%s)(?: ([^\n]*?))?\]\]\n(.*?)\n\[\[/\1\]\]$" % "|".join(fn), lambda m: keep(fn[m.group(1)](m.group(2) or "", m.group(3))), s, flags=re.S | re.M)
     s = re.sub(r"\[\[widget ([\w-]+)(?: ([a-z-]+))?(?: \| ([^\]]+))?\]\]", lambda m: keep('<div class="widget" data-widget="%s"%s>%s</div>' % (m.group(1), " " + m.group(2) if m.group(2) else "", "<h3>%s</h3>" % m.group(3) if m.group(3) else "")), s)
     s = re.sub(r"^\[\[(check|myth|goals|sum|read): (.*?)\]\]$", lambda m: keep("[[%s: %s]]" % (m.group(1), inline(m.group(2), m.group(1) != "check"))), s, flags=re.M)
@@ -430,7 +437,7 @@ def course(folder):
         <span class="prog"><span class="bar"><i></i></span><span class="cnt"></span></span></button></h2>
         <div class="chbody"><div class="road"><svg class="tarmac" aria-hidden="true"></svg><div class="car" aria-hidden="true"></div><ol>{li}</ol></div>{deep}</div></section>'''.format(
             n=k["n"], t=k["title"], li="".join(li(s) for s in k["stops"]), deep=deep)
-    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops]}, ensure_ascii=False) + ";\n"
+    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops], **({"py": c["py"]} if "py" in c else {})}, ensure_ascii=False) + ";\n"
     (ROOT / out).mkdir(parents=True, exist_ok=True)
     (ROOT / out / "outline.js").write_text(outline, encoding="utf-8")
     js = '  <script src="/%s/outline.js?v=%s"></script>\n  <script src="/assets/course-widgets.js?v=%s"></script>\n  <script src="/assets/courses.js?v=%s"></script>\n' % (out, V, V, V)
@@ -465,20 +472,30 @@ def course(folder):
     return chapters
 
 
+PROGRAMMING = [  # folder, name on the tile, picture, what it covers (not shown). A tile opens when its folder has a course.json.
+    ("programming-basics", "Programming Basics", "basics", ""),
+    ("python-fundamentals", "Python Fundamentals", "pyfun", "pythonic code, files, exceptions, modules, classes"),
+    ("python-intermediate", "Python Intermediate", "pyint", "iterators and generators, decorators, testing, type hints, concurrency, performance"),
+    ("python-advanced", "Python Advanced", "pyadv", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
+    ("data-structures", "Data Structures", "struct", ""),
+    ("algorithms", "Algorithms", "algo", "starts with a short refresher of Programming Basics, Chapter 8"),
+    ("c", "C", "c", ""),
+    ("cpp", "C++", "cpp", ""),
+]
+
+
 if __name__ == "__main__":
+    tiles = []
+    for folder, name, pic, _ in PROGRAMMING:
+        if (SRC / folder / "course.json").exists():
+            n = len(course(folder))
+            tiles.append(tile(name, pic, json.loads((SRC / folder / "course.json").read_text(encoding="utf-8"))["url"], "%d chapters" % n))
+        else:
+            tiles.append(tile(name, pic))
+    opened = sum('<a class="tile"' in t for t in tiles)
     tiles_page("courses/index.html", "/courses/", "Courses", "Courses by Swarnendu Ghosh, taught in short illustrated lessons.",
                "Courses", "Learn in short, illustrated lessons, with exercises you can check yourself.",
-               [tile("Programming", "programming", "/courses/programming/", "1 course open"), tile("Machine Learning", "ml"), tile("Deep Learning", "dl")])
+               [tile("Programming", "programming", "/courses/programming/", "%d course%s open" % (opened, "" if opened == 1 else "s")), tile("Machine Learning", "ml"), tile("Deep Learning", "dl")])
     tiles_page("courses/programming/index.html", "/courses/programming/", "Programming courses", "Programming courses by Swarnendu Ghosh.",
-               "Programming", "Start with how a computer works, then learn to write code of your own.",
-               [tile("Programming Basics", "basics", "/courses/programming/basics/", "9 chapters"), tile("Python Fundamentals", "pyfun"),
-                # Planned: iterators and generators, decorators, testing, type hints, concurrency, performance
-                tile("Python Intermediate", "pyint"),
-                # Planned: popular libraries: NumPy, SciPy, pandas, Matplotlib, Beautiful Soup and similar
-                tile("Python Advanced", "pyadv"),
-                tile("Data Structures", "struct"),
-                # Planned: starts with a short refresher of Programming Basics, Chapter 8
-                tile("Algorithms", "algo"), tile("C", "c"), tile("C++", "cpp")],
-               crumbs(("/courses/", "Courses")))
-    course("programming-basics")
+               "Programming", "Start with how a computer works, then learn to write code of your own.", tiles, crumbs(("/courses/", "Courses")))
     print("wrote %d pages" % len(WROTE))

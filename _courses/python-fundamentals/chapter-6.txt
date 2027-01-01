@@ -1,0 +1,460 @@
+# Project: an expense tracker
+=== plan-the-tracker | Plan it | Decide what to build | 25+5 | map
+Time to build something real. At the end you'll have a program that stores your expenses in a file, survives bad input, and tells you where your money goes. Everything you need is in the last five chapters.
+
+[[goals: Turn a wish into a list of small steps | Choose the data structure first | Divide the program into parts]]
+
+## What should it do?
+A wish such as "I want to control my expenses" isn't a plan. Write down what the user can *do*:
+
+1. Add an expense: date, category, amount, note.
+2. See all expenses of a month.
+3. See the total per category, largest first.
+4. Close the program and find everything again the next day.
+
+That's the first version. Ideas such as charts, currencies and budgets go on a second list, for later. A small program that works beats a big one that doesn't.
+
+## Data first
+"Show me your data, and I'll know your program." One expense has four fixed fields, so a data class fits. All of them together are a list. A file keeps them, and CSV has the advantage that a spreadsheet can open it.
+
+[[check: Why a data class and not a dictionary for one expense? || Dictionaries are slow | *The fields are fixed, and a typing mistake in a name leads to a clear error | CSV needs a class || expense.amuont fails at once. expense["amuont"] = 5 quietly creates a new key.]]
+
+## Three parts
+[[code plain]]
+Expense         one entry, with its checks            (Chapters 3 and 5)
+Tracker         the list: add, filter, total          (Chapters 1 and 5)
+save, load      the list to a file and back           (Chapter 2)
+main            asks the user, prints the answers     comes last
+[[/code]]
+
+Calculating and printing stay apart. `total()` *returns* a number and doesn't print it. Only then can you test it, and only then could a website use the same class one day.
+
+[[myth: I'll start with the menu, because that's what the user sees. || Then you can test nothing until everything is ready. Start with the core, test it, and put the menu on top at the end.]]
+
+[[deep Money isn't a float]]
+Amounts such as 0.1 can't be stored exactly as a float. Over many additions, cents can go missing:
+
+[[run]]
+print(0.1 + 0.2)
+print(sum([0.1] * 10) == 1)
+
+from decimal import Decimal
+print(Decimal("0.1") + Decimal("0.2"))
+[[/run]]
+
+Two ways out: count in cents, as whole numbers, or use `Decimal`. For our tracker we store **cents**. It's simple and always exact.
+[[/deep]]
+
+## Exercises
+[[ex Core]]Write the same kind of list for a program that lends out books to friends: what can the user do, which fields does one entry have, and what goes on the list for later?[[sol]]Do: lend a book, mark it as returned, see who has what, see what's overdue. Fields: title, person, date lent, date returned (or None). Later: reminders by mail, photos, several owners. If your first list has more than five entries, cut it.[[/ex]]
+
+[[try Core | Cents]]
+Write `to_cents(text)`, which turns an amount such as `"12.50"`, `"7"` or `"3,20"` into whole cents. In this program a comma always means a decimal comma. Negative amounts and everything that isn't a number raise a ValueError. Watch out for rounding: `round` helps.
+[[start]]
+def to_cents(text):
+    return int(text)
+
+def refuses(text):               # a helper for the tests
+    try:
+        to_cents(text)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+to_cents("12.50") == 1250
+to_cents("3,20") == 320
+to_cents("7") == 700
+to_cents("19.99") == 1999
+refuses("-5") == True
+refuses("much") == True
+[[sol]]
+def to_cents(text):
+    amount = float(text.strip().replace(",", "."))
+    if amount < 0:
+        raise ValueError(f"the amount can't be negative: {text}")
+    return round(amount * 100)
+
+def refuses(text):               # a helper for the tests
+    try:
+        to_cents(text)
+    except ValueError:
+        return True
+    return False
+---
+`int(19.99 * 100)` gives 1998, because the float is a tiny bit too small. `round` repairs it.
+[[/try]]
+
+[[sum: List what the user can do, and keep the first version small | Decide on the data before the code | Separate calculating from printing | Count money in cents]]
+=== build-the-core | Build the core | Expense and Tracker | 45 | box
+First the heart of the program, without files and without a menu. After each step you can test it.
+
+[[goals: Write a data class that checks itself | Write a class that owns the list | Filter and group]]
+
+## One expense
+A data class can have a method `__post_init__`. It runs right after `__init__`, and it's the place for checks:
+
+[[run An expense that checks itself]]
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Expense:
+    day: date
+    category: str
+    cents: int
+    note: str = ""
+
+    def __post_init__(self):
+        if self.cents <= 0:
+            raise ValueError(f"cents must be positive, not {self.cents}")
+        if not self.category.strip():
+            raise ValueError("the category is missing")
+
+print(Expense(date(2027, 1, 4), "food", 1250, "market"))
+try:
+    Expense(date(2027, 1, 4), "food", 0)
+except ValueError as e:
+    print("refused:", e)
+[[/run]]
+
+An impossible expense can't even come into existence. No other part of the program has to worry about it.
+
+## Your turn: the tracker
+[[try Core | The Tracker class]]
+Write `Tracker`. It keeps a list `expenses`.
+
+- `add(expense)` adds one.
+- `in_month(year, month)` returns the expenses of that month, sorted by day.
+- `total(expenses)` is not needed: use `sum` over the cents where you need it.
+- `by_category()` returns a list of pairs (category, cents), largest amount first.
+[[start]]
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Expense:
+    day: date
+    category: str
+    cents: int
+    note: str = ""
+
+class Tracker:
+    def __init__(self):
+        self.expenses = []
+
+
+t = Tracker()
+t.add(Expense(date(2027, 1, 9), "food", 1250))
+t.add(Expense(date(2027, 1, 4), "rent", 60000))
+t.add(Expense(date(2027, 2, 1), "food", 900))
+[[tests]]
+len(t.expenses) == 3
+[e.category for e in t.in_month(2027, 1)] == ["rent", "food"]
+t.in_month(2026, 1) == []
+t.by_category() == [("rent", 60000), ("food", 2150)]
+[[sol]]
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Expense:
+    day: date
+    category: str
+    cents: int
+    note: str = ""
+
+class Tracker:
+    def __init__(self):
+        self.expenses = []
+
+    def add(self, expense):
+        self.expenses.append(expense)
+
+    def in_month(self, year, month):
+        found = [e for e in self.expenses if (e.day.year, e.day.month) == (year, month)]
+        return sorted(found, key=lambda e: e.day)
+
+    def by_category(self):
+        totals = defaultdict(int)
+        for e in self.expenses:
+            totals[e.category] += e.cents
+        return sorted(totals.items(), key=lambda pair: pair[1], reverse=True)
+
+
+t = Tracker()
+t.add(Expense(date(2027, 1, 9), "food", 1250))
+t.add(Expense(date(2027, 1, 4), "rent", 60000))
+t.add(Expense(date(2027, 2, 1), "food", 900))
+[[/try]]
+
+[[try Core | A report as text]]
+Write `report(pairs)`. It gets the pairs from `by_category()` and returns one text: category (left, 10 wide), euros (right, 10 wide, two digits), and the share of the total in whole percent (right, 5 wide, with the % sign).
+[[start]]
+def report(pairs):
+    return ""
+
+print(report([("rent", 60000), ("food", 20000)]))
+[[tests]]
+report([("rent", 60000), ("food", 20000)]) == "rent          600.00  75%\nfood          200.00  25%"
+report([]) == ""
+[[sol]]
+def report(pairs):
+    total = sum(cents for _, cents in pairs)
+    return "\n".join(f"{name:<10}{cents / 100:>10.2f}{cents / total:>5.0%}" for name, cents in pairs)
+
+print(report([("rent", 60000), ("food", 20000)]))
+---
+With an empty list, `total` is 0. But then the loop never runs, so nothing is divided.
+[[/try]]
+
+[[check: Why does by_category return data and not print it? || Printing is slow | *The caller decides what to do with it: print, test, draw, save | Methods can't print || One function, one job. The report above is one of many possible uses.]]
+
+[[sum: __post_init__ is the place for checks in a data class | If bad objects can't exist, the rest of the program is simpler | Return data, and let others print it]]
+=== save-and-load | Save and load | Nothing gets lost | 35 | disk
+Now the program gets a memory. Two functions: one writes the list to a CSV file, the other reads it back and doesn't fall over if the file is missing or damaged.
+
+[[goals: Turn objects into rows and back | Handle a missing file and bad rows | Check that saving and loading fit together]]
+
+## Objects to rows, rows to objects
+A CSV file knows only text. So each field needs a way there and a way back:
+
+| Field | To text | Back
+| `day` | `day.isoformat()` | `date.fromisoformat(text)`
+| `cents` | `str(cents)` | `int(text)`
+| `category`, `note` | as they are | as they are
+
+[[try Core | Write save and load]]
+`save(name, expenses)` writes a CSV file with a header row. `load(name)` returns two lists: the expenses, and the numbers of the rows that couldn't be read (the first row after the header is number 1). A missing file means: no expenses, no problems.
+[[file damaged.csv]]
+day,category,cents,note
+2027-01-04,rent,60000,
+yesterday,food,1250,market
+2027-01-09,food,1250,"bread, milk"
+2027-01-10,food,free,
+[[start]]
+import csv
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Expense:
+    day: date
+    category: str
+    cents: int
+    note: str = ""
+
+FIELDS = ["day", "category", "cents", "note"]
+
+def save(name, expenses):
+    pass
+
+def load(name):
+    return [], []
+
+
+sample = [Expense(date(2027, 1, 4), "rent", 60000), Expense(date(2027, 1, 9), "food", 1250, "bread, milk")]
+save("test.csv", sample)
+[[tests]]
+load("test.csv") == (sample, [])
+load("nothing.csv") == ([], [])
+load("damaged.csv") == (sample, [2, 4])
+[[sol]]
+import csv
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Expense:
+    day: date
+    category: str
+    cents: int
+    note: str = ""
+
+FIELDS = ["day", "category", "cents", "note"]
+
+def save(name, expenses):
+    with open(name, "w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(FIELDS)
+        for e in expenses:
+            writer.writerow([e.day.isoformat(), e.category, e.cents, e.note])
+
+def load(name):
+    expenses, bad = [], []
+    try:
+        file = open(name, encoding="utf-8", newline="")
+    except FileNotFoundError:
+        return [], []
+    with file:
+        for number, row in enumerate(csv.DictReader(file), start=1):
+            try:
+                expenses.append(Expense(date.fromisoformat(row["day"]), row["category"], int(row["cents"]), row["note"]))
+            except ValueError:
+                bad.append(number)
+    return expenses, bad
+
+
+sample = [Expense(date(2027, 1, 4), "rent", 60000), Expense(date(2027, 1, 9), "food", 1250, "bread, milk")]
+save("test.csv", sample)
+[[/try]]
+
+The first test is the most valuable one: **save, load, compare**. This round trip finds almost every mistake in both functions at once.
+
+[[check: The program loads a damaged file, skips two rows, and later saves. What happens to the two rows? || They're repaired | *They're gone for good | They come back || That's a real danger. A careful program makes a copy of the file first, or refuses to save.]]
+
+[[deep Don't lose data if the power fails]]
+Mode `"w"` empties the file first. If the computer stops at this moment, everything is gone. The safe way: write a new file, and then put it in the place of the old one in a single step.
+
+[[run]]
+[[file expenses.csv]]
+old content
+[[start]]
+from pathlib import Path
+
+def safe_write(name, text):
+    temporary = Path(name + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(name)        # one step: either the old file or the new one
+
+safe_write("expenses.csv", "new content\n")
+print(Path("expenses.csv").read_text())
+[[/run]]
+[[/deep]]
+
+[[sum: Every field needs a way into text and a way back | A missing file is normal at the first start | Test with a round trip: save, load, compare]]
+=== finish-the-tracker | Put it together | The menu, and what's next | 40 | flag
+The parts work. What's missing is the thin layer on top that talks to the user.
+
+[[goals: Connect tested parts to a program | Keep the main program free of details | Plan the next version]]
+
+## The whole program
+Read it from the bottom up, then run it. Type `add`, `list`, `report` or `quit`:
+
+[[run The expense tracker | input]]
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Expense:
+    day: date
+    category: str
+    cents: int
+    note: str = ""
+
+class Tracker:
+    def __init__(self, expenses=()):
+        self.expenses = list(expenses)
+
+    def add(self, expense):
+        self.expenses.append(expense)
+
+    def by_category(self):
+        totals = defaultdict(int)
+        for e in self.expenses:
+            totals[e.category] += e.cents
+        return sorted(totals.items(), key=lambda pair: -pair[1])
+
+def to_cents(text):
+    amount = float(text.replace(",", "."))
+    if amount <= 0:
+        raise ValueError("the amount must be positive")
+    return round(amount * 100)
+
+def read_expense():
+    category = input("Category: ").strip().lower()
+    cents = to_cents(input("Amount: "))
+    return Expense(date(2027, 1, 4), category, cents)
+
+def main():
+    tracker = Tracker([Expense(date(2027, 1, 2), "food", 1250)])
+    while True:
+        command = input("> ").strip().lower()
+        if command == "quit":
+            break
+        elif command == "add":
+            try:
+                tracker.add(read_expense())
+                print("saved")
+            except ValueError as e:
+                print("Not added:", e)
+        elif command == "list":
+            for e in tracker.expenses:
+                print(e.day, f"{e.category:<10}{e.cents / 100:>9.2f}")
+        elif command == "report":
+            for name, cents in tracker.by_category():
+                print(f"{name:<10}{cents / 100:>9.2f}")
+        else:
+            print("Commands: add, list, report, quit")
+
+if __name__ == "__main__":
+    main()
+[[/run]]
+
+Look at `main`: it knows nothing about CSV, cents or sorting. It asks, calls and prints. That's all a main program should do.
+
+## Make it yours
+Copy the program into a file on your own computer, add `save` and `load` from the last lesson, and replace the fixed date with `date.today()`. Then extend it. Here are some ideas, from easy to hard:
+
+- a command `month`, which shows only the current month
+- a command `delete`, with a question "Are you sure?"
+- a budget per category, with a warning when it's used up
+- reading the CSV export of your bank
+
+[[try Core | Budgets]]
+Write `over_budget(pairs, budgets)`. It gets the pairs from `by_category()` and a dictionary with budgets in cents. Return the names of the categories that are over their budget, in the order of the pairs. Categories without a budget never count.
+[[start]]
+def over_budget(pairs, budgets):
+    return []
+[[tests]]
+over_budget([("rent", 60000), ("food", 2150)], {"food": 2000, "rent": 60000}) == ["food"]
+over_budget([("fun", 99999)], {}) == []
+[[sol]]
+def over_budget(pairs, budgets):
+    return [name for name, cents in pairs if name in budgets and cents > budgets[name]]
+[[/try]]
+
+[[try Challenge | Compare two months]]
+Write `changes(before, after)` for two dictionaries of category totals. Return a dictionary with the change for every category that occurs in either of them, but leave out changes of 0.
+[[start]]
+def changes(before, after):
+    return {}
+[[tests]]
+changes({"food": 100, "rent": 500}, {"food": 130, "rent": 500, "fun": 20}) == {"food": 30, "fun": 20}
+changes({"fun": 10}, {}) == {"fun": -10}
+[[sol]]
+def changes(before, after):
+    result = {}
+    for name in sorted({*before, *after}):
+        change = after.get(name, 0) - before.get(name, 0)
+        if change:
+            result[name] = change
+    return result
+[[/try]]
+
+## You've finished Python Fundamentals
+You can now read and write files, survive errors, use and write modules, and design classes. That's enough for a great many useful programs, and the best thing you can do now is to write one that *you* need.
+
+After that, **Python Intermediate** shows you what's behind the tools you've been using: how loops really work, how to write a decorator such as `@property` yourself, how to test, and how to make a program fast.
+
+[[sum: The main program only connects tested parts | Move your version to your own computer and extend it | The best practice is a program that you need yourself]]
+=== checkpoint-6 | Final test | Questions on the whole course | 15+5 | star
+One last look back over everything.
+
+[[quiz]]
+What does `a, b = b, a` do? || Makes both equal | *Swaps the two values | Raises an error | Compares them || The right side is built first, then unpacked.
+`[x for x in data if x]` keeps what? || Everything | *Values that count as true | The positions | Only numbers || 0, "", None and empty lists count as false.
+How do you read a large file without loading it all at once? || file.read() | *for line in file: | open(file, "big") | json.load || The loop holds one line at a time.
+Which exception does a missing dictionary key raise? || IndexError | *KeyError | ValueError | NameError || d.get(key, default) avoids it.
+Your function gets a month 13. What should it do? || Return None | Use 12 | *raise ValueError with a clear message | Print a warning || The value makes no sense, and the caller must know.
+Where does code go that shouldn't run on import? || In __init__ | At the top | *Under if __name__ == "__main__": | In a comment || The name is "__main__" only in the file that you start.
+What are attributes? || Functions of a module | *Variables that belong to an object | Types | Comments || You reach them with a point: account.balance.
+What belongs in `__post_init__` of a data class? || The list of fields | *Checks on the values | The report | Nothing || It runs right after the generated __init__.
+Why store cents instead of euros as a float? || It's shorter | *Floats can't hold amounts such as 0.1 exactly | Files need whole numbers | It's the law || Whole numbers are always exact.
+What's the best test for save and load? || Look at the file | *Save, load, and compare with the original | Run it twice | Count the lines || The round trip checks both directions.
++ `{**a, **b}`: both have the key "x". Whose value wins? || a | *b | Neither | An error || Later values replace earlier ones.
++ A class has `__len__` but no `__bool__`. When is an object false? || Never | *If its length is 0 | If it's None | Always || That's why empty containers count as false.
++ What does `raise ... from e` add? || Speed | *The original cause in the traceback | A new class | A second try || You see both: your message and what led to it.
+[[/quiz]]

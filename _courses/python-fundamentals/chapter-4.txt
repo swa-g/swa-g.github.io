@@ -1,0 +1,500 @@
+# Modules and the standard library
+=== importing | Importing modules | Use code that's already there | 30+10 | box
+Python comes with more than 200 modules for dates, mathematics, files, the web and much else. Before you write something yourself, look whether it's in there. Often it is, and tested by millions of people.
+
+[[goals: Import a module or single names from it | Look up what a module can do | Avoid the two classic import mistakes]]
+
+## Three forms
+[[run Import]]
+import math
+print(math.sqrt(2), math.pi)
+
+from math import sqrt, pi        # only these names
+print(sqrt(2), pi)
+
+import statistics as st          # with a short name
+print(st.mean([1, 2, 6]), st.median([1, 2, 6]))
+[[/run]]
+
+With `import math` you always see where a name comes from. That's a good default. `from ... import` suits names that you use all the time.
+
+`from math import *` takes everything. Don't do it: nobody can tell later where a name came from, and it may silently replace one of yours.
+
+[[predict]]
+from math import sqrt
+try:
+    print(math.sqrt(9))
+except NameError:
+    print("unknown")
+[[opts]]
+3.0 | *unknown | 9 || Only the name sqrt was imported. The name math doesn't exist in this program.
+[[/predict]]
+
+## Find out what's in a module
+In the interactive mode, `dir(module)` lists the names and `help(function)` explains one:
+
+[[run Ask Python]]
+import math
+print([n for n in dir(math) if not n.startswith("_")][:12])
+print(math.gcd.__doc__)
+[[/run]]
+
+Better to read is **docs.python.org/3/library**. Every module has examples there.
+
+[[myth: I can call my file random.py while I practise with random. || Then import random finds *your* file first, and your program imports itself. If a module suddenly "has no attribute", check the names of your own files.]]
+
+[[check: Which import makes it clearest where sqrt comes from? || from math import * | from math import sqrt | *import math || Every use then reads math.sqrt, so no one has to scroll up.]]
+
+[[deep What happens during an import]]
+Python looks for the file, runs it **once** from top to bottom, and keeps the result. A second import of the same module doesn't run it again:
+
+[[run]]
+[[file greet.py]]
+print("greet.py is running")
+name = "Ana"
+[[start]]
+import greet
+import greet
+print(greet.name)
+[[/run]]
+
+Python searches in the folder of your program first, then in the standard library, then among the installed libraries. `sys.path` holds this list.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Distance]]
+Write `distance(x1, y1, x2, y2)` for the straight line between two points. Look through `math` for a function that does most of it.
+[[start]]
+import math
+
+def distance(x1, y1, x2, y2):
+    return 0
+[[tests]]
+distance(0, 0, 3, 4) == 5
+distance(1, 1, 1, 1) == 0
+[[sol]]
+import math
+
+def distance(x1, y1, x2, y2):
+    return math.hypot(x2 - x1, y2 - y1)
+---
+`math.dist((x1, y1), (x2, y2))` does it as well.
+[[/try]]
+
+[[try Core | Typical and unusual]]
+Write `outliers(numbers)`, which returns all numbers that lie more than two standard deviations away from the mean. Use `mean` and `stdev` from `statistics`.
+[[start]]
+import statistics
+
+def outliers(numbers):
+    return []
+[[tests]]
+outliers([10, 11, 9, 10, 12, 10, 9, 50]) == [50]
+outliers([1, 2, 3]) == []
+[[sol]]
+import statistics
+
+def outliers(numbers):
+    m, s = statistics.mean(numbers), statistics.stdev(numbers)
+    return [n for n in numbers if abs(n - m) > 2 * s]
+[[/try]]
+
+[[sum: import math keeps the origin of every name visible | dir, help and the documentation show what a module offers | Never name your file like a module | A module runs once, at the first import]]
+=== standard-library | The best of the standard library | Dates, counting, chance | 40+10 | star
+You can't learn 200 modules, and you don't need to. But these few come up in almost every project.
+
+[[goals: Calculate with dates and times | Count and group with collections | Use random so that results can be repeated]]
+
+## datetime: dates
+[[run Dates]]
+from datetime import date, datetime, timedelta
+
+exam = date(2027, 2, 15)
+today = date(2027, 1, 1)
+print((exam - today).days, "days left")
+print(today + timedelta(weeks=2))
+print(exam.strftime("%d %B %Y"), "is a", exam.strftime("%A"))
+print(date.fromisoformat("2026-12-24") < today)
+print(datetime.strptime("24.12.2026 18:30", "%d.%m.%Y %H:%M"))
+[[/run]]
+
+Subtracting two dates gives a `timedelta`, a span of time. `strftime` turns a date into text (**f** for *format*), and `strptime` reads one (**p** for *parse*). Store dates as `2026-12-24`: this form sorts correctly even as plain text.
+
+`date.today()` and `datetime.now()` give the present moment.
+
+[[check: Why is (b - a).days better than calculating with 30 days per month? || It's shorter | *Months have different lengths, and there are leap years | 30 is not a whole number || datetime knows the calendar. Your own version would be wrong for most dates.]]
+
+## collections: count and group
+[[run Counter and defaultdict]]
+from collections import Counter, defaultdict
+
+votes = ["tea", "coffee", "tea", "juice", "tea", "coffee"]
+count = Counter(votes)
+print(count)
+print(count.most_common(1))
+print(count["milk"])                 # missing means 0, not an error
+
+groups = defaultdict(list)           # a missing key starts as []
+for word in ["ant", "bee", "ape", "bat"]:
+    groups[word[0]].append(word)
+print(dict(groups))
+[[/run]]
+
+## random: chance
+[[run Chance]]
+import random
+
+random.seed(42)                      # same numbers every time
+print(random.randint(1, 6))          # a die, 6 included
+print(random.choice(["a", "b", "c"]))
+print(random.sample(range(1, 40), 7))  # 7 different ones
+cards = list("ABCD")
+random.shuffle(cards)                # shuffles the list itself
+print(cards)
+[[/run]]
+
+Computers calculate "random" numbers from a starting value, the **seed**. With the same seed you get the same numbers. That's annoying for a game but precious for science: others can repeat your experiment exactly.
+
+[[myth: random is fine for passwords. || Its numbers can be predicted. For passwords and keys use the module secrets, for example secrets.token_urlsafe(16).]]
+
+## And a short map
+| Module | For
+| `math`, `statistics` | calculations
+| `pathlib`, `csv`, `json` | files, which you already know
+| `re` | patterns in text
+| `itertools`, `functools` | clever loops and functions (in Python Intermediate)
+| `sqlite3` | a small database in one file
+| `urllib`, `html` | the web
+| `time`, `timeit` | waiting and measuring
+
+[[deep A database in five lines]]
+SQLite comes with Python. The whole database is a single file, or, as here, just memory:
+
+[[code]]
+import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE books (title TEXT, year INT)")
+db.executemany("INSERT INTO books VALUES (?, ?)", [("Emma", 1815), ("Dracula", 1897)])
+print(db.execute("SELECT title FROM books WHERE year > 1850").fetchall())
+[[/code]]
+
+Run this one on your own computer; it prints `[('Dracula',)]`. The question marks matter: never glue values into the SQL text yourself, because that's how attackers get into databases.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | How old in days?]]
+Write `days_between(a, b)` for two dates given as texts such as `"2026-12-24"`. The order must not matter.
+[[start]]
+from datetime import date
+
+def days_between(a, b):
+    return 0
+[[tests]]
+days_between("2026-12-24", "2027-01-01") == 8
+days_between("2024-03-01", "2024-02-28") == 2
+[[sol]]
+from datetime import date
+
+def days_between(a, b):
+    return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
+---
+2024 was a leap year, and Python knew it.
+[[/try]]
+
+[[try Core | Most common words]]
+Write `top(text, n)`, which returns the n most common words in small letters, most common first. Words with the same count stay in the order in which they first appear.
+[[start]]
+from collections import Counter
+
+def top(text, n):
+    return []
+[[tests]]
+top("the cat and the dog and the bird", 2) == ["the", "and"]
+top("A a b", 1) == ["a"]
+[[sol]]
+from collections import Counter
+
+def top(text, n):
+    return [word for word, _ in Counter(text.lower().split()).most_common(n)]
+[[/try]]
+
+[[try Core | Birthdays per month]]
+Write `by_month(people)`. It gets a dictionary of names and dates (as texts) and returns a dictionary from the month number to the list of names.
+[[start]]
+from collections import defaultdict
+from datetime import date
+
+def by_month(people):
+    return {}
+[[tests]]
+by_month({"Ana": "1994-03-12", "Luka": "1990-07-01", "Maja": "2001-03-30"}) == {3: ["Ana", "Maja"], 7: ["Luka"]}
+[[sol]]
+from collections import defaultdict
+from datetime import date
+
+def by_month(people):
+    groups = defaultdict(list)
+    for name, born in people.items():
+        groups[date.fromisoformat(born).month].append(name)
+    return dict(groups)
+[[/try]]
+
+[[try Challenge | Estimate pi]]
+Throw n random points into a square from 0 to 1. The share with a distance of at most 1 from the corner (0, 0) is about π/4. Write `estimate(n)`.
+[[start]]
+import random
+
+def estimate(n):
+    return 0
+[[tests]]
+abs(estimate(40000) - 3.1416) < 0.06
+uses: random
+[[sol]]
+import random
+
+def estimate(n):
+    hits = sum(random.random() ** 2 + random.random() ** 2 <= 1 for _ in range(n))
+    return 4 * hits / n
+---
+This is a Monte Carlo method. Physicists and banks use the same idea when an exact calculation is too hard.
+[[/try]]
+
+[[sum: datetime knows the calendar, so let it calculate | Counter counts, and defaultdict groups | random.seed makes chance repeatable | For passwords use secrets]]
+=== your-own-modules | Your own modules | Split a program into files | 35+10 | layers
+At 300 lines, a single file becomes a maze. Split it. A module is nothing mysterious: **every .py file is one**.
+
+[[goals: Put functions into a file of their own and import them | Protect the test code with the main guard | Divide a program sensibly]]
+
+## A file is a module
+[[run Two files]]
+[[file shapes.py]]
+"""Areas of simple shapes."""
+import math
+
+def circle(r):
+    """Area of a circle with radius r."""
+    return math.pi * r ** 2
+
+def square(a):
+    return a * a
+[[start]]
+import shapes
+from shapes import circle
+
+print(shapes.square(3))
+print(round(circle(1), 2))
+print(shapes.__doc__)
+[[/run]]
+
+The text in three quotes at the top is a **docstring**. `help(shapes)` shows it, and so does your editor when you point at the name.
+
+## The main guard
+An import *runs* the file. If the module contains test output, it appears in every program that imports it. This line prevents that:
+
+[[run Guarded]]
+[[file tools.py]]
+def double(x):
+    return 2 * x
+
+print("always runs")
+
+if __name__ == "__main__":
+    print("only when I run tools.py itself")
+    print(double(4))
+[[start]]
+import tools
+print(tools.double(21))
+print("my own name is", __name__)
+[[/run]]
+
+Python puts the name of each module into `__name__`. The file you start is called `"__main__"`. So the condition is true only for the program itself, never for an import.
+
+[[check: What's the purpose of if __name__ == "__main__":? || It makes the program faster | *Code under it runs only when you start this file directly | It's required in every file | It hides the code || The same file can then be a program and a module.]]
+
+## How to divide
+Put together what changes together. For a small program, three files are typical:
+
+[[code plain]]
+expenses/
+    storage.py      read and write the file
+    report.py       calculate and format
+    main.py         talk to the user, call the others
+[[/code]]
+
+`main.py` imports the other two, and they never import `main.py`. If two modules import each other, something belongs in a third one.
+
+[[deep Packages: folders of modules]]
+A folder with modules is a **package**. You import with points:
+
+[[run]]
+[[file zoo/__init__.py]]
+
+[[file zoo/birds.py]]
+def sound():
+    return "tweet"
+[[file zoo/cats.py]]
+from zoo.birds import sound as prey_sound
+
+def hunt():
+    return "I heard " + prey_sound()
+[[start]]
+from zoo import cats
+import zoo.birds
+
+print(zoo.birds.sound())
+print(cats.hunt())
+[[/run]]
+
+`__init__.py` marks the folder as a package and may be empty.
+[[/deep]]
+
+[[myth: More files mean a better structure. || Ten files with one function each are as confusing as one file with a thousand lines. Split when a file has two topics.]]
+
+## Exercises
+[[try Warm-up | Use the module]]
+The module `money.py` is there. Import it and set `result` to the price of 80 euros with tax, formatted by the module's function.
+[[file money.py]]
+TAX = 0.22
+
+def gross(net):
+    return net * (1 + TAX)
+
+def nice(amount):
+    return f"{amount:.2f} €"
+[[start]]
+result = ""
+[[tests]]
+result == "97.60 €"
+uses: import
+[[sol]]
+import money
+
+result = money.nice(money.gross(80))
+[[/try]]
+
+[[try Core | Write a module from your program]]
+Your program can write files, so it can write a module! Create `stats.py` with a function `spread(numbers)` (the largest minus the smallest number). Then import it and use it.
+[[start]]
+code = """
+"""
+with open("stats.py", "w") as file:
+    file.write(code)
+
+import stats
+[[tests]]
+stats.spread([3, 9, 4]) == 6
+stats.spread([5]) == 0
+[[sol]]
+code = """
+def spread(numbers):
+    return max(numbers) - min(numbers)
+"""
+with open("stats.py", "w") as file:
+    file.write(code)
+
+import stats
+---
+On your own computer you'd simply make the file in your editor, of course.
+[[/try]]
+
+[[ex Core]]A program of 400 lines reads sensor data, cleans it, calculates averages, draws a text chart and sends a mail if a value is too high. Suggest a division into modules.[[sol]]For example: `reading.py` (read and clean), `analysis.py` (averages, limits), `chart.py` (text chart), `alert.py` (mail) and `main.py`, which connects them. Test: if the sensor format changes, only `reading.py` changes. If that's true for each likely change, the division is good.[[/ex]]
+
+[[sum: Every .py file is a module | if __name__ == "__main__": keeps test code out of imports | One topic per module, and the main program imports the others | A folder of modules is a package]]
+=== installing-packages | Packages from others | pip, versions, trust | 25+10 | disk | opt
+Beyond the standard library lies the Python Package Index, **PyPI**, with hundreds of thousands of packages. One command installs them. That's wonderful, and a little dangerous.
+
+[[goals: Install packages for one project | Record them so that others can install the same | Judge whether a package deserves trust]]
+
+## Install
+[[code plain]]
+(.venv) $ pip install requests
+(.venv) $ pip install "pandas>=3.0"
+(.venv) $ pip list
+(.venv) $ pip install --upgrade requests
+(.venv) $ pip uninstall requests
+[[/code]]
+
+Always switch on the virtual environment first. The `(.venv)` at the start of the line shows it.
+
+## So that others can repeat it
+Write down what your project needs, in a file `requirements.txt`:
+
+[[code plain]]
+requests==2.33.1
+pandas==3.0.2
+[[/code]]
+
+`pip freeze > requirements.txt` makes this list for you, and `pip install -r requirements.txt` installs everything in it. The numbers have the form *major.minor.patch*. In many projects, a new major number warns you that old code may break.
+
+[[check: A colleague runs your program and gets ModuleNotFoundError: No module named 'pandas'. What's missing on your side? || The file pandas.py | *A requirements.txt or a note of what to install | Administrator rights || Nobody can guess what your program needs. Record it.]]
+
+## Trust
+A package runs with all your rights. It can read your files and send them away. Before you install one:
+
+- Check the **spelling**. Attackers register names such as `reqeusts` and wait for typing mistakes.
+- Look at its page on PyPI: when was the last release, who is behind it, is the source code public?
+- Ask whether you need it. Twenty lines of your own can be better than a stranger's code.
+
+[[myth: If it's on PyPI, someone has checked it. || Anyone can upload there. Harmful packages are removed when they're found, and that's after some people have installed them.]]
+
+[[deep Newer tools]]
+Modern projects describe themselves in a file `pyproject.toml`, and tools such as **uv** or **Poetry** manage the environment and exact versions in one go:
+
+[[code plain]]
+$ uv init expenses
+$ uv add requests
+$ uv run main.py
+[[/code]]
+
+The idea is the same as with venv, pip and requirements.txt. Learn these three first, because you'll find them everywhere.
+[[/deep]]
+
+## Exercises
+[[try Core | Read a requirements file]]
+Write `pinned(text)`. It returns a dictionary with package names and versions for all lines of the form `name==version`. Skip comments and other lines.
+[[start]]
+def pinned(text):
+    return {}
+[[tests]]
+pinned("requests==2.33.1\n# a comment\npandas>=3.0\nscipy==1.18.0") == {"requests": "2.33.1", "scipy": "1.18.0"}
+pinned("") == {}
+[[sol]]
+def pinned(text):
+    return dict(line.strip().split("==") for line in text.splitlines()
+                if "==" in line and not line.startswith("#"))
+[[/try]]
+
+[[try Core | Which version is newer?]]
+`"1.10.0" > "1.9.0"` is False, because texts are compared character by character. Write `newer(a, b)`, which returns True if version a is newer than version b.
+[[start]]
+def newer(a, b):
+    return a > b
+[[tests]]
+newer("1.10.0", "1.9.0") == True
+newer("2.0", "10.0") == False
+newer("1.2.3", "1.2.3") == False
+[[sol]]
+def newer(a, b):
+    def key(v):
+        return [int(x) for x in v.split(".")]
+    return key(a) > key(b)
+---
+Lists are compared item by item, like words in a dictionary, but here the items are numbers.
+[[/try]]
+
+[[sum: pip installs packages from PyPI into the active environment | requirements.txt records what a project needs | A package has all your rights, so check its name and its origin]]
+=== checkpoint-4 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+You can now build on the work of others and divide your own. A few questions before classes begin.
+
+[[quiz]]
+After `import math`, how do you call the square root? || sqrt(2) | *math.sqrt(2) | math->sqrt(2) | import.sqrt(2) || The names stay behind the name of the module.
+Your file is called `csv.py`, and `csv.DictReader` "doesn't exist". Why? || The csv module is broken | *Python imported your own file instead | DictReader needs capital letters | csv must be installed || Python searches your folder first.
+What does `date(2027, 1, 10) - date(2027, 1, 1)` give? || 9 | *A timedelta of 9 days | date(0, 0, 9) | An error || Its attribute days holds the 9.
+What does `Counter("banana")["x"]` give? || A KeyError | None | *0 | "x" || A Counter treats missing things as counted zero times.
+Why set a random seed? || For more speed | For better random numbers | *To get the same numbers in every run | To avoid repeats || Repeatable runs help with testing and with science.
+When is `__name__ == "__main__"` true? || Always | In an imported module | *In the file that you started | Only in main.py || Imported modules have their own name there.
+How often does a module run if three files import it? || Three times | *Once | Never | Every time it's used || Python keeps the module after the first import.
++ What does `pip install -r requirements.txt` do? || Removes packages | *Installs everything listed in the file | Writes the list | Updates Python || pip freeze writes such a list.
++ What's the risk of a mistyped package name? || None, pip reports it | *It may be a harmful package made for that typo | It installs twice | It breaks Python || This attack is called typosquatting.
++ `defaultdict(list)["new"]` gives || None | a KeyError | *an empty list | "new" || The function list makes the starting value for every missing key.
+[[/quiz]]

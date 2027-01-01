@@ -1,0 +1,514 @@
+# When things go wrong
+=== exceptions | Catching exceptions | Keep going after an error | 35+10 | bug
+Files go missing. People type "twelve" instead of 12. The network drops out. None of this is a mistake in your program, and it shouldn't bring your program down. Python reports such events as **exceptions**, and you can catch them.
+
+[[goals: Catch a certain exception and go on | Know which exceptions to expect | Never hide an error by accident]]
+
+## try and except
+[[run Type a number, then try a word | input]]
+text = input("How old are you? ")
+try:
+    age = int(text)
+    print("Next year you'll be", age + 1)
+except ValueError:
+    print("That wasn't a whole number.")
+print("The program goes on.")
+[[/run]]
+
+Python tries the first block. If a `ValueError` happens anywhere in it, Python leaves the block at once and continues at `except`. Without an error, it skips the `except` block.
+
+[[predict]]
+try:
+    print("A")
+    x = int("seven")
+    print("B")
+except ValueError:
+    print("C")
+print("D")
+[[opts]]
+A then B then C then D | *A then C then D | C then D || The line with the error ends the block, so B is never reached.
+[[/predict]]
+
+## The usual suspects
+| Exception | Happens when
+| `ValueError` | the type is right, but the value isn't: `int("seven")`
+| `TypeError` | the type is wrong: `"a" + 1`
+| `KeyError`, `IndexError` | the key or position doesn't exist
+| `FileNotFoundError` | there's no such file
+| `ZeroDivisionError` | you divide by zero
+| `AttributeError` | the value has no such method: `None.strip()`
+
+One `try` can have several `except` blocks, and one block can catch several kinds. `as e` gives you the exception itself, with its message:
+
+[[run Several kinds]]
+def read_ratio(a, b):
+    try:
+        return int(a) / int(b)
+    except ZeroDivisionError:
+        return None
+    except (ValueError, TypeError) as e:
+        print("Bad input:", e)
+        return None
+
+print(read_ratio("6", "3"))
+print(read_ratio("6", "0"))
+print(read_ratio("six", "3"))
+[[/run]]
+
+## The most dangerous line in Python
+[[code]]
+try:
+    do_everything()
+except:
+    pass
+[[/code]]
+
+This catches *everything*, including your own typing mistakes, and says nothing. You'll search for hours. Three rules keep you safe:
+
+1. Name the exception that you expect.
+2. Put as little as possible into the `try` block.
+3. Do something sensible in `except`, or don't catch it at all.
+
+[[myth: A good program never shows an error. || A good program handles the errors it expected and stops with a clear message at all others. A crash with a message is far better than a wrong result that nobody notices.]]
+
+[[deep else and finally]]
+`else` runs if nothing went wrong, and `finally` runs in every case, even if there was a `return` in between:
+
+[[run]]
+def demo(text):
+    try:
+        n = int(text)
+    except ValueError:
+        return "no number"
+    else:
+        return f"number {n}"
+    finally:
+        print("finished with", repr(text))
+
+print(demo("5"))
+print(demo("x"))
+[[/run]]
+
+`finally` is for cleaning up. `with` does that for files, so you'll need `finally` only now and then.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A safe number]]
+Write `to_int(text, default)`. It returns the whole number in the text, or the default if there is none.
+[[start]]
+def to_int(text, default):
+    return int(text)
+[[tests]]
+to_int("42", 0) == 42
+to_int("x", 0) == 0
+to_int("", -1) == -1
+[[sol]]
+def to_int(text, default):
+    try:
+        return int(text)
+    except ValueError:
+        return default
+[[/try]]
+
+[[try Core | Ask until it fits]]
+Ask for a number between 1 and 10 until the input is good. Then print `Thanks: ` and the number. Both words and numbers outside the range must lead to a new question.
+[[start]]
+n = int(input("Number from 1 to 10: "))
+print("Thanks:", n)
+[[tests]]
+in: 7 -> Thanks: 7
+in: abc | 0 | 11 | 3 -> Thanks: 3
+in: 10 -> Thanks: 10
+[[sol]]
+while True:
+    try:
+        n = int(input("Number from 1 to 10: "))
+    except ValueError:
+        continue
+    if 1 <= n <= 10:
+        break
+print("Thanks:", n)
+[[/try]]
+
+[[try Core | Sum what you can]]
+Write `add_up(texts)`. It adds all texts that are numbers (with or without a decimal point) and returns two values: the sum and a list of the texts that it had to skip.
+[[start]]
+def add_up(texts):
+    return 0, []
+[[tests]]
+add_up(["1", "2.5", "x", "4"]) == (7.5, ["x"])
+add_up([]) == (0, [])
+add_up(["a", ""]) == (0, ["a", ""])
+[[sol]]
+def add_up(texts):
+    total, skipped = 0, []
+    for text in texts:
+        try:
+            total += float(text)
+        except ValueError:
+            skipped.append(text)
+    return total, skipped
+---
+The `try` stands inside the loop. Around the loop, the first bad text would end everything.
+[[/try]]
+
+[[sum: try ... except catches an exception, and the program goes on | Name the exception, and keep the try block short | except: pass hides real mistakes | Crashing loudly is better than being wrong quietly]]
+=== raising | Raising your own | Say no to bad values | 30+10 | flag
+Exceptions work in both directions. When a function gets something it can't work with, it should say so immediately, at the place where the mistake happened.
+
+[[goals: Raise an exception with a helpful message | Decide between raising and returning None | Define your own kind of exception]]
+
+## raise
+[[run A function that defends itself | error]]
+def withdraw(balance, amount):
+    if amount <= 0:
+        raise ValueError(f"amount must be positive, not {amount}")
+    if amount > balance:
+        raise ValueError(f"only {balance} available, {amount} requested")
+    return balance - amount
+
+print(withdraw(100, 30))
+print(withdraw(100, -5))
+[[/run]]
+
+`raise` ends the function at once. The exception travels upwards: to the caller, to its caller, and so on, until somebody catches it. If nobody does, the program stops with the message. The report of this journey is the **traceback**. Read it from the bottom: the last line says what happened, the lines above say where.
+
+[[predict]]
+def inner():
+    raise ValueError("oops")
+
+def outer():
+    inner()
+    print("after inner")
+
+try:
+    outer()
+except ValueError as e:
+    print("caught", e)
+[[opts]]
+after inner then caught oops | *caught oops | oops || outer doesn't catch it, so it ends as well, before its print. The try at the bottom is the first one that does.
+[[/predict]]
+
+## A good message
+Write what was wrong, with the value, and what would have been right. Compare:
+
+- `ValueError: invalid input`
+- `ValueError: month must be 1 to 12, not 13`
+
+The second one saves someone ten minutes, and that someone is usually you.
+
+## Raise or return None?
+| Situation | Do this
+| "Not found" is a normal answer, such as a search | return `None`
+| The value makes no sense, and going on would be wrong | raise
+
+[[check: A function average(numbers) gets an empty list. What's the best reaction? || Return 0 | Print a warning and return 0 | *Raise a ValueError | Return "no data" || An empty list has no average. 0 would be a wrong result that looks right, and the caller wouldn't notice.]]
+
+## Your own kind
+If a caller should be able to catch exactly this problem and no other, define your own exception. Two lines are enough:
+
+[[run Your own exception]]
+class NotEnoughMoney(Exception):
+    pass
+
+def withdraw(balance, amount):
+    if amount > balance:
+        raise NotEnoughMoney(f"{amount - balance} missing")
+    return balance - amount
+
+try:
+    withdraw(100, 130)
+except NotEnoughMoney as e:
+    print("Please pay in first:", e)
+[[/run]]
+
+`class ... (Exception)` means "a special kind of Exception". You'll learn what classes are in Chapter 5.
+
+[[deep Pass it on, with more information]]
+Sometimes you catch an exception only to add what you know, and raise it again. `from e` keeps the original cause in the traceback:
+
+[[run | error]]
+def read_age(row, number):
+    try:
+        return int(row["age"])
+    except ValueError as e:
+        raise ValueError(f"row {number}: {row['age']!r} is not an age") from e
+
+read_age({"age": "34a"}, 17)
+[[/run]]
+
+"row 17" is exactly what you need when the file has 5,000 rows. `!r` shows the value with its quotes, so that blank spaces become visible.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Valid months]]
+Write `month_name(n)`, which returns `"Jan"` for 1 up to `"Dec"` for 12. For all other numbers it raises a ValueError. Careful: −1 is a valid position in a list.
+[[start]]
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+def month_name(n):
+    return MONTHS[n - 1]
+
+def refuses(f, *args):           # a helper for the tests
+    try:
+        f(*args)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+month_name(1) == "Jan"
+month_name(12) == "Dec"
+refuses(month_name, 0) == True
+refuses(month_name, 13) == True
+[[sol]]
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+def month_name(n):
+    if not 1 <= n <= 12:
+        raise ValueError(f"month must be 1 to 12, not {n}")
+    return MONTHS[n - 1]
+
+def refuses(f, *args):           # a helper for the tests
+    try:
+        f(*args)
+    except ValueError:
+        return True
+    return False
+[[/try]]
+
+[[try Core | Check a password]]
+Define `WeakPassword` and write `check(password)`. It raises `WeakPassword` with the message `too short` if there are fewer than 8 characters, and with `needs a digit` if there's no digit. Otherwise it returns True.
+[[start]]
+def check(password):
+    return True
+
+def reason(password):            # a helper for the tests
+    try:
+        check(password)
+    except WeakPassword as e:
+        return str(e)
+    return "fine"
+[[tests]]
+reason("abc") == "too short"
+reason("abcdefgh") == "needs a digit"
+reason("abcdefg7") == "fine"
+issubclass(WeakPassword, Exception) == True
+[[sol]]
+class WeakPassword(Exception):
+    pass
+
+def check(password):
+    if len(password) < 8:
+        raise WeakPassword("too short")
+    if not any(c.isdigit() for c in password):
+        raise WeakPassword("needs a digit")
+    return True
+
+def reason(password):            # a helper for the tests
+    try:
+        check(password)
+    except WeakPassword as e:
+        return str(e)
+    return "fine"
+[[/try]]
+
+[[sum: raise ends the function and reports a problem to the caller | The exception travels up until someone catches it | Name the bad value in the message | Return None for "not found", and raise for "makes no sense"]]
+=== robust-programs | Robust programs | Real data is messy | 35+10 | hand
+Now put it together. Real files have empty lines, missing values and typing mistakes in row 812. A robust program reads what it can, reports what it can't, and never invents data.
+
+[[goals: Read a messy file without crashing | Report problems precisely | Choose between asking first and trying first]]
+
+## Read, and collect the problems
+[[run A messy file]]
+[[file temps.txt]]
+2026-07-01 28.5
+2026-07-02 n/a
+
+2026-07-03 31
+2026-07-04
+2026-07-05 27,1
+[[start]]
+def load(name):
+    good, problems = {}, []
+    with open(name, encoding="utf-8") as file:
+        for number, line in enumerate(file, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                date, value = line.split()
+                good[date] = float(value)
+            except ValueError as e:
+                problems.append(f"line {number}: {line!r} ({e})")
+    return good, problems
+
+good, problems = load("temps.txt")
+print(len(good), "values, average", sum(good.values()) / len(good))
+for p in problems:
+    print("skipped", p)
+[[/run]]
+
+Both kinds of trouble end in a ValueError here: `float("n/a")`, and a line that doesn't split into exactly two parts. The program doesn't decide alone what to do with bad lines. It tells you about them.
+
+[[check: Row 5 says 27,1 with a comma. Why not simply replace every comma by a point? || It would be slow | *You'd be guessing. In other files, a comma may separate thousands | float can't read points || If you know the source and its format, convert it. If you don't, report it.]]
+
+## Look before you leap, or ask forgiveness?
+There are two styles:
+
+[[run Two styles]]
+stock = {"tea": 5}
+
+if "milk" in stock:              # look first
+    print(stock["milk"])
+else:
+    print("none")
+
+try:                             # just try
+    print(stock["milk"])
+except KeyError:
+    print("none")
+
+print(stock.get("milk", "none")) # often there's a method for it
+[[/run]]
+
+Python programmers often prefer trying, and for files it's even necessary. Between "does the file exist?" and "open it", someone could delete it. For simple conditions, `if` is easier to read.
+
+[[myth: Exceptions are slow, so I should avoid them. || A try block costs almost nothing as long as nothing goes wrong. Only the exception itself takes time, and it should be the exception.]]
+
+[[deep Messages for you: logging]]
+For messages about what the program is doing, professionals use `logging` instead of `print`. You can set how much you want to see, and every message has a level:
+
+[[run]]
+import logging
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", force=True)
+
+logging.debug("only interesting when I look for a mistake")
+logging.info("read 120 rows")
+logging.warning("row 17 skipped")
+[[/run]]
+
+Change `INFO` to `DEBUG` or `WARNING` and run it again. In a real program you can also send the messages to a file without changing a single message.
+[[/deep]]
+
+## Exercises
+[[try Core | Read the scores]]
+Write `read_scores(text)`. Each line should look like `name: points`. Return a dictionary with whole numbers and a list with the numbers of the bad lines. Skip empty lines; they aren't bad.
+[[start]]
+def read_scores(text):
+    return {}, []
+[[tests]]
+read_scores("Ana: 5\nLuka: 7") == ({"Ana": 5, "Luka": 7}, [])
+read_scores("Ana: 5\n\nbroken\nMaja: x\nTom: 2") == ({"Ana": 5, "Tom": 2}, [3, 4])
+[[sol]]
+def read_scores(text):
+    scores, bad = {}, []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            name, points = line.split(":")
+            scores[name.strip()] = int(points)
+        except ValueError:
+            bad.append(number)
+    return scores, bad
+[[/try]]
+
+[[try Core | Settings with a safety net]]
+Write `load_settings(name)`. It reads a JSON file and returns its content merged over `DEFAULTS`. If the file is missing or isn't valid JSON, it returns the defaults. `json.JSONDecodeError` is the exception for invalid JSON.
+[[file good.json]]
+{"size": 20}
+[[file bad.json]]
+{"size": 
+[[start]]
+import json
+
+DEFAULTS = {"size": 12, "color": "black"}
+
+def load_settings(name):
+    with open(name) as file:
+        return json.load(file)
+[[tests]]
+load_settings("good.json") == {"size": 20, "color": "black"}
+load_settings("bad.json") == {"size": 12, "color": "black"}
+load_settings("none.json") == {"size": 12, "color": "black"}
+DEFAULTS == {"size": 12, "color": "black"}
+[[sol]]
+import json
+
+DEFAULTS = {"size": 12, "color": "black"}
+
+def load_settings(name):
+    try:
+        with open(name) as file:
+            return {**DEFAULTS, **json.load(file)}
+    except (FileNotFoundError, json.JSONDecodeError):
+        return dict(DEFAULTS)
+[[/try]]
+
+[[try Challenge | Try again]]
+Networks fail now and then, and a second attempt helps. Write `retry(action, times)`. It calls the function `action` up to `times` times and returns its first result. If every attempt raises a `ConnectionError`, it raises the last one again. All other exceptions go straight through.
+[[start]]
+def retry(action, times):
+    return action()
+
+class Flaky:                     # fails a few times, then works
+    def __init__(self, fails):
+        self.fails, self.calls = fails, 0
+    def __call__(self):
+        self.calls += 1
+        if self.calls <= self.fails:
+            raise ConnectionError("no answer")
+        return "ok"
+
+def outcome(f, times):
+    try:
+        return retry(f, times)
+    except ConnectionError:
+        return "gave up"
+[[tests]]
+outcome(Flaky(2), 3) == "ok"
+outcome(Flaky(3), 3) == "gave up"
+outcome(Flaky(0), 1) == "ok"
+[[sol]]
+def retry(action, times):
+    for attempt in range(1, times + 1):
+        try:
+            return action()
+        except ConnectionError:
+            if attempt == times:
+                raise
+
+class Flaky:                     # fails a few times, then works
+    def __init__(self, fails):
+        self.fails, self.calls = fails, 0
+    def __call__(self):
+        self.calls += 1
+        if self.calls <= self.fails:
+            raise ConnectionError("no answer")
+        return "ok"
+
+def outcome(f, times):
+    try:
+        return retry(f, times)
+    except ConnectionError:
+        return "gave up"
+---
+`raise` without a value raises the exception that was just caught again.
+[[/try]]
+
+[[sum: Collect problems with their line numbers and report them | Don't guess what bad data could mean | Trying first is normal in Python, and for files it's necessary | logging gives messages a level and a destination]]
+=== checkpoint-3 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Your programs can now take a punch. Check that the details are clear.
+
+[[quiz]]
+What happens to the rest of a try block after an exception? || It runs at the end | *It's skipped | It runs again | It depends on finally || Python jumps to the matching except block at once.
+What does `int("3.5")` raise? || TypeError | *ValueError | Nothing, it gives 3 | SyntaxError || The type is right (a text), but this text isn't a whole number.
+Why is `except: pass` harmful? || It's slow | *It hides every mistake, even your own typos | It stops the program | It's a syntax error || You never learn that something went wrong.
+Where should you start reading a traceback? || At the top | *At the last line | In the middle | It doesn't matter || The last line names the exception and its message.
+A search finds nothing. What should the function do? || raise an error in every case | *return None, if "nothing" is a normal answer | return 0 | print "nothing" || Raise only if the caller has done something that makes no sense.
+How do you define your own exception? || def MyError(): raise | *class MyError(Exception): pass | raise new MyError | import MyError || It's a special kind of Exception.
+Where does the try belong if single rows may be bad? || Around the whole loop | *Inside the loop | After the loop | In another file || Otherwise the first bad row ends the loop.
++ When does the else block of a try run? || Always | After except | *If no exception happened | If the condition is false || finally runs always, else only after success.
++ What does `raise` on its own do inside except? || Nothing | Ends the program | *Raises the caught exception again | Raises a ValueError || That way a function can react and still let the caller know.
++ Why try open() instead of checking exists() first? || exists() is wrong | *The file could vanish in between | open() is faster | It's shorter || Between the check and the use, the world can change.
+[[/quiz]]

@@ -1,0 +1,631 @@
+# Files and data
+=== text-files | Reading and writing files | Keep data after the program ends | 40+10 | text
+When a program ends, its variables are gone. What should last belongs in a file. Reading and writing one takes two lines.
+
+[[goals: Read a text file as a whole and line by line | Write and append | Use with, so that files are always closed]]
+
+## Read
+A file sits beside the program here. Open it to look inside, then run the code:
+
+[[run Read a file]]
+[[file notes.txt]]
+Buy milk
+Call Ana
+Water the plants
+[[start]]
+with open("notes.txt", encoding="utf-8") as file:
+    text = file.read()
+print(text)
+print(len(text), "characters")
+[[/run]]
+
+Three things happen in the first line. `open` opens the file. `encoding="utf-8"` says how the characters are stored, so that č, š and ü arrive in one piece. `with ... as file` closes the file at the end of the block, even if an error occurs inside.
+
+Usually you want the lines one at a time. A file works in a loop:
+
+[[run Line by line]]
+[[file notes.txt]]
+Buy milk
+Call Ana
+Water the plants
+[[start]]
+with open("notes.txt", encoding="utf-8") as file:
+    for number, line in enumerate(file, start=1):
+        print(number, line.strip())
+[[/run]]
+
+Every line still has its line break `\n` at the end. `strip()` removes it. Take it out and run again to see the effect. This loop holds only one line in memory at a time, so it copes with files larger than your memory.
+
+## Write
+[[run Write a file]]
+tasks = ["Buy milk", "Call Ana"]
+with open("todo.txt", "w", encoding="utf-8") as file:
+    for task in tasks:
+        file.write(task + "\n")
+print("saved")
+[[/run]]
+
+The second value is the **mode**:
+
+| Mode | Meaning
+| `"r"` | read (if you write nothing)
+| `"w"` | write. The old content is **deleted at once**
+| `"a"` | append at the end
+| `"x"` | write, but fail if the file already exists
+
+[[predict]]
+with open("log.txt", "w") as f:
+    f.write("one\n")
+with open("log.txt", "w") as f:
+    f.write("two\n")
+with open("log.txt", "a") as f:
+    f.write("three\n")
+print(open("log.txt").read())
+[[opts]]
+one then two then three | *two then three | three || The second "w" deletes what was there. Only "a" keeps it.
+[[/predict]]
+
+[[myth: I don't need with, I can call close() myself. || You can, until an error happens in between and close() never runs. Then the last lines may never reach the disk. with closes the file in every case.]]
+
+[[check: You want to add one line to a diary file every day. Which mode? || w | r | *a | x || "a" adds at the end and creates the file if there is none yet.]]
+
+[[deep What UTF-8 is, and why you should always name it]]
+A file holds bytes, not letters. An encoding says which bytes stand for which character. UTF-8 is the standard today and can store every script in the world. Until Python 3.14, `open` used the system's own encoding if you didn't name one, and on Windows that was often a different one. The same program then worked on a Mac and produced "Å¡" for "š" on Windows.
+
+[[run]]
+word = "šola"
+data = word.encode("utf-8")
+print(data, len(word), "characters,", len(data), "bytes")
+print(data.decode("latin-1"))    # read with the wrong encoding
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Longest line]]
+Write `longest(name)`, which returns the longest line of a file, without its line break.
+[[file notes.txt]]
+Buy milk
+Call Ana
+Water the plants
+[[start]]
+def longest(name):
+    return ""
+[[tests]]
+longest("notes.txt") == "Water the plants"
+[[sol]]
+def longest(name):
+    with open(name, encoding="utf-8") as file:
+        return max((line.strip() for line in file), key=len)
+[[/try]]
+
+[[try Core | Copy with numbers]]
+Read `notes.txt` and write a new file `numbered.txt`, in which each line starts with its number, a colon and a space.
+[[file notes.txt]]
+Buy milk
+Call Ana
+Water the plants
+[[start]]
+with open("notes.txt", encoding="utf-8") as source:
+    lines = source.read().splitlines()
+[[tests]]
+open("numbered.txt").read().splitlines() == ["1: Buy milk", "2: Call Ana", "3: Water the plants"]
+open("notes.txt").read().count(":") == 0
+[[sol]]
+with open("notes.txt", encoding="utf-8") as source:
+    lines = source.read().splitlines()
+
+with open("numbered.txt", "w", encoding="utf-8") as target:
+    for n, line in enumerate(lines, start=1):
+        target.write(f"{n}: {line}\n")
+[[/try]]
+
+[[try Core | Find the errors]]
+A server writes a log. Write `errors(name)`, which returns the texts of all lines that start with `ERROR`, without the word itself.
+[[file server.log]]
+INFO started
+ERROR disk is full
+INFO request from 10.0.0.7
+ERROR connection lost
+[[start]]
+def errors(name):
+    return []
+[[tests]]
+errors("server.log") == ["disk is full", "connection lost"]
+[[sol]]
+def errors(name):
+    with open(name, encoding="utf-8") as file:
+        return [line.removeprefix("ERROR").strip() for line in file if line.startswith("ERROR")]
+[[/try]]
+
+[[sum: with open(name, encoding="utf-8") as file: is the standard form | A for loop reads line by line, and strip() removes the line break | "w" deletes the old content, and "a" appends | with closes the file even if something goes wrong]]
+=== paths | Folders and paths | Find files with pathlib | 30+10 | map
+"File not found" is probably the most common error with files. Usually the file is there, but the program is looking in another folder. Paths explain where.
+
+[[goals: Build paths that work on every system | Check, create and list folders | Process many files in one loop]]
+
+## Path objects
+The module `pathlib` turns a path into an object that you can ask questions:
+
+[[run Ask a path]]
+from pathlib import Path
+
+p = Path("data") / "2026" / "sales.csv"
+print(p)
+print(p.name)
+print(p.stem, p.suffix)
+print(p.parent)
+print(p.exists())
+[[/run]]
+
+The `/` joins folder names, on every system. Never glue paths together with `+`.
+
+## Where am I?
+A path such as `data/sales.csv` is **relative**: it starts in the *current folder*, and that's the folder from which the program was started, not the one in which the program lies.
+
+[[run Relative and absolute]]
+from pathlib import Path
+print(Path.cwd())                     # the current folder
+print(Path("notes.txt").resolve())    # the full, absolute path
+[[/run]]
+
+If a file lies beside your program, this finds it no matter where you start from: `Path(__file__).parent / "notes.txt"`.
+
+[[check: You start python3 tools/report.py in the folder /home/ana. The program opens "data.txt". Where does Python look? || /home/ana/tools/data.txt | */home/ana/data.txt | On the whole disk || Relative paths start in the folder you're in, not in the program's folder.]]
+
+## Read, write, list
+For small files there are shortcuts that open and close for you:
+
+[[run Many files]]
+from pathlib import Path
+
+folder = Path("diary")
+folder.mkdir(exist_ok=True)
+(folder / "monday.txt").write_text("Rain\n", encoding="utf-8")
+(folder / "tuesday.txt").write_text("Sun at last\n", encoding="utf-8")
+
+for file in sorted(folder.glob("*.txt")):
+    print(file.stem, "->", file.read_text(encoding="utf-8").strip())
+[[/run]]
+
+`glob("*.txt")` finds every file that fits the pattern. `rglob` also searches all folders inside. The order isn't guaranteed, so sort it if it matters.
+
+[[deep Rename a thousand photos]]
+This is the kind of task that makes learning Python worthwhile. First, always do a dry run that only prints:
+
+[[run]]
+[[file photos/IMG_0031.JPG]]
+(picture)
+[[file photos/IMG_0032.JPG]]
+(picture)
+[[start]]
+from pathlib import Path
+for n, old in enumerate(sorted(Path("photos").glob("*.JPG")), start=1):
+    new = old.with_name(f"holiday-{n:03}.jpg")
+    print(old.name, "->", new.name)
+    # old.rename(new)        switch this on when the list looks right
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Another ending]]
+Write `as_pdf(name)`. It takes a file name and returns the same name with the ending `.pdf`, as a text. `with_suffix` helps.
+[[start]]
+from pathlib import Path
+
+def as_pdf(name):
+    return name
+[[tests]]
+as_pdf("report.docx") == "report.pdf"
+as_pdf("a.b.txt") == "a.b.pdf"
+[[sol]]
+from pathlib import Path
+
+def as_pdf(name):
+    return str(Path(name).with_suffix(".pdf"))
+[[/try]]
+
+[[try Core | Size of a folder]]
+Write `total_size(folder)`, which adds up the sizes of all files in the folder and in the folders inside it. `p.stat().st_size` gives the size in bytes, and `p.is_file()` tells files from folders.
+[[file box/a.txt]]
+1234
+[[file box/inner/b.txt]]
+123456789
+[[start]]
+from pathlib import Path
+
+def total_size(folder):
+    return 0
+[[tests]]
+total_size("box") == 15
+total_size("box/inner") == 10
+[[sol]]
+from pathlib import Path
+
+def total_size(folder):
+    return sum(p.stat().st_size for p in Path(folder).rglob("*") if p.is_file())
+[[/try]]
+
+[[try Core | Sort them into folders]]
+Write `tidy(folder)`. It moves every file into a folder named after its ending, so `a.txt` goes to `txt/a.txt`. Use `p.suffix`, `mkdir(exist_ok=True)` and `p.rename(target)`.
+[[file desk/a.txt]]
+a
+[[file desk/b.csv]]
+b
+[[file desk/c.txt]]
+c
+[[start]]
+from pathlib import Path
+
+def tidy(folder):
+    pass
+
+tidy("desk")
+[[tests]]
+sorted(p.as_posix() for p in Path("desk").rglob("*.*")) == ["desk/csv/b.csv", "desk/txt/a.txt", "desk/txt/c.txt"]
+[[sol]]
+from pathlib import Path
+
+def tidy(folder):
+    for p in list(Path(folder).iterdir()):
+        if p.is_file():
+            target = p.parent / p.suffix.removeprefix(".")
+            target.mkdir(exist_ok=True)
+            p.rename(target / p.name)
+
+tidy("desk")
+---
+`list(...)` takes the list of files before we begin. Otherwise the loop walks through a folder that changes under its feet.
+[[/try]]
+
+[[sum: Path("a") / "b.txt" builds paths for every system | Relative paths start in the folder from which you started the program | glob finds files by pattern, and rglob also looks inside folders | Do a dry run before you rename or delete]]
+=== csv-files | Tables: CSV | The format every spreadsheet speaks | 35+10 | grid
+Every spreadsheet program, every bank and every sensor can save tables as CSV: *comma-separated values*. It's plain text, one line per row.
+
+[[goals: Read a CSV file into dictionaries | Turn texts into numbers | Write CSV that a spreadsheet opens]]
+
+## Why not just split at the comma?
+Because of lines such as `"Novak, Ana",34`. The comma in the name doesn't separate anything. The module `csv` knows the rules.
+
+[[run Read a table]]
+[[file people.csv]]
+name,age,city
+"Novak, Ana",34,Ljubljana
+Luka Kos,41,Maribor
+Maja Zupan,29,Koper
+[[start]]
+import csv
+
+with open("people.csv", encoding="utf-8", newline="") as file:
+    people = list(csv.DictReader(file))
+
+print(people[0])
+for p in people:
+    print(p["name"], "lives in", p["city"])
+[[/run]]
+
+`DictReader` takes the names from the first row and turns each further row into a dictionary. The csv module wants `newline=""` when you open the file, because it deals with line breaks itself.
+
+## Everything is text
+CSV doesn't know numbers. `p["age"]` is the text `"34"`:
+
+[[predict]]
+row = {"age": "34"}
+print(row["age"] * 2)
+[[opts]]
+68 | *3434 | An error || A text times 2 is the text twice. Convert it first: int(row["age"]).
+[[/predict]]
+
+So convert the values right after reading, in one place. The rest of the program then works with clean data:
+
+[[run Read, convert, calculate]]
+[[file people.csv]]
+name,age,city
+"Novak, Ana",34,Ljubljana
+Luka Kos,41,Maribor
+Maja Zupan,29,Koper
+[[start]]
+import csv
+
+def load(name):
+    with open(name, encoding="utf-8", newline="") as file:
+        return [{"name": r["name"], "age": int(r["age"]), "city": r["city"]} for r in csv.DictReader(file)]
+
+people = load("people.csv")
+print(sum(p["age"] for p in people) / len(people))
+print(max(people, key=lambda p: p["age"])["name"])
+[[/run]]
+
+## Write
+[[run Write a table]]
+import csv
+
+rows = [{"item": "tea", "price": 2.4}, {"item": "cake, large", "price": 5}]
+with open("menu.csv", "w", encoding="utf-8", newline="") as file:
+    writer = csv.DictWriter(file, fieldnames=["item", "price"])
+    writer.writeheader()
+    writer.writerows(rows)
+[[/run]]
+
+Look at the file it made: the writer put quotes around the value with the comma by itself.
+
+[[check: In Slovenia and Germany, spreadsheets often save CSV with semicolons. How do you read such a file? || It's impossible | *csv.DictReader(file, delimiter=";") | Replace every ; by , first || The separator is a setting. Replacing it by hand would break texts that contain a semicolon or comma.]]
+
+[[deep The group-by pattern]]
+"Total per city", "average per month": this question appears with every table. The pattern is a dictionary that collects:
+
+[[run]]
+[[file sales.csv]]
+city,amount
+Koper,10
+Ljubljana,25
+Koper,7
+Ljubljana,5
+[[start]]
+import csv
+from collections import defaultdict
+
+totals = defaultdict(float)          # a missing key starts at 0.0
+with open("sales.csv", newline="") as file:
+    for row in csv.DictReader(file):
+        totals[row["city"]] += float(row["amount"])
+print(dict(totals))
+[[/run]]
+
+In Python Advanced you'll do the same with pandas in one line. It's good to have built it yourself first.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | How many from each city?]]
+Write `per_city(name)`, which returns a dictionary with the number of people per city.
+[[file people.csv]]
+name,city
+Ana,Ljubljana
+Luka,Maribor
+Maja,Ljubljana
+[[start]]
+import csv
+
+def per_city(name):
+    return {}
+[[tests]]
+per_city("people.csv") == {"Ljubljana": 2, "Maribor": 1}
+[[sol]]
+import csv
+
+def per_city(name):
+    counts = {}
+    with open(name, encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            counts[row["city"]] = counts.get(row["city"], 0) + 1
+    return counts
+[[/try]]
+
+[[try Core | The warmest day]]
+Write `warmest(name)`, which returns the date with the highest temperature.
+[[file weather.csv]]
+date,temp
+2026-07-01,9.5
+2026-07-02,31.2
+2026-07-03,28.0
+[[start]]
+import csv
+
+def warmest(name):
+    return ""
+[[tests]]
+warmest("weather.csv") == "2026-07-02"
+[[sol]]
+import csv
+
+def warmest(name):
+    with open(name, newline="") as file:
+        rows = list(csv.DictReader(file))
+    return max(rows, key=lambda r: float(r["temp"]))["date"]
+---
+Without `float`, Python compares texts, and `"9.5"` is "greater" than `"31.2"` because 9 comes after 3. The data was chosen to catch exactly this.
+[[/try]]
+
+[[try Core | Add a column]]
+Read `menu.csv` and write `menu2.csv` with a third column `gross`: the price plus 22 percent, with two digits after the point.
+[[file menu.csv]]
+item,price
+tea,2
+cake,5
+[[start]]
+import csv
+[[tests]]
+open("menu2.csv").read().split() == ["item,price,gross", "tea,2,2.44", "cake,5,6.10"]
+[[sol]]
+import csv
+
+with open("menu.csv", newline="") as file:
+    rows = list(csv.DictReader(file))
+for row in rows:
+    row["gross"] = f"{float(row['price']) * 1.22:.2f}"
+with open("menu2.csv", "w", newline="") as file:
+    writer = csv.DictWriter(file, fieldnames=["item", "price", "gross"])
+    writer.writeheader()
+    writer.writerows(rows)
+[[/try]]
+
+[[sum: Use the csv module, not split(",") | DictReader gives a dictionary for each row | Every value arrives as text, so convert it right after reading | Open CSV files with newline=""]]
+=== json-files | Nested data: JSON | The language of apps and websites | 30+10 | tree
+A table has rows and columns. But a recipe has a name, a list of ingredients, and each ingredient has an amount and a unit. For such nested data the world uses JSON.
+
+[[goals: Turn Python data into JSON and back | Find your way through nested data | Save the state of a program]]
+
+## It looks familiar
+[[run There and back]]
+import json
+
+recipe = {
+    "name": "Pancakes",
+    "servings": 4,
+    "vegan": False,
+    "ingredients": [
+        {"name": "flour", "amount": 250, "unit": "g"},
+        {"name": "milk", "amount": 0.5, "unit": "l"},
+    ],
+    "note": None,
+}
+text = json.dumps(recipe, indent=2)
+print(text)
+back = json.loads(text)
+print(back == recipe)
+[[/run]]
+
+JSON looks almost like Python. Compare the output: `False` became `false`, `None` became `null`, and all quotes are double quotes.
+
+| Function | Does
+| `json.dumps(data)` | data to text (**s** for *string*)
+| `json.loads(text)` | text to data
+| `json.dump(data, file)` | data straight into a file
+| `json.load(file)` | data straight out of a file
+
+## Dig in
+Take it one level at a time. Each `[...]` goes one step deeper:
+
+[[run One step at a time]]
+[[file weather.json]]
+{"city": "Ljubljana", "days": [{"date": "Mon", "temp": {"min": 2, "max": 9}}, {"date": "Tue", "temp": {"min": -1, "max": 5}}]}
+[[start]]
+import json
+
+with open("weather.json", encoding="utf-8") as file:
+    data = json.load(file)
+
+print(data["days"][1]["temp"]["min"])
+for day in data["days"]:
+    print(day["date"], day["temp"]["max"])
+print(min(d["temp"]["min"] for d in data["days"]))
+[[/run]]
+
+If you get lost, print `type(x)` and, for a dictionary, `x.keys()`. Then take the next step.
+
+[[check: data is {"users": [{"id": 7}]}. How do you get the 7? || data["users"]["id"] | *data["users"][0]["id"] | data[0]["id"] || users holds a list. First take item 0 of it, then the key id.]]
+
+## What JSON can't store
+JSON knows texts, numbers, true/false, null, lists and dictionaries with text keys. That's all.
+
+[[predict]]
+import json
+d = json.loads(json.dumps({1: (2, 3)}))
+print(d)
+[[opts]]
+{1: (2, 3)} | *{'1': [2, 3]} | {1: [2, 3]} || Keys become texts, and tuples become lists. Nothing warns you about it.
+[[/predict]]
+
+Dates and sets give a TypeError. Convert them yourself: a date to a text such as `"2026-12-24"`, a set to a list.
+
+[[deep Letters outside English]]
+`json.dumps` writes `š` as `\u0161` by default. That's valid, but hard to read. Use `ensure_ascii=False` and open the file with UTF-8:
+
+[[run]]
+import json
+print(json.dumps({"city": "Škofja Loka"}))
+print(json.dumps({"city": "Škofja Loka"}, ensure_ascii=False))
+[[/run]]
+[[/deep]]
+
+[[myth: JSON is a kind of database. || It's only a text format. To change one value, a program reads the whole file, changes it in memory and writes everything again. For a settings file that's perfect, and for a million orders it isn't.]]
+
+## Exercises
+[[try Warm-up | Names only]]
+Write `names(text)`. The text is JSON: a list of objects, each with a `name`. Return the names in alphabetical order.
+[[start]]
+import json
+
+def names(text):
+    return []
+[[tests]]
+names('[{"name": "Maja"}, {"name": "Ana", "age": 3}]') == ["Ana", "Maja"]
+names("[]") == []
+[[sol]]
+import json
+
+def names(text):
+    return sorted(person["name"] for person in json.loads(text))
+[[/try]]
+
+[[try Core | A counter that remembers]]
+Write `visit(name)`. It counts how often it was called, and keeps the number in a JSON file `{"visits": n}`. If the file doesn't exist yet, it starts at 1. It returns the new number.
+[[start]]
+import json
+from pathlib import Path
+
+def visit(name):
+    return 1
+[[tests]]
+visit("count.json") == 1
+visit("count.json") == 2
+json.loads(Path("count.json").read_text()) == {"visits": 2}
+[[sol]]
+import json
+from pathlib import Path
+
+def visit(name):
+    path = Path(name)
+    n = json.loads(path.read_text())["visits"] if path.exists() else 0
+    path.write_text(json.dumps({"visits": n + 1}))
+    return n + 1
+[[/try]]
+
+[[try Core | Shopping list for more guests]]
+Write `scaled(recipe, servings)`. It returns a new recipe for the new number of servings: change `servings` and every `amount`. The old recipe must stay the same.
+[[start]]
+def scaled(recipe, servings):
+    return recipe
+
+pancakes = {"servings": 4, "ingredients": [{"name": "flour", "amount": 200}]}
+[[tests]]
+scaled(pancakes, 6) == {"servings": 6, "ingredients": [{"name": "flour", "amount": 300.0}]}
+pancakes == {"servings": 4, "ingredients": [{"name": "flour", "amount": 200}]}
+[[sol]]
+def scaled(recipe, servings):
+    factor = servings / recipe["servings"]
+    return {**recipe, "servings": servings,
+            "ingredients": [{**i, "amount": i["amount"] * factor} for i in recipe["ingredients"]]}
+
+pancakes = {"servings": 4, "ingredients": [{"name": "flour", "amount": 200}]}
+---
+`{**old, "key": new}` makes a copy of a dictionary with one key changed.
+[[/try]]
+
+[[try Challenge | Flatten it]]
+Write `flat(data)` for nested dictionaries. `{"a": {"b": 1}, "c": 2}` becomes `{"a.b": 1, "c": 2}`.
+[[start]]
+def flat(data):
+    return data
+[[tests]]
+flat({"a": {"b": 1}, "c": 2}) == {"a.b": 1, "c": 2}
+flat({"x": {"y": {"z": 3}}}) == {"x.y.z": 3}
+flat({}) == {}
+[[sol]]
+def flat(data):
+    result = {}
+    for key, value in data.items():
+        if isinstance(value, dict):
+            for inner, x in flat(value).items():
+                result[f"{key}.{inner}"] = x
+        else:
+            result[key] = value
+    return result
+[[/try]]
+
+[[sum: dumps and loads work with text, dump and load with files | Go into nested data one step at a time | Tuples become lists, and keys become texts | JSON is for exchange and settings, not for huge data]]
+=== checkpoint-2 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Files, paths, tables and nested data: with these you can work with almost any data you meet.
+
+[[quiz]]
+What does mode "w" do to an existing file? || Adds at the end | *Deletes its content at once | Asks first | Fails || Opening with "w" empties the file, even if you write nothing.
+Why use `with` for files? || It's faster | *The file is closed even if an error happens | It locks the file | It finds the file || The block guarantees the closing.
+What is at the end of each line when you loop over a file? || Nothing | A space | *A line break | A comma || That's why you often see line.strip().
+`Path("a") / "b.txt"` is || a division | *the path a/b.txt | an error | the text "ab.txt" || Path objects use / to join names.
+What type do values have after csv.DictReader? || Numbers and texts | *Always text | Whatever fits | bytes || CSV has no types. You convert them.
+Why is `line.split(",")` a bad CSV reader? || It's slow | *Commas may stand inside a quoted value | It returns a tuple | It needs a module || "Novak, Ana" is one value with a comma in it.
+What does `json.loads('{"ok": true}')` give? || The text {"ok": true} | *{'ok': True} | {'ok': 'true'} | An error || JSON's true becomes Python's True.
+Which value can't be stored in JSON directly? || [1, 2] | None | "é" | *{1, 2} || JSON has no sets. Turn it into a list first.
++ A program started in /home/ana opens "x.txt". The program lies in /opt/app. Where does it look? || /opt/app | */home/ana | In both | Everywhere || Relative paths start in the current folder.
++ "š" takes how many bytes in UTF-8? || 1 | *2 | 4 | 8 || ASCII characters take one byte, most other European letters two.
++ What does `{**d, "a": 1}` do? || Changes d | *Makes a copy of d with "a" set to 1 | Deletes "a" | Merges two lists || The two stars unpack d into a new dictionary.
+[[/quiz]]

@@ -4,28 +4,28 @@
   "use strict";
   var U = window.CourseWidgets._ui, el = U.el, add = U.add, btn = U.btn, esc = U.esc;
   var $ = function (s, r) { return r.querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call(r.querySelectorAll(s)); };
-  var me = document.currentScript, V = (me.src.split("?")[1] || ""), course = document.body.getAttribute("data-course");
+  var me = document.currentScript, V = (me.src.split("?")[1] || ""), course = document.body.getAttribute("data-course"), SET = (window.COURSE && window.COURSE.py) || {};
 
   /* ---------- One Python worker for the page. A program that runs too long is stopped with it. ---------- */
   var Py = { w: null, ready: false, wait: {}, n: 0 };
   Py.start = function () {
     if (Py.w) return; Py.ready = false; Py.w = new Worker("/assets/py-worker.js" + (V ? "?" + V : ""), { type: "module" });
-    Py.w.onmessage = function (e) { var d = e.data; if (d.ready) { Py.ready = true; Object.keys(Py.wait).forEach(function (k) { Py.wait[k].clock(); }); return; } if (d.fail && d.id == null) return Py.broken(d.fail); var j = Py.wait[d.id]; if (!j) return; delete Py.wait[d.id]; clearTimeout(j.t); j.done(d.res || { broken: d.fail }); };
+    Py.w.onmessage = function (e) { var d = e.data; if (d.ready) { Py.ready = true; return; } if (d.go) { if (Py.wait[d.id]) Py.wait[d.id].clock(); return; } if (d.note) { if (Py.wait[d.id] && Py.wait[d.id].note) Py.wait[d.id].note(d.note); return; } if (d.fail && d.id == null) return Py.broken(d.fail); var j = Py.wait[d.id]; if (!j) return; delete Py.wait[d.id]; clearTimeout(j.t); j.done(d.res || { broken: d.fail }); };
     Py.w.onerror = function (e) { Py.broken(e.message || "Python could not start."); };
   };
   Py.broken = function (m) { var q = Py.wait; Py.wait = {}; if (Py.w) Py.w.terminate(); Py.w = null; Object.keys(q).forEach(function (k) { clearTimeout(q[k].t); q[k].done({ broken: m }); }); };
   Py.stop = function (why) { var q = Py.wait; Py.wait = {}; if (Py.w) Py.w.terminate(); Py.w = null; Object.keys(q).forEach(function (k) { clearTimeout(q[k].t); q[k].done({ out: "", halt: why }); }); };
-  Py.call = function (m, done) {
-    Py.start(); var id = ++Py.n, j = { done: done, clock: function () { j.t = setTimeout(function () { Py.stop("It was still running after 10 seconds, so I stopped it. Either a loop never ends, or the method is too slow for this much data."); }, 10000); } };
-    Py.wait[id] = j; if (Py.ready) j.clock(); Py.w.postMessage({ id: id, msg: JSON.stringify(m) });
+  Py.call = function (m, done, note) {
+    m.limit = SET.limit; Py.start(); var id = ++Py.n, j = { done: done, note: note, clock: function () { j.t = setTimeout(function () { Py.stop("It was still running after 10 seconds, so I stopped it. Either a loop never ends, or the method is too slow for this much data."); }, 10000); } };
+    Py.wait[id] = j; Py.w.postMessage({ id: id, msg: JSON.stringify(m) });
   };
 
   /* ---------- Colours for code ---------- */
-  var KEY = /^(False|None|True|and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
+  var KEY = /^(False|None|True|and|as|assert|async|await|match|case|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
   function paint(s) {
     return s.replace(/(#[^\n]*)|(f?"(?:\\.|[^"\\\n])*"?|f?'(?:\\.|[^'\\\n])*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([&<>])/g, function (m, c, q, n, w, x) { return c ? "<i class='c'>" + esc(c) + "</i>" : q ? "<i class='s'>" + esc(q) + "</i>" : n ? "<i class='n'>" + n + "</i>" : w ? (KEY.test(w) ? "<i class='k'>" + w + "</i>" : w) : esc(x); });
   }
-  $$("pre.pycode", document).forEach(function (p) { p.innerHTML = paint(p.textContent); });
+  $$("pre.pycode:not(.plain)", document).forEach(function (p) { p.innerHTML = paint(p.textContent); });
 
   /* ---------- Editor: a text box with a coloured copy behind it ---------- */
   function editor(code, key) {
@@ -75,6 +75,8 @@
     if (v.k === "v" || v.k === "f") return "<span class='v" + (v.k === "f" ? " f" : "") + "'>" + esc(v.v) + "</span>";
     var tag = same[v.id] ? "<em class='same'>" + same[v.id] + "</em>" : "";
     if (v.k === "dict") return tag + "<span class='dict'>" + (v.v.map(function (p) { return "<span><small>" + esc(p[0]) + "</small>" + value(p[1], same) + "</span>"; }).join("") || "<small>empty</small>") + (v.more ? "<small>+ " + v.more + "</small>" : "") + "</span>";
+    if (v.k === "obj") return tag + "<span class='objv'><b>" + esc(v.c) + "</b>" + v.v.map(function (p) { return "<span><small>" + esc(p[0]) + "</small>" + value(p[1], same) + "</span>"; }).join("") + "</span>";
+    if (v.k === "set") return tag + "<span class='lst setv'>" + (v.v.map(function (x) { return "<span>" + value(x, same) + "</span>"; }).join("") || "<small>empty set</small>") + (v.more ? "<small>+ " + v.more + "</small>" : "") + "</span>";
     return tag + "<span class='lst" + (v.k === "tuple" ? " tup" : "") + "'>" + (v.v.map(function (x, i) { return "<span>" + value(x, same) + "<small>" + i + "</small></span>"; }).join("") || "<small>empty</small>") + (v.more ? "<small>+ " + v.more + "</small>" : "") + "</span>";
   }
   function viewer(src, r) {
@@ -86,7 +88,7 @@
       var ids = {}, same = {}, n = 0; x.f.forEach(function (f) { f.v.forEach(function (p) { if (p[1].id) (ids[p[1].id] = ids[p[1].id] || []).push(p[0]); }); }); Object.keys(ids).forEach(function (k) { if (ids[k].length > 1) same[k] = "same object: " + ids[k].join(", "); });
       var prev = i ? steps[i - 1].f : []; fr.innerHTML = x.f.map(function (f, d) { var old = {}; if (prev[d] && prev[d].n === f.n) prev[d].v.forEach(function (p) { old[p[0]] = JSON.stringify(p[1]); }); return "<div class='frame" + (d === x.f.length - 1 ? " top" : "") + "'><b>" + esc(f.n === "Program" ? "Program" : f.n + "()") + "</b>" + (f.v.filter(function (p) { return p[1].k !== "f"; }).map(function (p) { n++; return "<div class='var" + (old[p[0]] !== JSON.stringify(p[1]) ? " new" : "") + "'><code>" + esc(p[0]) + "</code><div>" + value(p[1], same) + "</div></div>"; }).join("") || "<small>no variables yet</small>") + "</div>"; }).join("");
       out.textContent = r.out.slice(0, x.o); var top = x.f[x.f.length - 1];
-      s.textContent = x.e === "line" ? "Line " + x.l + " runs next." : x.e === "call" ? top.n + "() is called" + (top.v.length ? " with " + top.v.map(function (p) { return p[0] + " = " + (p[1].v && p[1].k === "v" ? p[1].v : "a " + p[1].k); }).join(", ") : "") + "." : x.e === "return" ? top.n + "() returns " + x.r + "." : x.e === "err" ? (lastErr.type ? lastErr.type + ": " : "") + lastErr.msg : "The program has ended.";
+      s.textContent = x.e === "line" ? "Line " + x.l + " runs next." : x.e === "call" ? top.n + "() is called" + (top.v.length ? " with " + top.v.map(function (p) { return p[0] + " = " + (p[1].v && p[1].k === "v" ? p[1].v : p[1].k === "obj" ? "the " + p[1].c : "a " + p[1].k); }).join(", ") : "") + "." : x.e === "return" ? top.n + "() returns " + x.r + "." : x.e === "err" ? (lastErr.type ? lastErr.type + ": " : "") + lastErr.msg : "The program has ended.";
     }, 800); P.load(steps.length ? steps : [null]); return box;
   }
 
@@ -97,28 +99,30 @@
     var run = btn("Run", function () { begin("run"); }, "go"), step = btn("Step through", function () { begin("trace"); }), chk = d.tests ? btn("Check", check, "go") : null, rs = btn("Reset", function () { ed.reset(); res.textContent = ""; }, "quiet"), stop = btn("Stop", function () { Py.stop("You stopped the program."); });
     if (chk) run.className = ""; stop.hidden = true; var bar = U.chips(run, step); if (chk) bar.appendChild(chk); add(bar, stop, rs); res.setAttribute("aria-live", "polite");
     ed.onedit = function () { rs.hidden = !ed.changed(); }; ed.onedit(); ed.onrun = function () { chk ? check() : begin("run"); };
-    add(box, map, ed, bar, res);
+    var docs = null; if (d.files) { docs = el("div", "files"); Object.keys(d.files).forEach(function (n) { var x = el("details", "file"), t = el("summary", "", n); add(x, t, el("pre", "", d.files[n])); docs.appendChild(x); }); }
+    if (SET.step === false) step.hidden = true; function note(t) { res.innerHTML = "<p class='say'>" + esc(t) + "</p>"; }
+    add(box, docs, map, ed, bar, res);
     function work(on, text) { busy = on; [run, step, chk].forEach(function (b) { if (b) b.disabled = on; }); stop.hidden = !on; if (on && !Py.ready) { res.innerHTML = "<p class='say'>Starting Python. The first time takes a few seconds.</p>"; } else if (on && text) res.innerHTML = "<p class='say'>" + text + "</p>"; }
     function begin(kind) { if (busy) return; inputs = []; seed = 1 + Math.floor(Math.random() * 1e6); go(kind); }
     function go(kind) {
-      var src = ed.get(); work(true); Py.call({ do: kind, src: src, inputs: inputs, seed: seed, car: d.maps, map: map ? map.at() : 0 }, function (r) {
+      var src = ed.get(); work(true); Py.call({ do: kind, src: src, inputs: inputs, seed: seed, files: d.files, car: d.maps, map: map ? map.at() : 0 }, function (r) {
         work(false); res.textContent = ""; if (r.broken) { res.innerHTML = "<p class='say'>Python could not start. Check your internet connection and reload the page.</p>"; return; }
         if (r.need !== null && r.need !== undefined) {
           var pre = el("pre", "out"), f = el("form", "ask"), i = el("input"), b = el("button", "", "Enter"); pre.textContent = r.out || ""; i.type = "text"; i.setAttribute("aria-label", r.need || "Your input"); i.placeholder = "Type here, then press Enter"; i.autocomplete = "off"; i.autocapitalize = "off"; b.type = "submit"; add(f, i, b); add(res, pre, f); i.focus({ preventScroll: true });
           f.addEventListener("submit", function (e) { e.preventDefault(); inputs.push(i.value); go(kind); }); return;
         }
         if (kind === "trace" && r.steps) { res.appendChild(viewer(src, r)); if (r.err) res.insertAdjacentHTML("beforeend", trouble(r.err)); }
-        else { if (r.out || !(r.err || r.halt || map)) { var o = el("pre", "out"); o.textContent = r.out || ""; if (!r.out) o.innerHTML = "<small>The program ran and printed nothing.</small>"; res.appendChild(o); } if (r.err) res.insertAdjacentHTML("beforeend", trouble(r.err)); if (r.halt) add(res, el("p", "say halt", r.halt)); }
+        else { if (r.out || !(r.err || r.halt || map || (r.figs && r.figs.length) || (r.files && Object.keys(r.files).length))) { var o = el("pre", "out"); o.textContent = r.out || ""; if (!r.out) o.innerHTML = "<small>The program ran and printed nothing.</small>"; res.appendChild(o); } if (r.err) res.insertAdjacentHTML("beforeend", trouble(r.err)); if (r.halt) add(res, el("p", "say halt", r.halt)); (r.figs || []).forEach(function (f) { var i = el("img", "plot"); i.alt = "The plot made by this program"; i.src = "data:image/png;base64," + f; res.appendChild(i); }); Object.keys(r.files || {}).forEach(function (n) { var x = el("details", "file new"); x.open = true; add(x, el("summary", "", n + (d.files && d.files[n] != null ? " (changed)" : " (new file)")), el("pre", "", r.files[n])); res.appendChild(x); }); }
         if (map && r.car) map.play(r.car, r.err);
-      });
+      }, note);
     }
     function check() {
-      if (busy) return; work(true, "Checking…"); Py.call({ do: "check", src: ed.get(), tests: d.tests, seed: 7, car: d.maps }, function (r) {
+      if (busy) return; work(true, "Checking…"); Py.call({ do: "check", src: ed.get(), tests: d.tests, seed: 7, files: d.files, car: d.maps }, function (r) {
         work(false); res.textContent = ""; if (r.broken) { res.innerHTML = "<p class='say'>Python could not start. Check your internet connection and reload the page.</p>"; return; } if (r.halt) { add(res, el("p", "say halt", r.halt)); return; }
         var ok = r.rows.every(function (x) { return x.ok; }), h = "<div class='verdict " + (ok ? "yes" : "no") + "'><b>" + (ok ? "Correct. Well done!" : "Not there yet.") + "</b><ul>"; r.rows.forEach(function (x) { h += "<li class='" + (x.ok ? "y" : "n") + "'>" + esc(x.t) + (x.halt ? "<p>" + esc(x.halt) + "</p>" : "") + (x.ok || x.got == null ? "" : "<p>It printed:</p><pre class='out'>" + esc(x.got || " ") + "</pre>" + (x.want ? "<p>It should print:</p><pre class='out'>" + esc(x.want) + "</pre>" : "")) + (x.err ? trouble(x.err) : "") + "</li>"; }); res.innerHTML = h + "</ul></div>";
         if (ok) { var s = box.closest(".ex"); if (s) s.classList.add("solved"); }
         if (map) Py.call({ do: "run", src: ed.get(), inputs: [], seed: 7, car: d.maps, map: map.at() }, function (q) { if (q.car) map.play(q.car, q.err); });
-      });
+      }, note);
     }
   });
 

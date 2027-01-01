@@ -2,12 +2,13 @@
 run(json) -> json. The input() trick: when a program asks for more input than it was given, the run stops with
 {"need": prompt}. The page asks the student and runs the program again from the start with one more line of input.
 The random numbers are seeded, so the second run goes the same way as the first."""
-import ast, builtins, io, json, random, re, sys
+import ast, builtins, io, json, os, random, re, shutil, sys, tempfile, time, types
 
 LIMIT_OUT, LIMIT_STEPS, FILE = 8000, 600, "main.py"
 
 
 REAL_RANDINT = random.randint
+WORK = {"dir": None}
 
 
 class Need(BaseException):
@@ -127,6 +128,9 @@ HELP = {
     "RecursionError": "The function called itself too often. Is there a case in which it stops?",
     "AssertionError": "A check in the program failed: what it claims is not true.",
     "ModuleNotFoundError": "There is no module with this name.",
+    "FileNotFoundError": "There is no file with this name. Check the spelling and the folder.",
+    "StopIteration": "The iterator has nothing left to give.",
+    "ImportError": "The module exists, but this name isn't in it.",
     "CarError": "Check the last few moves before this one.",
 }
 
@@ -153,27 +157,147 @@ def problem(e):
     return {"type": "Crash" if kind == "CarError" else kind, "msg": msg, "line": line, "help": HELP.get(kind, "")}
 
 
+PATH = []
+
+
 def show(v, depth=0):
     """A small description of a value for the step viewer."""
     if isinstance(v, (list, tuple)):
         return {"k": type(v).__name__, "id": id(v), "v": [show(x, depth + 1) if depth < 2 else {"k": "v", "v": "…"} for x in v[:24]], "more": max(0, len(v) - 24)}
     if isinstance(v, dict):
         return {"k": "dict", "id": id(v), "v": [[short(k), show(x, depth + 1) if depth < 2 else {"k": "v", "v": "…"}] for k, x in list(v.items())[:16]], "more": max(0, len(v) - 16)}
+    if isinstance(v, (set, frozenset)) or type(v).__name__ == "deque":
+        return {"k": "set" if type(v).__name__ != "deque" else "deque", "id": id(v), "v": [show(x, depth + 1) if depth < 2 else {"k": "v", "v": "…"} for x in list(v)[:24]], "more": max(0, len(v) - 24)}
     if callable(v) and hasattr(v, "__name__"):
-        return {"k": "f", "v": "function " + v.__name__}
+        return {"k": "f", "v": ("class " if isinstance(v, type) else "function ") + v.__name__}
+    if type(v).__module__ == "__main__" and not isinstance(v, BaseException):
+        cls = type(v)
+        names = list(getattr(v, "__dict__", {})) or [a for c in cls.__mro__ for a in (getattr(c, "__slots__", ()) if not isinstance(getattr(c, "__slots__", ()), str) else ())]
+        if names and id(v) not in PATH and depth < 9:
+            PATH.append(id(v))
+            try:
+                return {"k": "obj", "c": cls.__name__, "id": id(v), "v": [[a, show(object.__getattribute__(v, a) if a in getattr(v, "__dict__", {}) else getattr(v, a, None), depth + 1 if depth > 7 else max(depth, 0))] for a in names[:10]]}
+            finally:
+                PATH.pop()
+        if not names and not isinstance(v, type):
+            return {"k": "obj", "c": cls.__name__, "id": id(v), "v": []}
+        if names:
+            return {"k": "v", "v": "↺ " + cls.__name__, "t": cls.__name__}
     return {"k": "v", "v": short(v), "t": type(v).__name__}
 
 
 def short(v):
     try:
         s = repr(v)
+        if s.startswith("<__main__.") and " object at 0x" in s:
+            s = "a " + type(v).__name__ + " object"
     except ValueError:
         return "a very large number"
+    except Exception:
+        return "a " + type(v).__name__ + " object"
     return s if len(s) < 70 else s[:67] + "..."
 
 
-def execute(src, inputs, seed, car, trace=None, quiet=False):
+def workspace(files):
+    """A fresh folder for every run, with the lesson's files in it."""
+    for n, m in list(sys.modules.items()):
+        if WORK["dir"] and str(getattr(m, "__file__", "") or "").startswith(WORK["dir"]):
+            del sys.modules[n]
+    if WORK["dir"]:
+        os.chdir("/")
+        shutil.rmtree(WORK["dir"], ignore_errors=True)
+        if WORK["dir"] in sys.path:
+            sys.path.remove(WORK["dir"])
+    WORK["dir"] = d = os.path.realpath(tempfile.mkdtemp(prefix="lesson"))
+    for name, text in (files or {}).items():
+        os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+        with open(os.path.join(d, name), "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+    os.chdir(d)
+    sys.path.insert(0, d)
+    import importlib
+    importlib.invalidate_caches()
+    sys.dont_write_bytecode = True
+
+
+def written(files):
+    """Text files that the program made or changed."""
+    got = {}
+    for base, _, names in os.walk(WORK["dir"]):
+        for n in sorted(names):
+            p = os.path.join(base, n)
+            rel = os.path.relpath(p, WORK["dir"])
+            if "__pycache__" in rel or len(got) >= 6:
+                continue
+            try:
+                with open(p, encoding="utf-8") as f:
+                    t = f.read(3000)
+            except (UnicodeDecodeError, OSError):
+                t = "(%d bytes that aren't text)" % os.path.getsize(p)
+            if (files or {}).get(rel) != t:
+                got[rel] = t
+    return got
+
+
+def figures():
+    """Every open Matplotlib figure as a picture."""
+    if "matplotlib.pyplot" not in sys.modules:
+        return []
+    import base64
+    plt, got = sys.modules["matplotlib.pyplot"], []
+    for n in plt.get_fignums()[:6]:
+        b = io.BytesIO()
+        plt.figure(n).savefig(b, format="png", dpi=110, bbox_inches="tight")
+        got.append(base64.b64encode(b.getvalue()).decode())
+    return got
+
+
+def loops():
+    """asyncio needs sockets, which a browser doesn't have. This small event loop only sleeps and runs tasks, and that's all the lessons need."""
+    import asyncio
+    if getattr(asyncio, "_course", False):
+        return
+
+    class Selector:
+        def select(self, timeout=None):
+            if timeout is None:
+                raise RuntimeError("Every task is waiting, and nothing can wake them up.")
+            if timeout > 0:
+                time.sleep(timeout)
+            return []
+
+        def close(self):
+            pass
+
+    class Loop(asyncio.BaseEventLoop):
+        def __init__(self):
+            super().__init__()
+            self._selector = Selector()
+
+        def _process_events(self, events):
+            pass
+
+        def _write_to_self(self):
+            pass
+
+    def arun(main, *, debug=None, loop_factory=None):
+        with asyncio.Runner(debug=debug, loop_factory=Loop) as r:
+            return r.run(main)
+    asyncio.run, asyncio._course = arun, True
+
+
+def execute(src, inputs, seed, car, trace=None, quiet=False, files=None, limit=400):
     """Run one program. Returns (result, namespace)."""
+    workspace(files)
+    if "asyncio" in src:
+        loops()
+    if "matplotlib" in src:
+        import matplotlib
+        matplotlib.use("agg")
+        import matplotlib.pyplot as plt
+        plt.close("all")
+        plt.rcdefaults()
+        plt.show = lambda *a, **k: None
     out, given, res = Out(), list(inputs), {"out": "", "err": None, "need": None}
 
     def ask(prompt=""):
@@ -188,15 +312,18 @@ def execute(src, inputs, seed, car, trace=None, quiet=False):
 
     random.seed(seed)
     random.randint = (lambda lo, hi: (lo + hi) // 2) if quiet else REAL_RANDINT
-    ns = {"__name__": "__main__", "input": ask}
+    main, before = types.ModuleType("__main__"), sys.modules.get("__main__")
+    ns = main.__dict__
+    ns["input"] = ask
+    sys.modules["__main__"] = main
     world = None
     if car:
         world = Car(car)
         ns.update(world.names())
     base = set(ns) | {"__builtins__"}
-    old = sys.stdout
-    sys.stdout = out
-    sys.setrecursionlimit(400)
+    old = sys.stdout, sys.stderr
+    sys.stdout = sys.stderr = out
+    sys.setrecursionlimit(limit)
     try:
         code = compile(src, FILE, "exec")
         if trace is not None:
@@ -213,9 +340,14 @@ def execute(src, inputs, seed, car, trace=None, quiet=False):
         res["err"] = problem(e)
     finally:
         sys.settrace(None)
-        sys.stdout = old
+        sys.stdout, sys.stderr = old
         sys.setrecursionlimit(1000)
+        ns["__keep__"] = before
     res["out"] = out.text()
+    if not quiet and trace is None:
+        res["files"] = written(files)
+        if not res["err"]:
+            res["figs"] = figures()
     if world:
         res["car"] = {"log": world.log, "goal": world.at_goal() and not res["err"]}
     return res, ns
@@ -228,8 +360,11 @@ def tracer(steps, base, out):
         frames, f = [], frame
         while f:
             if f.f_code.co_filename == FILE:
+                if not f.f_code.co_flags & 1 and f.f_code.co_name != "<module>":
+                    f = f.f_back
+                    continue
                 top = f.f_code.co_name == "<module>"
-                vs = [[k, show(v)] for k, v in f.f_locals.items() if not k.startswith("__") and not k.startswith(".") and (not top or k not in base) and type(v).__name__ != "module"]
+                vs = [[k, show(v)] for k, v in f.f_locals.items() if not k.startswith("__") and not k.startswith(".") and (not top or k not in base) and type(v).__name__ != "module" and not (type(v).__module__ == "typing" or getattr(v, "__module__", "__main__") not in ("__main__", None) and callable(v))]
                 frames.append({"n": "Program" if top else f.f_code.co_name, "l": f.f_lineno, "v": vs})
             f = f.f_back
         s = {"e": event, "l": frame.f_lineno, "f": frames[::-1], "o": out.n}
@@ -247,7 +382,7 @@ def tracer(steps, base, out):
         return local
 
     def glob(frame, event, arg):
-        if frame.f_code.co_filename != FILE or frame.f_code.co_name in ("<listcomp>", "<genexpr>", "<lambda>"):
+        if frame.f_code.co_filename != FILE or frame.f_code.co_name in ("<listcomp>", "<genexpr>", "<lambda>", "__annotate__") or (not frame.f_code.co_flags & 1 and frame.f_code.co_name != "<module>"):
             return None
         if event == "call" and frame.f_code.co_name != "<module>":
             snap(frame, "call")
@@ -268,7 +403,7 @@ def clean(s):
     return "\n".join(x.rstrip() for x in s.strip().split("\n"))
 
 
-def check(src, tests, seed, car):
+def check(src, tests, seed, car, files=None, limit=400):
     """Tests, one per line:  expression == value   |   in: 5 | 6 -> text ;; other text ;; !not this   |   in: 5 => exact output
     uses: for   |   avoid: sorted   |   goal (the car must arrive on every map)"""
     rows = []
@@ -284,13 +419,13 @@ def check(src, tests, seed, car):
             rows.append({"ok": has == (k == "uses"), "t": ("Uses " if k == "uses" else "Works without ") + w})
         elif t == "goal":
             for i, m in enumerate(car):
-                r, _ = execute(src, [], seed, m)
+                r, _ = execute(src, [], seed, m, files=files, limit=limit)
                 rows.append({"ok": bool(r["car"]["goal"]), "t": "The car reaches the goal" + (" on map %d" % (i + 1) if len(car) > 1 else ""), "err": r["err"], "halt": r.get("halt")})
         elif t.startswith("in:"):
             exact = " => " in t
             a, b = t[3:].split(" => " if exact else " -> ", 1)
             given = [x.strip() for x in a.split("|")] if a.strip() else []
-            r, _ = execute(src, given, seed, car[0] if car else None, quiet=True)
+            r, _ = execute(src, given, seed, car[0] if car else None, quiet=True, files=files, limit=limit)
             b = b.strip().replace("\\n", "\n")
             o, label = r["out"], ("With input " + ", ".join(given) + ": " if given else "")
             if r["err"] or r.get("halt") or r["need"] is not None:
@@ -306,7 +441,7 @@ def check(src, tests, seed, car):
                     rows.append({"ok": ok, "t": label + ("doesn't print " if no else "prints ") + "“" + p + "”", "got": None if ok else o})
         else:
             if ns is None:
-                first, ns = execute(src, [], seed, car[0] if car else None, quiet=True)
+                first, ns = execute(src, [], seed, car[0] if car else None, quiet=True, files=files, limit=limit)
             if first["err"] or first.get("halt") or first["need"] is not None:
                 if not any(r.get("first") for r in rows):
                     rows.append({"ok": False, "first": 1, "t": "The program didn't finish", "err": first["err"], "halt": first.get("halt") or ("This exercise needs no input()." if first["need"] is not None else None)})
@@ -323,6 +458,8 @@ def expression(t, ns):
             left, right = ast.unparse(tree.left), ast.unparse(tree.comparators[0])
             want = eval(right, dict(ns))
             got = eval(left, ns)
+            if hasattr(got, "item") and getattr(got, "shape", None) == ():
+                got = got.item()
             ok = got == want or (isinstance(got, float) and isinstance(want, (int, float)) and abs(got - want) < 1e-9)
             ok = bool(ok) and (isinstance(got, bool) == isinstance(want, bool))
             hint = " Does the function return the result, or only print it?" if got is None and want is not None else ""
@@ -339,11 +476,11 @@ def expression(t, ns):
 def run(msg):
     m = json.loads(msg)
     car = m.get("car")
-    seed = m.get("seed", 1)
+    seed, files, limit = m.get("seed", 1), m.get("files"), m.get("limit") or 400
     if m["do"] == "check":
-        return json.dumps({"rows": check(m["src"], m["tests"], seed, car)})
+        return json.dumps({"rows": check(m["src"], m["tests"], seed, car, files, limit)})
     steps = [] if m["do"] == "trace" else None
-    r, _ = execute(m["src"], m.get("inputs", []), seed, car[m.get("map", 0)] if car else None, steps)
+    r, _ = execute(m["src"], m.get("inputs", []), seed, car[m.get("map", 0)] if car else None, steps, files=files, limit=limit)
     if steps is not None:
         r["steps"] = steps
     return json.dumps(r)
