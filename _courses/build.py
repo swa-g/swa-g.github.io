@@ -36,7 +36,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "26"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "27"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -562,6 +562,9 @@ def tools(js, text):
     return js
 
 
+SECTIONS = {"programming": ("/courses/programming/", "Programming"), "machine-learning": ("/courses/machine-learning/", "Machine Learning")}
+
+
 def course(folder):
     c = json.loads((SRC / folder / "course.json").read_text(encoding="utf-8"))
     chapters, url = load(folder), c["url"]
@@ -597,7 +600,7 @@ def course(folder):
     <div class="wrap path">
       <div class="modebar">%s<p><span class="lo"><b>Light Mode</b> shows the essentials: %d stops, about %s. Everything extra waits under “Go deeper”.</span><span class="do"><b>Deep Mode</b> includes everything: %d stops, about %s.</span></p></div>%s
       <button type="button" class="reset" hidden>Clear my progress</button>
-    </div>''' % (crumbs(("/courses/", "Courses"), ("/courses/programming/", "Programming")), c["title"], c["intro"], MODE + (CODE if "langs" in c else ""), len(light(al)), hours(tl(al)), len(al), hours(td(al)), boxes),
+    </div>''' % (crumbs(("/courses/", "Courses"), SECTIONS[url.split("/")[2]]), c["title"], c["intro"], MODE + (CODE if "langs" in c else ""), len(light(al)), hours(tl(al)), len(al), hours(td(al)), boxes),
           "c-path", ' data-course="%s"' % c["slug"], js)
 
     for i, (k, s) in enumerate(stops):
@@ -619,8 +622,8 @@ def course(folder):
       %s
     </div>''' % (crumbs((url, c["title"])), segs, hop, k["n"], k["title"], '<span class="optl"> · optional</span>' if s["opt"] else "", '<div class="modes">%s%s</div>' % (CODE, MODE) if LANG["two"] else MODE, s["title"], text, end),
               "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), tools(js, text) + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
-    if "was" in c:                                                       # the course was renamed: its old addresses lead to the new ones
-        old = ROOT / out.replace(c["slug"], c["was"])
+    for before in c.get("moved", []):                                    # old addresses of the course lead to the new ones
+        old = ROOT / before.strip("/")
         old.mkdir(parents=True, exist_ok=True)
         for n in ["index"] + ids:
             to = url + ("" if n == "index" else n + ".html")
@@ -639,26 +642,40 @@ PROGRAMMING = [  # folder, name on the tile, picture, what it covers (not shown)
     ("programming-basics", "Programming Basics", "basics", ""),
     ("python-fundamentals", "Python Fundamentals", "pyfun", "pythonic code, files, exceptions, modules, classes"),
     ("python-intermediate", "Python Intermediate", "pyint", "iterators and generators, decorators, testing, type hints, concurrency, performance"),
-    ("data-science-with-python", "Data Science with Python", "datasci", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
     ("data-structures", "Data Structures", "struct", ""),
     ("algorithms", "Algorithms", "algo", "starts with a short refresher of Programming Basics, Chapter 8"),
     ("c", "C", "c", ""),
     ("cpp", "C++", "cpp", ""),
 ]
 
+MACHINE_LEARNING = [
+    ("data-science-with-python", "Data Science with Python", "datasci", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
+]
 
-if __name__ == "__main__":
+
+def tiles_of(courses):
     tiles = []
-    for folder, name, pic, _ in PROGRAMMING:
+    for folder, name, pic, _ in courses:
         if (SRC / folder / "course.json").exists():
             n = len(course(folder))
             tiles.append(tile(name, pic, json.loads((SRC / folder / "course.json").read_text(encoding="utf-8"))["url"], "%d chapters" % n))
         else:
             tiles.append(tile(name, pic))
-    opened = sum('<a class="tile"' in t for t in tiles)
+    return tiles
+
+
+def how_many(tiles):
+    n = sum('<a class="tile"' in t for t in tiles)
+    return "%d course%s open" % (n, "" if n == 1 else "s")
+
+
+if __name__ == "__main__":
+    prog, ml = tiles_of(PROGRAMMING), tiles_of(MACHINE_LEARNING)
     tiles_page("courses/index.html", "/courses/", "Courses", "Courses by Swarnendu Ghosh, taught in short illustrated lessons.",
                "Courses", "Learn in short, illustrated lessons, with exercises you can check yourself.",
-               [tile("Programming", "programming", "/courses/programming/", "%d course%s open" % (opened, "" if opened == 1 else "s")), tile("Machine Learning", "ml"), tile("Deep Learning", "dl")])
+               [tile("Programming", "programming", "/courses/programming/", how_many(prog)), tile("Machine Learning", "ml", "/courses/machine-learning/", how_many(ml)), tile("Deep Learning", "dl")])
     tiles_page("courses/programming/index.html", "/courses/programming/", "Programming courses", "Programming courses by Swarnendu Ghosh.",
-               "Programming", "Start with how a computer works, then learn to write code of your own.", tiles, crumbs(("/courses/", "Courses")))
+               "Programming", "Start with how a computer works, then learn to write code of your own.", prog, crumbs(("/courses/", "Courses")))
+    tiles_page("courses/machine-learning/index.html", "/courses/machine-learning/", "Machine learning courses", "Machine learning courses by Swarnendu Ghosh.",
+               "Machine Learning", "Start with data: collect it, understand it, and let the computer learn from it.", ml, crumbs(("/courses/", "Courses")))
     print("wrote %d pages" % len(WROTE))
