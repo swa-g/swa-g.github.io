@@ -36,7 +36,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "24"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "25"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -623,7 +623,7 @@ PROGRAMMING = [  # folder, name on the tile, picture, what it covers (not shown)
     ("programming-basics", "Programming Basics", "basics", ""),
     ("python-fundamentals", "Python Fundamentals", "pyfun", "pythonic code, files, exceptions, modules, classes"),
     ("python-intermediate", "Python Intermediate", "pyint", "iterators and generators, decorators, testing, type hints, concurrency, performance"),
-    ("python-advanced", "Python Advanced", "pyadv", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
+    ("python-advanced", "Data Science with Python", "pyadv", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
     ("data-structures", "Data Structures", "struct", ""),
     ("algorithms", "Algorithms", "algo", "starts with a short refresher of Programming Basics, Chapter 8"),
     ("c", "C", "c", ""),
