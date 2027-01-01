@@ -1,0 +1,705 @@
+# Project: a calculator with a brain
+=== plan-the-calculator | Plan and tokens | From text to pieces | 45 | map
+At the end you'll write something that looks like magic at first: a program that understands `3 + 4 * (2 - 1)`, and later even `x = 5`. It's a tiny programming language. Python and C++ are read by their compilers in exactly the same steps.
+
+[[goals: Divide a large task into steps | Write a tokeniser | Use variant, vector and exceptions together]]
+
+## Three steps
+1. **Tokeniser**: cut the text into pieces. `12+x` becomes `12`, `+`, `x`.
+2. **Parser**: find out what belongs together, with the rules “times before plus” and “brackets first”.
+3. **Evaluate**: calculate.
+
+We begin with the pieces. Each is a **token**: a number, a name or a sign.
+
+[[run Cut it into tokens]]
+#include <cctype>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+struct Token {
+    enum Kind { Number, Name, Sign, End } kind;
+    std::string text;
+    double value = 0;
+};
+
+std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> tokens;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = s[i];
+        if (std::isspace(c)) {
+            i++;
+        } else if (std::isdigit(c)) {
+            std::size_t used = 0;
+            double v = std::stod(s.substr(i), &used);
+            tokens.push_back({Token::Number, s.substr(i, used), v});
+            i += used;
+        } else if (std::isalpha(c)) {
+            std::size_t start = i;
+            while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++;
+            tokens.push_back({Token::Name, s.substr(start, i - start)});
+        } else if (std::string("+-*/()=").contains(c)) {
+            tokens.push_back({Token::Sign, std::string(1, c)});
+            i++;
+        } else {
+            throw std::runtime_error(std::string("I don't know the sign ") + s[i]);
+        }
+    }
+    tokens.push_back({Token::End, ""});
+    return tokens;
+}
+
+int main() {
+    for (const auto& t : tokenize("rate2 = 3.5*(12 - x)")) {
+        std::cout << "[" << t.text << "]";
+    }
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+Details that save trouble later:
+
+- `std::stod` reads a number and tells us in `used` how many characters it took.
+- At the end there's always an `End` token. So the parser never has to ask “is there anything left?”.
+- What we don't know causes an exception right away, with a message that helps.
+
+[[check: Why is a minus sign always a token of its own, even in `-5`? || It's simpler to print | *The tokeniser can't know whether it means “negative” or “minus”. That's the parser's job | stod can't read it || In `3 -5` it's a subtraction, in `3 * -5` it's part of the number.]]
+
+## Your turn
+[[try Core | More signs]]
+Extend the tokeniser: `^` (power) and `,` should be signs, and everything after `#` is a comment that's ignored.
+[[file token.h]]
+#pragma once
+#include <string>
+struct Token { enum Kind { Number, Name, Sign, End } kind; std::string text; double value = 0; };
+[[start]]
+#include <cctype>
+#include <stdexcept>
+#include <vector>
+#include "token.h"
+
+std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> tokens;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = s[i];
+        if (std::isspace(c)) {
+            i++;
+        } else if (std::isdigit(c)) {
+            std::size_t used = 0;
+            double v = std::stod(s.substr(i), &used);
+            tokens.push_back({Token::Number, s.substr(i, used), v});
+            i += used;
+        } else if (std::isalpha(c)) {
+            std::size_t start = i;
+            while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++;
+            tokens.push_back({Token::Name, s.substr(start, i - start)});
+        } else if (std::string("+-*/()=").contains(c)) {
+            tokens.push_back({Token::Sign, std::string(1, c)});
+            i++;
+        } else {
+            throw std::runtime_error(std::string("I don't know the sign ") + s[i]);
+        }
+    }
+    tokens.push_back({Token::End, ""});
+    return tokens;
+}
+[[tests]]
+do: auto joined = [](const std::string& s) { std::string r; for (auto& t : tokenize(s)) r += "[" + t.text + "]"; return r; };
+joined("2^10") == "[2][^][10][]"
+joined("max(1,x)") == "[max][(][1][,][x][)][]"
+joined("7 # seven") == "[7][]"
+joined("# nothing") == "[]"
+[[sol]]
+#include <cctype>
+#include <stdexcept>
+#include <vector>
+#include "token.h"
+
+std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> tokens;
+    std::size_t i = 0;
+    while (i < s.size() && s[i] != '#') {
+        unsigned char c = s[i];
+        if (std::isspace(c)) {
+            i++;
+        } else if (std::isdigit(c)) {
+            std::size_t used = 0;
+            double v = std::stod(s.substr(i), &used);
+            tokens.push_back({Token::Number, s.substr(i, used), v});
+            i += used;
+        } else if (std::isalpha(c)) {
+            std::size_t start = i;
+            while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++;
+            tokens.push_back({Token::Name, s.substr(start, i - start)});
+        } else if (std::string("+-*/()=^,").contains(c)) {
+            tokens.push_back({Token::Sign, std::string(1, c)});
+            i++;
+        } else {
+            throw std::runtime_error(std::string("I don't know the sign ") + s[i]);
+        }
+    }
+    tokens.push_back({Token::End, ""});
+    return tokens;
+}
+---
+Only two small changes. That's the sign of a good structure.
+[[/try]]
+
+[[sum: Tokenise, parse, evaluate: three simple steps instead of one hard one | An End token saves many checks | Report mistakes where they're found]]
+=== build-the-parser | The parser | Times before plus | 50 | tree
+Now the heart of it. How does a program know that in `2 + 3 * 4` the multiplication comes first? With rules that call each other. The method is called **recursive descent**, and it fits on one page.
+
+[[goals: Read a grammar | Turn each rule into a function | Explain how the order of calls makes the precedence]]
+
+## The rules
+[[code plain]]
+sum      =  product  { (+ or -) product }
+product  =  factor   { (* or /) factor }
+factor   =  number  |  name  |  - factor  |  ( sum )
+[[/code]]
+
+Read it like this: a *sum* consists of products with plus or minus between them. A *product* consists of factors. A *factor* is a number, or something in brackets, and in there's a whole sum again. `{ … }` means: as often as you like.
+
+Since a sum asks for finished products, all multiplications are done before anything is added. The precedence is in the structure, and there's no table for it anywhere.
+
+## Each rule becomes a function
+[[run It calculates]]
+[[file tokens.h]]
+#pragma once
+#include <cctype>
+#include <stdexcept>
+#include <string>
+#include <vector>
+struct Token { enum Kind { Number, Name, Sign, End } kind; std::string text; double value = 0; };
+inline std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> tokens; std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = s[i];
+        if (std::isspace(c)) i++;
+        else if (std::isdigit(c)) { std::size_t used = 0; double v = std::stod(s.substr(i), &used); tokens.push_back({Token::Number, s.substr(i, used), v}); i += used; }
+        else if (std::isalpha(c)) { std::size_t start = i; while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++; tokens.push_back({Token::Name, s.substr(start, i - start)}); }
+        else if (std::string("+-*/()=").contains(c)) { tokens.push_back({Token::Sign, std::string(1, c)}); i++; }
+        else throw std::runtime_error(std::string("I don't know the sign ") + s[i]);
+    }
+    tokens.push_back({Token::End, ""}); return tokens;
+}
+[[start]]
+#include <iostream>
+#include "tokens.h"
+
+class Parser {
+public:
+    explicit Parser(const std::string& s) : tokens_(tokenize(s)) {}
+
+    double run() {
+        double v = sum();
+        if (now().kind != Token::End) throw std::runtime_error("I didn't expect " + now().text);
+        return v;
+    }
+
+private:
+    const Token& now() const { return tokens_[at_]; }
+    bool take(const std::string& sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double sum() {
+        double v = product();
+        while (true) {
+            if (take("+")) v += product();
+            else if (take("-")) v -= product();
+            else return v;
+        }
+    }
+    double product() {
+        double v = factor();
+        while (true) {
+            if (take("*")) v *= factor();
+            else if (take("/")) v /= factor();
+            else return v;
+        }
+    }
+    double factor() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (take("-")) return -factor();
+        if (take("(")) {
+            double v = sum();
+            if (!take(")")) throw std::runtime_error("a ) is missing");
+            return v;
+        }
+        throw std::runtime_error("something is missing here");
+    }
+
+    std::vector<Token> tokens_;
+    std::size_t at_ = 0;
+};
+
+int main() {
+    for (std::string s : {"2 + 3 * 4", "(2 + 3) * 4", "-3 * -(1 + 1)", "10 - 4 - 3", "2 * (3 + 4", "5 5"}) {
+        try {
+            std::cout << s << " = " << Parser(s).run() << "\n";
+        } catch (const std::exception& e) {
+            std::cout << s << " : " << e.what() << "\n";
+        }
+    }
+    return 0;
+}
+[[/run]]
+
+Compare the three functions with the three rules. They're the same thing, once as a grammar and once in C++. `take(x)` means: if x comes next, go past it and say true.
+
+Follow `2 * (3 + 4)` with a finger: sum → product → factor (2), `*`, factor sees the bracket and calls **sum** again. The recursion ends, since each time there's less text left.
+
+[[check: Why is `10 - 4 - 3` 3 and not 9? || By accident | *The loop in sum() works from left to right: (10 − 4) − 3 | Because of the brackets || If sum() called itself on the right instead of looping, it would be 10 − (4 − 3).]]
+
+## Your turn
+[[try Challenge | Powers]]
+Add `^` with the right rules: it binds more strongly than `*`, works from right to left (`2^3^2` = 2^9 = 512), and `-2^2` is −4. New rules: `factor = - factor | power`, and `power = atom [ ^ factor ]`. An atom is a number or brackets. The tokeniser already knows `^`.
+[[file tokens.h]]
+#pragma once
+#include <cctype>
+#include <stdexcept>
+#include <string>
+#include <vector>
+struct Token { enum Kind { Number, Name, Sign, End } kind; std::string text; double value = 0; };
+inline std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> tokens; std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = s[i];
+        if (std::isspace(c)) i++;
+        else if (std::isdigit(c)) { std::size_t used = 0; double v = std::stod(s.substr(i), &used); tokens.push_back({Token::Number, s.substr(i, used), v}); i += used; }
+        else if (std::string("+-*/()^").contains(c)) { tokens.push_back({Token::Sign, std::string(1, c)}); i++; }
+        else throw std::runtime_error(std::string("I don't know the sign ") + s[i]);
+    }
+    tokens.push_back({Token::End, ""}); return tokens;
+}
+[[start]]
+#include <cmath>
+#include "tokens.h"
+
+class Parser {
+public:
+    explicit Parser(const std::string& s) : tokens_(tokenize(s)) {}
+    double run() {
+        double v = sum();
+        if (now().kind != Token::End) throw std::runtime_error("I didn't expect " + now().text);
+        return v;
+    }
+
+private:
+    const Token& now() const { return tokens_[at_]; }
+    bool take(const std::string& sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double sum() {
+        double v = product();
+        while (true) {
+            if (take("+")) v += product();
+            else if (take("-")) v -= product();
+            else return v;
+        }
+    }
+    double product() {
+        double v = factor();
+        while (true) {
+            if (take("*")) v *= factor();
+            else if (take("/")) v /= factor();
+            else return v;
+        }
+    }
+    double factor() {
+        if (take("-")) return -factor();
+        return atom();
+    }
+    double atom() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (take("(")) {
+            double v = sum();
+            if (!take(")")) throw std::runtime_error("a ) is missing");
+            return v;
+        }
+        throw std::runtime_error("something is missing here");
+    }
+    std::vector<Token> tokens_;
+    std::size_t at_ = 0;
+};
+[[tests]]
+Parser("2 * 3 ^ 2").run() == 18.0
+Parser("2 ^ 3 ^ 2").run() == 512.0
+Parser("-2 ^ 2").run() == -4.0
+Parser("2 ^ -1").run() == 0.5
+Parser("(1 + 1) ^ 3").run() == 8.0
+[[sol]]
+#include <cmath>
+#include "tokens.h"
+
+class Parser {
+public:
+    explicit Parser(const std::string& s) : tokens_(tokenize(s)) {}
+    double run() {
+        double v = sum();
+        if (now().kind != Token::End) throw std::runtime_error("I didn't expect " + now().text);
+        return v;
+    }
+
+private:
+    const Token& now() const { return tokens_[at_]; }
+    bool take(const std::string& sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double sum() {
+        double v = product();
+        while (true) {
+            if (take("+")) v += product();
+            else if (take("-")) v -= product();
+            else return v;
+        }
+    }
+    double product() {
+        double v = factor();
+        while (true) {
+            if (take("*")) v *= factor();
+            else if (take("/")) v /= factor();
+            else return v;
+        }
+    }
+    double factor() {
+        if (take("-")) return -factor();
+        return power();
+    }
+    double power() {
+        double v = atom();
+        if (take("^")) return std::pow(v, factor());
+        return v;
+    }
+    double atom() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (take("(")) {
+            double v = sum();
+            if (!take(")")) throw std::runtime_error("a ) is missing");
+            return v;
+        }
+        throw std::runtime_error("something is missing here");
+    }
+    std::vector<Token> tokens_;
+    std::size_t at_ = 0;
+};
+---
+One rule more, one function more. On the right of `^` comes a factor, and it can contain the next `^`. That's how “from right to left” comes about.
+[[/try]]
+
+[[sum: A grammar says what consists of what | Each rule becomes a function, and brackets become recursion | What's called deeper binds more strongly]]
+=== finish-the-calculator | Variables and the finished program | And where to go from here | 45 | flag
+A calculator without a memory is only half of one. With names and `=` it becomes a small language. Then you put it on your own computer.
+
+[[goals: Keep variables in a map | Combine everything into one program | Know the next steps]]
+
+## The whole program
+[[run A tiny language | input]]
+#include <cctype>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+struct Token {
+    enum Kind { Number, Name, Sign, End } kind;
+    std::string text;
+    double value = 0;
+};
+
+std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> tokens;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = s[i];
+        if (std::isspace(c)) {
+            i++;
+        } else if (std::isdigit(c)) {
+            std::size_t used = 0;
+            double v = std::stod(s.substr(i), &used);
+            tokens.push_back({Token::Number, s.substr(i, used), v});
+            i += used;
+        } else if (std::isalpha(c)) {
+            std::size_t start = i;
+            while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++;
+            tokens.push_back({Token::Name, s.substr(start, i - start)});
+        } else if (std::string("+-*/()=").contains(c)) {
+            tokens.push_back({Token::Sign, std::string(1, c)});
+            i++;
+        } else {
+            throw std::runtime_error(std::string("I don't know the sign ") + s[i]);
+        }
+    }
+    tokens.push_back({Token::End, ""});
+    return tokens;
+}
+
+using Memory = std::map<std::string, double>;
+
+class Parser {
+public:
+    Parser(const std::string& s, Memory& memory) : tokens_(tokenize(s)), memory_(memory) {}
+
+    double run() {
+        if (tokens_[0].kind == Token::Name && tokens_[1].text == "=") {
+            at_ = 2;
+            double v = all();
+            memory_[tokens_[0].text] = v;
+            return v;
+        }
+        return all();
+    }
+
+private:
+    const Token& now() const { return tokens_[at_]; }
+    bool take(const std::string& sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double all() {
+        double v = sum();
+        if (now().kind != Token::End) throw std::runtime_error("I didn't expect " + now().text);
+        return v;
+    }
+    double sum() {
+        double v = product();
+        while (true) {
+            if (take("+")) v += product();
+            else if (take("-")) v -= product();
+            else return v;
+        }
+    }
+    double product() {
+        double v = factor();
+        while (true) {
+            if (take("*")) {
+                v *= factor();
+            } else if (take("/")) {
+                double d = factor();
+                if (d == 0) throw std::runtime_error("division by zero");
+                v /= d;
+            } else {
+                return v;
+            }
+        }
+    }
+    double factor() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (now().kind == Token::Name) {
+            auto it = memory_.find(tokens_[at_++].text);
+            if (it == memory_.end()) throw std::runtime_error("I don't know " + tokens_[at_ - 1].text);
+            return it->second;
+        }
+        if (take("-")) return -factor();
+        if (take("(")) {
+            double v = sum();
+            if (!take(")")) throw std::runtime_error("a ) is missing");
+            return v;
+        }
+        throw std::runtime_error("something is missing here");
+    }
+
+    std::vector<Token> tokens_;
+    std::size_t at_ = 0;
+    Memory& memory_;
+};
+
+int main() {
+    Memory memory = {{"pi", 3.14159265}};
+    std::string line;
+    std::cout << "> ";
+    while (std::getline(std::cin, line)) {
+        if (!line.empty()) {
+            try {
+                std::cout << Parser(line, memory).run() << "\n";
+            } catch (const std::exception& e) {
+                std::cout << "? " << e.what() << "\n";
+            }
+        }
+        std::cout << "> ";
+    }
+    std::cout << "bye\n";
+    return 0;
+}
+[[/run]]
+
+Try `r = 2.5`, then `pi * r * r`, then `1 / (r - r)`. A mistake doesn't end the program: the exception goes up to the loop, which prints the message and asks for the next line.
+
+Look at how much of the course is in it: a struct and a class with private parts, `const&`, a reference as a member, `vector` and `map`, `find` with an iterator, exceptions. And not a single `new`, `delete` or pointer.
+
+[[check: Why is `memory_` a reference and not a map of its own? || To save space | *Each line makes a new parser, and the variables must survive | A map can't be a member || The memory belongs to main, and the parser only uses it.]]
+
+## On your own computer
+Save it as `calc.cpp` and build it with
+
+[[code plain]]
+g++ -std=c++23 -Wall -Wextra -O2 calc.cpp -o calc
+./calc
+[[/code]]
+
+Your compiler should be from 2023 or later. For larger C++ projects nearly everyone uses **CMake**, which builds the program on every system. A minimal `CMakeLists.txt`:
+
+[[code plain]]
+cmake_minimum_required(VERSION 3.25)
+project(calc CXX)
+set(CMAKE_CXX_STANDARD 23)
+add_executable(calc calc.cpp)
+[[/code]]
+
+Then `cmake -B build` and `cmake --build build`.
+
+## Your turn
+[[try Core | Functions]]
+Here's a small version whose factor knows only numbers and brackets. Add `sqrt(…)` and `abs(…)`: a name followed by a bracket. Unknown names throw `std::runtime_error`.
+[[file tokens.h]]
+#pragma once
+#include <cctype>
+#include <stdexcept>
+#include <string>
+#include <vector>
+struct Token { enum Kind { Number, Name, Sign, End } kind; std::string text; double value = 0; };
+inline std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> tokens; std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = s[i];
+        if (std::isspace(c)) i++;
+        else if (std::isdigit(c)) { std::size_t used = 0; double v = std::stod(s.substr(i), &used); tokens.push_back({Token::Number, s.substr(i, used), v}); i += used; }
+        else if (std::isalpha(c)) { std::size_t start = i; while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++; tokens.push_back({Token::Name, s.substr(start, i - start)}); }
+        else { tokens.push_back({Token::Sign, std::string(1, s[i])}); i++; }
+    }
+    tokens.push_back({Token::End, ""}); return tokens;
+}
+[[start]]
+#include <cmath>
+#include "tokens.h"
+
+class Parser {
+public:
+    explicit Parser(const std::string& s) : tokens_(tokenize(s)) {}
+    double run() { return sum(); }
+
+private:
+    const Token& now() const { return tokens_[at_]; }
+    bool take(const std::string& sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double sum() {
+        double v = factor();
+        while (true) {
+            if (take("+")) v += factor();
+            else if (take("-")) v -= factor();
+            else return v;
+        }
+    }
+    double factor() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (take("-")) return -factor();
+        if (take("(")) {
+            double v = sum();
+            if (!take(")")) throw std::runtime_error("a ) is missing");
+            return v;
+        }
+        throw std::runtime_error("something is missing here");
+    }
+    std::vector<Token> tokens_;
+    std::size_t at_ = 0;
+};
+[[tests]]
+Parser("sqrt(16)").run() == 4.0
+Parser("1 + sqrt(7 + 2)").run() == 4.0
+Parser("abs(3 - 10)").run() == 7.0
+Parser("abs(-sqrt(4))").run() == 2.0
+do: auto fails = [](const std::string& s) { try { Parser(s).run(); return false; } catch (const std::runtime_error&) { return true; } };
+fails("foo(1)")
+fails("sqrt(1")
+[[sol]]
+#include <cmath>
+#include "tokens.h"
+
+class Parser {
+public:
+    explicit Parser(const std::string& s) : tokens_(tokenize(s)) {}
+    double run() { return sum(); }
+
+private:
+    const Token& now() const { return tokens_[at_]; }
+    bool take(const std::string& sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double sum() {
+        double v = factor();
+        while (true) {
+            if (take("+")) v += factor();
+            else if (take("-")) v -= factor();
+            else return v;
+        }
+    }
+    double factor() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (now().kind == Token::Name) {
+            std::string name = tokens_[at_++].text;
+            double x = factor();
+            if (name == "sqrt") return std::sqrt(x);
+            if (name == "abs") return std::abs(x);
+            throw std::runtime_error("I don't know " + name);
+        }
+        if (take("-")) return -factor();
+        if (take("(")) {
+            double v = sum();
+            if (!take(")")) throw std::runtime_error("a ) is missing");
+            return v;
+        }
+        throw std::runtime_error("something is missing here");
+    }
+    std::vector<Token> tokens_;
+    std::size_t at_ = 0;
+};
+---
+The brackets of the call are read by `factor()` itself. With a `std::map<std::string, std::function<double(double)>>` you could add new functions without another if.
+[[/try]]
+
+[[ex Challenge]]How would you go on if the calculator should draw the curve of `x * x - 2`? Calculating a thousand times from text would be slow.[[sol]]The parser shouldn't calculate but build a **tree**: a node for each number, each name and each operation, for instance as `std::variant` or as classes with a virtual `eval(memory)`. Parsed once, the tree can be evaluated as often as you like with different values of x. That's precisely how real compilers work. The next step after the tree is machine code.[[/ex]]
+
+## Where to go from here
+- **Practise**: the exercises on exercism.org have a good C++ track, and Advent of Code is fun every December.
+- **Look things up**: cppreference.com is the best reference. The **C++ Core Guidelines** explain what good style is, and why.
+- **Books**: *A Tour of C++* by Bjarne Stroustrup, short and by the inventor himself, and *Effective Modern C++* by Scott Meyers.
+- **Directions**: games with Unreal Engine or SDL, graphics, robots with ROS 2, or fast modules for Python with **pybind11**. The last one joins two courses on this page.
+
+[[sum: A reference to the memory lets the variables survive | Exceptions go up to the loop, and the program goes on | The same steps are in every compiler]]
+=== checkpoint-7 | Final test | Questions on the whole course | 15+5 | star
+From `cout` to a parser of your own. This test goes through the whole course.
+
+[[quiz]]
+What's the best way to hand a large object to a function that only reads it? || By value | *As const T& | As T* | With std::move || No copy, and a promise not to change it.
+When does the destructor of a local object run? || When delete is called | *At the end of its block, whichever way it's left | At the end of the program | When memory is short || Even if an exception is thrown.
+Which members need no destructor of your own? || `int*` and `FILE*` | *`std::vector` and `std::unique_ptr` | `char*` | `void*` || The rule of zero.
+What does `auto b = std::move(a);` mean for a vector a? || a is copied | *b takes over the content, and a has practically nothing left | a is deleted | Both share the block || Its destructor still runs, on an empty vector.
+Which smart pointer is the normal case? || shared_ptr | *unique_ptr | weak_ptr | auto_ptr || One owner, no extra cost.
+What does `m["key"]` do with a std::map if the key is missing? || Throws | *Makes an entry | Returns nullptr | Nothing || Use contains or find to ask.
+How do you count all items above a limit n? || `count(v > n)` | *`std::ranges::count_if(v, [n](int x) { return x > n; })` | `v.count(n)` | `v.size() > n` || The lambda takes n along.
+When do you need virtual? || For every class | *When the real type of an object should decide, through a base reference | For templates | For speed || And then also a virtual destructor.
+What fits a function that may find nothing? || −1 | An exception | *std::optional | A global variable || It's in the type, so nobody can overlook it.
+What's the order in a recursive descent parser for 2 + 3 * 4? || From left to right, always | *product() is called by sum(), so * is done first | At random | By a table of priorities || What's deeper binds more strongly.
++ What's wrong with `std::vector<Shape> v; v.push_back(Circle{1});`? || Nothing | *The circle is sliced, or it doesn't compile because Shape is abstract | It leaks | It's slow || Use unique_ptr<Shape> or a variant.
++ `auto& x = v.back(); v.push_back(1); x = 2;` || Fine | *x may be dangling | It doesn't compile | It changes the new item || push_back may move the whole vector.
++ Why are templates as fast as code written by hand? || They aren't | *The compiler makes a version for each type, and there's no look-up while running | They're stored in the cache | They run while compiling || You pay when compiling.
+[[/quiz]]
+
+Congratulations. You've gone through one of the most demanding languages there is.

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Variables and the finished program, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="And where to go from here.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/finish-the-calculator.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=13">
+</head>
+<body data-course="cpp" data-stop="finish-the-calculator">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-calculator" class=""></i><i data-stop="build-the-parser" class=""></i><i data-stop="finish-the-calculator" class="now "></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/build-the-parser.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-7.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Project: a calculator with a brain</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Variables and the finished program</h1>
+<p class="lead">A calculator without a memory is only half of one. With names and <code>=</code> it becomes a small language. Then you put it on your own computer.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Keep variables in a map</li><li>Combine everything into one program</li><li>Know the next steps</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-whole-program">The whole program</a></li><li><a href="#on-your-own-computer">On your own computer</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#where-to-go-from-here">Where to go from here</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-whole-program">The whole program</h2>
+<div class="widget"><h3>A tiny language</h3><div class="py" data-key="finish-the-calculator-1"><script type="application/json">{"code": "#include <cctype>\n#include <iostream>\n#include <map>\n#include <stdexcept>\n#include <string>\n#include <vector>\n\nstruct Token {\n    enum Kind { Number, Name, Sign, End } kind;\n    std::string text;\n    double value = 0;\n};\n\nstd::vector<Token> tokenize(const std::string& s) {\n    std::vector<Token> tokens;\n    std::size_t i = 0;\n    while (i < s.size()) {\n        unsigned char c = s[i];\n        if (std::isspace(c)) {\n            i++;\n        } else if (std::isdigit(c)) {\n            std::size_t used = 0;\n            double v = std::stod(s.substr(i), &used);\n            tokens.push_back({Token::Number, s.substr(i, used), v});\n            i += used;\n        } else if (std::isalpha(c)) {\n            std::size_t start = i;\n            while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++;\n            tokens.push_back({Token::Name, s.substr(start, i - start)});\n        } else if (std::string(\"+-*/()=\").contains(c)) {\n            tokens.push_back({Token::Sign, std::string(1, c)});\n            i++;\n        } else {\n            throw std::runtime_error(std::string(\"I don't know the sign \") + s[i]);\n        }\n    }\n    tokens.push_back({Token::End, \"\"});\n    return tokens;\n}\n\nusing Memory = std::map<std::string, double>;\n\nclass Parser {\npublic:\n    Parser(const std::string& s, Memory& memory) : tokens_(tokenize(s)), memory_(memory) {}\n\n    double run() {\n        if (tokens_[0].kind == Token::Name && tokens_[1].text == \"=\") {\n            at_ = 2;\n            double v = all();\n            memory_[tokens_[0].text] = v;\n            return v;\n        }\n        return all();\n    }\n\nprivate:\n    const Token& now() const { return tokens_[at_]; }\n    bool take(const std::string& sign) {\n        if (now().kind != Token::Sign || now().text != sign) return false;\n        at_++;\n        return true;\n    }\n    double all() {\n        double v = sum();\n        if (now().kind != Token::End) throw std::runtime_error(\"I didn't expect \" + now().text);\n        return v;\n    }\n    double sum() {\n        double v = product();\n        while (true) {\n            if (take(\"+\")) v += product();\n            else if (take(\"-\")) v -= product();\n            else return v;\n        }\n    }\n    double product() {\n        double v = factor();\n        while (true) {\n            if (take(\"*\")) {\n                v *= factor();\n            } else if (take(\"/\")) {\n                double d = factor();\n                if (d == 0) throw std::runtime_error(\"division by zero\");\n                v /= d;\n            } else {\n                return v;\n            }\n        }\n    }\n    double factor() {\n        if (now().kind == Token::Number) return tokens_[at_++].value;\n        if (now().kind == Token::Name) {\n            auto it = memory_.find(tokens_[at_++].text);\n            if (it == memory_.end()) throw std::runtime_error(\"I don't know \" + tokens_[at_ - 1].text);\n            return it->second;\n        }\n        if (take(\"-\")) return -factor();\n        if (take(\"(\")) {\n            double v = sum();\n            if (!take(\")\")) throw std::runtime_error(\"a ) is missing\");\n            return v;\n        }\n        throw std::runtime_error(\"something is missing here\");\n    }\n\n    std::vector<Token> tokens_;\n    std::size_t at_ = 0;\n    Memory& memory_;\n};\n\nint main() {\n    Memory memory = {{\"pi\", 3.14159265}};\n    std::string line;\n    std::cout << \"> \";\n    while (std::getline(std::cin, line)) {\n        if (!line.empty()) {\n            try {\n                std::cout << Parser(line, memory).run() << \"\\n\";\n            } catch (const std::exception& e) {\n                std::cout << \"? \" << e.what() << \"\\n\";\n            }\n        }\n        std::cout << \"> \";\n    }\n    std::cout << \"bye\\n\";\n    return 0;\n}"}</script><noscript><pre>#include &lt;cctype&gt;
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+struct Token {
+    enum Kind { Number, Name, Sign, End } kind;
+    std::string text;
+    double value = 0;
+};
+
+std::vector&lt;Token&gt; tokenize(const std::string&amp; s) {
+    std::vector&lt;Token&gt; tokens;
+    std::size_t i = 0;
+    while (i &lt; s.size()) {
+        unsigned char c = s[i];
+        if (std::isspace(c)) {
+            i++;
+        } else if (std::isdigit(c)) {
+            std::size_t used = 0;
+            double v = std::stod(s.substr(i), &amp;used);
+            tokens.push_back({Token::Number, s.substr(i, used), v});
+            i += used;
+        } else if (std::isalpha(c)) {
+            std::size_t start = i;
+            while (i &lt; s.size() &amp;&amp; std::isalnum(static_cast&lt;unsigned char&gt;(s[i]))) i++;
+            tokens.push_back({Token::Name, s.substr(start, i - start)});
+        } else if (std::string(&quot;+-*/()=&quot;).contains(c)) {
+            tokens.push_back({Token::Sign, std::string(1, c)});
+            i++;
+        } else {
+            throw std::runtime_error(std::string(&quot;I don&#x27;t know the sign &quot;) + s[i]);
+        }
+    }
+    tokens.push_back({Token::End, &quot;&quot;});
+    return tokens;
+}
+
+using Memory = std::map&lt;std::string, double&gt;;
+
+class Parser {
+public:
+    Parser(const std::string&amp; s, Memory&amp; memory) : tokens_(tokenize(s)), memory_(memory) {}
+
+    double run() {
+        if (tokens_[0].kind == Token::Name &amp;&amp; tokens_[1].text == &quot;=&quot;) {
+            at_ = 2;
+            double v = all();
+            memory_[tokens_[0].text] = v;
+            return v;
+        }
+        return all();
+    }
+
+private:
+    const Token&amp; now() const { return tokens_[at_]; }
+    bool take(const std::string&amp; sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double all() {
+        double v = sum();
+        if (now().kind != Token::End) throw std::runtime_error(&quot;I didn&#x27;t expect &quot; + now().text);
+        return v;
+    }
+    double sum() {
+        double v = product();
+        while (true) {
+            if (take(&quot;+&quot;)) v += product();
+            else if (take(&quot;-&quot;)) v -= product();
+            else return v;
+        }
+    }
+    double product() {
+        double v = factor();
+        while (true) {
+            if (take(&quot;*&quot;)) {
+                v *= factor();
+            } else if (take(&quot;/&quot;)) {
+                double d = factor();
+                if (d == 0) throw std::runtime_error(&quot;division by zero&quot;);
+                v /= d;
+            } else {
+                return v;
+            }
+        }
+    }
+    double factor() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (now().kind == Token::Name) {
+            auto it = memory_.find(tokens_[at_++].text);
+            if (it == memory_.end()) throw std::runtime_error(&quot;I don&#x27;t know &quot; + tokens_[at_ - 1].text);
+            return it-&gt;second;
+        }
+        if (take(&quot;-&quot;)) return -factor();
+        if (take(&quot;(&quot;)) {
+            double v = sum();
+            if (!take(&quot;)&quot;)) throw std::runtime_error(&quot;a ) is missing&quot;);
+            return v;
+        }
+        throw std::runtime_error(&quot;something is missing here&quot;);
+    }
+
+    std::vector&lt;Token&gt; tokens_;
+    std::size_t at_ = 0;
+    Memory&amp; memory_;
+};
+
+int main() {
+    Memory memory = {{&quot;pi&quot;, 3.14159265}};
+    std::string line;
+    std::cout &lt;&lt; &quot;&gt; &quot;;
+    while (std::getline(std::cin, line)) {
+        if (!line.empty()) {
+            try {
+                std::cout &lt;&lt; Parser(line, memory).run() &lt;&lt; &quot;\n&quot;;
+            } catch (const std::exception&amp; e) {
+                std::cout &lt;&lt; &quot;? &quot; &lt;&lt; e.what() &lt;&lt; &quot;\n&quot;;
+            }
+        }
+        std::cout &lt;&lt; &quot;&gt; &quot;;
+    }
+    std::cout &lt;&lt; &quot;bye\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>Try <code>r = 2.5</code>, then <code>pi &#42; r &#42; r</code>, then <code>1 / (r - r)</code>. A mistake doesn't end the program: the exception goes up to the loop, which prints the message and asks for the next line.</p>
+<p>Look at how much of the course is in it: a struct and a class with private parts, <code>const&amp;</code>, a reference as a member, <code>vector</code> and <code>map</code>, <code>find</code> with an iterator, exceptions. And not a single <code>new</code>, <code>delete</code> or pointer.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why is <code>memory_</code> a reference and not a map of its own?</p><div class="opts"><button type="button">To save space</button><button type="button">Each line makes a new parser, and the variables must survive</button><button type="button">A map can't be a member</button></div><p class="why" aria-live="polite" hidden>The memory belongs to main, and the parser only uses it.</p></div>
+<h2 id="on-your-own-computer">On your own computer</h2>
+<p>Save it as <code>calc.cpp</code> and build it with</p>
+<pre class="pycode plain">g++ -std=c++23 -Wall -Wextra -O2 calc.cpp -o calc
+./calc</pre>
+<p>Your compiler should be from 2023 or later. For larger C++ projects nearly everyone uses <b>CMake</b>, which builds the program on every system. A minimal <code>CMakeLists.txt</code>:</p>
+<pre class="pycode plain">cmake_minimum_required(VERSION 3.25)
+project(calc CXX)
+set(CMAKE_CXX_STANDARD 23)
+add_executable(calc calc.cpp)</pre>
+<p>Then <code>cmake -B build</code> and <code>cmake --build build</code>.</p>
+<h2 id="your-turn">Your turn</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Functions</h3><p>Here's a small version whose factor knows only numbers and brackets. Add <code>sqrt(…)</code> and <code>abs(…)</code>: a name followed by a bracket. Unknown names throw <code>std::runtime_error</code>.</p><div class="py" data-key="finish-the-calculator-2"><script type="application/json">{"code": "#include <cmath>\n#include \"tokens.h\"\n\nclass Parser {\npublic:\n    explicit Parser(const std::string& s) : tokens_(tokenize(s)) {}\n    double run() { return sum(); }\n\nprivate:\n    const Token& now() const { return tokens_[at_]; }\n    bool take(const std::string& sign) {\n        if (now().kind != Token::Sign || now().text != sign) return false;\n        at_++;\n        return true;\n    }\n    double sum() {\n        double v = factor();\n        while (true) {\n            if (take(\"+\")) v += factor();\n            else if (take(\"-\")) v -= factor();\n            else return v;\n        }\n    }\n    double factor() {\n        if (now().kind == Token::Number) return tokens_[at_++].value;\n        if (take(\"-\")) return -factor();\n        if (take(\"(\")) {\n            double v = sum();\n            if (!take(\")\")) throw std::runtime_error(\"a ) is missing\");\n            return v;\n        }\n        throw std::runtime_error(\"something is missing here\");\n    }\n    std::vector<Token> tokens_;\n    std::size_t at_ = 0;\n};", "tests": "Parser(\"sqrt(16)\").run() == 4.0\nParser(\"1 + sqrt(7 + 2)\").run() == 4.0\nParser(\"abs(3 - 10)\").run() == 7.0\nParser(\"abs(-sqrt(4))\").run() == 2.0\ndo: auto fails = [](const std::string& s) { try { Parser(s).run(); return false; } catch (const std::runtime_error&) { return true; } };\nfails(\"foo(1)\")\nfails(\"sqrt(1\")", "files": {"tokens.h": "#pragma once\n#include <cctype>\n#include <stdexcept>\n#include <string>\n#include <vector>\nstruct Token { enum Kind { Number, Name, Sign, End } kind; std::string text; double value = 0; };\ninline std::vector<Token> tokenize(const std::string& s) {\n    std::vector<Token> tokens; std::size_t i = 0;\n    while (i < s.size()) {\n        unsigned char c = s[i];\n        if (std::isspace(c)) i++;\n        else if (std::isdigit(c)) { std::size_t used = 0; double v = std::stod(s.substr(i), &used); tokens.push_back({Token::Number, s.substr(i, used), v}); i += used; }\n        else if (std::isalpha(c)) { std::size_t start = i; while (i < s.size() && std::isalnum(static_cast<unsigned char>(s[i]))) i++; tokens.push_back({Token::Name, s.substr(start, i - start)}); }\n        else { tokens.push_back({Token::Sign, std::string(1, s[i])}); i++; }\n    }\n    tokens.push_back({Token::End, \"\"}); return tokens;\n}\n"}}</script><noscript><pre>#include &lt;cmath&gt;
+#include &quot;tokens.h&quot;
+
+class Parser {
+public:
+    explicit Parser(const std::string&amp; s) : tokens_(tokenize(s)) {}
+    double run() { return sum(); }
+
+private:
+    const Token&amp; now() const { return tokens_[at_]; }
+    bool take(const std::string&amp; sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double sum() {
+        double v = factor();
+        while (true) {
+            if (take(&quot;+&quot;)) v += factor();
+            else if (take(&quot;-&quot;)) v -= factor();
+            else return v;
+        }
+    }
+    double factor() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (take(&quot;-&quot;)) return -factor();
+        if (take(&quot;(&quot;)) {
+            double v = sum();
+            if (!take(&quot;)&quot;)) throw std::runtime_error(&quot;a ) is missing&quot;);
+            return v;
+        }
+        throw std::runtime_error(&quot;something is missing here&quot;);
+    }
+    std::vector&lt;Token&gt; tokens_;
+    std::size_t at_ = 0;
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;cmath&gt;
+#include "tokens.h"
+
+class Parser {
+public:
+    explicit Parser(const std::string&amp; s) : tokens_(tokenize(s)) {}
+    double run() { return sum(); }
+
+private:
+    const Token&amp; now() const { return tokens_[at_]; }
+    bool take(const std::string&amp; sign) {
+        if (now().kind != Token::Sign || now().text != sign) return false;
+        at_++;
+        return true;
+    }
+    double sum() {
+        double v = factor();
+        while (true) {
+            if (take("+")) v += factor();
+            else if (take("-")) v -= factor();
+            else return v;
+        }
+    }
+    double factor() {
+        if (now().kind == Token::Number) return tokens_[at_++].value;
+        if (now().kind == Token::Name) {
+            std::string name = tokens_[at_++].text;
+            double x = factor();
+            if (name == "sqrt") return std::sqrt(x);
+            if (name == "abs") return std::abs(x);
+            throw std::runtime_error("I don't know " + name);
+        }
+        if (take("-")) return -factor();
+        if (take("(")) {
+            double v = sum();
+            if (!take(")")) throw std::runtime_error("a ) is missing");
+            return v;
+        }
+        throw std::runtime_error("something is missing here");
+    }
+    std::vector&lt;Token&gt; tokens_;
+    std::size_t at_ = 0;
+};</pre><p>The brackets of the call are read by <code>factor()</code> itself. With a <code>std::map&lt;std::string, std::function&lt;double(double)&gt;&gt;</code> you could add new functions without another if.</p></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>How would you go on if the calculator should draw the curve of <code>x &#42; x - 2</code>? Calculating a thousand times from text would be slow.<details><summary>Show solution</summary><div>The parser shouldn't calculate but build a <b>tree</b>: a node for each number, each name and each operation, for instance as <code>std::variant</code> or as classes with a virtual <code>eval(memory)</code>. Parsed once, the tree can be evaluated as often as you like with different values of x. That's precisely how real compilers work. The next step after the tree is machine code.</div></details></div></div></details></p>
+<h2 id="where-to-go-from-here">Where to go from here</h2>
+<ul><li><b>Practise</b>: the exercises on exercism.org have a good C++ track, and Advent of Code is fun every December.</li><li><b>Look things up</b>: cppreference.com is the best reference. The <b>C++ Core Guidelines</b> explain what good style is, and why.</li><li><b>Books</b>: <i>A Tour of C++</i> by Bjarne Stroustrup, short and by the inventor himself, and <i>Effective Modern C++</i> by Scott Meyers.</li><li><b>Directions</b>: games with Unreal Engine or SDL, graphics, robots with ROS 2, or fast modules for Python with <b>pybind11</b>. The last one joins two courses on this page.</li></ul>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A reference to the memory lets the variables survive</li><li>Exceptions go up to the loop, and the program goes on</li><li>The same steps are in every compiler</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/build-the-parser.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The parser</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-7.html"><span>Final test</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=13"></script>
+  <script src="/assets/course-widgets.js?v=13"></script>
+  <script src="/assets/courses.js?v=13"></script>
+  <script src="/assets/course-python.js?v=13"></script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copying, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="What = really does.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/copying.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=13">
+</head>
+<body data-course="cpp" data-stop="copying">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="copying" class="now "></i><i data-stop="moving" class=""></i><i data-stop="smart-pointers" class=""></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/checkpoint-2.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/moving.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 3: Who owns what?</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Copying</h1>
+<p class="lead">In Python, <code>b = a</code> makes a second name. In C++ it makes a <b>copy</b>, and for your own classes the compiler writes the code for it: it copies member by member. That's nearly always right. When a class owns something through a bare pointer, it goes badly wrong.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Say when something is copied</li><li>Explain the trouble with a shallow copy</li><li>Apply the rule of zero</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#when-does-it-copy">When does it copy?</a></li><li><a href="#the-trap">The trap</a></li><li><a href="#three-ways-out">Three ways out</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="when-does-it-copy">When does it copy?</h2>
+<div class="widget"><h3>Count the copies</h3><div class="py" data-key="copying-1"><script type="application/json">{"code": "#include <iostream>\n\nstruct Doc {\n    Doc() { std::cout << \"new\\n\"; }\n    Doc(const Doc&) { std::cout << \"copy\\n\"; }\n};\n\nvoid by_value(Doc d) { (void)d; }\nvoid by_reference(const Doc& d) { (void)d; }\n\nint main() {\n    Doc a;\n    Doc b = a;\n    by_value(a);\n    by_reference(b);\n    return 0;\n}", "steps": "b3a7ca7036fa4f5c"}</script><noscript><pre>#include &lt;iostream&gt;
+
+struct Doc {
+    Doc() { std::cout &lt;&lt; &quot;new\n&quot;; }
+    Doc(const Doc&amp;) { std::cout &lt;&lt; &quot;copy\n&quot;; }
+};
+
+void by_value(Doc d) { (void)d; }
+void by_reference(const Doc&amp; d) { (void)d; }
+
+int main() {
+    Doc a;
+    Doc b = a;
+    by_value(a);
+    by_reference(b);
+    return 0;
+}</pre></noscript></div></div>
+<p><code>Doc(const Doc&amp;)</code> is the <b>copy constructor</b>. It runs for <code>Doc b = a;</code> and for every parameter without <code>&amp;</code>. For an existing object, <code>b = a;</code> calls a brother of it: the <b>copy assignment</b> <code>operator=</code>.</p>
+<h2 id="the-trap">The trap</h2>
+<div class="widget"><h3>Two owners of one block</h3><div class="py" data-key="copying-2"><script type="application/json">{"code": "class Buffer {\npublic:\n    explicit Buffer(int n) : data_(new int[n]) {}\n    ~Buffer() { delete[] data_; }\n\nprivate:\n    int* data_;\n};\n\nint main() {\n    Buffer a(10);\n    Buffer b = a;\n    return 0;\n}"}</script><noscript><pre>class Buffer {
+public:
+    explicit Buffer(int n) : data_(new int[n]) {}
+    ~Buffer() { delete[] data_; }
+
+private:
+    int* data_;
+};
+
+int main() {
+    Buffer a(10);
+    Buffer b = a;
+    return 0;
+}</pre></noscript></div></div>
+<p>The compiler copied the member <code>data_</code>, so the <i>address</i>. Now two objects think they own the same block, and both destructors free it. The second time it's undefined behaviour.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why doesn't this happen with <code>std::vector</code>?</p><div class="opts"><button type="button">Vectors can't be copied</button><button type="button">Its copy constructor makes a new block and copies the items</button><button type="button">Its destructor does nothing</button></div><p class="why" aria-live="polite" hidden>A deep copy instead of a shallow one.</p></div>
+<h2 id="three-ways-out">Three ways out</h2>
+<ol class="steps"><li><b>Rule of zero</b> (nearly always): own nothing directly. Use members such as <code>vector</code>, <code>string</code> and <code>unique_ptr</code>, which already do it right. Then you write no destructor, no copy constructor and no <code>operator=</code>.</li><li><b>Forbid copying</b>: <code>Buffer(const Buffer&amp;) = delete;</code> and <code>Buffer&amp; operator=(const Buffer&amp;) = delete;</code>.</li><li><b>Rule of three</b>: if you write one of destructor, copy constructor or copy assignment, you need all three.</li></ol>
+<div class="widget"><h3>Rule of zero</h3><div class="py" data-key="copying-3"><script type="application/json">{"code": "#include <iostream>\n#include <vector>\n\nclass Buffer {\npublic:\n    explicit Buffer(int n) : data_(n) {}\n    int& operator[](int i) { return data_[i]; }\n\nprivate:\n    std::vector<int> data_;\n};\n\nint main() {\n    Buffer a(10);\n    a[0] = 1;\n    Buffer b = a;\n    b[0] = 2;\n    std::cout << a[0] << b[0] << \"\\n\";\n    return 0;\n}", "steps": "c17ac743471809f4"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+class Buffer {
+public:
+    explicit Buffer(int n) : data_(n) {}
+    int&amp; operator[](int i) { return data_[i]; }
+
+private:
+    std::vector&lt;int&gt; data_;
+};
+
+int main() {
+    Buffer a(10);
+    a[0] = 1;
+    Buffer b = a;
+    b[0] = 2;
+    std::cout &lt;&lt; a[0] &lt;&lt; b[0] &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>Shorter <i>and</i> right.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+struct Team {
+    std::string name;
+    int* points;
+};
+
+int main() {
+    int p = 3;
+    Team a{"Red", &amp;p};
+    Team b = a;
+    b.name = "Blue";
+    *b.points = 8;
+    std::cout &lt;&lt; a.name &lt;&lt; " " &lt;&lt; *a.points &lt;&lt; "\n";
+}</pre><div class="opts"><button type="button">Red 3</button><button type="button">Red 8</button><button type="button">Blue 8</button><button type="button">Blue 3</button></div><p class="why" aria-live="polite" hidden>The text was really copied. Of the pointer only the address was copied, so both teams share the points.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> The rule of three, written out</span></summary><div><div class="widget"><h3>A deep copy by hand</h3><div class="py" data-key="copying-4"><script type="application/json">{"code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n\nclass Buffer {\npublic:\n    explicit Buffer(int n) : n_(n), data_(new int[n]{}) {}\n    Buffer(const Buffer& o) : n_(o.n_), data_(new int[o.n_]) {\n        std::copy(o.data_, o.data_ + n_, data_);\n    }\n    Buffer& operator=(Buffer o) {\n        std::swap(n_, o.n_);\n        std::swap(data_, o.data_);\n        return *this;\n    }\n    ~Buffer() { delete[] data_; }\n    int& operator[](int i) { return data_[i]; }\n\nprivate:\n    int n_;\n    int* data_;\n};\n\nint main() {\n    Buffer a(3), b(5);\n    a[0] = 7;\n    b = a;\n    b[0] = 8;\n    std::cout << a[0] << b[0] << \"\\n\";\n    return 0;\n}", "steps": "4a49fba41ba75cab"}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+class Buffer {
+public:
+    explicit Buffer(int n) : n_(n), data_(new int[n]{}) {}
+    Buffer(const Buffer&amp; o) : n_(o.n_), data_(new int[o.n_]) {
+        std::copy(o.data_, o.data_ + n_, data_);
+    }
+    Buffer&amp; operator=(Buffer o) {
+        std::swap(n_, o.n_);
+        std::swap(data_, o.data_);
+        return *this;
+    }
+    ~Buffer() { delete[] data_; }
+    int&amp; operator[](int i) { return data_[i]; }
+
+private:
+    int n_;
+    int* data_;
+};
+
+int main() {
+    Buffer a(3), b(5);
+    a[0] = 7;
+    b = a;
+    b[0] = 8;
+    std::cout &lt;&lt; a[0] &lt;&lt; b[0] &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p><code>operator=</code> gets its argument <i>by value</i>, so it already is a fresh copy. It exchanges the contents, and the old block is freed with <code>o</code> at the end. This trick is called <b>copy and swap</b>. It's even right for <code>a = a</code>.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<p><div class="ex"><small class="lvl">Warm-up</small>How many copies of a <code>Doc</code> are made? a) <code>void f(const Doc&amp; d); f(a);</code> b) <code>Doc b = a; Doc c = b;</code> c) <code>std::vector&lt;Doc&gt; v; v.push_back(a);</code> d) <code>for (auto d : v)</code> with 3 items<details><summary>Show solution</summary><div>a) None. b) Two. c) One, into the vector. d) Three, one per round. With <code>const auto&amp; d</code> it would be none.</div></details></div></p>
+<div class="ex"><small class="lvl">Core</small><h3>Rule of zero</h3><p>This class crashes when it's copied. Rebuild it so that copies are independent, without writing a destructor or a copy constructor.</p><div class="py" data-key="copying-5"><script type="application/json">{"code": "#include <cstring>\n\nclass Label {\npublic:\n    explicit Label(const char* text) : text_(new char[std::strlen(text) + 1]) {\n        std::strcpy(text_, text);\n    }\n    ~Label() { delete[] text_; }\n    const char* text() const { return text_; }\n    void set_first(char c) { text_[0] = c; }\n\nprivate:\n    char* text_;\n};\n\nint main() {}", "tests": "do: Label a(\"cat\"); Label b = a; b.set_first('b');\nstd::string(a.text()) == \"cat\"\nstd::string(b.text()) == \"bat\"\navoid: new\navoid: delete"}</script><noscript><pre>#include &lt;cstring&gt;
+
+class Label {
+public:
+    explicit Label(const char* text) : text_(new char[std::strlen(text) + 1]) {
+        std::strcpy(text_, text);
+    }
+    ~Label() { delete[] text_; }
+    const char* text() const { return text_; }
+    void set_first(char c) { text_[0] = c; }
+
+private:
+    char* text_;
+};
+
+int main() {}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;string&gt;
+
+class Label {
+public:
+    explicit Label(const char* text) : text_(text) {}
+    const char* text() const { return text_.c_str(); }
+    void set_first(char c) { text_[0] = c; }
+
+private:
+    std::string text_;
+};
+
+int main() {}</pre><p><code>c_str()</code> gives the C form of the text, with the <code>'\0'</code> at the end.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>= and a parameter by value make copies</li><li>A copied bare pointer means two owners and a double delete</li><li>Rule of zero: let vector, string and unique_ptr own things</li><li>Write one of the three, and you need all three</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/checkpoint-2.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/moving.html"><span>Moving</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=13"></script>
+  <script src="/assets/course-widgets.js?v=13"></script>
+  <script src="/assets/courses.js?v=13"></script>
+  <script src="/assets/course-python.js?v=13"></script>
+</body>
+</html>

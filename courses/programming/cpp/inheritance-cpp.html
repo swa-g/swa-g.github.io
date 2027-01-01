@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inheritance and virtual, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="One interface, many kinds.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/inheritance-cpp.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=13">
+</head>
+<body data-course="cpp" data-stop="inheritance-cpp">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="inheritance-cpp" class="now "></i><i data-stop="composition-and-variant" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/checkpoint-4.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/composition-and-variant.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Families of classes</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Inheritance and virtual</h1>
+<p class="lead">A drawing program has circles, squares and texts. All can be drawn, and each does it differently. With <b>inheritance</b> they share an interface, and with <b>virtual functions</b> the right one runs, even if the calling code doesn't know which kind it has in front of it.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Derive a class from another</li><li>Explain what virtual changes</li><li>Keep different kinds in one list</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-common-interface">A common interface</a></li><li><a href="#what-virtual-does">What virtual does</a></li><li><a href="#two-traps">Two traps</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-common-interface">A common interface</h2>
+<div class="widget"><h3>Shapes</h3><div class="py" data-key="inheritance-cpp-1"><script type="application/json">{"code": "#include <iostream>\n#include <memory>\n#include <vector>\n\nclass Shape {\npublic:\n    virtual ~Shape() = default;\n    virtual double area() const = 0;\n    virtual const char* name() const = 0;\n};\n\nclass Circle : public Shape {\npublic:\n    explicit Circle(double r) : r_(r) {}\n    double area() const override { return 3.14159 * r_ * r_; }\n    const char* name() const override { return \"circle\"; }\n\nprivate:\n    double r_;\n};\n\nclass Square : public Shape {\npublic:\n    explicit Square(double a) : a_(a) {}\n    double area() const override { return a_ * a_; }\n    const char* name() const override { return \"square\"; }\n\nprivate:\n    double a_;\n};\n\nint main() {\n    std::vector<std::unique_ptr<Shape>> shapes;\n    shapes.push_back(std::make_unique<Circle>(1));\n    shapes.push_back(std::make_unique<Square>(2));\n    for (const auto& s : shapes) {\n        std::cout << s->name() << \" \" << s->area() << \"\\n\";\n    }\n    return 0;\n}", "steps": "b4ec0e5149b8754c"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;vector&gt;
+
+class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+    virtual const char* name() const = 0;
+};
+
+class Circle : public Shape {
+public:
+    explicit Circle(double r) : r_(r) {}
+    double area() const override { return 3.14159 * r_ * r_; }
+    const char* name() const override { return &quot;circle&quot;; }
+
+private:
+    double r_;
+};
+
+class Square : public Shape {
+public:
+    explicit Square(double a) : a_(a) {}
+    double area() const override { return a_ * a_; }
+    const char* name() const override { return &quot;square&quot;; }
+
+private:
+    double a_;
+};
+
+int main() {
+    std::vector&lt;std::unique_ptr&lt;Shape&gt;&gt; shapes;
+    shapes.push_back(std::make_unique&lt;Circle&gt;(1));
+    shapes.push_back(std::make_unique&lt;Square&gt;(2));
+    for (const auto&amp; s : shapes) {
+        std::cout &lt;&lt; s-&gt;name() &lt;&lt; &quot; &quot; &lt;&lt; s-&gt;area() &lt;&lt; &quot;\n&quot;;
+    }
+    return 0;
+}</pre></noscript></div></div>
+<ul><li><code>class Circle : public Shape</code> says: a circle <b>is a</b> shape.</li><li><code>virtual … = 0</code> is a function without a body. A class with one is <b>abstract</b>: you can't make an object of it, and it only describes the interface.</li><li><code>override</code> says: I replace a function of the base class. If the name or the types don't match, the compiler complains. Always write it.</li><li>The loop knows only <code>Shape</code>. A new class <code>Triangle</code> works without changing it.</li></ul>
+<h2 id="what-virtual-does">What virtual does</h2>
+<div class="widget" data-widget="vtable"><h3>Who decides?</h3></div>
+<p>Without <code>virtual</code>, the type of the <i>pointer or reference</i> decides, while compiling. With <code>virtual</code>, the real type of the <i>object</i> does, while running. The price is one look into a table per call. Hardly ever does that matter.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">#include &lt;iostream&gt;
+
+struct Animal {
+    void a() const { std::cout &lt;&lt; "animal "; }
+    virtual void b() const { std::cout &lt;&lt; "animal\n"; }
+    virtual ~Animal() = default;
+};
+struct Dog : Animal {
+    void a() const { std::cout &lt;&lt; "dog "; }
+    void b() const override { std::cout &lt;&lt; "dog\n"; }
+};
+
+int main() {
+    Dog d;
+    const Animal&amp; x = d;
+    x.a();
+    x.b();
+}</pre><div class="opts"><button type="button">dog dog</button><button type="button">animal dog</button><button type="button">animal animal</button><button type="button">dog animal</button></div><p class="why" aria-live="polite" hidden>a isn't virtual, so the type of x decides. b is, so the real object does.</p></div>
+<h2 id="two-traps">Two traps</h2>
+<p><b>The destructor must be virtual.</b> If a <code>unique_ptr&lt;Shape&gt;</code> deletes a circle, the destructor of <code>Circle</code> must run. So every base class with virtual functions gets <code>virtual ~Shape() = default;</code>.</p>
+<p><b>Never store by value.</b> If you put a <code>Dog</code> into a variable of the type <code>Animal</code>, everything that makes it a dog is cut off. That's called <b>slicing</b>:</p>
+<div class="widget"><h3>Cut off</h3><div class="py" data-key="inheritance-cpp-2"><script type="application/json">{"code": "#include <iostream>\n#include <string>\n\nstruct Animal {\n    virtual std::string says() const { return \"...\"; }\n    virtual ~Animal() = default;\n};\nstruct Dog : Animal {\n    std::string says() const override { return \"Woof\"; }\n};\n\nint main() {\n    Dog d;\n    Animal copy = d;\n    Animal& same = d;\n    std::cout << copy.says() << \" \" << same.says() << \"\\n\";\n    return 0;\n}", "steps": "ffe882c40b2eb2d9"}</script><noscript><pre>#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+struct Animal {
+    virtual std::string says() const { return &quot;...&quot;; }
+    virtual ~Animal() = default;
+};
+struct Dog : Animal {
+    std::string says() const override { return &quot;Woof&quot;; }
+};
+
+int main() {
+    Dog d;
+    Animal copy = d;
+    Animal&amp; same = d;
+    std::cout &lt;&lt; copy.says() &lt;&lt; &quot; &quot; &lt;&lt; same.says() &lt;&lt; &quot;\n&quot;;
+    return 0;
+}</pre></noscript></div></div>
+<p>So use references or smart pointers as soon as virtual functions are involved.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why a vector of <code>unique_ptr&lt;Shape&gt;</code> and not of <code>Shape</code>?</p><div class="opts"><button type="button">It's faster</button><button type="button">Shape is abstract, and the shapes have different sizes and would be cut off</button><button type="button">Vectors can't hold classes</button></div><p class="why" aria-live="polite" hidden>Pointers all have the same size.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> protected, and calling the base</span></summary><div><p><code>protected</code> members can be used by derived classes, but not from outside. In a derived function you reach the version of the base class with <code>Shape::name()</code>. The constructor of the base goes into the initialiser list: <code>Circle(double r) : Shape("circle"), r_(r) {}</code>.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>One more shape</h3><p>Write <code>Triangle(double base, double height)</code>, derived from <code>Shape</code>.</p><div class="py" data-key="inheritance-cpp-3"><script type="application/json">{"code": "class Shape {\npublic:\n    virtual ~Shape() = default;\n    virtual double area() const = 0;\n};", "tests": "do: Triangle t(4, 3); const Shape& s = t;\ns.area() == 6.0\nuses: override"}</script><noscript><pre>class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+};
+
+class Triangle : public Shape {
+public:
+    Triangle(double base, double height) : base_(base), height_(height) {}
+    double area() const override { return base_ * height_ / 2; }
+
+private:
+    double base_, height_;
+};</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Discounts</h3><p>A shop has different discounts. Write the abstract class <code>Discount</code> with <code>double apply(double price) const</code>, the classes <code>Percent(double p)</code> and <code>Fixed(double amount)</code> (never below 0), and <code>double best_price(double price, const std::vector&lt;std::unique_ptr&lt;Discount&gt;&gt;&amp; all)</code>, which returns the lowest price. Without a discount the price stays.</p><div class="py" data-key="inheritance-cpp-4"><script type="application/json">{"code": "#include <algorithm>\n#include <memory>\n#include <vector>\n\nclass Discount {\npublic:\n    virtual ~Discount() = default;\n};", "tests": "do: std::vector<std::unique_ptr<Discount>> d;\nbest_price(50, d) == 50.0\ndo: d.push_back(std::make_unique<Percent>(10)); d.push_back(std::make_unique<Fixed>(8));\nbest_price(50, d) == 42.0\nbest_price(200, d) == 180.0\nbest_price(5, d) == 0.0"}</script><noscript><pre>#include &lt;algorithm&gt;
+#include &lt;memory&gt;
+#include &lt;vector&gt;
+
+class Discount {
+public:
+    virtual ~Discount() = default;
+};</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;algorithm&gt;
+#include &lt;memory&gt;
+#include &lt;vector&gt;
+
+class Discount {
+public:
+    virtual ~Discount() = default;
+    virtual double apply(double price) const = 0;
+};
+
+class Percent : public Discount {
+public:
+    explicit Percent(double p) : p_(p) {}
+    double apply(double price) const override { return price * (1 - p_ / 100); }
+
+private:
+    double p_;
+};
+
+class Fixed : public Discount {
+public:
+    explicit Fixed(double amount) : amount_(amount) {}
+    double apply(double price) const override { return std::max(0.0, price - amount_); }
+
+private:
+    double amount_;
+};
+
+double best_price(double price, const std::vector&lt;std::unique_ptr&lt;Discount&gt;&gt;&amp; all) {
+    double best = price;
+    for (const auto&amp; d : all) {
+        best = std::min(best, d-&gt;apply(price));
+    }
+    return best;
+}</pre></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A derived class is a special kind of its base</li><li>virtual: the real type of the object decides</li><li>Write override, and a virtual destructor</li><li>Use references or smart pointers, never copies</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/checkpoint-4.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/composition-and-variant.html"><span>Is inheritance the answer?</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=13"></script>
+  <script src="/assets/course-widgets.js?v=13"></script>
+  <script src="/assets/course-widgets-3.js?v=13"></script>
+  <script src="/assets/courses.js?v=13"></script>
+  <script src="/assets/course-python.js?v=13"></script>
+</body>
+</html>

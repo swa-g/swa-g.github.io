@@ -1,0 +1,365 @@
+# Families of classes
+=== inheritance-cpp | Inheritance and virtual | One interface, many kinds | 35+15 | tree
+A drawing program has circles, squares and texts. All can be drawn, and each does it differently. With **inheritance** they share an interface, and with **virtual functions** the right one runs, even if the calling code doesn't know which kind it has in front of it.
+
+[[goals: Derive a class from another | Explain what virtual changes | Keep different kinds in one list]]
+
+## A common interface
+[[run Shapes]]
+#include <iostream>
+#include <memory>
+#include <vector>
+
+class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+    virtual const char* name() const = 0;
+};
+
+class Circle : public Shape {
+public:
+    explicit Circle(double r) : r_(r) {}
+    double area() const override { return 3.14159 * r_ * r_; }
+    const char* name() const override { return "circle"; }
+
+private:
+    double r_;
+};
+
+class Square : public Shape {
+public:
+    explicit Square(double a) : a_(a) {}
+    double area() const override { return a_ * a_; }
+    const char* name() const override { return "square"; }
+
+private:
+    double a_;
+};
+
+int main() {
+    std::vector<std::unique_ptr<Shape>> shapes;
+    shapes.push_back(std::make_unique<Circle>(1));
+    shapes.push_back(std::make_unique<Square>(2));
+    for (const auto& s : shapes) {
+        std::cout << s->name() << " " << s->area() << "\n";
+    }
+    return 0;
+}
+[[/run]]
+
+- `class Circle : public Shape` says: a circle **is a** shape.
+- `virtual … = 0` is a function without a body. A class with one is **abstract**: you can't make an object of it, and it only describes the interface.
+- `override` says: I replace a function of the base class. If the name or the types don't match, the compiler complains. Always write it.
+- The loop knows only `Shape`. A new class `Triangle` works without changing it.
+
+## What virtual does
+[[widget vtable | Who decides?]]
+
+Without `virtual`, the type of the *pointer or reference* decides, while compiling. With `virtual`, the real type of the *object* does, while running. The price is one look into a table per call. Hardly ever does that matter.
+
+[[predict]]
+#include <iostream>
+
+struct Animal {
+    void a() const { std::cout << "animal "; }
+    virtual void b() const { std::cout << "animal\n"; }
+    virtual ~Animal() = default;
+};
+struct Dog : Animal {
+    void a() const { std::cout << "dog "; }
+    void b() const override { std::cout << "dog\n"; }
+};
+
+int main() {
+    Dog d;
+    const Animal& x = d;
+    x.a();
+    x.b();
+}
+[[opts]]
+dog dog | *animal dog | animal animal | dog animal || a isn't virtual, so the type of x decides. b is, so the real object does.
+[[/predict]]
+
+## Two traps
+**The destructor must be virtual.** If a `unique_ptr<Shape>` deletes a circle, the destructor of `Circle` must run. So every base class with virtual functions gets `virtual ~Shape() = default;`.
+
+**Never store by value.** If you put a `Dog` into a variable of the type `Animal`, everything that makes it a dog is cut off. That's called **slicing**:
+
+[[run Cut off]]
+#include <iostream>
+#include <string>
+
+struct Animal {
+    virtual std::string says() const { return "..."; }
+    virtual ~Animal() = default;
+};
+struct Dog : Animal {
+    std::string says() const override { return "Woof"; }
+};
+
+int main() {
+    Dog d;
+    Animal copy = d;
+    Animal& same = d;
+    std::cout << copy.says() << " " << same.says() << "\n";
+    return 0;
+}
+[[/run]]
+
+So use references or smart pointers as soon as virtual functions are involved.
+
+[[check: Why a vector of `unique_ptr<Shape>` and not of `Shape`? || It's faster | *Shape is abstract, and the shapes have different sizes and would be cut off | Vectors can't hold classes || Pointers all have the same size.]]
+
+[[deep protected, and calling the base]]
+`protected` members can be used by derived classes, but not from outside. In a derived function you reach the version of the base class with `Shape::name()`. The constructor of the base goes into the initialiser list: `Circle(double r) : Shape("circle"), r_(r) {}`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | One more shape]]
+Write `Triangle(double base, double height)`, derived from `Shape`.
+[[start]]
+class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+};
+[[tests]]
+do: Triangle t(4, 3); const Shape& s = t;
+s.area() == 6.0
+uses: override
+[[sol]]
+class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+};
+
+class Triangle : public Shape {
+public:
+    Triangle(double base, double height) : base_(base), height_(height) {}
+    double area() const override { return base_ * height_ / 2; }
+
+private:
+    double base_, height_;
+};
+[[/try]]
+
+[[try Core | Discounts]]
+A shop has different discounts. Write the abstract class `Discount` with `double apply(double price) const`, the classes `Percent(double p)` and `Fixed(double amount)` (never below 0), and `double best_price(double price, const std::vector<std::unique_ptr<Discount>>& all)`, which returns the lowest price. Without a discount the price stays.
+[[start]]
+#include <algorithm>
+#include <memory>
+#include <vector>
+
+class Discount {
+public:
+    virtual ~Discount() = default;
+};
+[[tests]]
+do: std::vector<std::unique_ptr<Discount>> d;
+best_price(50, d) == 50.0
+do: d.push_back(std::make_unique<Percent>(10)); d.push_back(std::make_unique<Fixed>(8));
+best_price(50, d) == 42.0
+best_price(200, d) == 180.0
+best_price(5, d) == 0.0
+[[sol]]
+#include <algorithm>
+#include <memory>
+#include <vector>
+
+class Discount {
+public:
+    virtual ~Discount() = default;
+    virtual double apply(double price) const = 0;
+};
+
+class Percent : public Discount {
+public:
+    explicit Percent(double p) : p_(p) {}
+    double apply(double price) const override { return price * (1 - p_ / 100); }
+
+private:
+    double p_;
+};
+
+class Fixed : public Discount {
+public:
+    explicit Fixed(double amount) : amount_(amount) {}
+    double apply(double price) const override { return std::max(0.0, price - amount_); }
+
+private:
+    double amount_;
+};
+
+double best_price(double price, const std::vector<std::unique_ptr<Discount>>& all) {
+    double best = price;
+    for (const auto& d : all) {
+        best = std::min(best, d->apply(price));
+    }
+    return best;
+}
+[[/try]]
+
+[[sum: A derived class is a special kind of its base | virtual: the real type of the object decides | Write override, and a virtual destructor | Use references or smart pointers, never copies]]
+=== composition-and-variant | Is inheritance the answer? | Composition, and std::variant | 30+10 | scale
+Inheritance looks tempting, and it's used too often. There are two simpler tools, and many modern C++ programs need hardly any inheritance at all.
+
+[[goals: Choose between “is a” and “has a” | Use std::variant for a fixed set of kinds | Name the advantages and drawbacks]]
+
+## Has a, or is a?
+A car **is a** vehicle, but it **has an** engine. If it's “has a”, the engine is a member, not a base class:
+
+[[run Put together]]
+#include <iostream>
+#include <string>
+
+class Engine {
+public:
+    explicit Engine(int kw) : kw_(kw) {}
+    int power() const { return kw_; }
+
+private:
+    int kw_;
+};
+
+class Car {
+public:
+    Car(std::string name, int kw) : name_(std::move(name)), engine_(kw) {}
+    void describe() const {
+        std::cout << name_ << " with " << engine_.power() << " kW\n";
+    }
+
+private:
+    std::string name_;
+    Engine engine_;
+};
+
+int main() {
+    Car c("Zippy", 66);
+    c.describe();
+    return 0;
+}
+[[/run]]
+
+That's **composition**. Nobody outside sees the engine, so you can replace it later. A base class, in contrast, is a promise to everybody, and hard to change. Rule of thumb: composition first, and inheritance only for a real interface with several implementations.
+
+## variant: one of these
+If all kinds are known from the start, you don't need a family of classes. A `std::variant` holds exactly one of several types, without the heap and without pointers:
+
+[[run Shapes without inheritance]]
+#include <iostream>
+#include <variant>
+#include <vector>
+
+struct Circle { double r; };
+struct Square { double a; };
+using Shape = std::variant<Circle, Square>;
+
+struct Area {
+    double operator()(const Circle& c) const { return 3.14159 * c.r * c.r; }
+    double operator()(const Square& s) const { return s.a * s.a; }
+};
+
+int main() {
+    std::vector<Shape> shapes = {Circle{1}, Square{2}};
+    for (const auto& s : shapes) {
+        std::cout << std::visit(Area{}, s) << "\n";
+    }
+    if (std::holds_alternative<Circle>(shapes[0])) std::cout << "the first is a circle\n";
+    return 0;
+}
+[[/run]]
+
+`std::visit` calls the version that fits the current content. If one is missing, the program doesn't compile. So you can't forget a case. And `using` gives a type another name, like C's `typedef`.
+
+| | virtual functions | variant
+| A new **kind** later | easy, even by others | every visit must be extended
+| A new **operation** later | every class must be extended | easy, one new visitor
+| Memory | usually on the heap | inside the vector, side by side
+
+[[check: A calculator knows numbers, + and *, and that's never going to change. But new operations keep coming: print, calculate, simplify. Which fits better? || virtual functions | *variant || The kinds are fixed, the operations grow.]]
+
+[[deep A shorter visit]]
+With a generic lambda and `if constexpr` you can decide by type on the spot:
+
+[[run By type]]
+#include <iostream>
+#include <string>
+#include <type_traits>
+#include <variant>
+
+int main() {
+    std::variant<int, std::string> v = 42;
+    auto show = [](const auto& x) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(x)>, int>) std::cout << "number " << x << "\n";
+        else std::cout << "text " << x << "\n";
+    };
+    std::visit(show, v);
+    v = "hello";
+    std::visit(show, v);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]“Is a” or “has a”? a) library and book, b) savings account and account, c) window and button, d) dog and owner, e) PDF writer and “something you can write to”[[sol]]a) Has. b) Is, if it really can do everything an account can. c) Has. d) Has. e) Is: a real interface with several implementations.[[/ex]]
+
+[[try Core | Payment]]
+A payment is `Cash{}`, `Card{std::string number}` or `Transfer{std::string iban}`. Define the structs and `using Payment = std::variant<…>`, and write `std::string describe(const Payment& p)`: `cash`, `card ending in 6411` (the last four digits) or `transfer from ` plus the first two letters.
+[[start]]
+#include <string>
+#include <variant>
+
+struct Cash {};
+struct Card { std::string number; };
+struct Transfer { std::string iban; };
+using Payment = std::variant<Cash, Card, Transfer>;
+
+std::string describe(const Payment& p) {
+    return "";
+}
+[[tests]]
+describe(Cash{}) == "cash"
+describe(Card{"1111222233336411"}) == "card ending in 6411"
+describe(Transfer{"SI561234"}) == "transfer from SI"
+[[sol]]
+#include <string>
+#include <variant>
+
+struct Cash {};
+struct Card { std::string number; };
+struct Transfer { std::string iban; };
+using Payment = std::variant<Cash, Card, Transfer>;
+
+struct Describe {
+    std::string operator()(const Cash&) const { return "cash"; }
+    std::string operator()(const Card& c) const {
+        return "card ending in " + c.number.substr(c.number.size() - 4);
+    }
+    std::string operator()(const Transfer& t) const {
+        return "transfer from " + t.iban.substr(0, 2);
+    }
+};
+
+std::string describe(const Payment& p) {
+    return std::visit(Describe{}, p);
+}
+[[/try]]
+
+[[sum: “Has a” means a member, “is a” perhaps a base class | Composition first | variant holds one of several known types, and visit handles all of them | New kinds: virtual. New operations: variant]]
+=== checkpoint-5 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Inheritance, composition or variant: now you can choose, and say why.
+
+[[quiz]]
+What does virtual change? || The function becomes faster | *The real type of the object decides which version runs | The function becomes private | Nothing || Without it, the type of the reference decides.
+What does `= 0` mean after a virtual function? || It returns 0 | *There's no body here, derived classes must write one | It's deleted | It's optional || The class is abstract then.
+What's `override` good for? || Speed | *The compiler checks that you really replace something | It's necessary for virtual | It calls the base || A typing mistake would otherwise make a new function.
+Why does a base class need a virtual destructor? || For its constructor | *So that deleting through a base pointer destroys the whole object | It needn't | Against slicing || Otherwise the part of the derived class is left out.
+What's slicing? || Cutting a vector | *Copying a derived object into a base object, and losing the rest | A kind of search | A compiler error || Use references or pointers.
+A house and its rooms: what fits? || Inheritance | *Composition | Neither | Both || A house has rooms.
+What does std::variant hold? || All its types at once | *Exactly one of its types | Any type at all | Pointers || And it knows which one.
++ New kinds will be added by other people. What fits? || variant | *virtual functions | switch | A macro || They only write a new class, without changing your code.
++ What happens if std::visit gets a visitor that can't handle one of the types? || An exception | It's ignored | *It doesn't compile | It returns 0 || So no case can be forgotten.
+[[/quiz]]

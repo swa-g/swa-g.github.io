@@ -1,0 +1,635 @@
+# Classes
+=== first-class-cpp | Your first class | Data with its functions | 35+10 | box
+In C you wrote a struct, and next to it functions that got its address. C++ puts the two together: functions belong *into* the struct. And it adds a lock, so that only these functions can reach the data.
+
+[[goals: Write a class with member functions | Separate public from private | Explain const after a function]]
+
+## From struct to class
+[[run An account]]
+#include <iostream>
+
+class Account {
+public:
+    void deposit(double amount) {
+        if (amount > 0) balance_ += amount;
+    }
+    bool withdraw(double amount) {
+        if (amount > balance_) return false;
+        balance_ -= amount;
+        return true;
+    }
+    double balance() const { return balance_; }
+
+private:
+    double balance_ = 0;
+};
+
+int main() {
+    Account a;
+    a.deposit(100);
+    if (!a.withdraw(500)) std::cout << "not enough money\n";
+    a.withdraw(30);
+    std::cout << a.balance() << "\n";
+    return 0;
+}
+[[/run]]
+
+- `class Account { … };` is the plan, and `Account a;` makes an **object**. It lies on the stack like an int. There's no `new` as in Java.
+- **public** is what everyone may use, **private** only the class itself.
+- Inside the functions you write `balance_` directly. Python's `self` is there, too, but hidden. It's a pointer named `this`.
+- Many people mark private data with an underscore at the end.
+
+Why the lock? Because now a promise holds: the balance is never negative. Whoever wants to change it must go through `deposit` or `withdraw`, and they check.
+
+[[run The lock works | error]]
+class Account {
+public:
+    double balance() const { return balance_; }
+private:
+    double balance_ = 0;
+};
+
+int main() {
+    Account a;
+    a.balance_ = -500;
+    return 0;
+}
+[[/run]]
+
+[[check: What's the difference between `struct` and `class` in C++? || A struct can't have functions | *In a struct everything is public at first, in a class private | Structs are older and slower || That's really the only one. Use struct for plain data, and class if there's something to protect.]]
+
+## const member functions
+`double balance() const` promises that the function won't change the object. Only such functions can be called on something that's `const`, and everything you hand over as `const Account&` is. Therefore: **every function that only reads gets a const.**
+
+[[run Forgotten | error]]
+#include <iostream>
+
+class Counter {
+public:
+    int value() { return n_; }
+private:
+    int n_ = 0;
+};
+
+void show(const Counter& c) {
+    std::cout << c.value() << "\n";
+}
+
+int main() {
+    show(Counter{});
+    return 0;
+}
+[[/run]]
+
+[[deep Declaration and definition]]
+In larger programs the class is in a header, with only the heads of its functions. The bodies are in the `.cpp` file, with the name of the class in front:
+
+[[code]]
+// account.hpp
+class Account {
+public:
+    void deposit(double amount);
+private:
+    double balance_ = 0;
+};
+
+// account.cpp
+void Account::deposit(double amount) {
+    if (amount > 0) balance_ += amount;
+}
+[[/code]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A counter]]
+Write a class `Counter` with `up()`, `reset()` and `value()`. It starts at 0.
+[[start]]
+class Counter {
+
+};
+[[tests]]
+do: Counter c; c.up(); c.up();
+c.value() == 2
+do: c.reset(); const Counter& r = c;
+r.value() == 0
+[[sol]]
+class Counter {
+public:
+    void up() { n_++; }
+    void reset() { n_ = 0; }
+    int value() const { return n_; }
+
+private:
+    int n_ = 0;
+};
+[[/try]]
+
+[[try Core | A thermometer]]
+`Thermometer` stores the temperature in Celsius. It has `set_celsius(double)`, `celsius()`, `fahrenheit()`, and `highest()`, the highest value that was ever set. Values below −273.15 are ignored. At the beginning it's 0.
+[[start]]
+class Thermometer {
+public:
+    double celsius() const { return c_; }
+
+private:
+    double c_ = 0;
+};
+[[tests]]
+do: Thermometer t; t.set_celsius(25);
+t.celsius() == 25.0
+t.fahrenheit() == 77.0
+do: t.set_celsius(10); t.set_celsius(-300);
+t.celsius() == 10.0
+t.highest() == 25.0
+[[sol]]
+class Thermometer {
+public:
+    void set_celsius(double c) {
+        if (c < -273.15) return;
+        c_ = c;
+        if (c > highest_) highest_ = c;
+    }
+    double celsius() const { return c_; }
+    double fahrenheit() const { return c_ * 1.8 + 32; }
+    double highest() const { return highest_; }
+
+private:
+    double c_ = 0;
+    double highest_ = 0;
+};
+---
+Fahrenheit isn't stored but calculated. So the two can never contradict each other.
+[[/try]]
+
+[[sum: A class keeps data and its functions together | private protects the data, so promises can be kept | const after a function means: it only reads | struct for plain data, class if there's something to protect]]
+=== constructors | Constructors | Objects that are right from the start | 30+10 | play
+An object should never exist half finished. The **constructor** is the function that runs when it's made, and it makes sure that everything is set.
+
+[[goals: Write constructors with an initialiser list | Explain when a constructor runs | Use explicit]]
+
+## The form
+[[run A fraction that can't be wrong]]
+#include <iostream>
+#include <stdexcept>
+
+class Fraction {
+public:
+    Fraction(int num, int den) : num_(num), den_(den) {
+        if (den_ == 0) throw std::invalid_argument("the denominator is 0");
+    }
+    double value() const { return static_cast<double>(num_) / den_; }
+
+private:
+    int num_, den_;
+};
+
+int main() {
+    Fraction half(1, 2);
+    Fraction third{1, 3};
+    std::cout << half.value() << " " << third.value() << "\n";
+    return 0;
+}
+[[/run]]
+
+- The constructor is named like the class and has no result type.
+- `: num_(num), den_(den)` is the **initialiser list**. It fills the members *before* the body runs. Use it always. For references and const members there's no other way.
+- `static_cast<double>(x)` is the C++ form of `(double)x`. It's longer on purpose, so you can find it.
+
+With `Fraction f;` the compiler now complains: once you write a constructor, there's none without arguments any more, unless you write it or ask for it with `Fraction() = default;`.
+
+## When does it run?
+[[run Watch them come and go]]
+#include <iostream>
+#include <string>
+
+class Guest {
+public:
+    Guest(const std::string& name) : name_(name) {
+        std::cout << name_ << " arrives\n";
+    }
+    ~Guest() { std::cout << name_ << " leaves\n"; }
+
+private:
+    std::string name_;
+};
+
+int main() {
+    Guest a("Ana");
+    {
+        Guest b("Bor");
+        std::cout << "inside\n";
+    }
+    std::cout << "outside\n";
+    Guest c("Christina");
+    return 0;
+}
+[[/run]]
+
+`~Guest()` is the opposite, the **destructor**: it runs when the object's life ends, so at the end of its block. Step through it, and pay attention to the order at the end: who came last leaves first. That's the most important mechanism of C++, and the whole next lesson is about it.
+
+[[predict]]
+#include <iostream>
+
+struct A {
+    A() { std::cout << "+"; }
+    ~A() { std::cout << "-"; }
+};
+
+int main() {
+    A x;
+    for (int i = 0; i < 2; i++) {
+        A y;
+    }
+    std::cout << "\n";
+}
+[[opts]]
++++ and then --- | *++-+- and then - | +-+-+- || x is made, and then y is made and destroyed in each round. x goes only after the line end was printed.
+[[/predict]]
+
+[[check: Where should members be filled? || In the body of the constructor | *In the initialiser list | After making the object || In the body they'd have been filled with something already, and would only be overwritten.]]
+
+[[deep explicit]]
+A constructor with one argument also works as a silent conversion. `void send(Guest g)` could be called with `send(std::string("Dan"))`. Usually you don't want that. Write `explicit Guest(const std::string& name)`, and only the visible form `Guest("Dan")` is allowed.
+[[/deep]]
+
+[[deep The order of the members]]
+Members are filled in the order in which they're declared in the class, not in the order of the list. So `: b_(a_ * 2), a_(a)` is a trap if `b_` is declared first. The compiler warns about it.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A rectangle]]
+Write `Rect` with a constructor `Rect(double w, double h)` and the functions `area()` and `perimeter()`. With `Rect(5)` you get a square.
+[[start]]
+class Rect {
+public:
+
+private:
+    double w_, h_;
+};
+[[tests]]
+Rect(3, 4).area() == 12.0
+Rect(3, 4).perimeter() == 14.0
+Rect(5).area() == 25.0
+[[sol]]
+class Rect {
+public:
+    Rect(double w, double h) : w_(w), h_(h) {}
+    explicit Rect(double side) : Rect(side, side) {}
+    double area() const { return w_ * h_; }
+    double perimeter() const { return 2 * (w_ + h_); }
+
+private:
+    double w_, h_;
+};
+---
+`: Rect(side, side)` lets one constructor use the other. So the work is written only once.
+[[/try]]
+
+[[try Core | A clock]]
+`Clock(int h, int m)` stores a time. Too many minutes carry over: `Clock(9, 75)` is 10:15, and after 23:59 comes 0:00. Negative values don't occur. Functions: `hour()`, `minute()`, and `add(int minutes)`.
+[[start]]
+class Clock {
+public:
+
+private:
+    int total_;   // minutes since midnight
+};
+[[tests]]
+Clock(9, 75).hour() == 10
+Clock(9, 75).minute() == 15
+do: Clock c(23, 50); c.add(20);
+c.hour() == 0
+c.minute() == 10
+Clock(24, 0).hour() == 0
+[[sol]]
+class Clock {
+public:
+    Clock(int h, int m) : total_((h * 60 + m) % (24 * 60)) {}
+    int hour() const { return total_ / 60; }
+    int minute() const { return total_ % 60; }
+    void add(int minutes) { total_ = (total_ + minutes) % (24 * 60); }
+
+private:
+    int total_;   // minutes since midnight
+};
+---
+Outside it looks like hours and minutes, inside there's one number. Because it's private, you could change that any time without anybody noticing.
+[[/try]]
+
+[[sum: The constructor makes an object that's right from the start | Fill members in the initialiser list | The destructor runs at the end of the block, in reverse order | explicit prevents silent conversions]]
+=== raii | The great idea: RAII | Clean up without thinking of it | 35+10 | hand
+In C you had to remember each `free` and each `fclose`, on every way out of a function. C++ turns it around: **whoever makes something also cleans it up, in the destructor.** It has the ugly name RAII, “resource acquisition is initialisation”. It's why modern C++ hardly knows any leaks.
+
+[[goals: Explain RAII in your own words | Write a class that owns something | Find leaks that RAII would prevent]]
+
+## The problem
+[[run Three ways out, one cleans up]]
+#include <iostream>
+
+int work(int n) {
+    int* data = new int[100];
+    if (n < 0) return -1;
+    data[0] = n;
+    int result = data[0] * 2;
+    delete[] data;
+    return result;
+}
+
+int main() {
+    std::cout << work(5) << "\n";
+    std::cout << work(-5) << "\n";
+    return 0;
+}
+[[/run]]
+
+`new` and `delete` are C++'s malloc and free. For n < 0 the block is lost. You'd need a second `delete[]` there, and another one for every new way out. And if a function you call throws an exception, not even that helps.
+
+## The solution
+An object on the stack always gets its destructor, whichever way you leave the block: at the end, with `return`, or through an exception. So give the block to an object:
+
+[[run An owner]]
+#include <iostream>
+
+class Buffer {
+public:
+    explicit Buffer(int n) : data_(new int[n]) {}
+    ~Buffer() { delete[] data_; }
+    Buffer(const Buffer&) = delete;
+    Buffer& operator=(const Buffer&) = delete;
+    int& operator[](int i) { return data_[i]; }
+
+private:
+    int* data_;
+};
+
+int work(int n) {
+    Buffer data(100);
+    if (n < 0) return -1;
+    data[0] = n;
+    return data[0] * 2;
+}
+
+int main() {
+    std::cout << work(5) << "\n";
+    std::cout << work(-5) << "\n";
+    return 0;
+}
+[[/run]]
+
+`work` contains no cleaning up at all, and it's right on every way out. The two lines with `= delete` forbid copying. Why that's necessary is the topic of the next chapter.
+
+## You've been using it all along
+| Type | Owns | Cleans up
+| `std::string`, `std::vector` | a block on the heap | frees it
+| `std::ofstream` | an open file | closes it
+| `std::unique_ptr` | one object on the heap | deletes it
+| `std::lock_guard` | a lock for threads | opens it
+
+[[run A file that closes itself]]
+#include <fstream>
+#include <iostream>
+#include <string>
+
+void save(const std::string& name) {
+    std::ofstream file(name);
+    file << "one\ntwo\n";
+}
+
+int main() {
+    save("list.txt");
+    std::ifstream in("list.txt");
+    std::string line;
+    while (std::getline(in, line)) {
+        std::cout << "[" << line << "]\n";
+    }
+    return 0;
+}
+[[/run]]
+
+There's no `close` to be seen. When `file` goes, the file is closed. `ofstream` writes, `ifstream` reads, and both are used like `cout` and `cin`.
+
+[[check: A function makes a `std::vector` and is then left through an exception. What happens to the memory? || It leaks | *It's freed, because the destructor runs all the same | That depends || That's just the point of RAII.]]
+
+[[myth: C++ needs a garbage collector, or memory leaks. || Destructors clean up, at a moment you can predict: the end of the block. That also works for files, locks and network connections, which a garbage collector doesn't look after.]]
+
+[[deep Python's with]]
+`with open(…) as f:` in Python does the same for one block. You have to write it, though. In C++ it happens without any help from the user of the class, and that's why it can't be forgotten.
+[[/deep]]
+
+## Exercises
+[[try Core | Count the living]]
+Write `Alive`, which adds 1 to an outside counter while it lives: the constructor gets an `int&` and adds 1, the destructor subtracts 1.
+[[start]]
+class Alive {
+
+};
+[[tests]]
+do: int n = 0; { Alive a(n); Alive b(n); if (n == 2) n += 10; }
+n == 10
+do: { Alive c(n); }
+n == 10
+[[sol]]
+class Alive {
+public:
+    explicit Alive(int& n) : n_(n) { n_++; }
+    ~Alive() { n_--; }
+
+private:
+    int& n_;
+};
+---
+A reference as a member can only be set in the initialiser list.
+[[/try]]
+
+[[try Core | Repair with RAII]]
+`average` leaks when there's nothing to average. Don't add a `delete`. Use a type that owns its memory.
+[[start]]
+#include <iostream>
+
+double average(int n) {
+    double* v = new double[n];
+    for (int i = 0; i < n; i++) v[i] = i;
+    if (n < 2) return 0;
+    double sum = 0;
+    for (int i = 0; i < n; i++) sum += v[i];
+    delete[] v;
+    return sum / n;
+}
+
+int main() {
+    std::cout << average(5) << " " << average(1) << "\n";
+    return 0;
+}
+[[tests]]
+in: => 2 0
+memory
+avoid: delete
+avoid: new
+[[sol]]
+#include <iostream>
+#include <vector>
+
+double average(int n) {
+    std::vector<double> v(n);
+    for (int i = 0; i < n; i++) v[i] = i;
+    if (n < 2) return 0;
+    double sum = 0;
+    for (double x : v) sum += x;
+    return sum / n;
+}
+
+int main() {
+    std::cout << average(5) << " " << average(1) << "\n";
+    return 0;
+}
+---
+Good C++ contains nearly no `new` and no `delete` at all.
+[[/try]]
+
+[[sum: The constructor gets something, the destructor gives it back | It works on every way out of a block | string, vector and files already do it | If you write delete, ask which type could own the thing instead]]
+=== operators-cpp | Operators of your own | Make + and << work for your types | 30+10 | calc
+`a + b` works for numbers and texts. Why not for your fractions, vectors or amounts of money? In C++ an operator is a function with a special name.
+
+[[goals: Overload + and == | Print your own type with << | Know when it's a bad idea]]
+
+## Plus, equals, print
+[[run Points in the plane]]
+#include <iostream>
+
+struct Vec {
+    double x = 0, y = 0;
+    bool operator==(const Vec&) const = default;
+};
+
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y}; }
+Vec operator*(double k, Vec v) { return {k * v.x, k * v.y}; }
+
+std::ostream& operator<<(std::ostream& out, Vec v) {
+    return out << "(" << v.x << ", " << v.y << ")";
+}
+
+int main() {
+    Vec a{1, 2}, b{3, 4};
+    std::cout << a + 2 * b << "\n";
+    std::cout << (a == Vec{1, 2}) << "\n";
+    return 0;
+}
+[[/run]]
+
+- `a + b` is now short for `operator+(a, b)`.
+- `operator<<` gets the stream and returns it, so the chain `cout << a << b` keeps working.
+- `operator== … = default` compares all members, and you get `!=` as a gift. Since C++20 the compiler writes it for you.
+
+With `auto operator<=>(const T&) const = default;` you get `<`, `<=`, `>` and `>=` in the same way. It compares member by member from top to bottom, and then your type can be sorted.
+
+[[run A date that can be compared]]
+#include <compare>
+#include <iostream>
+
+struct Date {
+    int year, month, day;
+    auto operator<=>(const Date&) const = default;
+};
+
+int main() {
+    Date a{2026, 12, 31}, b{2027, 1, 1};
+    std::cout << (a < b) << (a == b) << (a >= b) << "\n";
+    return 0;
+}
+[[/run]]
+
+The order year, month, day is no accident. With the day first, it would be wrong.
+
+[[check: Why does `operator<<` return the stream? || Because of the speed | *So that `cout << a << "x"` can go on | It must return something || The result of the first << is the left side of the second.]]
+
+[[deep Inside or outside the class?]]
+If the operator changes the left side (`+=`, `[]`, `++`), it's a member. If both sides are equal partners (`+`, `==`, `<<`), a free function is better. If it must reach private data, the class can permit that: `friend std::ostream& operator<<(std::ostream&, const Money&);`.
+[[/deep]]
+
+## With taste
+An operator should do what everyone expects. `+` for two amounts of money is clear. `+` that sends an e-mail is a joke that somebody will have to debug one day. If in doubt, give the function a name.
+
+## Exercises
+[[try Core | Money]]
+`Money` stores cents, so nothing is rounded. Write `+`, `==`, and `<<` with the output `12.05 EUR`. Amounts aren't negative.
+[[start]]
+#include <iostream>
+
+struct Money {
+    long long cents = 0;
+};
+[[tests]]
+do: auto text = [](Money m) { std::ostringstream o; o << m; return o.str(); };
+(Money{150} + Money{75}).cents == 225
+Money{100} == Money{100}
+!(Money{100} == Money{101})
+text(Money{1205}) == "12.05 EUR"
+text(Money{7}) == "0.07 EUR"
+[[sol]]
+#include <iostream>
+
+struct Money {
+    long long cents = 0;
+    bool operator==(const Money&) const = default;
+};
+
+Money operator+(Money a, Money b) { return {a.cents + b.cents}; }
+
+std::ostream& operator<<(std::ostream& out, Money m) {
+    out << m.cents / 100 << ".";
+    if (m.cents % 100 < 10) out << "0";
+    return out << m.cents % 100 << " EUR";
+}
+[[/try]]
+
+[[try Challenge | A matrix with brackets]]
+Write `Matrix(int rows, int cols)` filled with zeros. `m(r, c)` gives access to an item, for reading and writing, so it's `operator()`. On a `const Matrix` reading must work, too. Store everything in *one* vector.
+[[start]]
+#include <vector>
+
+class Matrix {
+public:
+    Matrix(int rows, int cols) {}
+
+private:
+    std::vector<double> data_;
+    int cols_;
+};
+[[tests]]
+do: Matrix m(2, 3); m(1, 2) = 5; m(0, 0) = 1; const Matrix& r = m;
+m(1, 2) == 5.0
+r(0, 0) == 1.0
+r(0, 2) == 0.0
+r(1, 0) == 0.0
+[[sol]]
+#include <vector>
+
+class Matrix {
+public:
+    Matrix(int rows, int cols) : data_(rows * cols), cols_(cols) {}
+    double& operator()(int r, int c) { return data_[r * cols_ + c]; }
+    double operator()(int r, int c) const { return data_[r * cols_ + c]; }
+
+private:
+    std::vector<double> data_;
+    int cols_;
+};
+---
+Two versions: the first returns a reference, so you can assign to it. The second is for const objects and returns only the value.
+[[/try]]
+
+[[sum: An operator is a function named operator+ and so on | = default lets the compiler write comparisons | operator<< gets and returns the stream | Only do what everyone expects]]
+=== checkpoint-2 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Classes are C++'s way to keep promises. Are you ready for the questions?
+
+[[quiz]]
+Who can use a private member? || Everyone in the same file | *Only the functions of the class | Nobody | Only main || So the class can guarantee that its data is always right.
+What does const after a member function mean? || It returns something const | *It doesn't change the object | It runs while compiling | It can't be called || Only such functions work on const objects.
+When does a destructor run for an object on the stack? || When the program ends | *At the end of its block | When you call delete | Some time later || And in the reverse order of making.
+What's the initialiser list for? || For several constructors | *It fills the members before the body runs | For vectors only | For default values || `: a_(a), b_(b)`.
+What's RAII about? || Fast memory | *An object owns something and gives it back in its destructor | A kind of garbage collector | Inheritance || It works with every way out of a block.
+Which of these needs no cleaning up by you? || `new int[5]` | `malloc(5)` | *`std::vector<int> v(5)` | `fopen("a", "r")` || The vector's destructor frees the memory.
+What does `bool operator==(const T&) const = default;` do? || Always returns true | *Compares all members | Compares addresses | Forbids comparing || And you get != as well.
++ What does `explicit` prevent? || Copies | *Silent conversions through a constructor | Exceptions | Overloads || Only the visible form stays.
++ In which order are members filled? || As in the list | *As declared in the class | By the alphabet | At random || The compiler warns if the two differ.
+[[/quiz]]

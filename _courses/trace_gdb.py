@@ -55,7 +55,7 @@ class Snap:
             for _, _, _, y in sorted(items, key=lambda x: x[:3]):
                 try: vs.append((y.name, y.value(fr)))
                 except Exception: pass
-            s.frames.append((fr.name().split("(")[0], vs))
+            s.frames.append((re.sub(r"\[abi:.*?\]", "", fr.name()).split("(")[0], vs))
         g = []
         try:
             st = gdb.newest_frame().find_sal().symtab
@@ -98,11 +98,13 @@ class Snap:
         return None, None
     def show(s, v, deep=0):
         try: return s.look(v, deep)
-        except (gdb.error, RuntimeError, ValueError, UnicodeDecodeError): return {"k": "q", "v": "?"}
+        except Exception: return {"k": "q", "v": "?"}
     def look(s, v, deep=0):
         t = strip(v.type); c = t.code; V = lambda x, k="v": {"k": k, "v": x}
         if c in (gdb.TYPE_CODE_REF, gdb.TYPE_CODE_RVALUE_REF):
-            r = v.referenced_value(); n, i = s.target(int(r.address), strip(r.type)); return V("is " + (n or "another value"), "p") | {"to": i}
+            r = v.referenced_value(); a = int(r.address)
+            if any(h <= a < h + z and st == 1 and h not in s.heapkinds for h, z, _, st in s.heap) and not any(b <= a < b + z for b, z, _, _ in s.vecs): return s.look(r, deep)
+            n, i = s.target(int(r.address), strip(r.type)); return V("is " + n, "p") | {"to": i} if n else s.look(r, deep)
         if v.is_optimized_out: return V("?")
         if c not in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION, gdb.TYPE_CODE_ARRAY) and unset(v): return V("?", "q")
         p = gdb.default_visualizer(v) if CPP and c in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION) else None
@@ -122,7 +124,7 @@ class Snap:
             return {"k": "list", "v": [s.show(v[lo + i], deep + 1) for i in range(m)], **({"more": n - m} if n > m else {})}
         if c in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION):
             if deep > 3: return V("…")
-            return {"k": "obj", "c": str(v.type.unqualified()).replace("struct ", ""), "v": [[("" if f.is_base_class else "") + (f.name or "?"), s.show(v[f], deep + 1)] for f in t.fields() if not f.artificial and hasattr(f, "bitpos") and not (f.name or "").startswith("_vptr")][:8]}
+            return {"k": "obj", "c": (t.name or str(v.type.unqualified())).replace("struct ", ""), "v": [[("" if f.is_base_class else "") + (f.name or "?"), s.show(v[f], deep + 1)] for f in t.fields() if not f.artificial and hasattr(f, "bitpos") and not (f.name or "").startswith("_vptr") and not (f.is_base_class and not [g for g in f.type.fields() if not g.artificial and not (g.name or "").startswith("_vptr")])][:8]}
         if c == gdb.TYPE_CODE_BOOL: return V("true" if v else "false")
         if c == gdb.TYPE_CODE_INT and t.sizeof == 1 and str(t) == "char":
             x = int(v) & 255; return V({0: "'\\0'", 10: "'\\n'", 9: "'\\t'"}.get(x) or ("'%c'" % x if 32 <= x < 127 else str(int(v))))
@@ -156,7 +158,9 @@ class Snap:
                 done.add(h); again = True; i = NUM[h]; name = "heap %d" % i
                 if state == 2: H.append((i, [name, {"k": "v", "v": "freed"}])); continue
                 try:
-                    n = 1 if alone else max(1, size // max(1, t.sizeof)); v = gdb.Value(at).cast(t.pointer()); one = n == 1
+                    n = 1 if alone else max(1, size // max(1, t.sizeof)); v = gdb.Value(at).cast(t.pointer())
+                    if CPP and t.code == gdb.TYPE_CODE_STRUCT and v.dereference().dynamic_type != t: v, n = v.cast(strip(v.dereference().dynamic_type).pointer()), 1
+                    one = n == 1
                     val = s.show(v.dereference()) if one else {"k": "list", "v": [s.show(v[j]) for j in range(min(n, 16))], **({"more": n - 16} if n > 16 else {})}
                     H.append((i, [name, val]))
                 except Exception as e: H.append((i, [name, {"k": "v", "v": "%d bytes" % size}]))

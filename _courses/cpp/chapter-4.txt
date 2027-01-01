@@ -1,0 +1,662 @@
+# Templates and the library
+=== templates | Templates | Write once, for every type | 35+15 | translate
+`max` for ints, `max` for doubles, `max` for texts: three times the same code, with other types. A **template** is a pattern from which the compiler makes the versions it needs. `std::vector<int>` is nothing else.
+
+[[goals: Write function and class templates | Explain when the code is made | Limit a template with a concept]]
+
+## A function for all types
+[[run The larger one]]
+#include <iostream>
+#include <string>
+
+template <typename T>
+T larger(T a, T b) {
+    return a > b ? a : b;
+}
+
+int main() {
+    std::cout << larger(3, 8) << "\n";
+    std::cout << larger(2.5, 1.5) << "\n";
+    std::cout << larger(std::string("pear"), std::string("fig")) << "\n";
+    return 0;
+}
+[[/run]]
+
+`T` stands for a type. At `larger(3, 8)` the compiler sees two ints, and builds a version with `int`. At the second call it builds one with `double`. In the finished program they're as fast as functions written by hand.
+
+It's a bit like a Python function, which also takes anything that can do `>`. The difference: C++ checks it while compiling, separately for each type.
+
+[[check: What about `larger(3, 2.5)`? || It returns 3 | *It doesn't compile, because T can't be int and double at once | It returns 2.5 || Help the compiler: larger<double>(3, 2.5).]]
+
+## A class for all types
+[[run A pair of anything]]
+#include <iostream>
+#include <string>
+
+template <typename A, typename B>
+struct Pair {
+    A first;
+    B second;
+};
+
+int main() {
+    Pair<std::string, int> p{"Ana", 9};
+    Pair q{2.5, 'x'};
+    std::cout << p.first << " " << p.second << " " << q.second << "\n";
+    return 0;
+}
+[[/run]]
+
+With `q` the compiler works out the types by itself. The library has `std::pair` for this, by the way.
+
+Numbers can be parameters, too: `std::array<int, 5>` is an array with a fixed length, without the traps of a C array.
+
+## Concepts: say what you expect
+If a type doesn't fit, old compilers produced pages of messages. Since C++20 a template can say what it needs:
+
+[[run Only for numbers | error]]
+#include <concepts>
+#include <iostream>
+#include <string>
+
+template <typename T>
+concept Number = std::integral<T> || std::floating_point<T>;
+
+template <Number T>
+T twice(T x) {
+    return x + x;
+}
+
+int main() {
+    std::cout << twice(4) << " " << twice(1.5) << "\n";
+    std::cout << twice(std::string("ab")) << "\n";
+    return 0;
+}
+[[/run]]
+
+The message now says what's wrong: the type isn't a `Number`. Without the last `cout` line the program works. Try it. The short form is `auto twice(Number auto x)`.
+
+[[myth: Templates make programs slow. || They make *compiling* slow, as you can feel in this course. The finished program is as fast as if you'd written each version by hand, often faster than with function pointers as in C's qsort.]]
+
+[[deep Templates belong in the header]]
+The compiler must see the whole template to build a version from it. So the body is in the header too, and not in a `.cpp` file. If you forget that, the linker complains about a missing symbol.
+[[/deep]]
+
+[[deep Any number of arguments]]
+[[run Add anything]]
+#include <iostream>
+
+auto sum(auto... xs) {
+    return (xs + ...);
+}
+
+int main() {
+    std::cout << sum(1, 2, 3) << " " << sum(0.5, 2) << "\n";
+    return 0;
+}
+[[/run]]
+
+`auto...` takes as many arguments as you like, and `(xs + ...)` puts a + between them all.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Swap for everything]]
+Write a template `exchange(T& a, T& b)`. Use `std::move`, so large objects are moved and not copied.
+[[start]]
+#include <utility>
+
+void exchange(int& a, int& b) {
+
+}
+[[tests]]
+do: int a = 1, b = 2; exchange(a, b);
+a == 2
+b == 1
+do: std::string s = "x", t = "y"; exchange(s, t);
+s == "y"
+t == "x"
+[[sol]]
+#include <utility>
+
+template <typename T>
+void exchange(T& a, T& b) {
+    T keep = std::move(a);
+    a = std::move(b);
+    b = std::move(keep);
+}
+[[/try]]
+
+[[try Core | A stack for anything]]
+Write `Stack<T>` with `push(T)`, `pop()` (removes the top item and returns it), `top()` and `empty()`. Let a vector do the work.
+[[start]]
+#include <vector>
+
+template <typename T>
+class Stack {
+public:
+
+private:
+    std::vector<T> items_;
+};
+[[tests]]
+do: Stack<int> s;
+s.empty()
+do: s.push(1); s.push(2);
+s.top() == 2
+s.pop() == 2
+s.pop() == 1
+s.empty()
+do: Stack<std::string> t; t.push("a");
+t.pop() == "a"
+[[sol]]
+#include <utility>
+#include <vector>
+
+template <typename T>
+class Stack {
+public:
+    void push(T x) { items_.push_back(std::move(x)); }
+    T pop() {
+        T x = std::move(items_.back());
+        items_.pop_back();
+        return x;
+    }
+    const T& top() const { return items_.back(); }
+    bool empty() const { return items_.empty(); }
+
+private:
+    std::vector<T> items_;
+};
+[[/try]]
+
+[[try Core | Where is it?]]
+Write `template <typename T> int position(const std::vector<T>& v, const T& x)`, which returns the index of the first x, or −1.
+[[start]]
+#include <vector>
+
+template <typename T>
+int position(const std::vector<T>& v, const T& x) {
+    return -1;
+}
+[[tests]]
+position(std::vector<int>{4, 5, 6}, 6) == 2
+position(std::vector<int>{4, 5, 6}, 7) == -1
+position(std::vector<std::string>{"a", "b"}, std::string("a")) == 0
+position(std::vector<double>{}, 1.0) == -1
+[[sol]]
+#include <vector>
+
+template <typename T>
+int position(const std::vector<T>& v, const T& x) {
+    for (std::size_t i = 0; i < v.size(); i++) {
+        if (v[i] == x) return i;
+    }
+    return -1;
+}
+[[/try]]
+
+[[sum: template <typename T> makes a pattern, and the compiler builds the versions | The types are checked while compiling | Concepts say what a type must be able to do | Templates belong in the header]]
+=== containers | Containers | map, set and friends | 35+10 | grid
+The library has a ready-made container for nearly every structure from Data Structures. You only have to choose the right one.
+
+[[goals: Use map, unordered_map and set | Choose the right container | Recognise the trap of map's square brackets]]
+
+## map: from key to value
+[[run Count words]]
+#include <iostream>
+#include <map>
+#include <string>
+
+int main() {
+    std::map<std::string, int> count;
+    for (std::string w : {"sea", "moon", "sea", "wind", "sea"}) {
+        count[w]++;
+    }
+    for (const auto& [word, n] : count) {
+        std::cout << word << " " << n << "\n";
+    }
+    if (count.contains("moon")) std::cout << "the moon is there\n";
+    return 0;
+}
+[[/run]]
+
+What took a whole lesson in C is three lines here. `std::map` keeps its keys **sorted** (inside it's a balanced tree). `std::unordered_map` is a hash table like Python's `dict`: faster, but without any order.
+
+There's a trap. `count["x"]` **makes** an entry with the value 0 if there isn't one. Handy for counting, but wrong for merely asking. Use `contains`, or `find`:
+
+[[run Ask without changing]]
+#include <iostream>
+#include <map>
+#include <string>
+
+int main() {
+    std::map<std::string, int> age = {{"Ana", 30}, {"Bor", 25}};
+    if (auto it = age.find("Bor"); it != age.end()) {
+        std::cout << it->first << " is " << it->second << "\n";
+    }
+    std::cout << age["Zoe"] << " " << age.size() << "\n";
+    return 0;
+}
+[[/run]]
+
+Zoe wasn't there, but now the map has three entries.
+
+## Which one?
+| Container | Inside | Good for
+| `vector` | growing array | **nearly everything, your first choice**
+| `array<T, n>` | fixed array | a length that's known while compiling
+| `deque` | blocks | adding at both ends
+| `map`, `set` | balanced tree | sorted keys, O(log n)
+| `unordered_map`, `unordered_set` | hash table | fast lookups, O(1) on average
+| `priority_queue` | heap | always the largest first
+| `stack`, `queue` | another container | last in first out, first in first out
+
+`std::list`, a linked list, is there as well. You'll hardly need it.
+
+[[check: A dictionary with 100,000 entries, only looked up, and the order doesn't matter. Which one? || vector | map | *unordered_map || On average one step per lookup, instead of about 17 in the tree.]]
+
+[[predict]]
+#include <iostream>
+#include <set>
+
+int main() {
+    std::set<int> s = {5, 1, 5, 3};
+    s.insert(1);
+    std::cout << s.size();
+    for (int x : s) std::cout << " " << x;
+    std::cout << "\n";
+}
+[[opts]]
+5 1 1 3 5 5 | *3 1 3 5 | 4 5 1 5 3 || A set holds everything only once, and std::set is sorted.
+[[/predict]]
+
+[[deep Your own type as a key]]
+For `map` and `set` a type needs `<`, so one line with `operator<=>` is enough. For the unordered ones it needs `==` and a hash function: `template <> struct std::hash<Point> { … };`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Without doubles]]
+Write `std::vector<int> unique_sorted(const std::vector<int>& v)`: every number once, in ascending order.
+[[start]]
+#include <set>
+#include <vector>
+
+std::vector<int> unique_sorted(const std::vector<int>& v) {
+    return v;
+}
+[[tests]]
+unique_sorted({3, 1, 3, 2, 1}) == std::vector{1, 2, 3}
+unique_sorted({}).empty()
+[[sol]]
+#include <set>
+#include <vector>
+
+std::vector<int> unique_sorted(const std::vector<int>& v) {
+    std::set<int> s(v.begin(), v.end());
+    return {s.begin(), s.end()};
+}
+---
+Most containers can be built from the beginning and the end of another one. The next lesson explains `begin` and `end`.
+[[/try]]
+
+[[try Core | Who has which grade?]]
+Write `std::map<int, std::vector<std::string>> by_grade(const std::map<std::string, int>& grades)`, which turns the table around: for each grade, the names.
+[[start]]
+#include <map>
+#include <string>
+#include <vector>
+
+std::map<int, std::vector<std::string>> by_grade(const std::map<std::string, int>& grades) {
+    return {};
+}
+[[tests]]
+do: auto g = by_grade({{"Ana", 9}, {"Bor", 7}, {"Cene", 9}});
+g.size() == 2
+g[9] == std::vector<std::string>{"Ana", "Cene"}
+g[7] == std::vector<std::string>{"Bor"}
+[[sol]]
+#include <map>
+#include <string>
+#include <vector>
+
+std::map<int, std::vector<std::string>> by_grade(const std::map<std::string, int>& grades) {
+    std::map<int, std::vector<std::string>> result;
+    for (const auto& [name, grade] : grades) {
+        result[grade].push_back(name);
+    }
+    return result;
+}
+---
+Here the “trap” is just what we want: `result[grade]` makes an empty vector if there's none.
+[[/try]]
+
+[[try Challenge | Two that add up]]
+Write `bool has_pair(const std::vector<int>& v, int target)`: are there two items (at different places) whose sum is target? Go through the list only once.
+[[start]]
+#include <unordered_set>
+#include <vector>
+
+bool has_pair(const std::vector<int>& v, int target) {
+    return false;
+}
+[[tests]]
+has_pair({2, 7, 11, 15}, 9)
+!has_pair({2, 7, 11}, 4)
+has_pair({2, 2}, 4)
+!has_pair({}, 0)
+[[sol]]
+#include <unordered_set>
+#include <vector>
+
+bool has_pair(const std::vector<int>& v, int target) {
+    std::unordered_set<int> seen;
+    for (int x : v) {
+        if (seen.contains(target - x)) return true;
+        seen.insert(x);
+    }
+    return false;
+}
+---
+For each item we ask whether its partner has been there already. O(n) instead of O(n²).
+[[/try]]
+
+[[sum: vector first, something else only for a reason | map is sorted, unordered_map is faster | m[key] makes an entry, contains and find only ask | A set holds everything once]]
+=== algorithms-cpp | Algorithms and lambdas | Don't write loops that exist already | 35+15 | sort
+Sorting, searching, counting: for all that there are ready-made functions, tested and fast. They work with every container, and you tell them *what* matters with a small function without a name, a **lambda**.
+
+[[goals: Use sort, find_if, count_if and friends | Write lambdas, with a capture | Explain what an iterator is]]
+
+## Sort by anything
+[[run By points, by name]]
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+
+struct Player {
+    std::string name;
+    int points;
+};
+
+int main() {
+    std::vector<Player> p = {{"Ana", 12}, {"Bor", 30}, {"Cene", 7}};
+    std::ranges::sort(p, [](const Player& a, const Player& b) { return a.points > b.points; });
+    for (const auto& x : p) std::cout << x.name << " ";
+    std::ranges::sort(p, {}, &Player::name);
+    for (const auto& x : p) std::cout << x.name << " ";
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+`[](const Player& a, const Player& b) { return … ; }` is a lambda: `[]`, then parameters and a body like a normal function. It answers the question “does a come before b?”.
+
+The second call uses a **projection**: “compare as usual, but by the name”. That's the `key=` of Python.
+
+## What the brackets are for
+In `[…]` you say which variables from outside the lambda may use:
+
+[[run Count what's above the limit]]
+#include <algorithm>
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {4, 12, 7, 20};
+    int limit = 10;
+    auto n = std::ranges::count_if(v, [limit](int x) { return x > limit; });
+    int sum = 0;
+    std::ranges::for_each(v, [&sum](int x) { sum += x; });
+    std::cout << n << " " << sum << "\n";
+    return 0;
+}
+[[/run]]
+
+- `[limit]` takes a **copy**.
+- `[&sum]` takes a **reference**, so the lambda can change sum.
+- `[=]` and `[&]` take everything they need, as copies or as references.
+
+With a reference: the lambda mustn't outlive the variable.
+
+## The most useful ones
+| Function in `std::ranges::` | Answers
+| `sort(v)` | sorts
+| `find(v, x)`, `find_if(v, f)` | where's the first one?
+| `count(v, x)`, `count_if(v, f)` | how many?
+| `any_of(v, f)`, `all_of(v, f)` | at least one? all of them?
+| `max_element(v)`, `min_element(v)` | where's the largest, the smallest?
+| `reverse(v)`, `unique(v)` | turn around, doubles away
+| `std::accumulate(v.begin(), v.end(), 0)` | the sum, from `<numeric>`
+
+[[check: What does `find` return if nothing is found? || −1 | nullptr | *`v.end()` || The place behind the last item. So always compare with end before you use the result.]]
+
+## Iterators
+`find` and `max_element` return a place, not a value. Such a place is an **iterator**. It behaves like a pointer: `*it` is the item, and `++it` goes on.
+
+[[run A place in a container]]
+#include <algorithm>
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {4, 12, 7, 20};
+    auto it = std::ranges::find(v, 7);
+    if (it != v.end()) {
+        std::cout << *it << " is at position " << it - v.begin() << "\n";
+        v.erase(it);
+    }
+    std::erase_if(v, [](int x) { return x < 10; });
+    for (int x : v) std::cout << x << " ";
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+`v.begin()` is the first place, `v.end()` the one **behind** the last. The range-for is only a short form of a loop from begin to end. And because all containers have iterators, one `find` is enough for all of them.
+
+[[predict]]
+#include <algorithm>
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {3, 1, 2};
+    int k = 2;
+    auto f = [k](int x) { return x >= k; };
+    k = 10;
+    std::cout << std::ranges::count_if(v, f) << "\n";
+}
+[[opts]]
+0 | 1 | *2 | 3 || [k] copied the value 2 when the lambda was made. With [&k] it would be 0.
+[[/predict]]
+
+[[deep The old form]]
+Before C++20 you wrote `std::sort(v.begin(), v.end());`. That's what you'll see in most code, and it's still right. The new ones in `std::ranges` take the whole container, have projections, and give better messages.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | By length]]
+Write `void by_length(std::vector<std::string>& w)`, which sorts texts by length. With the same length, the alphabet decides.
+[[start]]
+#include <algorithm>
+#include <string>
+#include <vector>
+
+void by_length(std::vector<std::string>& w) {
+    std::ranges::sort(w);
+}
+[[tests]]
+do: std::vector<std::string> w = {"plum", "fig", "banana", "kiwi", "a"}; by_length(w);
+w == std::vector<std::string>{"a", "fig", "kiwi", "plum", "banana"}
+[[sol]]
+#include <algorithm>
+#include <string>
+#include <vector>
+
+void by_length(std::vector<std::string>& w) {
+    std::ranges::sort(w, [](const std::string& a, const std::string& b) {
+        if (a.size() != b.size()) return a.size() < b.size();
+        return a < b;
+    });
+}
+[[/try]]
+
+[[try Core | Without a loop]]
+Write three functions with algorithms and without `for` or `while`: `bool all_positive(v)`, `int biggest(v)` (v isn't empty), and `int total(v)`.
+[[start]]
+#include <algorithm>
+#include <numeric>
+#include <vector>
+
+bool all_positive(const std::vector<int>& v) {
+    return false;
+}
+
+int biggest(const std::vector<int>& v) {
+    return 0;
+}
+
+int total(const std::vector<int>& v) {
+    return 0;
+}
+[[tests]]
+all_positive({1, 2})
+!all_positive({1, 0})
+biggest({3, 9, 4}) == 9
+biggest({-3, -9}) == -3
+total({1, 2, 3}) == 6
+total({}) == 0
+avoid: for
+avoid: while
+[[sol]]
+#include <algorithm>
+#include <numeric>
+#include <vector>
+
+bool all_positive(const std::vector<int>& v) {
+    return std::ranges::all_of(v, [](int x) { return x > 0; });
+}
+
+int biggest(const std::vector<int>& v) {
+    return *std::ranges::max_element(v);
+}
+
+int total(const std::vector<int>& v) {
+    return std::accumulate(v.begin(), v.end(), 0);
+}
+---
+Note the `*`: max_element returns a place.
+[[/try]]
+
+[[try Challenge | The median]]
+Write `double median(std::vector<double> v)`: the middle value of the sorted numbers, or the average of the two in the middle. v isn't empty.
+[[start]]
+#include <algorithm>
+#include <vector>
+
+double median(std::vector<double> v) {
+    return v[0];
+}
+[[tests]]
+median({5, 1, 3}) == 3.0
+median({4, 1, 3, 2}) == 2.5
+median({7}) == 7.0
+[[sol]]
+#include <algorithm>
+#include <vector>
+
+double median(std::vector<double> v) {
+    std::ranges::sort(v);
+    auto n = v.size();
+    return n % 2 == 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+}
+---
+The vector comes by value on purpose: we need our own copy to sort.
+[[/try]]
+
+[[sum: Look for a ready-made algorithm before you write a loop | A lambda is a function on the spot, and […] says what it takes along | An iterator is a place, and end is the place behind the last | If nothing is found, you get end]]
+=== views | Ranges and views | Pipelines like in Python | 25+10 | flow | opt
+Filter, change, take the first five: in Python you'd write a comprehension or a generator. C++20 has **views** for that, which you join with `|`. Nothing is calculated before somebody asks.
+
+[[goals: Build a pipeline of views | Explain why views are lazy | Collect the result]]
+
+[[run A pipeline]]
+#include <iostream>
+#include <ranges>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {1, 2, 3, 4, 5, 6, 7, 8};
+    auto even = [](int x) { return x % 2 == 0; };
+    auto square = [](int x) { return x * x; };
+    for (int x : v | std::views::filter(even) | std::views::transform(square) | std::views::take(3)) {
+        std::cout << x << " ";
+    }
+    std::cout << "\n";
+    return 0;
+}
+[[/run]]
+
+Read it from left to right: take v, keep the even numbers, square them, stop after three. 8 is never squared. A view doesn't store anything. It's only a description, like a generator in Python.
+
+| View | Does
+| `filter(f)` | lets through what f says yes to
+| `transform(f)` | changes each item
+| `take(n)`, `drop(n)` | the first n, or all but the first n
+| `reverse` | from back to front
+| `iota(1)` | 1, 2, 3, … without end
+
+[[check: Why does `std::views::iota(1)` not run forever? || It stops at 100 | *Numbers are made only when they're asked for | It does || With take(5) behind it, only five are ever made.]]
+
+[[deep Collect, and a warning]]
+If you need a real vector: `std::vector<int> r(view.begin(), view.end());`, or from C++23 on `view | std::ranges::to<std::vector>()`.
+
+A view only looks at its container. If the container goes, the view is dangling. So don't return a view to a local vector.
+[[/deep]]
+
+## Exercises
+[[try Core | Odd squares]]
+Write `std::vector<int> odd_squares(int n)`: the first n squares that are odd, so 1, 9, 25, … Use `iota`, `filter`, `transform` and `take`.
+[[start]]
+#include <ranges>
+#include <vector>
+
+std::vector<int> odd_squares(int n) {
+    return {};
+}
+[[tests]]
+odd_squares(3) == std::vector{1, 9, 25}
+odd_squares(0).empty()
+odd_squares(5).back() == 81
+avoid: while
+[[sol]]
+#include <ranges>
+#include <vector>
+
+std::vector<int> odd_squares(int n) {
+    auto odd = [](int x) { return x % 2 == 1; };
+    auto square = [](int x) { return x * x; };
+    std::vector<int> result;
+    for (int x : std::views::iota(1) | std::views::filter(odd) | std::views::transform(square) | std::views::take(n)) {
+        result.push_back(x);
+    }
+    return result;
+}
+[[/try]]
+
+[[sum: Views are joined in a pipeline and read from left to right | They calculate only when asked | They only look at the container, and don't own it]]
+=== checkpoint-4 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+With templates, containers and algorithms you have the strongest tools of the language in your hands.
+
+[[quiz]]
+When is the code for `larger<double>` made? || While running | *While compiling, when it's used | It's in the library | Never || One version per type.
+What does a concept do? || Makes programs faster | *Says what a type must be able to do | Hides data | Replaces classes || And so the messages become readable.
+Which container is the normal first choice? || list | map | *vector | array || Its items lie side by side, and that's fast.
+What's the difference between map and unordered_map? || None | *map is sorted, unordered_map is a hash table | map is newer | unordered_map has no keys || Sorted costs O(log n).
+`std::map<std::string, int> m;` What does `m["x"]` do if x isn't there? || Throws | Returns −1 | *Makes an entry with 0 | Undefined behaviour || Ask with contains if you only want to know.
+What does `[n](int x) { return x > n; }` take along? || A reference to n | *A copy of n | Nothing | x || [&n] would be a reference.
+What does `v.end()` point to? || The last item | *The place behind the last item | The first item | nullptr || Don't follow it.
+How do you sort descending? || `sort(v, -1)` | *`std::ranges::sort(v, std::greater{})` | `v.sort(reverse)` | `sort(v) * -1` || Or with a lambda that returns a > b.
++ Why do templates belong in headers? || Because they're short | *The compiler must see the whole pattern to build a version | So that they're private | They don't || Otherwise the linker finds nothing.
++ What does a view store? || A copy of the items | *Nothing, it only describes what to do | The result | The first five items || That's why it must not outlive its container.
+[[/quiz]]

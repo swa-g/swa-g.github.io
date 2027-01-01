@@ -1,0 +1,599 @@
+# Who owns what?
+=== copying | Copying | What = really does | 35+10 | copy
+In Python, `b = a` makes a second name. In C++ it makes a **copy**, and for your own classes the compiler writes the code for it: it copies member by member. That's nearly always right. When a class owns something through a bare pointer, it goes badly wrong.
+
+[[goals: Say when something is copied | Explain the trouble with a shallow copy | Apply the rule of zero]]
+
+## When does it copy?
+[[run Count the copies]]
+#include <iostream>
+
+struct Doc {
+    Doc() { std::cout << "new\n"; }
+    Doc(const Doc&) { std::cout << "copy\n"; }
+};
+
+void by_value(Doc d) { (void)d; }
+void by_reference(const Doc& d) { (void)d; }
+
+int main() {
+    Doc a;
+    Doc b = a;
+    by_value(a);
+    by_reference(b);
+    return 0;
+}
+[[/run]]
+
+`Doc(const Doc&)` is the **copy constructor**. It runs for `Doc b = a;` and for every parameter without `&`. For an existing object, `b = a;` calls a brother of it: the **copy assignment** `operator=`.
+
+## The trap
+[[run Two owners of one block | error]]
+class Buffer {
+public:
+    explicit Buffer(int n) : data_(new int[n]) {}
+    ~Buffer() { delete[] data_; }
+
+private:
+    int* data_;
+};
+
+int main() {
+    Buffer a(10);
+    Buffer b = a;
+    return 0;
+}
+[[/run]]
+
+The compiler copied the member `data_`, so the *address*. Now two objects think they own the same block, and both destructors free it. The second time it's undefined behaviour.
+
+[[check: Why doesn't this happen with `std::vector`? || Vectors can't be copied | *Its copy constructor makes a new block and copies the items | Its destructor does nothing || A deep copy instead of a shallow one.]]
+
+## Three ways out
+1. **Rule of zero** (nearly always): own nothing directly. Use members such as `vector`, `string` and `unique_ptr`, which already do it right. Then you write no destructor, no copy constructor and no `operator=`.
+2. **Forbid copying**: `Buffer(const Buffer&) = delete;` and `Buffer& operator=(const Buffer&) = delete;`.
+3. **Rule of three**: if you write one of destructor, copy constructor or copy assignment, you need all three.
+
+[[run Rule of zero]]
+#include <iostream>
+#include <vector>
+
+class Buffer {
+public:
+    explicit Buffer(int n) : data_(n) {}
+    int& operator[](int i) { return data_[i]; }
+
+private:
+    std::vector<int> data_;
+};
+
+int main() {
+    Buffer a(10);
+    a[0] = 1;
+    Buffer b = a;
+    b[0] = 2;
+    std::cout << a[0] << b[0] << "\n";
+    return 0;
+}
+[[/run]]
+
+Shorter *and* right.
+
+[[predict]]
+#include <iostream>
+#include <string>
+
+struct Team {
+    std::string name;
+    int* points;
+};
+
+int main() {
+    int p = 3;
+    Team a{"Red", &p};
+    Team b = a;
+    b.name = "Blue";
+    *b.points = 8;
+    std::cout << a.name << " " << *a.points << "\n";
+}
+[[opts]]
+Red 3 | *Red 8 | Blue 8 | Blue 3 || The text was really copied. Of the pointer only the address was copied, so both teams share the points.
+[[/predict]]
+
+[[deep The rule of three, written out]]
+[[run A deep copy by hand]]
+#include <algorithm>
+#include <iostream>
+#include <utility>
+
+class Buffer {
+public:
+    explicit Buffer(int n) : n_(n), data_(new int[n]{}) {}
+    Buffer(const Buffer& o) : n_(o.n_), data_(new int[o.n_]) {
+        std::copy(o.data_, o.data_ + n_, data_);
+    }
+    Buffer& operator=(Buffer o) {
+        std::swap(n_, o.n_);
+        std::swap(data_, o.data_);
+        return *this;
+    }
+    ~Buffer() { delete[] data_; }
+    int& operator[](int i) { return data_[i]; }
+
+private:
+    int n_;
+    int* data_;
+};
+
+int main() {
+    Buffer a(3), b(5);
+    a[0] = 7;
+    b = a;
+    b[0] = 8;
+    std::cout << a[0] << b[0] << "\n";
+    return 0;
+}
+[[/run]]
+
+`operator=` gets its argument *by value*, so it already is a fresh copy. It exchanges the contents, and the old block is freed with `o` at the end. This trick is called **copy and swap**. It's even right for `a = a`.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]How many copies of a `Doc` are made? a) `void f(const Doc& d); f(a);` b) `Doc b = a; Doc c = b;` c) `std::vector<Doc> v; v.push_back(a);` d) `for (auto d : v)` with 3 items[[sol]]a) None. b) Two. c) One, into the vector. d) Three, one per round. With `const auto& d` it would be none.[[/ex]]
+
+[[try Core | Rule of zero]]
+This class crashes when it's copied. Rebuild it so that copies are independent, without writing a destructor or a copy constructor.
+[[start]]
+#include <cstring>
+
+class Label {
+public:
+    explicit Label(const char* text) : text_(new char[std::strlen(text) + 1]) {
+        std::strcpy(text_, text);
+    }
+    ~Label() { delete[] text_; }
+    const char* text() const { return text_; }
+    void set_first(char c) { text_[0] = c; }
+
+private:
+    char* text_;
+};
+
+int main() {}
+[[tests]]
+do: Label a("cat"); Label b = a; b.set_first('b');
+std::string(a.text()) == "cat"
+std::string(b.text()) == "bat"
+avoid: new
+avoid: delete
+[[sol]]
+#include <string>
+
+class Label {
+public:
+    explicit Label(const char* text) : text_(text) {}
+    const char* text() const { return text_.c_str(); }
+    void set_first(char c) { text_[0] = c; }
+
+private:
+    std::string text_;
+};
+
+int main() {}
+---
+`c_str()` gives the C form of the text, with the `'\0'` at the end.
+[[/try]]
+
+[[sum: = and a parameter by value make copies | A copied bare pointer means two owners and a double delete | Rule of zero: let vector, string and unique_ptr own things | Write one of the three, and you need all three]]
+=== moving | Moving | Hand over instead of copying | 35+15 | right
+Copying a vector with a million items costs a million steps. Often the original isn't needed any more, and then it's a waste. Since C++11 an object can **hand over** what it owns: it passes its pointer on and stays empty.
+
+[[goals: Explain what std::move does | Say what's left after a move | Know when the compiler moves by itself]]
+
+## Like a change of address
+[[run Hand over]]
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+int main() {
+    std::vector<int> a = {1, 2, 3, 4};
+    std::vector<int> b = std::move(a);
+    std::cout << a.size() << " " << b.size() << "\n";
+    return 0;
+}
+[[/run]]
+
+Not a single number was copied. b took over the block, and a is empty. That takes the same short time for four items or four million.
+
+`std::move` itself moves nothing. It's only a label on a: **“I don't need this any more, you may plunder it.”** The actual work is done by the **move constructor** of the vector.
+
+[[check: What may you do with a after the move? || Nothing, it's destroyed | *Give it a new value, or let it go | Use it as before || It's in a valid state, but don't rely on its content. For vector and unique_ptr it's empty.]]
+
+## The compiler helps by itself
+What has no name can't be missed by anybody. Such temporary values are moved, or not even that: they're made directly in the right place.
+
+[[run Returning is cheap]]
+#include <iostream>
+
+struct Big {
+    Big() { std::cout << "new\n"; }
+    Big(const Big&) { std::cout << "copy\n"; }
+    Big(Big&&) noexcept { std::cout << "move\n"; }
+};
+
+Big make() {
+    Big b;
+    return b;
+}
+
+int main() {
+    Big x = make();
+    Big y = std::move(x);
+    (void)y;
+    return 0;
+}
+[[/run]]
+
+`make` returns a large object, and there's neither a copy nor a move: the compiler builds `b` right inside `x`. So return vectors and strings simply by value, without hesitating, and without `std::move` in the return.
+
+`Big&&` is a new kind of reference. It binds only to what's temporary or marked with `std::move`. That's how the compiler distinguishes “copy” from “plunder”.
+
+## Where you write std::move yourself
+[[run Into a member]]
+#include <iostream>
+#include <string>
+#include <utility>
+
+class Person {
+public:
+    explicit Person(std::string name) : name_(std::move(name)) {}
+    const std::string& name() const { return name_; }
+
+private:
+    std::string name_;
+};
+
+int main() {
+    std::string n = "Ana Maria Novak-Kovač";
+    Person a(n);
+    Person b(std::move(n));
+    std::cout << a.name() << "\n" << b.name() << "\n";
+    return 0;
+}
+[[/run]]
+
+The constructor gets its own copy and moves it into the member. That's the usual pattern today for everything a class wants to keep.
+
+[[predict]]
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+int main() {
+    std::vector<std::string> v;
+    std::string s(50, 'x');
+    v.push_back(s);
+    v.push_back(std::move(s));
+    std::cout << v.size() << " " << v[1].size() << " " << s.size() << "\n";
+}
+[[opts]]
+2 50 50 | *2 50 0 | 2 0 50 | 1 50 0 || The first push_back copies, the second takes the content over. s is empty afterwards.
+[[/predict]]
+
+[[myth: std::move makes every program faster. || For an int or a double, moving is the same as copying. And std::move on a const object silently copies, since nothing may be taken away from it.]]
+
+[[deep Writing it yourself]]
+If a class owns something directly, it needs five functions: destructor, copy and move constructor, copy and move assignment. That's the **rule of five**.
+
+[[run A move constructor]]
+#include <iostream>
+#include <utility>
+
+class Buffer {
+public:
+    explicit Buffer(int n) : data_(new int[n]{}) {}
+    Buffer(Buffer&& o) noexcept : data_(std::exchange(o.data_, nullptr)) {}
+    Buffer& operator=(Buffer&& o) noexcept {
+        std::swap(data_, o.data_);
+        return *this;
+    }
+    ~Buffer() { delete[] data_; }
+    bool empty() const { return data_ == nullptr; }
+
+private:
+    int* data_;
+};
+
+int main() {
+    Buffer a(10);
+    Buffer b = std::move(a);
+    std::cout << a.empty() << b.empty() << "\n";
+    return 0;
+}
+[[/run]]
+
+`std::exchange(o.data_, nullptr)` takes the old value and puts the new one in its place. `delete[] nullptr` is allowed and does nothing. `noexcept` promises not to throw. Without it, `std::vector` would rather copy when it grows, to be on the safe side.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Take it over]]
+Write `void take(std::vector<int>& from, std::vector<int>& to)`. Afterwards `to` has the content of `from`, and `from` is empty. No item may be copied.
+[[start]]
+#include <utility>
+#include <vector>
+
+void take(std::vector<int>& from, std::vector<int>& to) {
+    to = from;
+}
+[[tests]]
+do: std::vector<int> a = {1, 2, 3}, b = {9}; const int* place = a.data(); take(a, b);
+b == std::vector{1, 2, 3}
+a.empty()
+b.data() == place
+[[sol]]
+#include <utility>
+#include <vector>
+
+void take(std::vector<int>& from, std::vector<int>& to) {
+    to = std::move(from);
+    from.clear();
+}
+---
+`clear()` makes it certain. The last test checks that it's really the same block.
+[[/try]]
+
+[[try Core | A playlist]]
+`Playlist` collects titles. `add` gets a title by value and moves it in. `release()` returns all titles and leaves the list empty.
+[[start]]
+#include <string>
+#include <utility>
+#include <vector>
+
+class Playlist {
+public:
+    void add(std::string title) { titles_.push_back(title); }
+    std::vector<std::string> release() { return titles_; }
+    int size() const { return titles_.size(); }
+
+private:
+    std::vector<std::string> titles_;
+};
+[[tests]]
+do: Playlist p; p.add("one"); p.add("two"); auto all = p.release();
+all.size() == 2
+all[0] == "one"
+p.size() == 0
+do: p.add("three");
+p.size() == 1
+uses: std::move
+[[sol]]
+#include <string>
+#include <utility>
+#include <vector>
+
+class Playlist {
+public:
+    void add(std::string title) { titles_.push_back(std::move(title)); }
+    std::vector<std::string> release() { return std::exchange(titles_, {}); }
+    int size() const { return titles_.size(); }
+
+private:
+    std::vector<std::string> titles_;
+};
+---
+`std::exchange(titles_, {})` returns the old content and puts an empty vector in.
+[[/try]]
+
+[[sum: Moving passes on what's owned, and the original is empty | std::move is only permission to do so | Return large objects by value, the compiler avoids the copy | After a move: assign something new, or let it go]]
+=== smart-pointers | Smart pointers | Ownership you can see | 35+10 | tree
+Sometimes an object must live on the heap: because it's large, because it should outlive its block, or because there are several kinds of it. For this C++ has pointers that delete their target by themselves. And their type says **who owns it**.
+
+[[goals: Use unique_ptr and make_unique | Know when shared_ptr is right | Use bare pointers only for looking]]
+
+## unique_ptr: one owner
+[[run It deletes by itself]]
+#include <iostream>
+#include <memory>
+
+struct Robot {
+    int id;
+    explicit Robot(int i) : id(i) { std::cout << "robot " << id << " built\n"; }
+    ~Robot() { std::cout << "robot " << id << " scrapped\n"; }
+};
+
+int main() {
+    auto a = std::make_unique<Robot>(1);
+    std::cout << a->id << "\n";
+    auto b = std::move(a);
+    std::cout << (a == nullptr) << (b == nullptr) << "\n";
+    return 0;
+}
+[[/run]]
+
+`std::make_unique<Robot>(1)` builds the robot on the heap and gives you its owner. You use it like a pointer, with `->` and `*`. At the end of the block it deletes the robot. It can't be copied, only moved, so there's exactly one owner at any time. It costs nothing compared with a bare pointer.
+
+[[widget ownership | Who owns the robot?]]
+
+[[run Copying is forbidden | error]]
+#include <memory>
+
+int main() {
+    auto a = std::make_unique<int>(5);
+    auto b = a;
+    return 0;
+}
+[[/run]]
+
+## shared_ptr: several owners
+If several parts of a program really share an object, and nobody knows who'll be the last, a counter helps:
+
+[[run Counted]]
+#include <iostream>
+#include <memory>
+
+int main() {
+    auto a = std::make_shared<int>(42);
+    std::cout << a.use_count() << "\n";
+    {
+        auto b = a;
+        std::cout << b.use_count() << "\n";
+    }
+    std::cout << a.use_count() << "\n";
+    return 0;
+}
+[[/run]]
+
+The last owner deletes. That's how Python handles all its objects. It costs a bit: a counter that must be right even with several threads.
+
+## Which one?
+| You want | Take
+| a normal object | the object itself, on the stack
+| one owner, on the heap | `std::unique_ptr`
+| truly shared ownership | `std::shared_ptr`
+| only to look at it or use it | `T&`, or `T*` if it may be empty
+
+A bare pointer isn't bad. It just says: “I don't own this, and I don't delete it.”
+
+[[check: A function only needs to read a Robot. Which parameter? || `std::unique_ptr<Robot> r` | `std::shared_ptr<Robot> r` | *`const Robot& r` || Who doesn't take part in the ownership doesn't need an owner. Call it with f(*a).]]
+
+[[predict]]
+#include <iostream>
+#include <memory>
+
+int main() {
+    auto a = std::make_shared<int>(1);
+    auto b = a;
+    *b = 5;
+    b.reset();
+    std::cout << *a << " " << a.use_count() << "\n";
+}
+[[opts]]
+1 1 | 5 2 | *5 1 | an error || Both led to the same int. After reset only a is left as an owner.
+[[/predict]]
+
+[[deep Circles, and weak_ptr]]
+If two objects own each other with `shared_ptr`, neither counter ever reaches 0, and both stay for ever. One direction must be weak: `std::weak_ptr` watches without counting.
+
+[[run A circle leaks]]
+#include <iostream>
+#include <memory>
+
+struct Node {
+    std::shared_ptr<Node> next;
+    ~Node() { std::cout << "gone\n"; }
+};
+
+int main() {
+    auto a = std::make_shared<Node>();
+    auto b = std::make_shared<Node>();
+    a->next = b;
+    b->next = a;
+    std::cout << "end of main\n";
+    return 0;
+}
+[[/run]]
+
+“gone” never appears. Change the type of `next` to `std::weak_ptr<Node>`, and it appears twice.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Make a counter on the heap]]
+Write `std::unique_ptr<int> make_counter(int start)`, and `void count_up(int& n)`.
+[[start]]
+#include <memory>
+
+std::unique_ptr<int> make_counter(int start) {
+    return nullptr;
+}
+
+void count_up(int& n) {
+}
+[[tests]]
+do: auto c = make_counter(5);
+c != nullptr
+do: count_up(*c);
+*c == 6
+avoid: new
+[[sol]]
+#include <memory>
+
+std::unique_ptr<int> make_counter(int start) {
+    return std::make_unique<int>(start);
+}
+
+void count_up(int& n) {
+    n++;
+}
+[[/try]]
+
+[[try Core | A linked list without delete]]
+Write `push` and `sum` for a list whose nodes own their successor. Compare it with your list from C: nobody has to free anything.
+[[start]]
+#include <memory>
+#include <utility>
+
+struct Node {
+    int value;
+    std::unique_ptr<Node> next;
+};
+
+// puts a new node in front
+void push(std::unique_ptr<Node>& head, int value) {
+
+}
+
+int sum(const Node* p) {
+    return 0;
+}
+[[tests]]
+do: std::unique_ptr<Node> list; push(list, 1); push(list, 2); push(list, 3);
+list != nullptr
+list->value == 3
+list->next->next->value == 1
+sum(list.get()) == 6
+sum(nullptr) == 0
+avoid: delete
+[[sol]]
+#include <memory>
+#include <utility>
+
+struct Node {
+    int value;
+    std::unique_ptr<Node> next;
+};
+
+// puts a new node in front
+void push(std::unique_ptr<Node>& head, int value) {
+    head = std::make_unique<Node>(value, std::move(head));
+}
+
+int sum(const Node* p) {
+    int total = 0;
+    for (; p != nullptr; p = p->next.get()) {
+        total += p->value;
+    }
+    return total;
+}
+---
+`sum` only looks, so it gets a bare pointer. `get()` gives the address without giving up the ownership. When `list` goes, one node deletes the next.
+[[/try]]
+
+[[sum: unique_ptr: one owner, can be moved, costs nothing | shared_ptr: counted, for truly shared things | make_unique and make_shared instead of new | Bare pointers and references only look]]
+=== checkpoint-3 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Copy, move, own: this chapter separates people who write C++ from people who write C with classes.
+
+[[quiz]]
+What does `Doc b = a;` call? || Nothing | *The copy constructor | The destructor | operator== || For an existing b it would be the copy assignment.
+A class has a member `int* data_` that it deletes. What happens when it's copied without further code? || A deep copy | *Two objects own the same block | It doesn't compile | The original is emptied || And both delete it.
+What's the rule of zero? || Set all pointers to 0 | *Let members own things, and write none of the special functions | No classes | No copies || vector, string and unique_ptr do the work.
+What does std::move do? || Moves memory | Deletes the source | *It only marks an object as “may be taken over” | Copies faster || The move constructor does the work.
+What's in a vector after it was moved from? || The old items | *Practically nothing. Don't rely on it | Zeros | An error || Assign something new, or let it go.
+What's the best way to return a large vector? || As a pointer | By reference | *Simply by value | With std::move || The compiler builds it in the right place.
+How many owners can an object in a unique_ptr have? || None | *Exactly one | Two | As many as you like || That's why it can be moved but not copied.
+When does a shared_ptr delete its object? || At the end of the program | *When the last owner goes | When use_count() is 1 | Never || The counter then reaches 0.
++ Two objects own each other with shared_ptr. What happens? || Both are deleted twice | *They're never deleted | An error message | Nothing bad || One direction should be a weak_ptr.
++ Why should a move constructor be noexcept? || It's the law | *So that vector moves instead of copying when it grows | For the output | For smaller programs || Otherwise vector would fear losing items half-way.
+[[/quiz]]

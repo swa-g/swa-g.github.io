@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Several things at once, C++ | Swarnendu Ghosh</title>
+  <meta name="description" content="Threads and their traps.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/cpp/threads-cpp.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=13">
+</head>
+<body data-course="cpp" data-stop="threads-cpp">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/cpp/">C++</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions-cpp" class=""></i><i data-stop="optional-expected" class=""></i><i data-stop="compile-time" class="opt"></i><i data-stop="threads-cpp" class="now opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/cpp/compile-time.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/cpp/checkpoint-6.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: When things go wrong, and when they go fast<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Several things at once</h1>
+<p class="lead">Your processor has several cores. A program uses only one, unless it starts <b>threads</b>. C++ gives you direct access to them, and with that new ways to get things wrong.</p>
+<p>The browser lets this course use only one core, so the programs here are only shown. Run them on your own computer.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Start and join threads</li><li>Recognise a data race</li><li>Protect shared data</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#start">Start</a></li><li><a href="#the-data-race">The data race</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="start">Start</h2>
+<pre class="pycode">#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+int main() {
+    std::jthread a([] { std::cout &lt;&lt; "hello from a\n"; });
+    std::jthread b([] { std::cout &lt;&lt; "hello from b\n"; });
+    std::cout &lt;&lt; "hello from main\n";
+}</pre>
+<p>Build with <code>g++ -std=c++20 -pthread main.cpp</code>. The order of the lines can be different each time. <code>std::jthread</code> waits in its destructor until its work is done. That's RAII again. The older <code>std::thread</code> needs a <code>join()</code>, or the program ends with a crash.</p>
+<h2 id="the-data-race">The data race</h2>
+<pre class="pycode">int count = 0;
+auto work = [&amp;count] { for (int i = 0; i &lt; 1'000'000; i++) count++; };
+{ std::jthread a(work), b(work); }
+std::cout &lt;&lt; count &lt;&lt; "\n";     // not 2000000, but perhaps 1183402</pre>
+<p><code>count++</code> is three steps: read, add, write. If both read the same value at the same time, one of the two additions is lost. When two threads use the same variable, at least one writes, and nothing protects it, that's a <b>data race</b>, and undefined behaviour.</p>
+<p>Two remedies:</p>
+<pre class="pycode">std::atomic&lt;int&gt; count = 0;          // for single numbers
+
+std::mutex m;                        // for everything else
+{
+    std::lock_guard lock(m);         // only one thread at a time gets in
+    list.push_back(x);
+}                                    // the lock opens here, by itself</pre>
+<div class="check" data-a="1"><p><b>Quick check.</b> Two threads only <i>read</i> the same vector. Is that a data race?</p><div class="opts"><button type="button">Yes</button><button type="button">No</button><button type="button">Only for large vectors</button></div><p class="why" aria-live="polite" hidden>Reading together is fine. It gets dangerous as soon as one of them writes.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “Twice as many threads, twice as fast.”</p><p>Only if the work can really be divided and there are enough cores. Starting threads, waiting for locks and sharing memory all cost time. Measure it.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Results from another thread</span></summary><div><p><code>std::async</code> runs a function in the background and gives you a <b>future</b>, a promise of the result: <code>auto f = std::async(std::launch::async, slow, 42);</code>, and later <code>int r = f.get();</code>. Exceptions are carried over, too. Since C++17 many algorithms can work in parallel by themselves: <code>std::sort(std::execution::par, v.begin(), v.end());</code>. And <code>-fsanitize=thread</code> finds data races for you.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<p><div class="ex"><small class="lvl">Core</small>What's wrong? a) A lambda with <code>[&amp;]</code> is started in a thread, and the function returns at once, while the thread goes on. b) Thread 1 locks A and then B, thread 2 locks B and then A. c) <code>std::vector&lt;int&gt; v;</code>, and two threads call <code>v.push_back</code>.<details><summary>Show solution</summary><div>a) The captured local variables are gone: dangling references. b) Each can wait for the other for ever, a <b>deadlock</b>. Always lock in the same order, or both at once with <code>std::scoped_lock(a, b)</code>. c) A data race: push_back changes size and memory. It needs a mutex.</div></details></div></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>jthread starts a thread and waits for it at the end</li><li>Shared, and at least one writes: protect it</li><li>atomic for single numbers, mutex with lock_guard for the rest</li><li>Measure whether it's worth it</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/cpp/compile-time.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Calculate before the program runs</span></a><a class="btn primary" data-finish href="/courses/programming/cpp/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/cpp/checkpoint-6.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/cpp/outline.js?v=13"></script>
+  <script src="/assets/course-widgets.js?v=13"></script>
+  <script src="/assets/courses.js?v=13"></script>
+  <script src="/assets/course-python.js?v=13"></script>
+</body>
+</html>

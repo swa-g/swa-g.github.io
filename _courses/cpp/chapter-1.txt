@@ -1,0 +1,704 @@
+# From C to C++
+=== hello-cpp | Hello again | What C++ adds to C | 30+10 | play
+C gives you the machine, and leaves all the work to you. C++ started in 1979 as “C with classes”, and nearly every C program is still a C++ program. But good C++ looks quite different today: no `malloc`, hardly any naked pointers, and texts and lists that take care of their own memory. Browsers, games, and the insides of NumPy and PyTorch are written in it.
+
+You should know C up to pointers and structs, as in the C course here. Classes from Python help, but aren't necessary.
+
+[[goals: Read and write with cout and cin | Use auto and const sensibly | Explain what a namespace is]]
+
+## The first program
+[[run Hello from C++]]
+#include <iostream>
+
+int main() {
+    std::cout << "Hello from C++\n";
+    int year = 2026;
+    std::cout << "It's " << year << ", and " << year + 1 << " comes next\n";
+    return 0;
+}
+[[/run]]
+
+- `#include <iostream>` has no `.h` any more.
+- `std::cout` is the screen. `<<` sends something there, and you can chain as many as you like.
+- There's no `%d`. The compiler knows the type of each value, so a wrong placeholder is impossible.
+- `()` instead of `(void)` means: no parameters.
+
+The first run takes a few seconds, because a large part of the C++ library is compiled along with your program. After that it's faster.
+
+## std::
+The standard library lives in the **namespace** `std`, so its names can't collide with yours. `std::cout` reads “cout from std”. Some people write `using namespace std;` at the top and leave the `std::` out. In small exercises that's harmless. In larger programs, names suddenly collide, so we write it out from the beginning.
+
+## Reading
+[[run How old? | input]]
+#include <iostream>
+#include <string>
+
+int main() {
+    std::string name;
+    int age;
+    std::cout << "Name and age: ";
+    if (std::cin >> name >> age) {
+        std::cout << "Hello " << name << ", next year you'll be " << age + 1 << "\n";
+    } else {
+        std::cout << "I didn't understand that.\n";
+    }
+    return 0;
+}
+[[/run]]
+
+`std::cin >> x` reads into x. No `&` is needed, and the name can be as long as it likes. The expression itself can be asked whether it worked. For a whole line there's `std::getline(std::cin, name)`.
+
+[[check: Why does `std::cin >> age` work without the & of scanf? || C++ guesses it | *`>>` gets a reference to age, so the original | age is global || References are the topic of the third lesson.]]
+
+## auto and const
+If the type is clear from the value, `auto` lets the compiler write it:
+
+[[run Let the compiler work it out]]
+#include <iostream>
+
+int main() {
+    auto n = 42;
+    auto x = 2.5;
+    const auto limit = 100;
+    std::cout << n * x << " of " << limit << "\n";
+    return 0;
+}
+[[/run]]
+
+n is still an `int` for its whole life. That's different from Python: `auto` only saves typing. Write `const` on everything that won't change. It tells the reader something, and the compiler guards it.
+
+[[predict]]
+#include <iostream>
+
+int main() {
+    auto a = 7 / 2;
+    auto b = 7 / 2.0;
+    std::cout << a << " " << b << "\n";
+}
+[[opts]]
+3.5 3.5 | *3 3.5 | 3 3 || auto takes the type of the calculation. 7 / 2 is an int calculation, as in C.
+[[/predict]]
+
+[[myth: C++ is C with classes. || That was 1979. Since C++11 the style has changed completely, and a new standard appears every three years. Many tutorials on the web still teach the old style, with new and delete everywhere.]]
+
+[[deep Braces to initialise, and narrowing]]
+`int n{5};` is the same as `int n = 5;`, with one difference: with braces nothing may get lost.
+
+[[run Something would be lost | error]]
+#include <iostream>
+
+int main() {
+    int a = 2.9;
+    int b{2.9};
+    std::cout << a << b << "\n";
+    return 0;
+}
+[[/run]]
+
+The first line silently makes a 2 of 2.9. The second doesn't compile. `int n{};` is also handy: it's 0 and not something by chance.
+[[/deep]]
+
+[[deep Formatting numbers]]
+`#include <iomanip>` has switches for the output:
+
+[[run Two digits]]
+#include <iomanip>
+#include <iostream>
+
+int main() {
+    std::cout << std::fixed << std::setprecision(2) << 3.14159 << "\n";
+    std::cout << std::setw(8) << 42 << "|\n";
+    return 0;
+}
+[[/run]]
+
+Newer compilers also know `std::print("{:.2f}\n", x)` (C++23), which looks like Python's f-strings. It works here as well, but it takes the compiler in your browser about half a minute, so the lessons use `cout`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Triangle]]
+Read the base and the height of a triangle, both with decimals, and print `Area: 7.5` for 5 and 3.
+[[start]]
+#include <iostream>
+
+int main() {
+
+    return 0;
+}
+[[tests]]
+in: 5 | 3 -> Area: 7.5
+in: 2 | 2 -> Area: 2
+[[sol]]
+#include <iostream>
+
+int main() {
+    double base, height;
+    std::cin >> base >> height;
+    std::cout << "Area: " << base * height / 2 << "\n";
+    return 0;
+}
+---
+`cout` leaves out zeros that say nothing, so it prints 2 and not 2.000000.
+[[/try]]
+
+[[try Core | Until nothing comes]]
+Read whole numbers until the input ends. Print how many there were and their average, as in `2 numbers, average 4.5`. Without any number, print `no numbers`.
+[[start]]
+#include <iostream>
+
+int main() {
+
+    return 0;
+}
+[[tests]]
+in: 4 | 5 -> 2 numbers, average 4.5
+in: 1 | 2 | 6 -> 3 numbers, average 3
+in: 7 | 8 -> 2 numbers, average 7.5
+in: -> no numbers
+[[sol]]
+#include <iostream>
+
+int main() {
+    int n, count = 0;
+    double sum = 0;
+    while (std::cin >> n) {
+        sum += n;
+        count++;
+    }
+    if (count == 0) {
+        std::cout << "no numbers\n";
+    } else {
+        std::cout << count << " numbers, average " << sum / count << "\n";
+    }
+    return 0;
+}
+---
+`std::cin >> n` is true as long as it works, so it's the perfect condition. `sum` is a double, so the division is exact.
+[[/try]]
+
+[[sum: std::cout << … prints, std::cin >> … reads | std:: says that a name comes from the standard library | auto takes the type from the value, and it stays fixed | const on everything that doesn't change]]
+=== strings-and-vectors | Text and lists | std::string and std::vector | 35+10 | list
+In C you counted bytes, kept room for the end mark and called `free`. Two types of the library do all that for you. You'll use them in every C++ program.
+
+[[goals: Work with std::string | Work with std::vector | Walk through both with a range-for]]
+
+## string
+[[run Texts that grow]]
+#include <iostream>
+#include <string>
+
+int main() {
+    std::string first = "Ana";
+    std::string full = first + " " + "Novak";
+    full += "!";
+    std::cout << full << " has " << full.size() << " characters\n";
+    if (first == "Ana") std::cout << "It's her\n";
+    std::cout << full.substr(4, 5) << "\n";
+    std::cout << full.find("Novak") << "\n";
+    return 0;
+}
+[[/run]]
+
+`+` joins, `==` compares the content, and the memory grows by itself and is freed by itself. All the traps of C's texts are gone. Useful: `s.empty()`, `s.find(x)` (or `std::string::npos` if there's none), `std::to_string(42)`, and `std::stoi("42")` for the other way.
+
+## vector
+`std::vector` is C++'s list: an array on the heap that grows. All its items have the same type, which stands in angle brackets.
+
+[[run Grades]]
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> grades = {8, 9};
+    grades.push_back(10);
+    grades[0] = 7;
+    int sum = 0;
+    for (int g : grades) {
+        sum += g;
+    }
+    std::cout << grades.size() << " grades, sum " << sum << "\n";
+    std::cout << "last: " << grades.back() << "\n";
+    return 0;
+}
+[[/run]]
+
+| Python | C++
+| `a = [1, 2]` | `std::vector<int> a = {1, 2};`
+| `a.append(3)` | `a.push_back(3);`
+| `len(a)` | `a.size()`
+| `a[-1]` | `a.back()`
+| `a.pop()` | `a.pop_back();` (returns nothing)
+| `[0] * 10` | `std::vector<int> a(10);`
+| `for x in a:` | `for (int x : a)`
+
+`for (int x : a)` is the **range-for**. It works for texts, too: `for (char c : s)`.
+
+## Inside or outside?
+[[run Two ways to ask | error]]
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {1, 2, 3};
+    std::cout << v.at(2) << "\n";
+    std::cout << v.at(3) << "\n";
+    return 0;
+}
+[[/run]]
+
+`v.at(i)` checks the index and throws an exception. `v[i]` doesn't check: outside it's undefined behaviour, as in C. (Here in the course a check of the library is switched on, so you'd get a message all the same.)
+
+[[check: `std::vector<int> a(3);` and `std::vector<int> b{3};` What's the difference? || None | *a has three zeros, b has one item, the 3 | a is empty || Round brackets give the length, curly ones the content.]]
+
+[[predict]]
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> a = {1, 2, 3};
+    std::vector<int> b = a;
+    b.push_back(4);
+    a[0] = 9;
+    std::cout << a.size() << " " << b[0] << "\n";
+}
+[[opts]]
+4 9 | 3 9 | *3 1 | 4 1 || = copies the whole vector. That's different from Python, where both names would mean the same list.
+[[/predict]]
+
+[[deep How a vector grows]]
+[[widget vgrow | size and capacity]]
+
+It's the growing array from the C course, only finished. If you know in advance how many items will come, `reserve` saves the moving. And remember: after a move, all pointers and references into the old block are invalid.
+[[/deep]]
+
+[[deep Rows of rows]]
+A table is a vector of vectors: `std::vector<std::vector<int>> t(3, std::vector<int>(4));` has 3 rows with 4 zeros each, and `t[r][c]` is one item.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Only the even ones]]
+Write `std::vector<int> evens(std::vector<int> v)`, which returns a new vector with the even numbers, in the same order.
+[[start]]
+#include <vector>
+
+std::vector<int> evens(std::vector<int> v) {
+    return {};
+}
+[[tests]]
+evens({1, 2, 3, 4}) == std::vector{2, 4}
+evens({1, 3}).empty()
+evens({-2, 0}) == std::vector{-2, 0}
+[[sol]]
+#include <vector>
+
+std::vector<int> evens(std::vector<int> v) {
+    std::vector<int> result;
+    for (int x : v) {
+        if (x % 2 == 0) result.push_back(x);
+    }
+    return result;
+}
+[[/try]]
+
+[[try Core | Split]]
+Write `std::vector<std::string> split(std::string text, char sep)`. `"a,b,,c"` becomes the four texts `a`, `b`, an empty one, and `c`.
+[[start]]
+#include <string>
+#include <vector>
+
+std::vector<std::string> split(std::string text, char sep) {
+    return {text};
+}
+[[tests]]
+split("a,b,,c", ',') == std::vector<std::string>{"a", "b", "", "c"}
+split("one", ' ').size() == 1
+split("", ',').size() == 1
+split("2026-01-31", '-')[2] == "31"
+[[sol]]
+#include <string>
+#include <vector>
+
+std::vector<std::string> split(std::string text, char sep) {
+    std::vector<std::string> parts(1);
+    for (char c : text) {
+        if (c == sep) parts.emplace_back();
+        else parts.back() += c;
+    }
+    return parts;
+}
+---
+The idea: there's always a current part, and the separator starts a new one. `emplace_back()` adds an empty text.
+[[/try]]
+
+[[try Challenge | Caesar]]
+Write `std::string shift(std::string s, int k)`, which moves every letter k places on in the alphabet (`z` + 1 = `a`) and leaves everything else. k can be negative.
+[[start]]
+#include <string>
+
+std::string shift(std::string s, int k) {
+    return s;
+}
+[[tests]]
+shift("abc", 1) == "bcd"
+shift("Zebra!", 2) == "Bgdtc!"
+shift(shift("Hello, World", 7), -7) == "Hello, World"
+shift("abc", 27) == "bcd"
+[[sol]]
+#include <string>
+
+std::string shift(std::string s, int k) {
+    k = (k % 26 + 26) % 26;
+    for (char& c : s) {
+        if (c >= 'a' && c <= 'z') c = 'a' + (c - 'a' + k) % 26;
+        else if (c >= 'A' && c <= 'Z') c = 'A' + (c - 'A' + k) % 26;
+    }
+    return s;
+}
+---
+`char& c` is a reference: it changes the characters in s itself. More about that in the next lesson.
+[[/try]]
+
+[[sum: std::string and std::vector manage their memory themselves | = copies all of the content | v[i] doesn't check, v.at(i) does | for (auto x : v) walks through everything]]
+=== references | References | A second name for the same thing | 35+10 | copy
+In C you handed over addresses, with `&` at the call and `*` inside. C++ has something more comfortable: a **reference** is a second name for an existing variable.
+
+[[goals: Make and use references | Choose between value, reference and const reference | Recognise a dangling reference]]
+
+## Two names, one box
+[[run Another name]]
+#include <iostream>
+
+int main() {
+    int score = 5;
+    int& s = score;
+    s = 9;
+    std::cout << score << "\n";
+    return 0;
+}
+[[/run]]
+
+`int& s` must be bound to something at once, and it stays with that forever. `s = 9` never moves the reference, but changes score. There's no null reference.
+
+## As a parameter
+[[run Swap, without any stars]]
+#include <iostream>
+
+void exchange(int& a, int& b) {
+    int keep = a;
+    a = b;
+    b = keep;
+}
+
+int main() {
+    int x = 3, y = 8;
+    exchange(x, y);
+    std::cout << x << " " << y << "\n";
+    return 0;
+}
+[[/run]]
+
+For large things there's a second reason. A parameter without `&` gets a **copy**, and copying a vector with a million items takes time. With `const&` nothing is copied, and the function promises not to change anything:
+
+[[run Look, don't touch]]
+#include <iostream>
+#include <string>
+#include <vector>
+
+int total_length(const std::vector<std::string>& words) {
+    int n = 0;
+    for (const std::string& w : words) {
+        n += w.size();
+    }
+    return n;
+}
+
+int main() {
+    std::vector<std::string> w = {"never", "copy", "twice"};
+    std::cout << total_length(w) << "\n";
+    return 0;
+}
+[[/run]]
+
+| The function … | Write
+| gets something small (int, double, char, pointer) | `int n`
+| only reads something large | `const std::string& s`
+| should change the original | `std::string& s`
+| needs its own copy anyway | `std::string s`
+
+The same goes for loops: `for (const auto& x : v)` only reads, and `for (auto& x : v)` changes the items.
+
+[[predict]]
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {1, 2, 3};
+    for (auto x : v) x *= 10;
+    std::cout << v[0];
+    for (auto& x : v) x *= 10;
+    std::cout << " " << v[0] << "\n";
+}
+[[opts]]
+10 100 | *1 10 | 1 1 | 10 10 || Without the &, x is a copy of each item, and the vector doesn't notice anything.
+[[/predict]]
+
+## When the original is gone
+A reference doesn't keep its target alive. Step through this, and look at `first` after the `push_back`:
+
+[[run A reference into a vector]]
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> v = {1, 2};
+    int& first = v[0];
+    first = 7;
+    v.push_back(3);
+    std::cout << v[0] << " " << v.size() << "\n";
+    return 0;
+}
+[[/run]]
+
+The vector was full and moved to a larger block. `first` still means the old, freed place. Using it now would be undefined behaviour. So: don't keep references to items of a vector that's still growing. And as in C: never return a reference to a local variable.
+
+[[check: Which parameter type fits for a function that counts the vowels of a text? || `std::string s` | *`const std::string& s` | `std::string& s` || It only reads, and a text may be long. The third form wouldn't even accept a fixed text like "hello".]]
+
+[[deep Reference or pointer?]]
+Inside, a reference usually is an address. The differences: a reference can't be empty and can't be moved to another target. So take a reference if there's always something there. Take a pointer if “nothing” is a valid answer, or if the target can change.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Add to all]]
+Write `void add_to_all(std::vector<int>& v, int n)`, which increases every item by n.
+[[start]]
+#include <vector>
+
+void add_to_all(std::vector<int> v, int n) {
+    for (int x : v) x += n;
+}
+[[tests]]
+do: std::vector<int> v = {1, 2, 3}; add_to_all(v, 10);
+v == std::vector{11, 12, 13}
+[[sol]]
+#include <vector>
+
+void add_to_all(std::vector<int>& v, int n) {
+    for (int& x : v) x += n;
+}
+---
+Two times &: for the vector, and for the item.
+[[/try]]
+
+[[try Core | The longest]]
+Write `const std::string& longest(const std::vector<std::string>& words)`, which returns the longest word without copying it. With the same length the first one wins. The list is never empty.
+[[start]]
+#include <string>
+#include <vector>
+
+const std::string& longest(const std::vector<std::string>& words) {
+    return words[0];
+}
+[[tests]]
+do: const std::vector<std::string> w = {"on", "three", "seven", "a"};
+longest(w) == "three"
+&longest(w) == &w[1]
+do: const std::vector<std::string> one = {"x"};
+longest(one) == "x"
+[[sol]]
+#include <string>
+#include <vector>
+
+const std::string& longest(const std::vector<std::string>& words) {
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < words.size(); i++) {
+        if (words[i].size() > words[best].size()) best = i;
+    }
+    return words[best];
+}
+---
+The reference may be returned, because the word belongs to the vector of the caller and not to the function.
+[[/try]]
+
+[[try Core | Smallest and largest]]
+Write `void range(const std::vector<int>& v, int& low, int& high)`. v is never empty.
+[[start]]
+#include <vector>
+
+void range(const std::vector<int>& v, int& low, int& high) {
+
+}
+[[tests]]
+do: int a = 0, b = 0; range({4, -2, 9}, a, b);
+a == -2
+b == 9
+do: range({5}, a, b);
+a == 5
+b == 5
+[[sol]]
+#include <vector>
+
+void range(const std::vector<int>& v, int& low, int& high) {
+    low = high = v[0];
+    for (int x : v) {
+        if (x < low) low = x;
+        if (x > high) high = x;
+    }
+}
+[[/try]]
+
+[[sum: A reference is a second name for a variable | const T& reads something large without a copy | T& changes the original | A reference doesn't keep its target alive]]
+=== functions-in-cpp | Functions with more comfort | Overloads, defaults, several results | 30+10 | fn
+Functions work as in C. C++ adds a few things you'll know from Python, and one that Python doesn't have: several functions with the same name.
+
+[[goals: Write overloaded functions | Use default values | Return several values at once]]
+
+## The same name, other types
+[[run Overloads]]
+#include <iostream>
+#include <string>
+
+void show(int n) { std::cout << "a number: " << n << "\n"; }
+void show(const std::string& s) { std::cout << "a text: " << s << "\n"; }
+void show(double x, double y) { std::cout << "a point: " << x << "/" << y << "\n"; }
+
+int main() {
+    show(5);
+    show("five");
+    show(1.5, 2);
+    return 0;
+}
+[[/run]]
+
+The compiler chooses by the number and the types of the arguments. If no version fits, or two fit equally well, it complains. The result type doesn't count.
+
+## Default values
+[[run With and without]]
+#include <iostream>
+#include <string>
+
+std::string line(int n = 10, char c = '-') {
+    return std::string(n, c);
+}
+
+int main() {
+    std::cout << line() << "\n" << line(5) << "\n" << line(3, '*') << "\n";
+    return 0;
+}
+[[/run]]
+
+Defaults come last. There are no arguments with names, as in Python's `line(c='*')`.
+
+## Several results
+A small struct is the clearest way. With `auto [a, b] = …` you take it apart at once:
+
+[[run Quotient and remainder]]
+#include <iostream>
+
+struct Division {
+    int quotient, remainder;
+};
+
+Division divide(int a, int b) {
+    return {a / b, a % b};
+}
+
+int main() {
+    auto [q, r] = divide(17, 5);
+    std::cout << q << " remainder " << r << "\n";
+    return 0;
+}
+[[/run]]
+
+Note: in C++ the name `Division` is enough, without `struct` in front and without a `typedef`.
+
+[[check: There's `void f(int)` and `void f(double)`. What does `f(3)` call? || Both | *The one with int | The one with double || An exact match wins over a conversion.]]
+
+[[predict]]
+#include <iostream>
+
+int f(int a, int b = 2) { return a * b; }
+
+int main() {
+    std::cout << f(5) << " " << f(5, 3) << "\n";
+}
+[[opts]]
+5 15 | *10 15 | 10 10 | an error || Without the second argument, b is 2.
+[[/predict]]
+
+[[deep Headers and modules]]
+Programs of several files work as in C: declarations in `.hpp` or `.h`, code in `.cpp`, include guards or `#pragma once`. Default values go into the header. C++20 also has **modules** (`import std;`), which are faster and cleaner. The tools are only slowly catching up, so you'll still meet headers everywhere.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Two kinds of area]]
+Write two functions named `area`: one for a square with a side, one for a rectangle with two sides, all doubles.
+[[start]]
+double area(double side) {
+    return 0;
+}
+[[tests]]
+area(3) == 9.0
+area(3, 4) == 12.0
+[[sol]]
+double area(double side) {
+    return side * side;
+}
+
+double area(double width, double height) {
+    return width * height;
+}
+[[/try]]
+
+[[try Core | Statistics]]
+Write `Stats stats(const std::vector<double>& v)`, which returns a struct with `low`, `high` and `mean`. v is never empty.
+[[start]]
+#include <vector>
+
+struct Stats {
+    double low, high, mean;
+};
+
+Stats stats(const std::vector<double>& v) {
+    return {0, 0, 0};
+}
+[[tests]]
+do: auto [low, high, mean] = stats({2, 4, 9});
+low == 2.0
+high == 9.0
+mean == 5.0
+stats({7}).mean == 7.0
+[[sol]]
+#include <vector>
+
+struct Stats {
+    double low, high, mean;
+};
+
+Stats stats(const std::vector<double>& v) {
+    Stats s{v[0], v[0], 0};
+    for (double x : v) {
+        if (x < s.low) s.low = x;
+        if (x > s.high) s.high = x;
+        s.mean += x;
+    }
+    s.mean /= v.size();
+    return s;
+}
+[[/try]]
+
+[[sum: Overloads share a name and differ in their parameters | Default values come last | A struct returns several values, and auto [a, b] takes it apart]]
+=== checkpoint-1 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+You've got rid of most of C's sharp edges already. Check what you know.
+
+[[quiz]]
+What does `std::cout << a << b;` do? || Shifts bits | *Prints a, and then b | Compares them | An error || On a stream, << means “send there”.
+What type does x have after `auto x = 3.0;`? || auto | *double, forever | It can change | int || auto takes the type from the value, once.
+How do you compare two std::strings? || strcmp | *`a == b` | `a.equals(b)` | `&a == &b` || It compares the content.
+What happens with `b = a` for two vectors? || Both mean the same list | *b becomes a full copy | An error | Only the address is copied || Different from Python.
+Which loop changes the items of v? || `for (auto x : v)` | *`for (auto& x : v)` | `for (const auto& x : v)` | `for (x in v)` || Without & you change copies.
+What's the best parameter for a long text that's only read? || `std::string s` | `std::string& s` | *`const std::string& s` | `char s` || No copy, and a promise.
+What does `v.at(10)` do for a vector with 3 items? || Returns 0 | It grows | *Throws an exception | Undefined behaviour || v[10] would be undefined.
+How does the compiler choose between overloads? || By the order | *By the number and types of the arguments | By the result type | At random || The result type doesn't count.
++ `int& r = v[0]; v.push_back(1);` What can be wrong with r? || Nothing | *The vector may have moved, so r is dangling | r is now the last item | r was copied || A vector moves its items when it's full.
++ Why does `int n{2.5};` not compile? || Braces are only for vectors | *Something would be lost | 2.5 is a float | It does compile || Braces forbid narrowing.
+[[/quiz]]
