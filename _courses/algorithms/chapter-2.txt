@@ -1,0 +1,409 @@
+# Divide and conquer
+=== divide-and-conquer | The pattern | Split, solve, combine | 35+10 | fork
+A problem is too big? Cut it in half, solve both halves in the same way, and put the results together. This simple recipe has produced some of the best algorithms there are.
+
+[[goals: Recognise the three steps | Solve a problem whose answer crosses the cut | Work out the cost]]
+
+## Three steps
+1. **Divide** the problem into independent parts.
+2. **Conquer** each part, recursively.
+3. **Combine** the results.
+
+The interesting work is usually in step 3.
+
+## Example: the best stretch
+Each day a shop makes a profit or a loss. Which stretch of days was the best in total? Trying all stretches costs O(n²).
+
+Cut the list in the middle. The best stretch lies entirely on the left, entirely on the right, or **across the cut**. In the third case, it consists of the best piece that ends at the cut and the best piece that begins there, and these are easy to find:
+
+[[run The best stretch]]
+def best(a):
+    if len(a) == 1:
+        return a[0]
+    m = len(a) // 2
+
+    def best_start(part):                 # the best sum of a beginning of part
+        total, top = 0, float("-inf")
+        for x in part:
+            total += x
+            top = max(top, total)
+        return top
+
+    across = best_start(a[m - 1::-1]) + best_start(a[m:])    # left half backwards
+    return max(best(a[:m]), best(a[m:]), across)
+
+print(best([3, -5, 4, 2, -1, 6, -9, 2]))
+[[/run]]
+
+The cost is T(n) = 2 · T(n/2) + n, so O(n log n), as for merge sort.
+
+[[check: Why isn't it enough to compare the best of the left and the best of the right half? || It is | *The best stretch may lie across the cut | The halves have different lengths || In the example, 4 + 2 − 1 + 6 runs from the left half into the right one.]]
+
+[[deep It can be done in O(n)]]
+Kadane's method: go through once, and keep the best sum that **ends here**. Either the stretch goes on, or it starts anew: `here = max(x, here + x)`.
+
+[[run]]
+def kadane(a):
+    here = top = a[0]
+    for x in a[1:]:
+        here = max(x, here + x)
+        top = max(top, here)
+    return top
+
+print(kadane([3, -5, 4, 2, -1, 6, -9, 2]))
+[[/run]]
+
+That's already dynamic programming, the subject of Chapter 5. A problem often has several good solutions, and the first one you find needn't be the best.
+[[/deep]]
+
+[[myth: Dividing always makes things faster. || Only if combining is cheap, or if the work of one part is saved. Finding the maximum by halves costs just as much as one simple loop.]]
+
+## Exercises
+[[try Core | Count the inversions]]
+How unsorted is a list? An inversion is a pair in the wrong order. `[3, 1, 2]` has two. Write `inversions(a)`, which returns the number, in O(n log n). Extend merge sort: whenever an item from the right is taken, it's smaller than everything left over on the left.
+[[start]]
+def inversions(a):
+    return sum(a[i] > a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
+
+big = list(range(4000, 0, -1))
+import time
+t = time.perf_counter()
+n_big = inversions(big)
+seconds = time.perf_counter() - t
+[[tests]]
+inversions([3, 1, 2]) == 2
+inversions([1, 2, 3]) == 0
+inversions([2, 2]) == 0
+n_big == 7998000
+seconds < 0.15
+[[sol]]
+def inversions(a):
+    def sort(a):
+        if len(a) < 2:
+            return a, 0
+        m = len(a) // 2
+        left, x = sort(a[:m])
+        right, y = sort(a[m:])
+        out, count, i, j = [], x + y, 0, 0
+        while i < len(left) and j < len(right):
+            if left[i] <= right[j]:
+                out.append(left[i])
+                i += 1
+            else:
+                out.append(right[j])
+                j += 1
+                count += len(left) - i
+        return out + left[i:] + right[j:], count
+    return sort(a)[1]
+
+big = list(range(4000, 0, -1))
+import time
+t = time.perf_counter()
+n_big = inversions(big)
+seconds = time.perf_counter() - t
+---
+This measures how similar two rankings are, for example the taste of two music lovers.
+[[/try]]
+
+[[try Core | The one that occurs most]]
+In a list, one value occurs more than n/2 times. Write `majority(a)` by divide and conquer: if both halves have the same majority, that's it. Otherwise count both candidates.
+[[start]]
+def majority(a):
+    return a[0]
+[[tests]]
+majority([2, 1, 1]) == 1
+majority([3, 3, 4, 2, 3]) == 3
+majority([7]) == 7
+majority([1, 2, 2, 1, 2]) == 2
+[[sol]]
+def majority(a):
+    if len(a) == 1:
+        return a[0]
+    m = len(a) // 2
+    left, right = majority(a[:m]), majority(a[m:])
+    if left == right:
+        return left
+    return left if a.count(left) > len(a) / 2 else right
+---
+A value that has the majority in the whole list has it in at least one of the halves. That's why two candidates are enough.
+[[/try]]
+
+[[sum: Divide, conquer, combine | Think of answers that cross the cut | Two halves plus linear work make O(n log n)]]
+=== quicksort | Quicksort | Divide by value | 35+10 | sort
+Merge sort divides without thinking and works when combining. Quicksort does it the other way round: it divides cleverly, and then there's nothing left to combine.
+
+[[goals: Write quicksort and its partition step | Say when it becomes slow and how chance helps | Find the k-th smallest without sorting]]
+
+## Smaller to the left, greater to the right
+Choose an item, the **pivot**. Put everything smaller to its left and everything greater to its right. Now the pivot is exactly where it belongs. Sort the two sides in the same way.
+
+[[run The short version]]
+import random
+
+def quicksort(a):
+    if len(a) < 2:
+        return a
+    p = random.choice(a)
+    return (quicksort([x for x in a if x < p])
+            + [x for x in a if x == p]
+            + quicksort([x for x in a if x > p]))
+
+print(quicksort([5, 2, 9, 1, 5, 6]))
+[[/run]]
+
+That's easy to read, but it makes new lists. The real quicksort works **in place**, by swapping:
+
+[[run In place]]
+import random
+
+def sort(a, low=0, high=None):
+    high = len(a) - 1 if high is None else high
+    if low >= high:
+        return
+    r = random.randint(low, high)
+    a[r], a[high] = a[high], a[r]          # the pivot goes to the end
+    border = low
+    for i in range(low, high):             # invariant: a[low:border] < pivot <= a[border:i]
+        if a[i] < a[high]:
+            a[i], a[border] = a[border], a[i]
+            border += 1
+    a[border], a[high] = a[high], a[border]
+    sort(a, low, border - 1)
+    sort(a, border + 1, high)
+
+data = [5, 2, 9, 1, 5, 6]
+sort(data)
+print(data)
+[[/run]]
+
+## Luck and bad luck
+If the pivot lies about in the middle, there are log n levels: O(n log n). If it's always the smallest or the largest, only one item is gone each time: O(n²). With the *first* item as the pivot, this happens exactly when the list is already sorted, and that's common.
+
+A **random** pivot removes the problem. There's no longer any bad input, only bad luck, and it's astronomically unlikely.
+
+[[check: Someone always uses the first item as the pivot. What input is slow? || A random one | *A sorted one | An empty one || Every time, one side is empty. 10,000 sorted items then need 50 million comparisons.]]
+
+## Quickselect: the k-th smallest
+For the median, you don't have to sort everything. After dividing, you know which side it's on, and you throw the other one away:
+
+[[try Core | Quickselect]]
+Write `kth(a, k)`, the item that would stand at position k (from 0) in the sorted list. Don't sort.
+[[start]]
+import random
+
+def kth(a, k):
+    return sorted(a)[k]
+[[tests]]
+kth([5, 2, 9, 1, 7], 0) == 1
+kth([5, 2, 9, 1, 7], 2) == 5
+kth([4, 4, 4, 1], 2) == 4
+avoid: sorted
+avoid: sort
+[[sol]]
+import random
+
+def kth(a, k):
+    p = random.choice(a)
+    small = [x for x in a if x < p]
+    equal = [x for x in a if x == p]
+    if k < len(small):
+        return kth(small, k)
+    if k < len(small) + len(equal):
+        return p
+    return kth([x for x in a if x > p], k - len(small) - len(equal))
+---
+On average, n + n/2 + n/4 + … = 2n steps, so O(n). You only follow one side, and that makes the difference to sorting.
+[[/try]]
+
+[[myth: Quicksort is always the fastest sorting method. || In languages close to the machine often, because it uses the processor's cache well. Python, Java (for objects) and others use merging methods, because they're stable and have no bad case.]]
+
+[[deep Why random is good enough]]
+Call a pivot *good* if it lies in the middle half of the sorted order. That happens with probability 1/2. Each good pivot reduces the size to at most three quarters. After about 2.4 · log₂ n good ones, the size is 1. On average you need twice as many tries. So the depth is O(log n), no matter what the input looks like.
+[[/deep]]
+
+## Exercises
+[[try Core | Three colours]]
+A list contains only 0, 1 and 2. Write `sort_colours(a)`, which sorts it in place in a single pass, by swapping. Keep three areas: 0s on the left, 2s on the right, and unknown in the middle.
+[[start]]
+def sort_colours(a):
+    pass
+
+x = [2, 0, 1, 2, 0, 1, 1]
+sort_colours(x)
+y = [0]
+sort_colours(y)
+[[tests]]
+x == [0, 0, 1, 1, 1, 2, 2]
+y == [0]
+avoid: sort
+avoid: count
+[[sol]]
+def sort_colours(a):
+    low, i, high = 0, 0, len(a) - 1
+    while i <= high:
+        if a[i] == 0:
+            a[low], a[i] = a[i], a[low]
+            low, i = low + 1, i + 1
+        elif a[i] == 2:
+            a[high], a[i] = a[i], a[high]
+            high -= 1                     # what came from the right is still unknown
+        else:
+            i += 1
+
+x = [2, 0, 1, 2, 0, 1, 1]
+sort_colours(x)
+y = [0]
+sort_colours(y)
+---
+This is Dijkstra's "Dutch national flag". It also makes quicksort fast if there are many equal values.
+[[/try]]
+
+[[sum: Quicksort divides by a pivot, and there's nothing to combine | A random pivot avoids the bad case O(n²) | Quickselect follows only one side and finds the median in O(n)]]
+=== binary-search-on-the-answer | Search for the answer | Binary search without a list | 30+5 | search
+Binary search needs something sorted. But that needn't be a list. If a question has the form "does x suffice?", and every larger x suffices as well, then the *answers* are sorted: no, no, no, yes, yes, yes.
+
+[[goals: Recognise a yes/no border | Turn "find the smallest" into "is it enough?"]]
+
+## Is it enough?
+Parcels have to be shipped in a fixed order within 3 days. How much must the ship carry per day at least? Calculating that directly is hard. But for a *given* capacity, checking is easy: load until it's full, then the next day.
+
+[[run The smallest capacity]]
+def days_needed(parcels, capacity):
+    days, load = 1, 0
+    for p in parcels:
+        if load + p > capacity:
+            days, load = days + 1, 0
+        load += p
+    return days
+
+def smallest_capacity(parcels, days):
+    low, high = max(parcels), sum(parcels)          # too little is impossible, this is surely enough
+    while low < high:
+        middle = (low + high) // 2
+        if days_needed(parcels, middle) <= days:
+            high = middle                           # enough, perhaps less will do
+        else:
+            low = middle + 1
+    return low
+
+print(smallest_capacity([5, 3, 8, 2, 6, 4], 3))
+[[/run]]
+
+The loop is the one from the refresher. Only the comparison has been replaced by a check. The cost is O(n · log(sum)).
+
+[[check: What must be true for this to work? || The parcels are sorted | *If a capacity is enough, every larger one is, too | There are at least 3 parcels || This monotony is what makes the answers "sorted".]]
+
+[[myth: Binary search is only for finding something in lists. || It finds the border in every question that changes from no to yes exactly once.]]
+
+[[deep With decimal numbers]]
+For decimal numbers, simply halve often enough. Each round gives one more binary digit, and 50 rounds are more than enough:
+
+[[run]]
+def square_root(x):
+    low, high = 0, max(1, x)
+    for _ in range(50):
+        middle = (low + high) / 2
+        if middle * middle <= x:
+            low = middle
+        else:
+            high = middle
+    return low
+
+print(square_root(2))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Whole square root]]
+Write `isqrt(n)`, the largest whole number whose square is at most n. Use binary search, and no `math` or `**`.
+[[start]]
+def isqrt(n):
+    r = 0
+    while (r + 1) * (r + 1) <= n:
+        r += 1
+    return r
+[[tests]]
+isqrt(17) == 4
+isqrt(16) == 4
+isqrt(0) == 0
+isqrt(10**30) == 10**15
+[[sol]]
+def isqrt(n):
+    low, high = 0, n
+    while low < high:
+        middle = (low + high + 1) // 2
+        if middle * middle <= n:
+            low = middle
+        else:
+            high = middle - 1
+    return low
+---
+Here the border is "the last yes". So the middle is rounded *up*; otherwise the loop would stand still at low = 3, high = 4.
+[[/try]]
+
+[[try Core | Slowly does it]]
+Kim eats bananas. There are piles; each hour she chooses one pile and eats up to k bananas from it. Write `slowest(piles, hours)`, the smallest k with which she finishes in time.
+[[start]]
+def slowest(piles, hours):
+    return max(piles)
+[[tests]]
+slowest([3, 6, 7, 11], 8) == 4
+slowest([30, 11, 23, 4, 20], 5) == 30
+slowest([30, 11, 23, 4, 20], 6) == 23
+[[sol]]
+def slowest(piles, hours):
+    low, high = 1, max(piles)
+    while low < high:
+        k = (low + high) // 2
+        if sum((p + k - 1) // k for p in piles) <= hours:
+            high = k
+        else:
+            low = k + 1
+    return low
+---
+`(p + k - 1) // k` divides and rounds up, without decimals.
+[[/try]]
+
+[[try Challenge | Far apart]]
+Chickens are to be put into some of the coops (positions on a line) so that the smallest distance between two of them is as large as possible. Write `largest_gap(coops, n)` for n chickens, n ≥ 2.
+[[start]]
+def largest_gap(coops, n):
+    return 0
+[[tests]]
+largest_gap([1, 2, 8, 4, 9], 3) == 3
+largest_gap([0, 10], 2) == 10
+largest_gap([1, 2, 3, 4, 5], 5) == 1
+[[sol]]
+def largest_gap(coops, n):
+    coops = sorted(coops)
+    def fits(gap):
+        placed, last = 1, coops[0]
+        for c in coops[1:]:
+            if c - last >= gap:
+                placed, last = placed + 1, c
+        return placed >= n
+    low, high = 1, coops[-1] - coops[0]
+    while low < high:
+        middle = (low + high + 1) // 2
+        if fits(middle):
+            low = middle
+        else:
+            high = middle - 1
+    return low
+[[/try]]
+
+[[sum: If the answers go from no to yes once, search for the border | Write a check "is x enough?" and let binary search do the rest | Mind the rounding: first yes, or last yes]]
+=== checkpoint-2 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Halve, throw away, combine.
+
+[[quiz]]
+Where does merge sort do its main work? || When dividing | *When combining | At the base case | Nowhere || And quicksort does it when dividing.
+What's the worst case of quicksort? || O(n) | O(n log n) | *O(n²) | O(2ⁿ) || If the pivot is always at the edge.
+What does a random pivot change? || It makes every run equally fast | *No particular input is bad any more | It saves memory | It makes the sorting stable || Only bad luck is left, and it's very unlikely.
+What does quickselect cost on average? || O(log n) | *O(n) | O(n log n) | O(n²) || n + n/2 + n/4 + … = 2n.
+T(n) = 2T(n/2) + n gives || O(n) | *O(n log n) | O(n²) | O(log n) || n steps on each of log n levels.
+When can you search for an answer with binary search? || If there's a list | *If "x is enough" changes from no to yes only once | If x is a whole number | Always || The answers are then sorted.
+The best stretch crosses the middle. Which parts does it consist of? || The best of each half | *The best end of the left half and the best beginning of the right half | Everything | The two largest numbers || Both must touch the cut.
++ After the partition step, what do you know for sure? || Both sides are sorted | *The pivot is at its final place | The pivot is the median | Both sides are equally long || Everything smaller is on its left, the rest on its right.
++ Why round up in "find the last yes"? || For accuracy | *Otherwise low = middle could repeat forever | It's faster | You needn't || With two values left, the middle would always be low.
+[[/quiz]]

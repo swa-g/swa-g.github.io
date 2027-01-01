@@ -1,0 +1,413 @@
+# Trying, and the limits
+=== backtracking | Backtracking | Try, get stuck, go back | 40+10 | cycle
+Sudoku, crosswords, timetables, queens on a chessboard. There's no formula for these. You have to try. But cleverly: as soon as it's clear that it can't work out, go back one step and try the next possibility.
+
+[[goals: Write the backtracking pattern | Cut off hopeless branches early | Solve a puzzle completely]]
+
+## Queens that don't attack each other
+Put n queens on an n × n board, so that none attacks another: no two in the same row, column or diagonal.
+
+[[widget queens | Try, get stuck, go back]]
+
+One queen per row, so go row by row. In each row, try every column. If a place is attacked, skip it. If a row has no free place, the mistake was made earlier: **go back** and move the last queen.
+
+[[run All solutions]]
+def queens(n):
+    solutions, placed = [], []               # placed[r] = column of the queen in row r
+
+    def safe(col):
+        row = len(placed)
+        return all(c != col and abs(c - col) != row - r for r, c in enumerate(placed))
+
+    def place():
+        if len(placed) == n:
+            solutions.append(placed.copy())
+            return
+        for col in range(n):
+            if safe(col):
+                placed.append(col)           # try it
+                place()                      # go on
+                placed.pop()                 # take it back
+
+    place()
+    return solutions
+
+for n in range(4, 9):
+    print(n, "queens:", len(queens(n)), "solutions")
+print(queens(4)[0])
+[[/run]]
+
+## The pattern
+[[code]]
+def search(state):
+    if finished(state):
+        report(state)
+        return
+    for choice in choices(state):
+        if possible(state, choice):
+            make(state, choice)
+            search(state)
+            undo(state, choice)
+[[/code]]
+
+**Try, go on, take back.** The most common mistake is to forget the last of these, or to store the state without `copy()`. Then all solutions are the same, empty list in the end.
+
+[[check: Why is this faster than trying all arrangements? || It isn't | *A single bad queen rules out all arrangements that begin with it | It uses recursion || For 8 queens, one per row, there are 8⁸, so about 17 million arrangements. Backtracking looks at about 2,000 partial ones.]]
+
+[[predict]]
+out = []
+def f(s):
+    if len(s) == 2:
+        out.append(s)
+        return
+    for c in "ab":
+        f(s + c)
+f("")
+print(" ".join(out))
+[[opts]]
+ab ba | *aa ab ba bb | aa bb || All texts of length 2 from two letters, in depth-first order. Nothing was forbidden.
+[[/predict]]
+
+[[deep Choose the hardest first]]
+The order of the decisions changes the effort enormously. In a Sudoku, always fill the cell with the **fewest possibilities** first. If a cell has only one, it's no guess at all. If it has none, you see at once that you must go back. This simple rule solves most Sudokus with almost no trying.
+[[/deep]]
+
+[[myth: Backtracking solves every problem quickly enough. || In the worst case it's still exponential. It shines when wrong paths are recognised early. If they only fail at the very end, nothing is gained.]]
+
+## Exercises
+[[try Core | Sums from given numbers]]
+Write `combinations(numbers, target)`: all ways to reach the target sum. Each number may be used any number of times. The numbers are positive, different and sorted, and every combination should rise. Cut off as soon as the sum gets too large.
+[[start]]
+def combinations(numbers, target):
+    return []
+[[tests]]
+combinations([2, 3, 6, 7], 7) == [[2, 2, 3], [7]]
+combinations([2, 4], 7) == []
+combinations([1, 2], 3) == [[1, 1, 1], [1, 2]]
+[[sol]]
+def combinations(numbers, target):
+    found, chosen = [], []
+    def search(start, rest):
+        if rest == 0:
+            found.append(chosen.copy())
+            return
+        for i in range(start, len(numbers)):
+            if numbers[i] > rest:
+                break
+            chosen.append(numbers[i])
+            search(i, rest - numbers[i])
+            chosen.pop()
+    search(0, target)
+    return found
+---
+`start` takes care that the combinations only rise. So [2, 3, 2] is never produced, and nothing appears twice.
+[[/try]]
+
+[[try Core | Solve a Sudoku]]
+Write `solve(grid)`. The grid is a list of 9 lists, and 0 means empty. Fill it in place and return True if there's a solution. `options(grid, r, c)` is given.
+[[start]]
+def options(grid, r, c):
+    used = set(grid[r]) | {grid[i][c] for i in range(9)}
+    a, b = r // 3 * 3, c // 3 * 3
+    used |= {grid[a + i][b + j] for i in range(3) for j in range(3)}
+    return [n for n in range(1, 10) if n not in used]
+
+def solve(grid):
+    return False
+
+puzzle = [[int(x) for x in row] for row in """
+530070000 600195000 098000060 800060003 400803001
+700020006 060000280 000419005 000080079""".split()]
+ok = solve(puzzle)
+[[tests]]
+ok == True
+all(sorted(row) == list(range(1, 10)) for row in puzzle)
+all(sorted(col) == list(range(1, 10)) for col in zip(*puzzle))
+puzzle[0] == [5, 3, 4, 6, 7, 8, 9, 1, 2]
+[[sol]]
+def options(grid, r, c):
+    used = set(grid[r]) | {grid[i][c] for i in range(9)}
+    a, b = r // 3 * 3, c // 3 * 3
+    used |= {grid[a + i][b + j] for i in range(3) for j in range(3)}
+    return [n for n in range(1, 10) if n not in used]
+
+def solve(grid):
+    empty = [(r, c) for r in range(9) for c in range(9) if grid[r][c] == 0]
+    if not empty:
+        return True
+    r, c = min(empty, key=lambda p: len(options(grid, *p)))
+    for n in options(grid, r, c):
+        grid[r][c] = n
+        if solve(grid):
+            return True
+    grid[r][c] = 0
+    return False
+
+puzzle = [[int(x) for x in row] for row in """
+530070000 600195000 098000060 800060003 400803001
+700020006 060000280 000419005 000080079""".split()]
+ok = solve(puzzle)
+---
+`min(..., key=...)` chooses the cell with the fewest options. Leave it out and take `empty[0]`: it still works, but needs more attempts.
+[[/try]]
+
+[[try Challenge | Words in a letter grid]]
+Write `exists(grid, word)`: can the word be spelled along neighbouring cells (up, down, left, right), using no cell twice?
+[[start]]
+def exists(grid, word):
+    return False
+
+g = ["ABCE", "SFCS", "ADEE"]
+[[tests]]
+exists(g, "ABCCED") == True
+exists(g, "SEE") == True
+exists(g, "ABCB") == False
+[[sol]]
+def exists(grid, word):
+    used = set()
+    def go(r, c, k):
+        if k == len(word):
+            return True
+        if not (0 <= r < len(grid) and 0 <= c < len(grid[0])) or (r, c) in used or grid[r][c] != word[k]:
+            return False
+        used.add((r, c))
+        found = any(go(r + a, c + b, k + 1) for a, b in ((0, 1), (1, 0), (0, -1), (-1, 0)))
+        used.remove((r, c))
+        return found
+    return any(go(r, c, 0) for r in range(len(grid)) for c in range(len(grid[0])))
+
+g = ["ABCE", "SFCS", "ADEE"]
+[[/try]]
+
+[[sum: Try, go on, take back | Check as early as possible, to cut off whole branches | The most restricted decision first | Still exponential in the worst case]]
+=== hard-problems | Problems that are hard | P, NP, and what to do about it | 35+10 | bug
+A delivery van has to visit 30 places and come back. Which round trip is the shortest? There are more round trips than there are grains of sand on Earth. Nobody knows a method that's always right and always fast, and most researchers believe that there isn't one.
+
+[[goals: Explain P and NP in plain words | Recognise typical hard problems | Know four ways of dealing with them]]
+
+## Finding and checking
+For a solved Sudoku, you can *check* in a minute whether it's right. *Finding* the solution may take much longer. Is that always so, or are we just not clever enough?
+
+- **P**: problems that can be *solved* quickly, in polynomial time such as n² or n³.
+- **NP**: problems whose solutions can be *checked* quickly.
+
+Everything in P is also in NP. Whether the two are the same is the most famous open question of computer science. There's a prize of a million dollars for the answer.
+
+[[run How quickly "try everything" explodes]]
+from math import factorial
+for n in (5, 10, 15, 20, 30):
+    trips = factorial(n - 1) // 2
+    seconds = trips / 1e9
+    print(f"{n:>2} places: {trips:.2e} round trips, {seconds / 3.15e7:.1e} years at a billion per second")
+[[/run]]
+
+## All in the same boat
+Thousands of practical problems are **NP-complete**. If a fast method were found for *one* of them, all of them could be solved quickly, and P = NP. In fifty years, no one has succeeded. Some well-known ones:
+
+| Problem | Question
+| travelling salesman | Is there a round trip of at most length L?
+| knapsack | Is there a choice with at least the value V?
+| timetable | Can all exams be put into k slots without clashes?
+| satisfiability (SAT) | Can this logical formula be made true?
+
+If your problem is one of these, don't look for the perfect, fast method. Use one of the four ways below.
+
+[[check: What's the meaning of NP? || Not possible | *A solution can be checked quickly | Not polynomial || It stands for "nondeterministic polynomial". Many problems in NP, such as sorting, are quite easy.]]
+
+## Four ways out
+1. **Exact, for small cases**: backtracking, or DP over subsets. Up to about 20 places, O(n² · 2ⁿ) works.
+2. **Approximate**: quick, with a guarantee such as "at most twice as long".
+3. **Heuristics**: good in practice, without a guarantee. For example: nearest place first, then improve.
+4. **A special case**: perhaps your data has a structure that makes it easy.
+
+[[run Build a tour, then improve it]]
+import random
+from math import dist
+
+random.seed(5)
+places = [(random.random(), random.random()) for _ in range(40)]
+
+def length(tour):
+    return sum(dist(places[a], places[b]) for a, b in zip(tour, tour[1:] + tour[:1]))
+
+tour, left = [0], set(range(1, 40))
+while left:                                            # always on to the nearest one
+    nearest = min(left, key=lambda p: dist(places[p], places[tour[-1]]))
+    tour.append(nearest)
+    left.remove(nearest)
+print(f"in the given order {length(list(range(40))):.2f}, nearest first {length(tour):.2f}")
+
+better = True
+while better:                                          # 2-opt: turn round a part if it helps
+    better = False
+    for i in range(1, 39):
+        for j in range(i + 1, 40):
+            new = tour[:i] + tour[i:j + 1][::-1] + tour[j + 1:]
+            if length(new) < length(tour) - 1e-9:
+                tour, better = new, True
+print(f"after improving {length(tour):.2f}")
+[[/run]]
+
+Turning round a part removes crossings. Such simple improvements usually come within a few percent of the best tour.
+
+[[myth: NP-complete means: can't be solved. || It means that no method is known that's always fast. Today's SAT solvers handle practical formulas with millions of variables. Real cases are often kinder than the worst case.]]
+
+[[deep Impossible in principle]]
+Some problems can't be solved *at all*, no matter how long you calculate. Alan Turing showed this in 1936: no program can decide for every other program whether it will ever stop. Suppose there were such a `stops(program)`. Then write a program that asks it about itself and does the opposite. Whatever the answer is, it's wrong. That's the *halting problem*.
+[[/deep]]
+
+## Exercises
+[[try Core | Check a solution]]
+Checking is easy. Write `is_tour(tour, distances, limit)`: does the tour visit every place exactly once, and is the round trip (with the way back) at most `limit` long? `distances[a][b]` is the distance.
+[[start]]
+def is_tour(tour, distances, limit):
+    return True
+
+d = [[0, 1, 4], [1, 0, 2], [4, 2, 0]]
+[[tests]]
+is_tour([0, 1, 2], d, 7) == True
+is_tour([0, 1, 2], d, 6) == False
+is_tour([0, 1, 1], d, 99) == False
+is_tour([0, 1], d, 99) == False
+[[sol]]
+def is_tour(tour, distances, limit):
+    if sorted(tour) != list(range(len(distances))):
+        return False
+    return sum(distances[a][b] for a, b in zip(tour, tour[1:] + tour[:1])) <= limit
+
+d = [[0, 1, 4], [1, 0, 2], [4, 2, 0]]
+[[/try]]
+
+[[try Challenge | The best tour, exactly]]
+Write `best_tour(d)`, the length of the shortest round trip from place 0, by DP over subsets. State: where am I, and which places have I visited? A `frozenset` and `@cache` make it short.
+[[start]]
+from functools import cache
+
+def best_tour(d):
+    return 0
+
+d = [[0, 10, 15, 20], [10, 0, 35, 25], [15, 35, 0, 30], [20, 25, 30, 0]]
+[[tests]]
+best_tour(d) == 80
+best_tour([[0, 3], [3, 0]]) == 6
+[[sol]]
+from functools import cache
+
+def best_tour(d):
+    everything = frozenset(range(len(d)))
+    @cache
+    def rest(here, visited):
+        if visited == everything:
+            return d[here][0]
+        return min(d[here][n] + rest(n, visited | {n}) for n in everything - visited)
+    return rest(0, frozenset([0]))
+
+d = [[0, 10, 15, 20], [10, 0, 35, 25], [15, 35, 0, 30], [20, 25, 30, 0]]
+---
+For 15 places, all orders would be 43 billion. The DP has 15 · 2¹⁵, so about half a million states. That's a big win, and still exponential.
+[[/try]]
+
+[[sum: P can be solved quickly, and NP can be checked quickly | For NP-complete problems, no method is known that's always fast | Exact for small cases, otherwise approximate or heuristic | Some questions can't be decided by any program]]
+=== randomness | The power of chance | Random algorithms | 30+5 | star | opt
+Rolling dice as a method sounds like giving up. In fact, chance often leads to the simplest and fastest algorithms we have.
+
+[[goals: Tell the two kinds of random algorithms apart | Estimate how likely a mistake is]]
+
+## Always right, or almost certainly right
+- **Las Vegas**: the result is always right, and only the time depends on chance. Example: quicksort with a random pivot.
+- **Monte Carlo**: the time is fixed, and the result is right with high probability.
+
+## Is this number prime?
+Cryptography needs primes with hundreds of digits. Trying divisors would take forever. The Miller-Rabin test asks a random **witness**. If it says "not prime", that's certain. If it says "looks prime", it's wrong in at most one of four cases. Ask 40 witnesses, and the error is at most 4⁻⁴⁰. It's more likely that lightning strikes your computer at this moment.
+
+[[run Miller-Rabin]]
+import random
+
+def probably_prime(n, rounds=40):
+    if n < 4:
+        return n in (2, 3)
+    if n % 2 == 0:
+        return False
+    d, s = n - 1, 0
+    while d % 2 == 0:
+        d, s = d // 2, s + 1
+    for _ in range(rounds):
+        x = pow(random.randrange(2, n - 1), d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(s - 1):
+            x = x * x % n
+            if x == n - 1:
+                break
+        else:
+            return False                     # this witness proves it: not prime
+    return True
+
+print([n for n in range(2, 50) if probably_prime(n)])
+print(probably_prime(2**521 - 1), probably_prime(2**523 - 1))
+[[/run]]
+
+2⁵²¹ − 1 has 157 digits, and the answer is there at once.
+
+[[check: The test says "not prime" once and "looks prime" 39 times. What's the number? || Probably prime | *Certainly not prime | Undecided || A single witness against it is a proof.]]
+
+## Fair samples from a stream
+You want to choose 1 item at random from a stream whose length you don't know in advance. Keep the first. Replace it by the second with probability 1/2, by the third with probability 1/3, and so on. At the end, each item has the same chance (*reservoir sampling*).
+
+[[try Core | Choose k from a stream]]
+Write `sample(stream, k)`. Keep the first k items. For item number i (counted from 1, i > k), draw a whole number j from 0 to i − 1. If j < k, it replaces place j.
+[[start]]
+import random
+
+def sample(stream, k):
+    return list(stream)[:k]
+
+random.seed(1)
+count = [0] * 10
+for _ in range(5000):
+    for x in sample(iter(range(10)), 3):
+        count[x] += 1
+[[tests]]
+len(sample(range(100), 7)) == 7
+sorted(sample(range(3), 3)) == [0, 1, 2]
+1300 < min(count) and max(count) < 1700
+[[sol]]
+import random
+
+def sample(stream, k):
+    kept = []
+    for i, x in enumerate(stream, start=1):
+        if i <= k:
+            kept.append(x)
+        else:
+            j = random.randrange(i)
+            if j < k:
+                kept[j] = x
+    return kept
+
+random.seed(1)
+count = [0] * 10
+for _ in range(5000):
+    for x in sample(iter(range(10)), 3):
+        count[x] += 1
+---
+Each of the 10 numbers should be drawn in about 3/10 of the 5,000 runs, so 1,500 times.
+[[/try]]
+
+[[myth: A method that may be wrong can't be used for serious things. || Every purchase on the internet relies on keys whose primes were found in this way. An error of 1 in 10²⁴ is smaller than that of any hardware.]]
+
+[[sum: Las Vegas: always right, with a random duration | Monte Carlo: always quick, and right with high probability | Repeating makes the error as small as you like]]
+=== checkpoint-7 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Trying, limits and ways out.
+
+[[quiz]]
+What are the three steps inside the loop of backtracking? || Sort, search, print | *Make the choice, go on, take it back | Divide, conquer, combine | Push, pop, peek || Without taking it back, the state is wrong for the next choice.
+What makes backtracking fast? || Recursion | *Recognising hopeless beginnings early | Much memory | Random choices || That cuts off all continuations at once.
+Which Sudoku cell do you fill first? || The top left one | *The one with the fewest options | A random one | The last one || It gives the fewest branches.
+What does NP stand for, in plain words? || Impossible | *A solution can be checked quickly | It takes forever | There's no solution || Finding one is another matter.
+Your problem is NP-complete. What do you do? || Give up | *Solve small cases exactly, and use approximations or heuristics for large ones | Buy a faster computer | Wait || A faster computer hardly helps against 2ⁿ.
+What's true for the nearest-place-first tour? || It's the best | *It's quick and often decent, but without a guarantee of being the best | It's random | It's always wrong || It's a heuristic.
+What does DP over subsets cost for n places, roughly? || n² | *n² · 2ⁿ | n! | n log n || Good for about 20 places.
++ Quicksort with a random pivot is || Monte Carlo | *Las Vegas | deterministic | an approximation || The result is always right, and only the time varies.
++ Which problem can't be solved by any program at all? || The travelling salesman | Chess | *Deciding for every program whether it stops | Sudoku || Turing proved it in 1936.
+[[/quiz]]

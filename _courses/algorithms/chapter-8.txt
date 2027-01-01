@@ -1,0 +1,307 @@
+# Project: a route planner
+=== plan-the-planner | Plan it | A city, tasks and a clock | 25 | map
+You're to build the brain of a delivery bike. It gets a map of the city and a list of deliveries, each with a deadline and a reward. It finds the shortest ways, decides which deliveries are worth it, and works out a good order. It brings together half of this course.
+
+[[goals: Divide a large problem into known ones | Assign a method to each part | Decide what's good enough]]
+
+## Take the problem apart
+| Part | Question | Method
+| 1 | How far is it from any place to any other? | BFS from each place of interest (Chapter 6)
+| 2 | In what order do I visit them? | DP over subsets for a few, heuristic for many (Chapter 7)
+| 3 | Which deliveries are worth it, if time is short? | knapsack, or the DP with a limit (Chapter 5)
+
+This is how large problems are solved: **not with one brilliant idea, but by recognising the parts.**
+
+## The data
+The map is a list of texts. `#` is a building and `.` a street. Letters are places, and `S` is the start. Each step takes one minute.
+
+[[run The city]]
+city = ["S..#...A",
+        ".#.#.##.",
+        ".#...#..",
+        "...#...B",
+        ".#.#.#..",
+        "C....#.D"]
+
+places = {ch: (r, c) for r, row in enumerate(city) for c, ch in enumerate(row) if ch.isalpha()}
+print(places)
+[[/run]]
+
+[[check: There are 10,000 squares but only 12 places. Should the planner store the distances between all squares? || Yes, to be safe | *No, only between the 12 places | Only to the start || 12 breadth-first searches give a 12 × 12 table. From then on, the map isn't needed any more.]]
+
+That's the decisive step: the map shrinks to a small table. All further questions work with the table.
+
+[[ex Core]]The bike can carry only 3 parcels at a time. What changes?[[sol]]Now there are several rounds, and the question is also which parcels go together. That's the *vehicle routing problem*, which is even harder. A usable heuristic: group places that lie close together (clusters), and plan each round separately.[[/ex]]
+
+[[sum: Take large problems apart into known ones | Reduce the data to what the next step needs | For each part, think about what's good enough]]
+=== distances-between-places | The table of distances | Many searches, one table | 35 | grid
+Part 1: how far is it from each place to each other one?
+
+[[goals: Run BFS from several starts | Check the result with properties]]
+
+[[try Core | Table of distances]]
+Write `table(city)`. It returns a dictionary of dictionaries: `t["S"]["A"]` is the shortest way in minutes. Places that can't be reached are missing. The letters themselves count as streets.
+[[start]]
+from collections import deque
+
+def table(city):
+    return {}
+
+city = ["S..#...A",
+        ".#.#.##.",
+        ".#...#..",
+        "...#...B",
+        ".#.#.#..",
+        "C....#.D"]
+t = table(city)
+[[tests]]
+t["S"]["S"] == 0
+t["S"]["C"] == 5
+t["S"]["A"] == 11
+t["B"]["D"] == 2
+all(t[a][b] == t[b][a] for a in t for b in t)
+sorted(t) == ["A", "B", "C", "D", "S"]
+"Y" not in table(["X#Y"])["X"]
+[[sol]]
+from collections import deque
+
+def table(city):
+    places = {(r, c): ch for r, row in enumerate(city) for c, ch in enumerate(row) if ch.isalpha()}
+    def search(start):
+        far, queue = {start: 0}, deque([start])
+        while queue:
+            r, c = queue.popleft()
+            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != "#" and n not in far:
+                    far[n] = far[r, c] + 1
+                    queue.append(n)
+        return {ch: far[p] for p, ch in places.items() if p in far}
+    return {ch: search(p) for p, ch in places.items()}
+
+city = ["S..#...A",
+        ".#.#.##.",
+        ".#...#..",
+        "...#...B",
+        ".#.#.#..",
+        "C....#.D"]
+t = table(city)
+[[/try]]
+
+## Check with properties
+You could count a few distances by hand. Better are rules that must hold for *every* map:
+
+- The way there is as long as the way back (if all streets are two-way).
+- It's never shorter than the Manhattan distance.
+- **Triangle inequality**: the direct way from a to b is never longer than the way through c.
+
+[[try Core | The triangle]]
+Write `consistent(t)`, which checks the triangle inequality for all three places. The table is complete here.
+[[start]]
+def consistent(t):
+    return True
+[[tests]]
+consistent({"a": {"a": 0, "b": 2, "c": 3}, "b": {"a": 2, "b": 0, "c": 1}, "c": {"a": 3, "b": 1, "c": 0}}) == True
+consistent({"a": {"a": 0, "b": 2, "c": 9}, "b": {"a": 2, "b": 0, "c": 1}, "c": {"a": 9, "b": 1, "c": 0}}) == False
+[[sol]]
+def consistent(t):
+    return all(t[a][b] <= t[a][c] + t[c][b] for a in t for b in t for c in t)
+---
+In the second table, a to c takes 9 directly but only 3 through b. So it can't be a table of shortest ways.
+[[/try]]
+
+[[check: The city gets one-way streets. Which property is no longer true? || The triangle inequality | *Equal length there and back | Both || The triangle inequality also holds with directions.]]
+
+[[sum: One search per place gives a small table | Properties that always hold are the best tests | After that, the map is no longer needed]]
+=== choose-deliveries | Which deliveries? | Time is short | 40 | clock
+Parts 2 and 3: find the best order, and if not everything can be done, the best choice.
+
+[[goals: Put a limit into a DP over subsets | Compare it with a simple heuristic]]
+
+## The best choice within a time limit
+Each delivery has a reward. The bike starts at S and has to be back there in time. State: where am I, what have I delivered, and how much time is left? Each step: go to another place and deliver, or ride home.
+
+[[try Core | The best income]]
+Write `best_income(t, reward, minutes)`, the highest total reward for a round trip from S back to S within the time.
+[[start]]
+from functools import cache
+
+def best_income(t, reward, minutes):
+    return sum(reward.values())
+
+t = {"S": {"S": 0, "A": 11, "B": 10, "C": 5}, "A": {"S": 11, "A": 0, "B": 3, "C": 12},
+     "B": {"S": 10, "A": 3, "B": 0, "C": 9}, "C": {"S": 5, "A": 12, "B": 9, "C": 0}}
+reward = {"A": 9, "B": 6, "C": 4}
+[[tests]]
+best_income(t, reward, 9) == 0
+best_income(t, reward, 10) == 4
+best_income(t, reward, 20) == 6
+best_income(t, reward, 24) == 15
+best_income(t, reward, 28) == 19
+[[sol]]
+from functools import cache
+
+def best_income(t, reward, minutes):
+    @cache
+    def best(here, done, left):
+        top = 0                                       # ride home now
+        for p in reward:
+            if p not in done and t[here][p] + t[p]["S"] <= left:
+                top = max(top, reward[p] + best(p, done | {p}, left - t[here][p]))
+        return top
+    return best("S", frozenset(), minutes)
+
+t = {"S": {"S": 0, "A": 11, "B": 10, "C": 5}, "A": {"S": 11, "A": 0, "B": 3, "C": 12},
+     "B": {"S": 10, "A": 3, "B": 0, "C": 9}, "C": {"S": 5, "A": 12, "B": 9, "C": 0}}
+reward = {"A": 9, "B": 6, "C": 4}
+---
+The condition `t[here][p] + t[p]["S"] <= left` makes sure that the bike can always get home. So every state is allowed, and "ride home now" is always possible.
+[[/try]]
+
+## And with 200 deliveries?
+The DP has 2ⁿ sets, and that's the end at about 20. For more, a heuristic will do: always take the place with the best **reward per minute** that can still be reached with the way home.
+
+[[run Heuristic against the best]]
+import random
+from functools import cache
+
+def exact(t, reward, minutes):
+    @cache
+    def best(here, done, left):
+        return max((reward[p] + best(p, done | {p}, left - t[here][p])
+                    for p in reward if p not in done and t[here][p] + t[p][0] <= left), default=0)
+    return best(0, frozenset(), minutes)
+
+def quick(t, reward, minutes):
+    here, left, total, open_ = 0, minutes, 0, set(reward)
+    while True:
+        possible = [p for p in open_ if t[here][p] + t[p][0] <= left]
+        if not possible:
+            return total
+        p = max(possible, key=lambda p: reward[p] / (t[here][p] or 1))
+        left -= t[here][p]
+        total += reward[p]
+        open_.remove(p)
+        here = p
+
+random.seed(3)
+shares = []
+for _ in range(30):
+    xy = [(random.randint(0, 20), random.randint(0, 20)) for _ in range(8)]
+    t = [[abs(a - c) + abs(b - d) for c, d in xy] for a, b in xy]
+    reward = {p: random.randint(1, 20) for p in range(1, 8)}
+    shares.append(quick(t, reward, 60) / exact(t, reward, 60))
+print(f"on average {sum(shares) / 30:.0%} of the best, worst case {min(shares):.0%}")
+[[/run]]
+
+This is how you judge a heuristic: on small cases, compare it with the exact answer. Then you know what to expect on large ones.
+
+[[check: The heuristic reaches 90 percent on average, and 60 in the worst case. Is that good enough? || No, never | Yes, always | *It depends on what a bad day costs || For parcels probably yes. For blood transports, you'd want a guarantee.]]
+
+[[sum: With a limit, the remaining time becomes part of the state | Exact for a few places, heuristic for many | Measure a heuristic against the exact solution on small cases]]
+=== whole-planner | The whole planner | Put it together | 30 | flag
+All the parts are there. One function connects them, and you can hand over the keys.
+
+[[goals: Connect the parts through simple data | Look back at the methods of the course]]
+
+[[run From the map to the plan]]
+from collections import deque
+from functools import cache
+
+def table(city):
+    places = {(r, c): ch for r, row in enumerate(city) for c, ch in enumerate(row) if ch.isalpha()}
+    def search(start):
+        far, queue = {start: 0}, deque([start])
+        while queue:
+            r, c = queue.popleft()
+            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != "#" and n not in far:
+                    far[n] = far[r, c] + 1
+                    queue.append(n)
+        return {ch: far[p] for p, ch in places.items() if p in far}
+    return {ch: search(p) for p, ch in places.items()}
+
+def plan(city, reward, minutes):
+    t = table(city)
+    @cache
+    def best(here, done, left):
+        options = [(0, ())]
+        for p in reward:
+            if p in t[here] and p not in done and t[here][p] + t[p]["S"] <= left:
+                value, way = best(p, done | {p}, left - t[here][p])
+                options.append((reward[p] + value, (p,) + way))
+        return max(options)
+    return best("S", frozenset(), minutes)
+
+city = ["S..#...A",
+        ".#.#.##.",
+        ".#...#..",
+        "...#...B",
+        ".#.#.#..",
+        "C....#.D"]
+reward = {"A": 9, "B": 6, "C": 4, "D": 5}
+for minutes in (10, 24, 30, 40):
+    print(minutes, "minutes:", plan(city, reward, minutes))
+[[/run]]
+
+Change the map, the rewards and the time. Where does the plan tip over?
+
+## Extend it
+- Rush hour: some streets take 3 minutes. Which search do you need now? (Dijkstra.)
+- Each delivery has a deadline of its own. What gets added to the condition?
+- Two bikes. First divide the places, then plan each bike separately.
+
+[[try Challenge | With deadlines]]
+Write `on_time(t, order, deadline)`: the bike starts at S at minute 0 and visits the places in the given order. Return the list of places that it reaches too late.
+[[start]]
+def on_time(t, order, deadline):
+    return []
+
+t = {"S": {"A": 5, "B": 9}, "A": {"B": 4, "S": 5}, "B": {"A": 4, "S": 9}}
+[[tests]]
+on_time(t, ["A", "B"], {"A": 5, "B": 8}) == ["B"]
+on_time(t, ["B", "A"], {"A": 5, "B": 9}) == ["A"]
+on_time(t, [], {}) == []
+[[sol]]
+def on_time(t, order, deadline):
+    now, here, late = 0, "S", []
+    for p in order:
+        now += t[here][p]
+        here = p
+        if now > deadline[p]:
+            late.append(p)
+    return late
+
+t = {"S": {"A": 5, "B": 9}, "A": {"B": 4, "S": 5}, "B": {"A": 4, "S": 9}}
+[[/try]]
+
+## You've finished Algorithms
+When you meet a new problem, go through these questions:
+
+1. What's the simplest correct solution? Write it, even if it's slow. You'll need it for comparison.
+2. How large is n? So what may it cost?
+3. Is something calculated twice? (DP, prefix sums.) Something searched again and again? (Hash table, heap, sorting.)
+4. Can I halve it? Can I decide greedily, and prove it?
+5. Is it a graph in disguise?
+6. Is it a hard problem? Then: what's good enough?
+
+With these six questions you'll get further than with a hundred memorised solutions.
+
+[[sum: Simple data such as tables connect the parts | First a simple correct solution, then a fast one | Ask the six questions for every new problem]]
+=== checkpoint-8 | Final test | Questions on the whole course | 15+5 | star
+Which method belongs to which problem? That's the real skill.
+
+[[quiz]]
+The shortest route by car with different road lengths. || Breadth-first search | *Dijkstra or A* | Kruskal | Backtracking || Positive weights.
+Are there two numbers with the sum s in a sorted list? || DP | *Two pointers | Greedy | A heap || One pass from both ends.
+The smallest number of coins for any set of coins. || Greedy | *Dynamic programming | Binary search | Sorting || Greedy fails for coins such as 1, 3, 4.
+As many non-overlapping events as possible. || DP over subsets | *Greedy: the first to end | Backtracking | Dijkstra || Proved by exchange.
+In what order do I install programs that need each other? || Sorting by name | *Topological order | BFS | A spanning tree || And a cycle means it's impossible.
+The smallest speed with which everything is finished in time. || Trying each one | *Binary search for the answer | Greedy | A graph || If v is enough, every higher speed is, too.
+How similar are two words? || Hashing | *Edit distance, a DP | Two pointers | Quicksort || A table over the beginnings of both words.
+Thousands of questions "sum from a to b" on fixed data. || Add up each time | *Prefix sums | A heap | Recursion || Prepare once, and then one subtraction each.
+Solve a Sudoku. || Greedy | *Backtracking | Dijkstra | Sorting || Try, and go back when stuck.
+The best round trip through 200 cities. || Try all | DP over subsets | *A heuristic with improvements | Binary search || NP-hard, so look for good and not for perfect.
++ The median without sorting. || Heap of size 1 | *Quickselect | Kruskal | Prefix sums || O(n) on average.
++ The longest stretch without repeats. || DP table | *A sliding window | Topological sorting | Backtracking || Grow on the right, shrink on the left.
++ What do you write first for a new problem? || The fastest version | *A simple, surely correct one | The tests of someone else | The documentation || You'll compare every clever version with it.
+[[/quiz]]

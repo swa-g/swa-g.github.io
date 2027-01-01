@@ -1,0 +1,425 @@
+# Graph algorithms
+=== dijkstra | Shortest paths | Dijkstra's algorithm | 45+10 | map
+Breadth-first search finds the way with the fewest edges. Real roads have lengths. Edsger Dijkstra found the solution in 1956, in about twenty minutes, in a café in Amsterdam. Your navigation system still uses a descendant of it.
+
+*You need to know how a graph is stored and what breadth-first search does: Data Structures, Chapter 6.*
+
+[[goals: Follow Dijkstra's algorithm step by step | Write it with a heap | Know when it fails]]
+
+## The nearest one is settled
+Keep for every node the shortest distance found **so far**. Then repeat:
+
+1. Take the open node with the smallest distance. Its distance is now final.
+2. For each neighbour: is the way through this node shorter than what's known? If so, improve it.
+
+[[widget dijkstra | Shortest ways from A]]
+
+**Why is the smallest one final?** Every other way to it would have to leave through another open node. But those are all at least as far away already, and no road has a negative length. So no detour can be shorter.
+
+[[run With a heap]]
+import heapq
+
+roads = {
+    "A": {"B": 4, "C": 2}, "B": {"A": 4, "C": 1, "D": 5},
+    "C": {"A": 2, "B": 1, "D": 8, "E": 10},
+    "D": {"B": 5, "C": 8, "E": 2}, "E": {"C": 10, "D": 2},
+}
+
+def dijkstra(graph, start):
+    dist, heap = {start: 0}, [(0, start)]
+    while heap:
+        d, node = heapq.heappop(heap)
+        if d > dist[node]:
+            continue                       # an outdated entry
+        for n, length in graph[node].items():
+            new = d + length
+            if new < dist.get(n, float("inf")):
+                dist[n] = new
+                heapq.heappush(heap, (new, n))
+    return dist
+
+print(dijkstra(roads, "A"))
+[[/run]]
+
+We don't search for entries in the heap to change them. We simply push the better one and skip the old one later. The cost is O(m log n), with m edges.
+
+[[check: What's the difference from breadth-first search? || The set of seen nodes | *The queue is replaced by a heap ordered by distance | It uses recursion || With all lengths equal to 1, Dijkstra does the same as BFS.]]
+
+[[try Core | The way itself]]
+Write `route(graph, start, goal)`. Return the distance and the list of nodes, or None if there's no way.
+[[start]]
+import heapq
+
+def route(graph, start, goal):
+    return None
+
+roads = {
+    "A": {"B": 4, "C": 2}, "B": {"A": 4, "C": 1, "D": 5},
+    "C": {"A": 2, "B": 1, "D": 8, "E": 10},
+    "D": {"B": 5, "C": 8, "E": 2}, "E": {"C": 10, "D": 2}, "X": {},
+}
+[[tests]]
+route(roads, "A", "E") == (10, ["A", "C", "B", "D", "E"])
+route(roads, "A", "A") == (0, ["A"])
+route(roads, "A", "X") == None
+[[sol]]
+import heapq
+
+def route(graph, start, goal):
+    dist, came_from, heap = {start: 0}, {start: None}, [(0, start)]
+    while heap:
+        d, node = heapq.heappop(heap)
+        if node == goal:
+            way = []
+            while node is not None:
+                way.append(node)
+                node = came_from[node]
+            return d, way[::-1]
+        if d > dist[node]:
+            continue
+        for n, length in graph[node].items():
+            if d + length < dist.get(n, float("inf")):
+                dist[n], came_from[n] = d + length, node
+                heapq.heappush(heap, (d + length, n))
+    return None
+
+roads = {
+    "A": {"B": 4, "C": 2}, "B": {"A": 4, "C": 1, "D": 5},
+    "C": {"A": 2, "B": 1, "D": 8, "E": 10},
+    "D": {"B": 5, "C": 8, "E": 2}, "E": {"C": 10, "D": 2}, "X": {},
+}
+---
+You may stop only when the goal *comes off* the heap, not when it's pushed. When it's pushed, its distance may still improve.
+[[/try]]
+
+[[myth: Dijkstra also works with negative lengths. || Then the argument breaks down: a detour over an expensive road with a refund could be cheaper, although the node is already settled. For that there's Bellman-Ford.]]
+
+[[deep Bellman-Ford: negative edges allowed]]
+Go over all edges n − 1 times and improve where possible. Since a shortest way has at most n − 1 edges, everything is right after that. If something still improves in round n, there's a cycle in which the total is negative, and then there's no shortest way at all. The cost is O(n · m).
+
+[[run]]
+def bellman_ford(nodes, edges, start):
+    dist = {n: float("inf") for n in nodes}
+    dist[start] = 0
+    for _ in range(len(nodes) - 1):
+        for a, b, w in edges:
+            dist[b] = min(dist[b], dist[a] + w)
+    if any(dist[a] + w < dist[b] for a, b, w in edges):
+        return "negative cycle"
+    return dist
+
+print(bellman_ford("ABC", [("A", "B", 4), ("A", "C", 5), ("C", "B", -3)], "A"))
+print(bellman_ford("AB", [("A", "B", 1), ("B", "A", -2)], "A"))
+[[/run]]
+
+If you take currencies as nodes and logarithms of exchange rates as lengths, a negative cycle is a way to earn money by changing it in a circle.
+[[/deep]]
+
+## Exercises
+[[try Core | The easiest hike]]
+Each square of a map is a height. You go up, down, left and right. The effort of a way is the **largest** difference in height in a single step. Write `effort(heights)`, the smallest possible effort from the top left to the bottom right. Dijkstra works if you replace "sum" by "maximum".
+[[start]]
+import heapq
+
+def effort(heights):
+    return 0
+[[tests]]
+effort([[1, 2, 2], [3, 8, 2], [5, 3, 5]]) == 2
+effort([[1, 2, 3], [3, 8, 4], [5, 3, 5]]) == 1
+effort([[7]]) == 0
+[[sol]]
+import heapq
+
+def effort(heights):
+    R, C = len(heights), len(heights[0])
+    best, heap = {(0, 0): 0}, [(0, 0, 0)]
+    while heap:
+        e, r, c = heapq.heappop(heap)
+        if (r, c) == (R - 1, C - 1):
+            return e
+        for y, x in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= y < R and 0 <= x < C:
+                new = max(e, abs(heights[y][x] - heights[r][c]))
+                if new < best.get((y, x), float("inf")):
+                    best[y, x] = new
+                    heapq.heappush(heap, (new, y, x))
+[[/try]]
+
+[[sum: Take the nearest open node, settle it, and improve its neighbours | A heap makes it O(m log n) | It needs lengths that aren't negative | Stop when the goal comes off the heap]]
+=== a-star | A* | Search with a sense of direction | 35+5 | search
+Dijkstra spreads out evenly in all directions, like water. From Ljubljana to Vienna, it also looks carefully at Trieste. **A\*** (say "A star") knows roughly where the goal is, and searches there first.
+
+[[goals: Add an estimate to Dijkstra | Say which estimates are allowed | Measure what it saves]]
+
+## Way so far plus estimate
+Dijkstra orders by g, the way so far. A\* orders by **f = g + h**, where h estimates the rest. On a map, h is the straight-line distance. On a grid without diagonals, it's the number of rows plus the number of columns to the goal, the *Manhattan distance*.
+
+[[run Count the squares visited]]
+import heapq
+
+city = ["....................",
+        "....................",
+        "..........#.........",
+        "S.........#........G",
+        "..........#.........",
+        "....................",
+        "...................."]
+
+def search(city, h):
+    spots = {ch: (r, c) for r, row in enumerate(city) for c, ch in enumerate(row) if ch in "SG"}
+    start, goal = spots["S"], spots["G"]
+    g, heap, looked_at = {start: 0}, [(h(start, goal), start)], 0
+    while heap:
+        _, (r, c) = heapq.heappop(heap)
+        looked_at += 1
+        if (r, c) == goal:
+            return g[goal], looked_at
+        for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != "#":
+                if g[r, c] + 1 < g.get(n, float("inf")):
+                    g[n] = g[r, c] + 1
+                    heapq.heappush(heap, (g[n] + h(n, goal), n))
+
+print("Dijkstra:", search(city, lambda a, b: 0))
+print("A*:      ", search(city, lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])))
+[[/run]]
+
+Both find the same shortest length, but A\* looks at far fewer squares. With h = 0, A\* *is* Dijkstra.
+
+## The estimate must not exaggerate
+As long as h is **never larger** than the true rest, A\* finds a shortest way. The straight line is such an estimate, since no road is shorter. If h exaggerates, A\* gets faster, but the way may be a detour.
+
+[[check: Travel times on roads with at most 130 km/h. Which estimate for the rest is allowed? || Distance divided by the average speed | *Straight-line distance divided by 130 km/h | Always 1 hour || You can't be faster than that, so it never exaggerates.]]
+
+[[predict]]
+g, goal, here = 4, (5, 7), (3, 2)
+print(g + abs(goal[0] - here[0]) + abs(goal[1] - here[1]))
+[[opts]]
+7 | *11 | 14 || 4 steps so far, and at least 2 + 5 more.
+[[/predict]]
+
+[[myth: A* is always faster than Dijkstra. || If the goal lies behind a large obstacle, the estimate leads the search astray, and it has to look at almost everything. And if you need the distances to *all* places, Dijkstra is the right one.]]
+
+[[deep How navigation systems do it]]
+Europe's road network has tens of millions of nodes. Even A\* would take seconds. So the map is prepared for hours in advance: unimportant crossings are bridged by *shortcuts* (contraction hierarchies). After that, a question takes less than a millisecond. The principle is known to you: prepare once if there will be many questions.
+[[/deep]]
+
+## Exercises
+[[try Core | Diagonal moves]]
+On a chessboard, a king moves one square in any direction, diagonals included. Write `h_king(a, b)`, the best estimate for the number of moves that never exaggerates.
+[[start]]
+def h_king(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+[[tests]]
+h_king((0, 0), (3, 3)) == 3
+h_king((0, 0), (2, 5)) == 5
+h_king((4, 4), (4, 4)) == 0
+[[sol]]
+def h_king(a, b):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+---
+A diagonal move shortens both distances at once. So the larger of the two decides. The Manhattan distance would exaggerate here.
+[[/try]]
+
+[[ex Core]]Someone multiplies the estimate by 1.5 "to make it faster". What changes?[[sol]]The search runs more directly towards the goal and looks at fewer nodes. But the way found may be up to 1.5 times as long as the shortest one. In games this is often accepted. It's called weighted A*.[[/ex]]
+
+[[sum: A* orders by way so far plus estimate | The estimate must never exaggerate | h = 0 gives Dijkstra | It pays off for a single goal]]
+=== topological-order | The right order | Tasks that depend on each other | 30+5 | list
+First socks, then shoes. First the foundation, then the walls. First Programming Basics, then Algorithms. Given lots of such rules, find an order that keeps them all.
+
+[[goals: Sort tasks topologically | Detect contradictions | Calculate the earliest finish]]
+
+## Take away what's free
+Count for each task how many others must be finished before it. Those with 0 are free. Do one, and reduce the counter of everything that was waiting for it. This is Kahn's algorithm, and it's O(n + m):
+
+[[run Get dressed]]
+from collections import deque
+
+before = {"socks": [], "trousers": [], "shoes": ["socks", "trousers"], "shirt": [], "jacket": ["shirt"], "go out": ["shoes", "jacket"]}
+
+def order(before):
+    waiting = {t: len(b) for t, b in before.items()}
+    after = {t: [] for t in before}
+    for t, b in before.items():
+        for x in b:
+            after[x].append(t)
+    free, out = deque(t for t, n in waiting.items() if n == 0), []
+    while free:
+        t = free.popleft()
+        out.append(t)
+        for x in after[t]:
+            waiting[x] -= 1
+            if waiting[x] == 0:
+                free.append(x)
+    return out if len(out) == len(before) else None      # None: there's a circle
+
+print(order(before))
+print(order({"chicken": ["egg"], "egg": ["chicken"]}))
+[[/run]]
+
+If tasks are left over, they wait for each other in a circle, and no order exists. Spreadsheets do this to work out their cells, and report "circular reference" if it fails.
+
+[[check: How many correct orders can there be? || Exactly one | *None, one, or very many | At most two || Socks and shirt are independent, so either may come first.]]
+
+## When will it be finished?
+Each task takes a while, and independent ones run at the same time. A task starts when its *last* predecessor is finished. In topological order, all predecessors are already calculated:
+
+[[try Core | The earliest finish]]
+Write `finish(before, time)`, the moment at which everything is finished.
+[[start]]
+def finish(before, time):
+    return sum(time.values())
+
+plan = {"walls": ["ground"], "ground": [], "roof": ["walls"], "garden": ["ground"], "move in": ["roof", "garden"]}
+days = {"walls": 30, "ground": 10, "roof": 12, "garden": 20, "move in": 1}
+[[tests]]
+finish(plan, days) == 53
+finish({"a": [], "b": []}, {"a": 3, "b": 5}) == 5
+[[sol]]
+from functools import cache
+
+def finish(before, time):
+    @cache
+    def done(task):
+        return time[task] + max((done(b) for b in before[task]), default=0)
+    return max(done(t) for t in before)
+
+plan = {"walls": ["ground"], "ground": [], "roof": ["walls"], "garden": ["ground"], "move in": ["roof", "garden"]}
+days = {"walls": 30, "ground": 10, "roof": 12, "garden": 20, "move in": 1}
+---
+The recursion with a cache automatically follows a topological order: it goes to the predecessors first. This is dynamic programming on a graph.
+[[/try]]
+
+The chain ground, walls, roof, move in determines the time. It's the **critical path**. Hurrying with the garden gains nothing.
+
+[[myth: Topological sorting works on every graph. || Only on directed graphs without cycles. They're called DAGs, *directed acyclic graphs*.]]
+
+[[deep With depth-first search]]
+It also works the other way round: in DFS, a node is *finished* when everything after it is finished. So write down each node when it's finished, and turn the list round.
+
+[[run]]
+def order(after):
+    seen, out = set(), []
+    def visit(x):
+        seen.add(x)
+        for n in after[x]:
+            if n not in seen:
+                visit(n)
+        out.append(x)
+    for x in after:
+        if x not in seen:
+            visit(x)
+    return out[::-1]
+
+print(order({"socks": ["shoes"], "shoes": ["go"], "shirt": ["go"], "go": []}))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | How many terms?]]
+Courses have requirements, and you can take any number at once. Write `terms(before)`, the smallest number of terms, or −1 if it's impossible.
+[[start]]
+def terms(before):
+    return len(before)
+[[tests]]
+terms({"a": [], "b": ["a"], "c": ["a"], "d": ["b", "c"]}) == 3
+terms({"a": [], "b": []}) == 1
+terms({"a": ["b"], "b": ["a"]}) == -1
+terms({}) == 0
+[[sol]]
+def terms(before):
+    done, count = set(), 0
+    while len(done) < len(before):
+        now = {t for t in before if t not in done and done.issuperset(before[t])}
+        if not now:
+            return -1
+        done |= now
+        count += 1
+    return count
+[[/try]]
+
+[[sum: Again and again, take a task that waits for nothing | If something is left over, there's a circle | In topological order you can calculate along the graph | The longest chain determines the total time]]
+=== spanning-trees | The cheapest network | Minimum spanning trees | 30+5 | tree | opt
+Seven villages are to get fast internet. You know the cost of a cable between each pair of neighbours. Everyone must be connected, possibly through others, and it should cost as little as possible.
+
+[[goals: Say what a minimum spanning tree is | Build it with Kruskal's greedy algorithm]]
+
+## No circles
+The cheapest network has no circles, because in a circle you could leave out the most expensive cable. Connected and without circles: that's a tree, the **minimum spanning tree**.
+
+Kruskal's idea couldn't be greedier: sort all edges by cost, and take each one that doesn't close a circle.
+
+[[widget spanning | From cheap to expensive]]
+
+Whether an edge closes a circle is answered by union-find from Data Structures: are both ends in the same group already?
+
+[[try Core | Kruskal]]
+Write `cheapest_network(nodes, edges)`. The edges are tuples (cost, a, b). Return the total cost and the chosen edges, or None if not everything can be connected.
+[[start]]
+def cheapest_network(nodes, edges):
+    return 0, []
+
+edges = [(4, "A", "B"), (2, "A", "C"), (1, "B", "C"), (5, "B", "D"), (8, "C", "D"), (3, "D", "E"), (11, "B", "E")]
+[[tests]]
+cheapest_network("ABCDE", edges) == (11, [(1, "B", "C"), (2, "A", "C"), (3, "D", "E"), (5, "B", "D")])
+cheapest_network("ABX", [(1, "A", "B")]) == None
+[[sol]]
+def cheapest_network(nodes, edges):
+    parent = {n: n for n in nodes}
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    total, chosen = 0, []
+    for cost, a, b in sorted(edges):
+        x, y = find(a), find(b)
+        if x != y:
+            parent[x] = y
+            total += cost
+            chosen.append((cost, a, b))
+    return (total, chosen) if len(chosen) == len(nodes) - 1 else None
+
+edges = [(4, "A", "B"), (2, "A", "C"), (1, "B", "C"), (5, "B", "D"), (8, "C", "D"), (3, "D", "E"), (11, "B", "E")]
+[[/try]]
+
+[[check: Why may you take the cheapest edge between two groups without worrying? || It's a guess | *The groups have to be connected by some edge, and any other one costs at least as much | Because of the sorting || An exchange argument: swap the other connection for this one, and the total doesn't get larger.]]
+
+[[myth: In the cheapest network, the way between two villages is the shortest one. || No. The tree minimises the total of all cables. The way from A to B through it can be a long detour. Shortest paths are another question, for Dijkstra.]]
+
+[[deep Prim's algorithm]]
+Prim starts at one node and always takes the cheapest edge that leads out of the tree. With a heap, the code looks almost like Dijkstra, only that the heap contains the length of the *single edge* and not the way from the start.
+[[/deep]]
+
+## Exercises
+[[try Core | Groups of similar things]]
+Kruskal stopped early finds groups (clusters). Write `clusters(points, k)`: the points are numbers on a line. Connect the nearest ones until k groups are left, and return the groups as sorted lists. On a line, this means: cut at the k − 1 largest gaps.
+[[start]]
+def clusters(points, k):
+    return [sorted(points)]
+[[tests]]
+clusters([1, 2, 10, 11, 12, 30], 3) == [[1, 2], [10, 11, 12], [30]]
+clusters([5, 1], 1) == [[1, 5]]
+[[sol]]
+def clusters(points, k):
+    p = sorted(points)
+    gaps = sorted(range(1, len(p)), key=lambda i: p[i] - p[i - 1], reverse=True)
+    cuts = [0] + sorted(gaps[:k - 1]) + [len(p)]
+    return [p[a:b] for a, b in zip(cuts, cuts[1:])]
+[[/try]]
+
+[[sum: The cheapest network is a tree | Kruskal: take edges from cheap to expensive, unless they close a circle | Union-find recognises circles | It doesn't give shortest paths]]
+=== checkpoint-6 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Routes, orders and networks. Can you tell which method belongs to which question?
+
+[[quiz]]
+Which node does Dijkstra take next? || The oldest | *The open one with the smallest distance | The newest | Any || Its distance is then final.
+What breaks Dijkstra? || Cycles | Many nodes | *Edges with negative length | Directed edges || The argument for "final" no longer holds.
+What does A* add? || A stack | *An estimate of the remaining way | Negative edges | More memory || f = g + h.
+When does A* surely find a shortest way? || Always | *If the estimate never exaggerates | If h is 0 | If there are no obstacles || h = 0 is the special case Dijkstra.
+What does a topological order need? || A tree | *A directed graph without cycles | Weights | An undirected graph || With a cycle, no order is possible.
+What determines the length of a project with parallel tasks? || The sum of all times | *The longest chain of dependent tasks | The number of tasks | The shortest task || The critical path.
+All roads have the same length. What's the simplest method for the shortest way? || Dijkstra | *Breadth-first search | A* | Sorting || It needs no heap.
++ Which edges does Kruskal leave out? || The expensive ones | *Those whose ends are already connected | The first ones | None || They'd only close a circle.
++ How many edges does a spanning tree of 20 nodes have? || 20 | *19 | 190 | 40 || n − 1, as in every tree.
+[[/quiz]]

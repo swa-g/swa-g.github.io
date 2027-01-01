@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shortest paths, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Dijkstra&#x27;s algorithm.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/dijkstra.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=10">
+</head>
+<body data-course="algorithms" data-stop="dijkstra">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class="now "></i><i data-stop="a-star" class=""></i><i data-stop="topological-order" class=""></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/checkpoint-5.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/a-star.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Shortest paths</h1>
+<p class="lead">Breadth-first search finds the way with the fewest edges. Real roads have lengths. Edsger Dijkstra found the solution in 1956, in about twenty minutes, in a café in Amsterdam. Your navigation system still uses a descendant of it.</p>
+<p><i>You need to know how a graph is stored and what breadth-first search does: Data Structures, Chapter 6.</i></p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Follow Dijkstra's algorithm step by step</li><li>Write it with a heap</li><li>Know when it fails</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-nearest-one-is-settled">The nearest one is settled</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-nearest-one-is-settled">The nearest one is settled</h2>
+<p>Keep for every node the shortest distance found <b>so far</b>. Then repeat:</p>
+<ol class="steps"><li>Take the open node with the smallest distance. Its distance is now final.</li><li>For each neighbour: is the way through this node shorter than what's known? If so, improve it.</li></ol>
+<div class="widget" data-widget="dijkstra"><h3>Shortest ways from A</h3></div>
+<p><b>Why is the smallest one final?</b> Every other way to it would have to leave through another open node. But those are all at least as far away already, and no road has a negative length. So no detour can be shorter.</p>
+<div class="widget"><h3>With a heap</h3><div class="py" data-key="dijkstra-1"><script type="application/json">{"code": "import heapq\n\nroads = {\n    \"A\": {\"B\": 4, \"C\": 2}, \"B\": {\"A\": 4, \"C\": 1, \"D\": 5},\n    \"C\": {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10},\n    \"D\": {\"B\": 5, \"C\": 8, \"E\": 2}, \"E\": {\"C\": 10, \"D\": 2},\n}\n\ndef dijkstra(graph, start):\n    dist, heap = {start: 0}, [(0, start)]\n    while heap:\n        d, node = heapq.heappop(heap)\n        if d > dist[node]:\n            continue                       # an outdated entry\n        for n, length in graph[node].items():\n            new = d + length\n            if new < dist.get(n, float(\"inf\")):\n                dist[n] = new\n                heapq.heappush(heap, (new, n))\n    return dist\n\nprint(dijkstra(roads, \"A\"))"}</script><noscript><pre>import heapq
+
+roads = {
+    &quot;A&quot;: {&quot;B&quot;: 4, &quot;C&quot;: 2}, &quot;B&quot;: {&quot;A&quot;: 4, &quot;C&quot;: 1, &quot;D&quot;: 5},
+    &quot;C&quot;: {&quot;A&quot;: 2, &quot;B&quot;: 1, &quot;D&quot;: 8, &quot;E&quot;: 10},
+    &quot;D&quot;: {&quot;B&quot;: 5, &quot;C&quot;: 8, &quot;E&quot;: 2}, &quot;E&quot;: {&quot;C&quot;: 10, &quot;D&quot;: 2},
+}
+
+def dijkstra(graph, start):
+    dist, heap = {start: 0}, [(0, start)]
+    while heap:
+        d, node = heapq.heappop(heap)
+        if d &gt; dist[node]:
+            continue                       # an outdated entry
+        for n, length in graph[node].items():
+            new = d + length
+            if new &lt; dist.get(n, float(&quot;inf&quot;)):
+                dist[n] = new
+                heapq.heappush(heap, (new, n))
+    return dist
+
+print(dijkstra(roads, &quot;A&quot;))</pre></noscript></div></div>
+<p>We don't search for entries in the heap to change them. We simply push the better one and skip the old one later. The cost is O(m log n), with m edges.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What's the difference from breadth-first search?</p><div class="opts"><button type="button">The set of seen nodes</button><button type="button">The queue is replaced by a heap ordered by distance</button><button type="button">It uses recursion</button></div><p class="why" aria-live="polite" hidden>With all lengths equal to 1, Dijkstra does the same as BFS.</p></div>
+<div class="ex"><small class="lvl">Core</small><h3>The way itself</h3><p>Write <code>route(graph, start, goal)</code>. Return the distance and the list of nodes, or None if there's no way.</p><div class="py" data-key="dijkstra-2"><script type="application/json">{"code": "import heapq\n\ndef route(graph, start, goal):\n    return None\n\nroads = {\n    \"A\": {\"B\": 4, \"C\": 2}, \"B\": {\"A\": 4, \"C\": 1, \"D\": 5},\n    \"C\": {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10},\n    \"D\": {\"B\": 5, \"C\": 8, \"E\": 2}, \"E\": {\"C\": 10, \"D\": 2}, \"X\": {},\n}", "tests": "route(roads, \"A\", \"E\") == (10, [\"A\", \"C\", \"B\", \"D\", \"E\"])\nroute(roads, \"A\", \"A\") == (0, [\"A\"])\nroute(roads, \"A\", \"X\") == None"}</script><noscript><pre>import heapq
+
+def route(graph, start, goal):
+    return None
+
+roads = {
+    &quot;A&quot;: {&quot;B&quot;: 4, &quot;C&quot;: 2}, &quot;B&quot;: {&quot;A&quot;: 4, &quot;C&quot;: 1, &quot;D&quot;: 5},
+    &quot;C&quot;: {&quot;A&quot;: 2, &quot;B&quot;: 1, &quot;D&quot;: 8, &quot;E&quot;: 10},
+    &quot;D&quot;: {&quot;B&quot;: 5, &quot;C&quot;: 8, &quot;E&quot;: 2}, &quot;E&quot;: {&quot;C&quot;: 10, &quot;D&quot;: 2}, &quot;X&quot;: {},
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import heapq
+
+def route(graph, start, goal):
+    dist, came_from, heap = {start: 0}, {start: None}, [(0, start)]
+    while heap:
+        d, node = heapq.heappop(heap)
+        if node == goal:
+            way = []
+            while node is not None:
+                way.append(node)
+                node = came_from[node]
+            return d, way[::-1]
+        if d &gt; dist[node]:
+            continue
+        for n, length in graph[node].items():
+            if d + length &lt; dist.get(n, float("inf")):
+                dist[n], came_from[n] = d + length, node
+                heapq.heappush(heap, (d + length, n))
+    return None
+
+roads = {
+    "A": {"B": 4, "C": 2}, "B": {"A": 4, "C": 1, "D": 5},
+    "C": {"A": 2, "B": 1, "D": 8, "E": 10},
+    "D": {"B": 5, "C": 8, "E": 2}, "E": {"C": 10, "D": 2}, "X": {},
+}</pre><p>You may stop only when the goal <i>comes off</i> the heap, not when it's pushed. When it's pushed, its distance may still improve.</p></div></details></div>
+<div class="myth"><p><b>Common mistake:</b> “Dijkstra also works with negative lengths.”</p><p>Then the argument breaks down: a detour over an expensive road with a refund could be cheaper, although the node is already settled. For that there's Bellman-Ford.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Bellman-Ford: negative edges allowed</span></summary><div><p>Go over all edges n − 1 times and improve where possible. Since a shortest way has at most n − 1 edges, everything is right after that. If something still improves in round n, there's a cycle in which the total is negative, and then there's no shortest way at all. The cost is O(n · m).</p>
+<div class="widget"><div class="py" data-key="dijkstra-3"><script type="application/json">{"code": "def bellman_ford(nodes, edges, start):\n    dist = {n: float(\"inf\") for n in nodes}\n    dist[start] = 0\n    for _ in range(len(nodes) - 1):\n        for a, b, w in edges:\n            dist[b] = min(dist[b], dist[a] + w)\n    if any(dist[a] + w < dist[b] for a, b, w in edges):\n        return \"negative cycle\"\n    return dist\n\nprint(bellman_ford(\"ABC\", [(\"A\", \"B\", 4), (\"A\", \"C\", 5), (\"C\", \"B\", -3)], \"A\"))\nprint(bellman_ford(\"AB\", [(\"A\", \"B\", 1), (\"B\", \"A\", -2)], \"A\"))"}</script><noscript><pre>def bellman_ford(nodes, edges, start):
+    dist = {n: float(&quot;inf&quot;) for n in nodes}
+    dist[start] = 0
+    for _ in range(len(nodes) - 1):
+        for a, b, w in edges:
+            dist[b] = min(dist[b], dist[a] + w)
+    if any(dist[a] + w &lt; dist[b] for a, b, w in edges):
+        return &quot;negative cycle&quot;
+    return dist
+
+print(bellman_ford(&quot;ABC&quot;, [(&quot;A&quot;, &quot;B&quot;, 4), (&quot;A&quot;, &quot;C&quot;, 5), (&quot;C&quot;, &quot;B&quot;, -3)], &quot;A&quot;))
+print(bellman_ford(&quot;AB&quot;, [(&quot;A&quot;, &quot;B&quot;, 1), (&quot;B&quot;, &quot;A&quot;, -2)], &quot;A&quot;))</pre></noscript></div></div>
+<p>If you take currencies as nodes and logarithms of exchange rates as lengths, a negative cycle is a way to earn money by changing it in a circle.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>The easiest hike</h3><p>Each square of a map is a height. You go up, down, left and right. The effort of a way is the <b>largest</b> difference in height in a single step. Write <code>effort(heights)</code>, the smallest possible effort from the top left to the bottom right. Dijkstra works if you replace "sum" by "maximum".</p><div class="py" data-key="dijkstra-4"><script type="application/json">{"code": "import heapq\n\ndef effort(heights):\n    return 0", "tests": "effort([[1, 2, 2], [3, 8, 2], [5, 3, 5]]) == 2\neffort([[1, 2, 3], [3, 8, 4], [5, 3, 5]]) == 1\neffort([[7]]) == 0"}</script><noscript><pre>import heapq
+
+def effort(heights):
+    return 0</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import heapq
+
+def effort(heights):
+    R, C = len(heights), len(heights[0])
+    best, heap = {(0, 0): 0}, [(0, 0, 0)]
+    while heap:
+        e, r, c = heapq.heappop(heap)
+        if (r, c) == (R - 1, C - 1):
+            return e
+        for y, x in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 &lt;= y &lt; R and 0 &lt;= x &lt; C:
+                new = max(e, abs(heights[y][x] - heights[r][c]))
+                if new &lt; best.get((y, x), float("inf")):
+                    best[y, x] = new
+                    heapq.heappush(heap, (new, y, x))</pre></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Take the nearest open node, settle it, and improve its neighbours</li><li>A heap makes it O(m log n)</li><li>It needs lengths that aren't negative</li><li>Stop when the goal comes off the heap</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/checkpoint-5.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/a-star.html"><span>A*</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=10"></script>
+  <script src="/assets/course-widgets.js?v=10"></script>
+  <script src="/assets/course-widgets-2.js?v=10"></script>
+  <script src="/assets/courses.js?v=10"></script>
+  <script src="/assets/course-python.js?v=10"></script>
+</body>
+</html>

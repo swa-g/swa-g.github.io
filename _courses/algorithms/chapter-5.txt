@@ -1,0 +1,435 @@
+# Dynamic programming
+=== dp-idea | The idea | Never solve anything twice | 45+10 | memory
+The name sounds difficult, and the idea is simple: **if the same small problem comes up again and again, solve it once and write the answer down.** With this, tasks that would take longer than the age of the universe become a matter of milliseconds.
+
+[[goals: Recognise overlapping smaller problems | Solve them from the top with a cache and from the bottom with a table | Follow the four steps]]
+
+## From hopeless to instant
+How many ways are there from the top left to the bottom right of a grid, if you may only go right or down?
+
+[[run With and without memory]]
+from functools import cache
+import time
+
+def slow(r, c):
+    return 1 if r == 0 or c == 0 else slow(r - 1, c) + slow(r, c - 1)
+
+@cache
+def ways(r, c):
+    return 1 if r == 0 or c == 0 else ways(r - 1, c) + ways(r, c - 1)
+
+t = time.perf_counter(); print(slow(10, 10), f"{time.perf_counter() - t:.3f} s")
+t = time.perf_counter(); print(ways(10, 10), f"{time.perf_counter() - t:.6f} s")
+print(ways(100, 100))
+[[/run]]
+
+The last step comes from above or from the left. So the number of ways is the sum of these two. `slow` calculates the same squares again and again. With `@cache`, there are only 101 · 101 different ones.
+
+## Two directions
+**From the top** (memoisation): write the recursion, and put `@cache` above it.
+
+**From the bottom** (table): fill in the small problems first, until the large one is reached.
+
+[[run The same as a table]]
+def ways(rows, cols):
+    table = [[1] * (cols + 1) for _ in range(rows + 1)]
+    for r in range(1, rows + 1):
+        for c in range(1, cols + 1):
+            table[r][c] = table[r - 1][c] + table[r][c - 1]
+    return table[rows][cols]
+
+print(ways(10, 10))
+[[/run]]
+
+From the top is easier to write. From the bottom is usually faster, has no recursion limit, and can often save memory, because only the last row is needed.
+
+## Four steps to every DP solution
+1. **State**: what describes a smaller problem? Here: the square (r, c).
+2. **Recurrence**: how does the answer follow from smaller ones? *Look at the last decision.*
+3. **Base cases**: what's known without calculating?
+4. **Order**: which ones come first? (Only for the table.)
+
+The cost is the number of states times the work for each state.
+
+[[check: 1,000 · 1,000 states, and for each one you look at 2 smaller ones. What does it cost? || 2 to the power of 1,000 | *About 2 million steps | 1,000 steps || States times work. That takes a fraction of a second up to a second in Python.]]
+
+## Example: the robber
+Houses stand in a row, each with its loot. Neighbouring houses share an alarm, so you can't rob both. What's the most you can get? The last decision: rob the last house or leave it?
+
+- Leave it: the best of the houses before.
+- Rob it: its loot, plus the best without its neighbour.
+
+[[try Core | The robber]]
+Write `loot(houses)`. State: the best result for the first i houses.
+[[start]]
+def loot(houses):
+    return max(sum(houses[::2]), sum(houses[1::2]))
+[[tests]]
+loot([2, 7, 9, 3, 1]) == 12
+loot([2, 1, 1, 2]) == 4
+loot([]) == 0
+loot([5]) == 5
+[[sol]]
+def loot(houses):
+    before, best = 0, 0            # best without the last house, best so far
+    for x in houses:
+        before, best = best, max(best, before + x)
+    return best
+---
+The start version always takes every second house and fails for [2, 1, 1, 2], where 2 + 2 is best. Only the last two values of the table are ever needed, so two variables are enough.
+[[/try]]
+
+[[myth: Dynamic programming is something with dynamic memory. || The name has nothing to do with that. Richard Bellman chose it in the 1950s, as he later told, because it sounded impressive and no one could object to it.]]
+
+[[deep Greedy or DP?]]
+Both need *optimal substructure*: the best solution contains best solutions of smaller problems. Greedy decides **before** it knows the solutions of the smaller problems. DP calculates all options first and then decides. So DP is right more often, and costs more. If you can prove a greedy choice, take greedy.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Stairs with holes]]
+You climb n steps, one or two at a time. Some steps are broken and can't be used. Write `climbs(n, broken)`, the number of ways to reach step n.
+[[start]]
+def climbs(n, broken):
+    return 1
+[[tests]]
+climbs(3, set()) == 3
+climbs(5, {3}) == 2
+climbs(4, {2, 3}) == 0
+climbs(60, set()) == 2504730781961
+[[sol]]
+def climbs(n, broken):
+    ways = [1] + [0] * n
+    for i in range(1, n + 1):
+        if i not in broken:
+            ways[i] = ways[i - 1] + (ways[i - 2] if i > 1 else 0)
+    return ways[n]
+[[/try]]
+
+[[try Core | The cheapest way]]
+Each square of a grid has a cost. Write `cheapest(grid)`, the lowest total cost from the top left to the bottom right, going only right and down.
+[[start]]
+def cheapest(grid):
+    return 0
+[[tests]]
+cheapest([[1, 3, 1], [1, 5, 1], [4, 2, 1]]) == 7
+cheapest([[5]]) == 5
+cheapest([[1, 2, 3]]) == 6
+[[sol]]
+def cheapest(grid):
+    row = [0] + [float("inf")] * (len(grid[0]) - 1)
+    for line in grid:
+        for c, cost in enumerate(line):
+            row[c] = cost + (min(row[c], row[c - 1]) if c else row[c])
+    return row[-1]
+---
+`row[c]` still holds the value of the row above, and `row[c - 1]` already the new one on the left. So one row is enough.
+[[/try]]
+
+[[sum: Solve each small problem only once | From the top with @cache, from the bottom with a table | State, recurrence, base cases, order | Look at the last decision | Cost: number of states times work per state]]
+=== knapsack | The knapsack | Choose with a limit | 40+10 | box
+You may take 10 kg with you. Every thing has a weight and a value, and nothing can be cut. Which choice is worth the most? This is the mother of countless problems: budgets, loading, memory, study plans.
+
+[[goals: Set up a table for a choice with a limit | Find out which things were chosen | Recognise the knapsack in disguise]]
+
+## Take it or leave it
+State: `best[i][w]`, the highest value with the first i things and a limit of w. The last decision concerns thing i:
+
+- **leave it**: `best[i − 1][w]`
+- **take it**, if it fits: `value + best[i − 1][w − weight]`
+
+[[run The whole table]]
+def knapsack(things, limit):                    # (name, weight, value)
+    best = [[0] * (limit + 1)]
+    for name, weight, value in things:
+        above = best[-1]
+        best.append([max(above[w], above[w - weight] + value if weight <= w else 0) for w in range(limit + 1)])
+
+    chosen, w = [], limit                       # walk back: where did the value change?
+    for i in range(len(things), 0, -1):
+        if best[i][w] != best[i - 1][w]:
+            chosen.append(things[i - 1][0])
+            w -= things[i - 1][1]
+    return best[-1][limit], chosen
+
+things = [("tent", 5, 10), ("stove", 4, 40), ("camera", 6, 30), ("book", 3, 50)]
+print(knapsack(things, 10))
+[[/run]]
+
+The table gives only the value. To get the **choice**, walk backwards and check at each thing whether the value has changed. This trick works for every DP table.
+
+The cost is O(number of things · limit). Trying all subsets would be O(2ⁿ).
+
+[[check: Why is "highest value per kilogram first" wrong here? || It's right | *A gap may remain that can't be filled, because nothing can be cut | It's too slow || Only if things can be divided is greedy right.]]
+
+## In disguise
+- **Divide fairly**: split numbers into two groups with the same sum. That's a knapsack with the limit sum/2.
+- **Can this sum be reached?** The values are just True and False.
+- **Coins**: each thing may be taken as often as you like.
+
+[[try Core | Fewest coins]]
+Write `fewest(coins, amount)`, the smallest number of coins for the amount, or −1 if it's impossible. Each coin may be used any number of times. State: the amount.
+[[start]]
+def fewest(coins, amount):
+    count = 0
+    for c in sorted(coins, reverse=True):
+        count += amount // c
+        amount %= c
+    return count
+[[tests]]
+fewest([1, 3, 4], 6) == 2
+fewest([2], 3) == -1
+fewest([1, 2, 5], 11) == 3
+fewest([7], 0) == 0
+[[sol]]
+def fewest(coins, amount):
+    best = [0] + [float("inf")] * amount
+    for a in range(1, amount + 1):
+        for c in coins:
+            if c <= a:
+                best[a] = min(best[a], best[a - c] + 1)
+    return best[amount] if best[amount] < float("inf") else -1
+---
+The last decision: which coin was the last one? For each coin c, there's the smaller problem a − c.
+[[/try]]
+
+[[predict]]
+best = [0, 1, 2, 1]                 # fewest coins for 0 to 3, with the coins 1 and 3
+print(min(best[4 - c] + 1 for c in (1, 3)))
+[[opts]]
+1 | *2 | 3 || 4 − 1 = 3 needs 1 coin, and 4 − 3 = 1 needs 1 coin. Plus one makes 2.
+[[/predict]]
+
+[[deep Is that polynomial?]]
+O(n · limit) looks harmless. But the limit is a *number*, and a number with 100 digits is quickly written down. Measured by the length of the input, the cost is exponential. It's called *pseudo-polynomial*. In fact the knapsack problem belongs to the hard ones in Chapter 7. For reasonable limits, the table is wonderful all the same.
+[[/deep]]
+
+[[myth: DP always needs a table with two dimensions. || As many as the state has numbers. For coins one is enough; for a travelling salesman it's "which cities" and "where am I?".]]
+
+## Exercises
+[[try Core | A fair division]]
+Write `can_split(numbers)`: can the numbers be divided into two groups with the same sum? Keep the set of all sums that can be reached.
+[[start]]
+def can_split(numbers):
+    return sum(numbers) % 2 == 0
+[[tests]]
+can_split([1, 5, 11, 5]) == True
+can_split([1, 2, 3, 5]) == False
+can_split([2, 2, 1, 1]) == True
+can_split([2, 6]) == False
+[[sol]]
+def can_split(numbers):
+    half, odd = divmod(sum(numbers), 2)
+    if odd:
+        return False
+    reachable = {0}
+    for n in numbers:
+        reachable |= {r + n for r in reachable if r + n <= half}
+    return half in reachable
+[[/try]]
+
+[[try Core | In how many ways?]]
+Write `count_ways(coins, amount)`: in how many ways can you make the amount, if the order doesn't matter? 1 + 2 and 2 + 1 are the same way.
+[[start]]
+def count_ways(coins, amount):
+    return 1
+[[tests]]
+count_ways([1, 2, 5], 5) == 4
+count_ways([2], 3) == 0
+count_ways([5, 2, 1], 0) == 1
+count_ways([1, 2, 5, 10, 20, 50, 100, 200], 200) == 73682
+[[sol]]
+def count_ways(coins, amount):
+    ways = [1] + [0] * amount
+    for c in coins:
+        for a in range(c, amount + 1):
+            ways[a] += ways[a - c]
+    return ways[amount]
+---
+The order of the loops matters. With the coins outside, each way is built in one fixed order of coins and counted once. The other way round, you'd count all orders.
+[[/try]]
+
+[[sum: State: which things, and how much space is left | Take it or leave it, and keep the better one | Walk back through the table to find the choice | Coins, fair division and budgets are knapsacks in disguise]]
+=== comparing-texts | Comparing texts | Edit distance | 40+10 | letters
+How does a spelling checker know that you meant "house" when you typed "huose"? How does Git find out what has changed in a file? How similar are two genes? Behind all three is the same small table.
+
+[[goals: Calculate the edit distance | Find common subsequences | Read the changes off the table]]
+
+## How many changes?
+The **edit distance** (or Levenshtein distance) is the smallest number of changes that turn one text into another. Insert, delete and replace one letter each count 1.
+
+State: the distance between the first i letters of a and the first j letters of b. Look at the **last letters**:
+
+- They're equal: nothing to do, take over the distance without both.
+- They're different: 1 + the smallest of three options: replace (both away), delete (a's letter away), insert (b's letter away).
+
+[[widget editdistance | Watch the table fill up. Try your own words]]
+
+[[try Core | Edit distance]]
+Write `distance(a, b)`.
+[[start]]
+def distance(a, b):
+    return abs(len(a) - len(b)) + sum(x != y for x, y in zip(a, b))
+[[tests]]
+distance("house", "mouse") == 1
+distance("kitten", "sitting") == 3
+distance("abc", "bc") == 1
+distance("", "abc") == 3
+[[sol]]
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        new = [i]
+        for j, y in enumerate(b, start=1):
+            new.append(row[j - 1] if x == y else 1 + min(row[j - 1], row[j], new[j - 1]))
+        row = new
+    return row[-1]
+---
+The start version compares position by position. "abc" and "bc" then look completely different, although only one letter is missing.
+[[/try]]
+
+[[check: The texts have 1,000 and 2,000 letters. How many cells does the table have? || 3,000 | *About 2 million | 2 to the power of 1,000 || n · m. That's fine for words and paragraphs; for whole books you need tricks.]]
+
+## What do they have in common?
+The **longest common subsequence** (LCS) is the longest sequence of letters that occurs in both texts in the same order, not necessarily side by side. For "abcde" and "ace" it's "ace".
+
+[[run LCS, with the sequence itself]]
+def lcs(a, b):
+    t = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a)):
+        for j in range(len(b)):
+            t[i + 1][j + 1] = t[i][j] + 1 if a[i] == b[j] else max(t[i][j + 1], t[i + 1][j])
+    out, i, j = [], len(a), len(b)
+    while i and j:
+        if a[i - 1] == b[j - 1]:
+            out.append(a[i - 1])
+            i, j = i - 1, j - 1
+        elif t[i - 1][j] >= t[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return out[::-1]
+
+old = ["eggs", "milk", "bread", "tea"]
+new = ["milk", "butter", "bread", "jam"]
+same = lcs(old, new)
+print("same:   ", same)
+print("removed:", [x for x in old if x not in same])
+print("added:  ", [x for x in new if x not in same])
+[[/run]]
+
+With lines in place of letters, that's what `diff` and Git show you.
+
+[[deep The longest rising sequence]]
+Another classic: the longest subsequence of a list that always rises. State: the longest one that **ends at position i**. That's O(n²). With a clever idea and binary search it's O(n log n): for each length, remember the smallest possible last item.
+
+[[run]]
+from bisect import bisect_left
+def longest_rising(a):
+    ends = []                       # ends[k] = smallest last item of a rising sequence of length k + 1
+    for x in a:
+        k = bisect_left(ends, x)
+        if k == len(ends): ends.append(x)
+        else: ends[k] = x
+    return len(ends)
+
+print(longest_rising([10, 9, 2, 5, 3, 7, 101, 18]))
+[[/run]]
+[[/deep]]
+
+[[myth: A subsequence is the same as a part of the text. || A part (substring) is unbroken. A subsequence may have gaps, only the order must be right. "ace" is a subsequence of "abcde", but not a part of it.]]
+
+## Exercises
+[[try Warm-up | Did you mean ...?]]
+Write `suggest(word, known)`: the known word with the smallest edit distance. In case of a tie, the first in the list.
+[[start]]
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        new = [i]
+        for j, y in enumerate(b, start=1):
+            new.append(row[j - 1] if x == y else 1 + min(row[j - 1], row[j], new[j - 1]))
+        row = new
+    return row[-1]
+
+def suggest(word, known):
+    return known[0]
+[[tests]]
+suggest("huose", ["mouse", "house", "horse"]) == "house"
+suggest("pyton", ["cotton", "python"]) == "python"
+[[sol]]
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        new = [i]
+        for j, y in enumerate(b, start=1):
+            new.append(row[j - 1] if x == y else 1 + min(row[j - 1], row[j], new[j - 1]))
+        row = new
+    return row[-1]
+
+def suggest(word, known):
+    return min(known, key=lambda k: distance(word, k))
+---
+"huose" has distance 2 from "house": two letters are swapped. Some versions count swapping neighbours as a single change.
+[[/try]]
+
+[[try Core | Cut into words]]
+Write `can_cut(text, words)`: can the text be divided completely into words from the set? "catsanddog" can, with cats, and, dog. State: can the first i letters be divided?
+[[start]]
+def can_cut(text, words):
+    return text in words
+[[tests]]
+can_cut("catsanddog", {"cat", "cats", "and", "sand", "dog"}) == True
+can_cut("catsandog", {"cat", "cats", "and", "sand", "dog"}) == False
+can_cut("", {"a"}) == True
+can_cut("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab", {"a", "aa", "aaa"}) == False
+[[sol]]
+def can_cut(text, words):
+    good = [True] + [False] * len(text)
+    for end in range(1, len(text) + 1):
+        good[end] = any(good[start] and text[start:end] in words for start in range(end))
+    return good[-1]
+---
+The last test destroys every solution without memory: there are billions of ways to divide the a's.
+[[/try]]
+
+[[try Challenge | The longest palindrome inside]]
+Write `palindrome_length(text)`, the length of the longest subsequence that reads the same from both sides. "character" contains "carac", so 5.
+[[start]]
+def palindrome_length(text):
+    return 1
+[[tests]]
+palindrome_length("character") == 5
+palindrome_length("bbbab") == 4
+palindrome_length("") == 0
+palindrome_length("x") == 1
+[[sol]]
+def palindrome_length(text):
+    def lcs(a, b):
+        row = [0] * (len(b) + 1)
+        for x in a:
+            new = [0]
+            for j, y in enumerate(b, start=1):
+                new.append(row[j - 1] + 1 if x == y else max(row[j], new[j - 1]))
+            row = new
+        return row[-1]
+    return lcs(text, text[::-1])
+---
+The longest palindrome in a text is the longest common subsequence of the text and its mirror image. Leading a new problem back to a solved one is the finest trick of all.
+[[/try]]
+
+[[sum: State: the beginnings of both texts | The last letters decide | Edit distance counts changes, and LCS finds what's common | Walk back through the table to see what was done]]
+=== checkpoint-5 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Dynamic programming takes practice. These questions show whether the idea has arrived.
+
+[[quiz]]
+When is dynamic programming worthwhile? || Always | *If the same smaller problems occur again and again | If the data is sorted | Only for texts || Otherwise there's nothing to remember.
+What does @cache on a recursion give you? || A table from the bottom | *DP from the top | A greedy algorithm | More recursion || Memoisation.
+What's the first step? || Write loops | *Describe the state | Choose the table size | Find the base cases || What does a smaller problem look like?
+How do you find the recurrence? || By guessing | *By looking at the last decision | From the base cases | By sorting || For each option there's a smaller problem.
+What does a DP solution cost? || The number of states | *States times work per state | 2 to the n | The recursion depth || And that also tells you whether it will be fast enough.
+Knapsack: what does `best[i-1][w]` stand for? || Take thing i | *Leave thing i | The heaviest thing | The limit || The value without thing i.
+How do you find which things were chosen? || You guess | *Walk back through the table and see where the value changed | Sort by value | You can't || Each change means: this one was taken.
+What's the edit distance between "cat" and "cart"? || 0 | *1 | 2 | 3 || Insert an r.
++ Coins outside, amounts inside. What do you count? || All orders | *Each combination once | Only even ones | The fewest coins || The other way round, 1 + 2 and 2 + 1 are counted separately.
++ What distinguishes a subsequence from a part of a text? || Nothing | *It may have gaps | It's sorted | It's longer || Only the order must be right.
+[[/quiz]]

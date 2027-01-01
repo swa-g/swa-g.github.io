@@ -1,0 +1,296 @@
+# A short refresher
+=== cost-again | Cost and growth | The tools from Programming Basics | 25+5 | scale
+This course assumes that you can program in Python and have seen the basics of searching and sorting, for instance in Chapter 8 of Programming Basics. Data Structures helps, but isn't required for the start. This chapter refreshes what you need, quickly.
+
+[[goals: Read O(...) off a program | Estimate whether a method is fast enough | Recall invariants]]
+
+## Growth
+We count steps, leave out constant factors, and ask how the number grows with the amount of data n.
+
+[[widget growthrace | How the work grows]]
+
+A rule of thumb for planning: Python manages roughly 10 million simple steps per second. So you can often see from n alone which method will do:
+
+| n up to about | Acceptable cost
+| 10 | O(n!), try everything
+| 20 | O(2ⁿ)
+| 500 | O(n³)
+| 5,000 | O(n²)
+| 1,000,000 | O(n log n)
+| more | O(n) or O(log n)
+
+[[check: A task says n can be 100,000. What do you look for? || An O(n²) method | *An O(n log n) or O(n) method | It doesn't matter || 100,000² is 10 billion steps, about a quarter of an hour. n log n is under 2 million.]]
+
+[[predict]]
+n, steps = 16, 0
+while n > 1:
+    n = n // 2
+    steps += 1
+print(steps)
+[[opts]]
+16 | 8 | *4 || 16, 8, 4, 2, 1. Halving gives O(log n).
+[[/predict]]
+
+## Invariants: why a loop is right
+An **invariant** is a statement that's true before every round of a loop. If it's true at the start, each round keeps it true, and it gives the right answer at the end, then the loop is correct. That's a proof, and it needs no formulas:
+
+[[run The largest item]]
+def largest(items):
+    best = items[0]
+    for i in range(1, len(items)):
+        # invariant: best is the largest of items[0] to items[i - 1]
+        if items[i] > best:
+            best = items[i]
+    return best
+
+print(largest([4, 9, 2, 7]))
+[[/run]]
+
+[[deep Recurrences]]
+For recursive methods, the cost is described by an equation. Merge sort: two halves plus n steps for merging, so T(n) = 2 · T(n/2) + n. Draw it as a tree: each level costs n in all, and there are log₂ n levels. So n log n.
+
+| Recurrence | Result | Example
+| T(n) = T(n/2) + 1 | O(log n) | binary search
+| T(n) = 2T(n/2) + 1 | O(n) | walk through a tree
+| T(n) = 2T(n/2) + n | O(n log n) | merge sort
+| T(n) = T(n − 1) + n | O(n²) | selection sort
+| T(n) = 2T(n − 1) + 1 | O(2ⁿ) | all subsets
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Same letters]]
+Write `anagram(a, b)`: do the two texts consist of the same letters? Do it in O(n), so without sorting.
+[[start]]
+def anagram(a, b):
+    return sorted(a) == sorted(b)
+[[tests]]
+anagram("listen", "silent") == True
+anagram("aab", "abb") == False
+anagram("", "") == True
+avoid: sorted
+[[sol]]
+from collections import Counter
+
+def anagram(a, b):
+    return Counter(a) == Counter(b)
+[[/try]]
+
+[[ex Core]]What does this cost? `for i in range(n): j = 1; while j < n: j *= 2`[[sol]]The inner loop doubles j, so it runs log₂ n times, and the outer one n times: O(n log n).[[/ex]]
+
+[[sum: O describes growth without constant factors | From n you can see which cost is acceptable | An invariant shows why a loop is right]]
+=== search-and-sort-again | Searching and sorting | Binary search, merge sort, stability | 30+5 | sort
+Two families that everything else builds on. We'll go through them quickly, but with the traps.
+
+[[goals: Write binary search without mistakes | Explain merge sort | Use sorted with a key]]
+
+## Binary search
+In sorted data, one comparison halves what's left. The idea is simple, the edges are treacherous. This version has a clear invariant:
+
+[[run The first position with a[i] >= x]]
+def first_at_least(a, x):
+    low, high = 0, len(a)            # the answer lies between low and high, both included
+    while low < high:
+        middle = (low + high) // 2
+        if a[middle] < x:
+            low = middle + 1         # the middle is too small, so further right
+        else:
+            high = middle            # the middle might be the answer, so keep it
+    return low
+
+a = [2, 5, 5, 5, 9]
+print(first_at_least(a, 5), first_at_least(a, 6), first_at_least(a, 100))
+[[/run]]
+
+This form answers more than "is it there?". It gives the place where x belongs. Python has it under the name `bisect.bisect_left`.
+
+[[check: How do you count with it how often 5 occurs? || Search again and again | *bisect_right(a, 5) − bisect_left(a, 5) | You can't || Both borders in O(log n), even if there are a million fives.]]
+
+[[widget searching | Linear and binary search]]
+
+## Sorting
+[[widget sorting merge | Three methods compared]]
+
+| Method | Typical | Worst case | Good to know
+| insertion sort | O(n²) | O(n²) | quick if nearly sorted
+| merge sort | O(n log n) | O(n log n) | needs extra memory, stable
+| quicksort | O(n log n) | O(n²) | in the next chapter
+| `sorted` (Timsort) | O(n log n) | O(n log n) | O(n) if already sorted, stable
+
+**Stable** means that equal items keep their order. That's useful: sort by name first and then by class, and within each class the names stay in order.
+
+[[predict]]
+data = [("b", 2), ("a", 1), ("c", 2), ("d", 1)]
+print("".join(x[0] for x in sorted(data, key=lambda x: x[1])))
+[[opts]]
+abcd | *adbc | dabc || The 1s first, in their old order a, d. Then the 2s, b and c.
+[[/predict]]
+
+[[deep Faster than n log n]]
+Methods that only *compare* can't beat n log n. But if you know more about the data, you can. With small whole numbers, count how often each one occurs (**counting sort**): O(n + largest value).
+
+[[run]]
+def counting_sort(a, top):
+    count = [0] * (top + 1)
+    for x in a:
+        count[x] += 1
+    return [x for x, n in enumerate(count) for _ in range(n)]
+
+print(counting_sort([3, 1, 3, 0, 2, 1], 3))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | How many in between?]]
+Write `count_between(a, low, high)`: how many items of the sorted list lie from low to high, both included? In O(log n).
+[[start]]
+from bisect import bisect_left, bisect_right
+
+def count_between(a, low, high):
+    return sum(low <= x <= high for x in a)
+[[tests]]
+count_between([1, 3, 3, 5, 8], 3, 5) == 3
+count_between([1, 2], 5, 9) == 0
+count_between(range(10**9), 10, 19) == 10
+[[sol]]
+from bisect import bisect_left, bisect_right
+
+def count_between(a, low, high):
+    return bisect_right(a, high) - bisect_left(a, low)
+---
+The last test has a billion items. `range` knows its items without storing them, and 60 comparisons are enough.
+[[/try]]
+
+[[try Core | Sorted and turned]]
+A sorted list was cut somewhere and the parts swapped: `[6, 8, 1, 3, 4]`. Write `smallest(a)` in O(log n). All values are different.
+[[start]]
+def smallest(a):
+    return min(a)
+[[tests]]
+smallest([6, 8, 1, 3, 4]) == 1
+smallest([1, 2, 3]) == 1
+smallest([2, 1]) == 1
+smallest([5]) == 5
+avoid: min
+[[sol]]
+def smallest(a):
+    low, high = 0, len(a) - 1
+    while low < high:
+        middle = (low + high) // 2
+        if a[middle] > a[high]:
+            low = middle + 1       # the cut lies to the right of the middle
+        else:
+            high = middle
+    return a[low]
+---
+Compare with the *right* end. A comparison with the left end goes wrong if the list isn't turned at all.
+[[/try]]
+
+[[sum: Binary search finds the border between "too small" and "large enough" | Merge sort is always O(n log n) and stable | sorted with a key does most of what you'll need | With extra knowledge, sorting can be faster]]
+=== recursion-again | Recursion | Trust the smaller problem | 30+5 | cycle
+Half of this course is recursive. So let's make sure that it feels natural.
+
+[[goals: Build a recursion from base case and smaller problem | See when it does the same work twice]]
+
+## The recipe
+1. **Base case**: the smallest problem, answered directly.
+2. **Smaller problem**: call yourself with something smaller, and *trust* the result.
+3. **Combine** it into the answer.
+
+Don't try to follow every call in your head. Check the three points, and the rest follows, as with falling dominoes.
+
+[[run All subsets]]
+def subsets(items):
+    if not items:                       # base case: one subset, the empty one
+        return [[]]
+    first, rest = items[0], items[1:]
+    without = subsets(rest)             # trust: all subsets of the rest
+    return without + [[first] + s for s in without]
+
+result = subsets(["a", "b", "c"])
+print(len(result), result)
+[[/run]]
+
+Every item is either in or out. So n items have 2ⁿ subsets.
+
+[[predict]]
+def f(n):
+    return 0 if n == 0 else n % 10 + f(n // 10)
+print(f(4082))
+[[opts]]
+4082 | 2804 | *14 || The last digit plus the same for the rest: 2 + 8 + 0 + 4.
+[[/predict]]
+
+## When recursion becomes slow
+[[widget fibtree | All the calls for fib(n)]]
+
+`fib(5)` calculates `fib(2)` three times. For `fib(40)` that's more than 300 million calls. As soon as the same problem appears several times, store the results, for example with `@cache`. Chapter 5 makes a whole method of this.
+
+[[check: How can you tell that a recursion does double work? || It has two calls | *Different ways lead to the same smaller problem | It's deeper than 10 || Merge sort also has two calls, but on different halves. There, nothing is repeated.]]
+
+[[deep The towers of Hanoi]]
+Move n discs from A to C, one at a time, never a larger one onto a smaller one. It sounds hard, and with trust it takes three lines: move n − 1 discs out of the way, move the largest one, move the n − 1 on top.
+
+[[run]]
+def hanoi(n, a="A", b="B", c="C"):
+    if n == 0:
+        return []
+    return hanoi(n - 1, a, c, b) + [a + c] + hanoi(n - 1, b, a, c)
+
+print(hanoi(3))
+print(len(hanoi(10)), "moves for 10 discs")
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Fast powers]]
+Write `power(x, n)` with O(log n) multiplications: for an even n, xⁿ is the square of xⁿᐟ².
+[[start]]
+def power(x, n):
+    return 1 if n == 0 else x * power(x, n - 1)
+[[tests]]
+power(2, 10) == 1024
+power(3, 5) == 243
+power(1, 5000) == 1
+power(5, 0) == 1
+[[sol]]
+def power(x, n):
+    if n == 0:
+        return 1
+    half = power(x, n // 2)
+    return half * half * (x if n % 2 else 1)
+---
+The start version goes 5,000 levels deep and breaks Python's recursion limit. With halving, 13 levels are enough.
+[[/try]]
+
+[[try Core | All orders]]
+Write `orders(items)`, a list of all orders (permutations). Take each item as the first one in turn, followed by all orders of the rest.
+[[start]]
+def orders(items):
+    return [items]
+[[tests]]
+sorted(orders([1, 2, 3])) == [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
+orders([]) == [[]]
+len(orders(list("abcde"))) == 120
+[[sol]]
+def orders(items):
+    if not items:
+        return [[]]
+    return [[x] + rest
+            for i, x in enumerate(items)
+            for rest in orders(items[:i] + items[i + 1:])]
+[[/try]]
+
+[[sum: Base case, smaller problem, combine | Trust the result of the smaller call | If the same problem comes up again and again, store its result]]
+=== checkpoint-1 | Checkpoint | Are the basics in place? | 10 | flag
+If you get most of these right, you're ready.
+
+[[quiz]]
+Three loops one after the other, each over n items. What's the cost? || O(n³) | *O(n) | O(3ⁿ) | O(log n) || One after the other is added, and the factor 3 is left out.
+What must hold for binary search? || The list is short | *The list is sorted | All values are different | n is even || Otherwise you can't throw away a half.
+How many comparisons does binary search need for 1,000,000 items, about? || 1,000 | *20 | 500,000 | 6 || log₂ of a million.
+What does stable sorting mean? || It never fails | *Equal items keep their order | It needs no memory | It's always equally fast || That lets you sort by several things, one after the other.
+What's the cost of merge sort? || O(n) | *O(n log n) | O(n²) | O(2ⁿ) || log n levels with n steps each.
+How many subsets does a set with 10 items have? || 10 | 100 | *1,024 | 3.6 million || 2 to the power of 10: each item is in or out.
+What's an invariant? || A constant variable | *A statement that's true before every round of a loop | The last result | A type || It's the core of a proof that the loop is right.
+n is 2,000. Is an O(n²) method acceptable in Python? || Never | *Yes, 4 million steps take about half a second | Only with a cache | Only for sorted data || At roughly 10 million steps a second.
+[[/quiz]]

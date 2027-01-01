@@ -84,7 +84,7 @@
     } make();
   };
   W.dijkstra = function (w) {
-    var pic = el("div"), s = U.say(); add(w, pic, s); var P = U.player(w, function (f) { pic.innerHTML = paintG(f, true); s.textContent = f.t; }, 1300), d = { A: 0 }, done = [], from = {}, F = [{ d: { A: 0 }, done: [], t: "The number above each node is the shortest distance from A found so far. At the start, only A is known." }];
+    var pic = el("div"), s = U.say(); add(w, pic, s); var P = U.player(w, function (f) { pic.innerHTML = paintG(f, true); s.textContent = f.t; }, 1300), d = { A: 0 }, done = [], from = {}, F = [{ d: { A: 0 }, done: [], t: "The coloured number beside each node is the shortest distance from A found so far. At the start, only A is known." }];
     while (true) { var open = Object.keys(d).filter(function (n) { return done.indexOf(n) < 0; }); if (!open.length) break; var x = open.reduce(function (a, b) { return d[b] < d[a] ? b : a; }); done.push(x); var msg = []; near(x).forEach(function (n) { if (done.indexOf(n[0]) >= 0) return; var q = d[x] + n[1]; if (d[n[0]] == null || q < d[n[0]]) { msg.push(n[0] + (d[n[0]] == null ? " gets " : " improves from " + d[n[0]] + " to ") + d[x] + " + " + n[1] + " = " + q); d[n[0]] = q; from[n[0]] = x; } }); F.push({ d: copyO(d), done: done.slice(), cur: x, tree: done.filter(function (n) { return from[n]; }).map(function (n) { return from[n] + n; }), t: "The nearest open node is " + x + " with " + d[x] + ". Its distance is final. " + (msg.length ? msg.join(", ") + "." : "Nothing gets better.") }); }
     F.push({ d: copyO(d), done: done.slice(), tree: done.filter(function (n) { return from[n]; }).map(function (n) { return from[n] + n; }), t: "All distances are final. The green roads are the shortest ways from A." }); P.load(F);
   };

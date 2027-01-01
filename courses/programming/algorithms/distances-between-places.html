@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The table of distances, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Many searches, one table.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/distances-between-places.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=10">
+</head>
+<body data-course="algorithms" data-stop="distances-between-places">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-planner" class=""></i><i data-stop="distances-between-places" class="now "></i><i data-stop="choose-deliveries" class=""></i><i data-stop="whole-planner" class=""></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/plan-the-planner.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/choose-deliveries.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Project: a route planner</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>The table of distances</h1>
+<p class="lead">Part 1: how far is it from each place to each other one?</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Run BFS from several starts</li><li>Check the result with properties</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#check-with-properties">Check with properties</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="ex"><small class="lvl">Core</small><h3>Table of distances</h3><p>Write <code>table(city)</code>. It returns a dictionary of dictionaries: <code>t["S"]["A"]</code> is the shortest way in minutes. Places that can't be reached are missing. The letters themselves count as streets.</p><div class="py" data-key="distances-between-places-1"><script type="application/json">{"code": "from collections import deque\n\ndef table(city):\n    return {}\n\ncity = [\"S..#...A\",\n        \".#.#.##.\",\n        \".#...#..\",\n        \"...#...B\",\n        \".#.#.#..\",\n        \"C....#.D\"]\nt = table(city)", "tests": "t[\"S\"][\"S\"] == 0\nt[\"S\"][\"C\"] == 5\nt[\"S\"][\"A\"] == 11\nt[\"B\"][\"D\"] == 2\nall(t[a][b] == t[b][a] for a in t for b in t)\nsorted(t) == [\"A\", \"B\", \"C\", \"D\", \"S\"]\n\"Y\" not in table([\"X#Y\"])[\"X\"]"}</script><noscript><pre>from collections import deque
+
+def table(city):
+    return {}
+
+city = [&quot;S..#...A&quot;,
+        &quot;.#.#.##.&quot;,
+        &quot;.#...#..&quot;,
+        &quot;...#...B&quot;,
+        &quot;.#.#.#..&quot;,
+        &quot;C....#.D&quot;]
+t = table(city)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from collections import deque
+
+def table(city):
+    places = {(r, c): ch for r, row in enumerate(city) for c, ch in enumerate(row) if ch.isalpha()}
+    def search(start):
+        far, queue = {start: 0}, deque([start])
+        while queue:
+            r, c = queue.popleft()
+            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 &lt;= n[0] &lt; len(city) and 0 &lt;= n[1] &lt; len(city[0]) and city[n[0]][n[1]] != "#" and n not in far:
+                    far[n] = far[r, c] + 1
+                    queue.append(n)
+        return {ch: far[p] for p, ch in places.items() if p in far}
+    return {ch: search(p) for p, ch in places.items()}
+
+city = ["S..#...A",
+        ".#.#.##.",
+        ".#...#..",
+        "...#...B",
+        ".#.#.#..",
+        "C....#.D"]
+t = table(city)</pre></div></details></div>
+<h2 id="check-with-properties">Check with properties</h2>
+<p>You could count a few distances by hand. Better are rules that must hold for <i>every</i> map:</p>
+<ul><li>The way there is as long as the way back (if all streets are two-way).</li><li>It's never shorter than the Manhattan distance.</li><li><b>Triangle inequality</b>: the direct way from a to b is never longer than the way through c.</li></ul>
+<div class="ex"><small class="lvl">Core</small><h3>The triangle</h3><p>Write <code>consistent(t)</code>, which checks the triangle inequality for all three places. The table is complete here.</p><div class="py" data-key="distances-between-places-2"><script type="application/json">{"code": "def consistent(t):\n    return True", "tests": "consistent({\"a\": {\"a\": 0, \"b\": 2, \"c\": 3}, \"b\": {\"a\": 2, \"b\": 0, \"c\": 1}, \"c\": {\"a\": 3, \"b\": 1, \"c\": 0}}) == True\nconsistent({\"a\": {\"a\": 0, \"b\": 2, \"c\": 9}, \"b\": {\"a\": 2, \"b\": 0, \"c\": 1}, \"c\": {\"a\": 9, \"b\": 1, \"c\": 0}}) == False"}</script><noscript><pre>def consistent(t):
+    return True</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def consistent(t):
+    return all(t[a][b] &lt;= t[a][c] + t[c][b] for a in t for b in t for c in t)</pre><p>In the second table, a to c takes 9 directly but only 3 through b. So it can't be a table of shortest ways.</p></div></details></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> The city gets one-way streets. Which property is no longer true?</p><div class="opts"><button type="button">The triangle inequality</button><button type="button">Equal length there and back</button><button type="button">Both</button></div><p class="why" aria-live="polite" hidden>The triangle inequality also holds with directions.</p></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>One search per place gives a small table</li><li>Properties that always hold are the best tests</li><li>After that, the map is no longer needed</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/plan-the-planner.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Plan it</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/choose-deliveries.html"><span>Which deliveries?</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=10"></script>
+  <script src="/assets/course-widgets.js?v=10"></script>
+  <script src="/assets/courses.js?v=10"></script>
+  <script src="/assets/course-python.js?v=10"></script>
+</body>
+</html>

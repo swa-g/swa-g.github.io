@@ -1,0 +1,283 @@
+# Greedy algorithms
+=== greedy-choice | Take the best now | And when that's right | 40+10 | star
+You give back change of 2.80: first the 2-euro coin, then 50 cents, then 20, then 10. At every step you take the largest coin that fits, and you never take one back. That's a **greedy** algorithm: decide on what looks best now, and don't look back.
+
+[[goals: Describe the greedy pattern | Find a counterexample | Justify a greedy choice by exchange]]
+
+## Quick, simple, and often wrong
+With euro coins, greedy gives the smallest number of coins. With other coins it doesn't:
+
+[[run Same method, other coins]]
+def change(amount, coins):
+    used = []
+    for c in sorted(coins, reverse=True):
+        while amount >= c:
+            used.append(c)
+            amount -= c
+    return used
+
+print(change(280, [1, 2, 5, 10, 20, 50, 100, 200]))
+print(change(6, [1, 3, 4]), "but [3, 3] would be better")
+[[/run]]
+
+So with every greedy idea comes the duty: **prove it or refute it**. To refute it, a single small counterexample is enough. Look for one first; it takes two minutes.
+
+[[check: How do you find a counterexample most easily? || With large random data | *With tiny cases that you can solve completely by hand or by brute force | You can't || A few lines of brute force for small inputs, compared with the greedy answer, find it almost at once.]]
+
+## Example: as many as possible
+A hall, and many requests (start, end). You want to accept as many events as possible without overlaps. What's "best now"?
+
+- The one that starts first? It could last all day.
+- The shortest? It could block two others.
+- The one that **ends first**! It leaves the most time for the rest.
+
+[[run As many events as possible]]
+def choose(events):
+    chosen, free_at = [], 0
+    for start, end in sorted(events, key=lambda e: e[1]):
+        if start >= free_at:
+            chosen.append((start, end))
+            free_at = end
+    return chosen
+
+print(choose([(0, 9), (1, 3), (2, 5), (4, 7), (6, 8), (8, 10)]))
+[[/run]]
+
+## Why it's right: the exchange argument
+Take any best solution. Its first event ends at some time. Our event E is the one that ends first of all. So we can *exchange* the first event of that solution for E: nothing overlaps, since E ends no later, and the number stays the same. So there's a best solution that begins with E. For the rest, the same argument applies.
+
+This pattern works for many greedy algorithms: show that a best solution can be changed step by step into the greedy one without getting worse.
+
+[[myth: If greedy works for ten examples, it's right. || Examples can only refute. For [1, 3, 4], greedy is right for 1, 2, 3, 4, 5, 7 and 8 cents, and wrong for 6.]]
+
+[[deep The fractional knapsack]]
+A thief can take 10 kg, and may cut things: gold dust, silver dust, rice. Taking the highest value **per kilogram** first is best, by the exchange argument. If things can't be cut, the same greedy method is wrong. Then there's a gap in the bag, and a less valuable thing that fits may be better. This version needs dynamic programming, in the next chapter.
+
+[[run]]
+def fill(things, space):                 # (name, kg, value)
+    total = 0
+    for name, kg, value in sorted(things, key=lambda t: t[2] / t[1], reverse=True):
+        part = min(kg, space)
+        total += value * part / kg
+        space -= part
+        print(f"{part} kg {name}")
+    return total
+
+print(fill([("rice", 8, 16), ("gold", 2, 100), ("silver", 5, 60)], 10))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Cookies]]
+Each child has a hunger, and each cookie a size. A child is happy if its cookie is at least as large as its hunger. One cookie each. Write `happy(hunger, cookies)`, the largest possible number of happy children.
+[[start]]
+def happy(hunger, cookies):
+    return 0
+[[tests]]
+happy([1, 2, 3], [1, 1]) == 1
+happy([1, 2], [1, 2, 3]) == 2
+happy([10, 9, 8], [5, 6]) == 0
+happy([], [1]) == 0
+[[sol]]
+def happy(hunger, cookies):
+    hunger, count = sorted(hunger), 0
+    for size in sorted(cookies):
+        if count < len(hunger) and hunger[count] <= size:
+            count += 1
+    return count
+---
+The smallest cookie that satisfies anyone goes to the least hungry child. Anything else would waste a larger one.
+[[/try]]
+
+[[try Core | Find the counterexample]]
+For the coins 1, 5, 12 greedy isn't always best. Write `fewest(amount, coins)` by brute force (recursion with a cache) and `first_failure(coins)`, the smallest amount for which greedy uses more coins than necessary.
+[[start]]
+from functools import cache
+
+def greedy(amount, coins):
+    count = 0
+    for c in sorted(coins, reverse=True):
+        count += amount // c
+        amount %= c
+    return count
+
+def fewest(amount, coins):
+    return greedy(amount, coins)
+
+def first_failure(coins):
+    return 0
+[[tests]]
+fewest(15, (1, 5, 12)) == 3
+first_failure((1, 5, 12)) == 15
+first_failure((1, 3, 4)) == 6
+[[sol]]
+from functools import cache
+
+def greedy(amount, coins):
+    count = 0
+    for c in sorted(coins, reverse=True):
+        count += amount // c
+        amount %= c
+    return count
+
+@cache
+def fewest(amount, coins):
+    if amount == 0:
+        return 0
+    return 1 + min(fewest(amount - c, coins) for c in coins if c <= amount)
+
+def first_failure(coins):
+    amount = 1
+    while greedy(amount, coins) == fewest(amount, coins):
+        amount += 1
+    return amount
+---
+15 = 5 + 5 + 5, but greedy takes 12 + 1 + 1 + 1. Comparing a clever method with brute force on small cases is the best way to check your own ideas.
+[[/try]]
+
+[[try Core | Arrows and balloons]]
+Balloons cover ranges (from, to) on a line. An arrow at position x bursts all balloons with from ≤ x ≤ to. Write `arrows(balloons)`, the smallest number of arrows for all.
+[[start]]
+def arrows(balloons):
+    return len(balloons)
+[[tests]]
+arrows([(10, 16), (2, 8), (1, 6), (7, 12)]) == 2
+arrows([(1, 2), (3, 4)]) == 2
+arrows([(1, 2), (2, 3)]) == 1
+arrows([]) == 0
+[[sol]]
+def arrows(balloons):
+    count, last = 0, float("-inf")
+    for a, b in sorted(balloons, key=lambda x: x[1]):
+        if a > last:
+            count, last = count + 1, b
+    return count
+---
+Shoot as late as possible: exactly where the balloon that ends first ends. This is the choice of events once more, in other clothes.
+[[/try]]
+
+[[sum: Greedy takes the best now and never goes back | Look for a small counterexample first | The exchange argument shows that greedy is right | "The one that ends first" solves many scheduling problems]]
+=== huffman | Huffman codes | Compress by being greedy | 35+5 | disk
+In English texts, e is common and q is rare. Still, both take 8 bits. If common characters get short codes and rare ones long ones, the text shrinks. ZIP files, JPEG pictures and MP3 music all use this idea.
+
+[[goals: Explain codes that need no separators | Build a Huffman tree | Compress and restore a text]]
+
+## No code may begin another one
+If a = 0 and b = 01, what does 001 mean? You need a **prefix code**: no code is the beginning of another. Then you can read the bits one after the other without any separators. Such a code is a binary tree with the characters at the leaves. Left means 0, right means 1.
+
+## Build it from below
+Rare characters may lie deep, common ones should be near the top. Huffman's greedy idea from 1952: take the **two rarest** and join them under a new node with the sum of their counts. Repeat until only one is left.
+
+[[run The tree and the codes]]
+import heapq
+from collections import Counter
+
+def codes(text):
+    heap = [(n, i, c) for i, (c, n) in enumerate(Counter(text).items())]
+    heapq.heapify(heap)
+    number = len(heap)
+    while len(heap) > 1:
+        a, _, left = heapq.heappop(heap)
+        b, _, right = heapq.heappop(heap)
+        heapq.heappush(heap, (a + b, number, (left, right)))
+        number += 1
+    table = {}
+    def walk(node, code):
+        if isinstance(node, str):
+            table[node] = code or "0"
+        else:
+            walk(node[0], code + "0")
+            walk(node[1], code + "1")
+    walk(heap[0][2], "")
+    return table
+
+text = "abracadabra"
+table = codes(text)
+print(table)
+bits = "".join(table[c] for c in text)
+print(bits, len(bits), "bits instead of", 8 * len(text))
+[[/run]]
+
+The running number in the tuples only makes sure that Python never has to compare two trees.
+
+[[check: Why are the two rarest joined first? || They're at the front of the heap | *They end up deepest, so they get the longest codes, which costs least for them | By chance || In an exchange argument: if a rarer character were higher up than a more common one, swapping the two would save bits.]]
+
+[[try Core | Restore the text]]
+Write `decode(bits, table)`, which turns the bits back into the text.
+[[start]]
+def decode(bits, table):
+    return ""
+[[tests]]
+decode("0101100", {"a": "0", "b": "10", "c": "11"}) == "abcaa"
+decode("", {"a": "0"}) == ""
+[[sol]]
+def decode(bits, table):
+    letters = {code: c for c, code in table.items()}
+    out, code = [], ""
+    for bit in bits:
+        code += bit
+        if code in letters:
+            out.append(letters[code])
+            code = ""
+    return "".join(out)
+---
+As soon as the collected bits are a code, they're the right one, because no other code begins with them.
+[[/try]]
+
+[[myth: Good compression can make every file smaller. || Impossible: there are fewer short files than long ones, so two would have to become the same. Compression uses patterns. Random data has none, and a ZIP file hardly shrinks when you zip it again.]]
+
+[[deep How good can it get?]]
+The **entropy** is the lower limit for the average number of bits per character, if only the frequencies are used: the sum of −p · log₂ p. Huffman is never more than 1 bit per character above it.
+
+[[run]]
+from collections import Counter
+from math import log2
+text = "abracadabra"
+n = len(text)
+print(round(sum(-c / n * log2(c / n) for c in Counter(text).values()), 3), "bits per character at least")
+print(round(23 / n, 3), "with Huffman")
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | How much does it save?]]
+Write `huffman_bits(text)`: the total number of bits, without building the codes. Hint: each time you join two nodes, all characters below them get one bit longer. So add up the sums.
+[[start]]
+import heapq
+from collections import Counter
+
+def huffman_bits(text):
+    return 8 * len(text)
+[[tests]]
+huffman_bits("abracadabra") == 23
+huffman_bits("aabb") == 4
+huffman_bits("abcd") == 8
+[[sol]]
+import heapq
+from collections import Counter
+
+def huffman_bits(text):
+    heap, total = list(Counter(text).values()), 0
+    heapq.heapify(heap)
+    while len(heap) > 1:
+        s = heapq.heappop(heap) + heapq.heappop(heap)
+        total += s
+        heapq.heappush(heap, s)
+    return total
+---
+If you've taken Data Structures: that's exactly the exercise with the ropes.
+[[/try]]
+
+[[sum: Common characters get short codes | In a prefix code, no code begins another | Join the two rarest again and again | Random data can't be compressed]]
+=== checkpoint-4 | Checkpoint | Questions on the whole chapter | 10 | flag
+Greedy is tempting. Check whether you've kept a healthy distrust.
+
+[[quiz]]
+What's typical of a greedy algorithm? || It tries everything | *It decides once and never takes it back | It sorts twice | It uses recursion || That's why it's so fast.
+How do you show that a greedy idea is wrong? || With a proof | *With one counterexample | With a large test | You can't || One case is enough.
+Which event do you take first to fit in as many as possible? || The shortest | The first to start | *The first to end | The longest || It leaves the most room for the others.
+What does an exchange argument show? || That greedy is fast | *That a best solution can be turned into the greedy one without getting worse | That there's only one solution | That sorting helps || So greedy is among the best.
+Coins 1, 3, 4 and the amount 6. What does greedy give? || 3 + 3 | *4 + 1 + 1 | 1 × 6 | 4 + 3 || The best would be 3 + 3.
+What is a prefix code? || A code with a header | *No code is the beginning of another | All codes are equally long | It starts with 0 || So you need no separators.
+Which characters get the longest codes in Huffman's method? || Common ones | *Rare ones | Vowels | The last ones || Long codes cost little if they're seldom needed.
+[[/quiz]]

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A*, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Search with a sense of direction.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/a-star.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=10">
+</head>
+<body data-course="algorithms" data-stop="a-star">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class=""></i><i data-stop="a-star" class="now "></i><i data-stop="topological-order" class=""></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/dijkstra.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/topological-order.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A*</h1>
+<p class="lead">Dijkstra spreads out evenly in all directions, like water. From Ljubljana to Vienna, it also looks carefully at Trieste. <b>A\</b>* (say "A star") knows roughly where the goal is, and searches there first.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Add an estimate to Dijkstra</li><li>Say which estimates are allowed</li><li>Measure what it saves</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#way-so-far-plus-estimate">Way so far plus estimate</a></li><li><a href="#the-estimate-must-not-exaggerate">The estimate must not exaggerate</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="way-so-far-plus-estimate">Way so far plus estimate</h2>
+<p>Dijkstra orders by g, the way so far. A\* orders by <b>f = g + h</b>, where h estimates the rest. On a map, h is the straight-line distance. On a grid without diagonals, it's the number of rows plus the number of columns to the goal, the <i>Manhattan distance</i>.</p>
+<div class="widget"><h3>Count the squares visited</h3><div class="py" data-key="a-star-1"><script type="application/json">{"code": "import heapq\n\ncity = [\"....................\",\n        \"....................\",\n        \"..........#.........\",\n        \"S.........#........G\",\n        \"..........#.........\",\n        \"....................\",\n        \"....................\"]\n\ndef search(city, h):\n    spots = {ch: (r, c) for r, row in enumerate(city) for c, ch in enumerate(row) if ch in \"SG\"}\n    start, goal = spots[\"S\"], spots[\"G\"]\n    g, heap, looked_at = {start: 0}, [(h(start, goal), start)], 0\n    while heap:\n        _, (r, c) = heapq.heappop(heap)\n        looked_at += 1\n        if (r, c) == goal:\n            return g[goal], looked_at\n        for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != \"#\":\n                if g[r, c] + 1 < g.get(n, float(\"inf\")):\n                    g[n] = g[r, c] + 1\n                    heapq.heappush(heap, (g[n] + h(n, goal), n))\n\nprint(\"Dijkstra:\", search(city, lambda a, b: 0))\nprint(\"A*:      \", search(city, lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])))"}</script><noscript><pre>import heapq
+
+city = [&quot;....................&quot;,
+        &quot;....................&quot;,
+        &quot;..........#.........&quot;,
+        &quot;S.........#........G&quot;,
+        &quot;..........#.........&quot;,
+        &quot;....................&quot;,
+        &quot;....................&quot;]
+
+def search(city, h):
+    spots = {ch: (r, c) for r, row in enumerate(city) for c, ch in enumerate(row) if ch in &quot;SG&quot;}
+    start, goal = spots[&quot;S&quot;], spots[&quot;G&quot;]
+    g, heap, looked_at = {start: 0}, [(h(start, goal), start)], 0
+    while heap:
+        _, (r, c) = heapq.heappop(heap)
+        looked_at += 1
+        if (r, c) == goal:
+            return g[goal], looked_at
+        for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 &lt;= n[0] &lt; len(city) and 0 &lt;= n[1] &lt; len(city[0]) and city[n[0]][n[1]] != &quot;#&quot;:
+                if g[r, c] + 1 &lt; g.get(n, float(&quot;inf&quot;)):
+                    g[n] = g[r, c] + 1
+                    heapq.heappush(heap, (g[n] + h(n, goal), n))
+
+print(&quot;Dijkstra:&quot;, search(city, lambda a, b: 0))
+print(&quot;A*:      &quot;, search(city, lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])))</pre></noscript></div></div>
+<p>Both find the same shortest length, but A\* looks at far fewer squares. With h = 0, A\* <i>is</i> Dijkstra.</p>
+<h2 id="the-estimate-must-not-exaggerate">The estimate must not exaggerate</h2>
+<p>As long as h is <b>never larger</b> than the true rest, A\* finds a shortest way. The straight line is such an estimate, since no road is shorter. If h exaggerates, A\* gets faster, but the way may be a detour.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Travel times on roads with at most 130 km/h. Which estimate for the rest is allowed?</p><div class="opts"><button type="button">Distance divided by the average speed</button><button type="button">Straight-line distance divided by 130 km/h</button><button type="button">Always 1 hour</button></div><p class="why" aria-live="polite" hidden>You can't be faster than that, so it never exaggerates.</p></div>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">g, goal, here = 4, (5, 7), (3, 2)
+print(g + abs(goal[0] - here[0]) + abs(goal[1] - here[1]))</pre><div class="opts"><button type="button">7</button><button type="button">11</button><button type="button">14</button></div><p class="why" aria-live="polite" hidden>4 steps so far, and at least 2 + 5 more.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “A* is always faster than Dijkstra.”</p><p>If the goal lies behind a large obstacle, the estimate leads the search astray, and it has to look at almost everything. And if you need the distances to <i>all</i> places, Dijkstra is the right one.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> How navigation systems do it</span></summary><div><p>Europe's road network has tens of millions of nodes. Even A\* would take seconds. So the map is prepared for hours in advance: unimportant crossings are bridged by <i>shortcuts</i> (contraction hierarchies). After that, a question takes less than a millisecond. The principle is known to you: prepare once if there will be many questions.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Diagonal moves</h3><p>On a chessboard, a king moves one square in any direction, diagonals included. Write <code>h_king(a, b)</code>, the best estimate for the number of moves that never exaggerates.</p><div class="py" data-key="a-star-2"><script type="application/json">{"code": "def h_king(a, b):\n    return abs(a[0] - b[0]) + abs(a[1] - b[1])", "tests": "h_king((0, 0), (3, 3)) == 3\nh_king((0, 0), (2, 5)) == 5\nh_king((4, 4), (4, 4)) == 0"}</script><noscript><pre>def h_king(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def h_king(a, b):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))</pre><p>A diagonal move shortens both distances at once. So the larger of the two decides. The Manhattan distance would exaggerate here.</p></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>Someone multiplies the estimate by 1.5 "to make it faster". What changes?<details><summary>Show solution</summary><div>The search runs more directly towards the goal and looks at fewer nodes. But the way found may be up to 1.5 times as long as the shortest one. In games this is often accepted. It's called weighted A*.</div></details></div></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A* orders by way so far plus estimate</li><li>The estimate must never exaggerate</li><li>h = 0 gives Dijkstra</li><li>It pays off for a single goal</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/dijkstra.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Shortest paths</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/topological-order.html"><span>The right order</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=10"></script>
+  <script src="/assets/course-widgets.js?v=10"></script>
+  <script src="/assets/courses.js?v=10"></script>
+  <script src="/assets/course-python.js?v=10"></script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comparing texts, Algorithms | Swarnendu Ghosh</title>
+  <meta name="description" content="Edit distance.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/algorithms/comparing-texts.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=10">
+</head>
+<body data-course="algorithms" data-stop="comparing-texts">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dp-idea" class=""></i><i data-stop="knapsack" class=""></i><i data-stop="comparing-texts" class="now "></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/knapsack.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Dynamic programming</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Comparing texts</h1>
+<p class="lead">How does a spelling checker know that you meant "house" when you typed "huose"? How does Git find out what has changed in a file? How similar are two genes? Behind all three is the same small table.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Calculate the edit distance</li><li>Find common subsequences</li><li>Read the changes off the table</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#how-many-changes">How many changes?</a></li><li><a href="#what-do-they-have-in-common">What do they have in common?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="how-many-changes">How many changes?</h2>
+<p>The <b>edit distance</b> (or Levenshtein distance) is the smallest number of changes that turn one text into another. Insert, delete and replace one letter each count 1.</p>
+<p>State: the distance between the first i letters of a and the first j letters of b. Look at the <b>last letters</b>:</p>
+<ul><li>They're equal: nothing to do, take over the distance without both.</li><li>They're different: 1 + the smallest of three options: replace (both away), delete (a's letter away), insert (b's letter away).</li></ul>
+<div class="widget" data-widget="editdistance"><h3>Watch the table fill up. Try your own words</h3></div>
+<div class="ex"><small class="lvl">Core</small><h3>Edit distance</h3><p>Write <code>distance(a, b)</code>.</p><div class="py" data-key="comparing-texts-1"><script type="application/json">{"code": "def distance(a, b):\n    return abs(len(a) - len(b)) + sum(x != y for x, y in zip(a, b))", "tests": "distance(\"house\", \"mouse\") == 1\ndistance(\"kitten\", \"sitting\") == 3\ndistance(\"abc\", \"bc\") == 1\ndistance(\"\", \"abc\") == 3"}</script><noscript><pre>def distance(a, b):
+    return abs(len(a) - len(b)) + sum(x != y for x, y in zip(a, b))</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        new = [i]
+        for j, y in enumerate(b, start=1):
+            new.append(row[j - 1] if x == y else 1 + min(row[j - 1], row[j], new[j - 1]))
+        row = new
+    return row[-1]</pre><p>The start version compares position by position. "abc" and "bc" then look completely different, although only one letter is missing.</p></div></details></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> The texts have 1,000 and 2,000 letters. How many cells does the table have?</p><div class="opts"><button type="button">3,000</button><button type="button">About 2 million</button><button type="button">2 to the power of 1,000</button></div><p class="why" aria-live="polite" hidden>n · m. That's fine for words and paragraphs; for whole books you need tricks.</p></div>
+<h2 id="what-do-they-have-in-common">What do they have in common?</h2>
+<p>The <b>longest common subsequence</b> (LCS) is the longest sequence of letters that occurs in both texts in the same order, not necessarily side by side. For "abcde" and "ace" it's "ace".</p>
+<div class="widget"><h3>LCS, with the sequence itself</h3><div class="py" data-key="comparing-texts-2"><script type="application/json">{"code": "def lcs(a, b):\n    t = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]\n    for i in range(len(a)):\n        for j in range(len(b)):\n            t[i + 1][j + 1] = t[i][j] + 1 if a[i] == b[j] else max(t[i][j + 1], t[i + 1][j])\n    out, i, j = [], len(a), len(b)\n    while i and j:\n        if a[i - 1] == b[j - 1]:\n            out.append(a[i - 1])\n            i, j = i - 1, j - 1\n        elif t[i - 1][j] >= t[i][j - 1]:\n            i -= 1\n        else:\n            j -= 1\n    return out[::-1]\n\nold = [\"eggs\", \"milk\", \"bread\", \"tea\"]\nnew = [\"milk\", \"butter\", \"bread\", \"jam\"]\nsame = lcs(old, new)\nprint(\"same:   \", same)\nprint(\"removed:\", [x for x in old if x not in same])\nprint(\"added:  \", [x for x in new if x not in same])"}</script><noscript><pre>def lcs(a, b):
+    t = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a)):
+        for j in range(len(b)):
+            t[i + 1][j + 1] = t[i][j] + 1 if a[i] == b[j] else max(t[i][j + 1], t[i + 1][j])
+    out, i, j = [], len(a), len(b)
+    while i and j:
+        if a[i - 1] == b[j - 1]:
+            out.append(a[i - 1])
+            i, j = i - 1, j - 1
+        elif t[i - 1][j] &gt;= t[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return out[::-1]
+
+old = [&quot;eggs&quot;, &quot;milk&quot;, &quot;bread&quot;, &quot;tea&quot;]
+new = [&quot;milk&quot;, &quot;butter&quot;, &quot;bread&quot;, &quot;jam&quot;]
+same = lcs(old, new)
+print(&quot;same:   &quot;, same)
+print(&quot;removed:&quot;, [x for x in old if x not in same])
+print(&quot;added:  &quot;, [x for x in new if x not in same])</pre></noscript></div></div>
+<p>With lines in place of letters, that's what <code>diff</code> and Git show you.</p>
+<details class="deep"><summary><span><em>Go deeper</em> The longest rising sequence</span></summary><div><p>Another classic: the longest subsequence of a list that always rises. State: the longest one that <b>ends at position i</b>. That's O(n²). With a clever idea and binary search it's O(n log n): for each length, remember the smallest possible last item.</p>
+<div class="widget"><div class="py" data-key="comparing-texts-3"><script type="application/json">{"code": "from bisect import bisect_left\ndef longest_rising(a):\n    ends = []                       # ends[k] = smallest last item of a rising sequence of length k + 1\n    for x in a:\n        k = bisect_left(ends, x)\n        if k == len(ends): ends.append(x)\n        else: ends[k] = x\n    return len(ends)\n\nprint(longest_rising([10, 9, 2, 5, 3, 7, 101, 18]))"}</script><noscript><pre>from bisect import bisect_left
+def longest_rising(a):
+    ends = []                       # ends[k] = smallest last item of a rising sequence of length k + 1
+    for x in a:
+        k = bisect_left(ends, x)
+        if k == len(ends): ends.append(x)
+        else: ends[k] = x
+    return len(ends)
+
+print(longest_rising([10, 9, 2, 5, 3, 7, 101, 18]))</pre></noscript></div></div></div></details>
+<div class="myth"><p><b>Common mistake:</b> “A subsequence is the same as a part of the text.”</p><p>A part (substring) is unbroken. A subsequence may have gaps, only the order must be right. "ace" is a subsequence of "abcde", but not a part of it.</p></div>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Did you mean ...?</h3><p>Write <code>suggest(word, known)</code>: the known word with the smallest edit distance. In case of a tie, the first in the list.</p><div class="py" data-key="comparing-texts-4"><script type="application/json">{"code": "def distance(a, b):\n    row = list(range(len(b) + 1))\n    for i, x in enumerate(a, start=1):\n        new = [i]\n        for j, y in enumerate(b, start=1):\n            new.append(row[j - 1] if x == y else 1 + min(row[j - 1], row[j], new[j - 1]))\n        row = new\n    return row[-1]\n\ndef suggest(word, known):\n    return known[0]", "tests": "suggest(\"huose\", [\"mouse\", \"house\", \"horse\"]) == \"house\"\nsuggest(\"pyton\", [\"cotton\", \"python\"]) == \"python\""}</script><noscript><pre>def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        new = [i]
+        for j, y in enumerate(b, start=1):
+            new.append(row[j - 1] if x == y else 1 + min(row[j - 1], row[j], new[j - 1]))
+        row = new
+    return row[-1]
+
+def suggest(word, known):
+    return known[0]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        new = [i]
+        for j, y in enumerate(b, start=1):
+            new.append(row[j - 1] if x == y else 1 + min(row[j - 1], row[j], new[j - 1]))
+        row = new
+    return row[-1]
+
+def suggest(word, known):
+    return min(known, key=lambda k: distance(word, k))</pre><p>"huose" has distance 2 from "house": two letters are swapped. Some versions count swapping neighbours as a single change.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Cut into words</h3><p>Write <code>can_cut(text, words)</code>: can the text be divided completely into words from the set? "catsanddog" can, with cats, and, dog. State: can the first i letters be divided?</p><div class="py" data-key="comparing-texts-5"><script type="application/json">{"code": "def can_cut(text, words):\n    return text in words", "tests": "can_cut(\"catsanddog\", {\"cat\", \"cats\", \"and\", \"sand\", \"dog\"}) == True\ncan_cut(\"catsandog\", {\"cat\", \"cats\", \"and\", \"sand\", \"dog\"}) == False\ncan_cut(\"\", {\"a\"}) == True\ncan_cut(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\", {\"a\", \"aa\", \"aaa\"}) == False"}</script><noscript><pre>def can_cut(text, words):
+    return text in words</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def can_cut(text, words):
+    good = [True] + [False] * len(text)
+    for end in range(1, len(text) + 1):
+        good[end] = any(good[start] and text[start:end] in words for start in range(end))
+    return good[-1]</pre><p>The last test destroys every solution without memory: there are billions of ways to divide the a's.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: The longest palindrome inside</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>The longest palindrome inside</h3><p>Write <code>palindrome_length(text)</code>, the length of the longest subsequence that reads the same from both sides. "character" contains "carac", so 5.</p><div class="py" data-key="comparing-texts-6"><script type="application/json">{"code": "def palindrome_length(text):\n    return 1", "tests": "palindrome_length(\"character\") == 5\npalindrome_length(\"bbbab\") == 4\npalindrome_length(\"\") == 0\npalindrome_length(\"x\") == 1"}</script><noscript><pre>def palindrome_length(text):
+    return 1</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def palindrome_length(text):
+    def lcs(a, b):
+        row = [0] * (len(b) + 1)
+        for x in a:
+            new = [0]
+            for j, y in enumerate(b, start=1):
+                new.append(row[j - 1] + 1 if x == y else max(row[j], new[j - 1]))
+            row = new
+        return row[-1]
+    return lcs(text, text[::-1])</pre><p>The longest palindrome in a text is the longest common subsequence of the text and its mirror image. Leading a new problem back to a solved one is the finest trick of all.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>State: the beginnings of both texts</li><li>The last letters decide</li><li>Edit distance counts changes, and LCS finds what's common</li><li>Walk back through the table to see what was done</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/knapsack.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The knapsack</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=10"></script>
+  <script src="/assets/course-widgets.js?v=10"></script>
+  <script src="/assets/course-widgets-2.js?v=10"></script>
+  <script src="/assets/courses.js?v=10"></script>
+  <script src="/assets/course-python.js?v=10"></script>
+</body>
+</html>
