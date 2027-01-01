@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=17">
+  <link rel="stylesheet" href="/assets/courses.css?v=18">
 </head>
 <body data-course="algorithms" data-stop="huffman">
   <a class="skip" href="#main">Skip to content</a>
@@ -41,7 +41,7 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="greedy-choice" class=""></i><i data-stop="huffman" class="now "></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/greedy-choice.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/checkpoint-4.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 4: Greedy algorithms</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 4: Greedy algorithms</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>Huffman codes</h1>
 <p class="lead">In English texts, e is common and q is rare. Still, both take 8 bits. If common characters get short codes and rare ones long ones, the text shrinks. ZIP files, JPEG pictures and MP3 music all use this idea.</p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain codes that need no separators</li><li>Build a Huffman tree</li><li>Compress and restore a text</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#no-code-may-begin-another-one">No code may begin another one</a></li><li><a href="#build-it-from-below">Build it from below</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
@@ -49,7 +49,48 @@
 <p>If a = 0 and b = 01, what does 001 mean? You need a <b>prefix code</b>: no code is the beginning of another. Then you can read the bits one after the other without any separators. Such a code is a binary tree with the characters at the leaves. Left means 0, right means 1.</p>
 <h2 id="build-it-from-below">Build it from below</h2>
 <p>Rare characters may lie deep, common ones should be near the top. Huffman's greedy idea from 1952: take the <b>two rarest</b> and join them under a new node with the sum of their counts. Repeat until only one is left.</p>
-<div class="widget"><h3>The tree and the codes</h3><div class="py" data-key="huffman-1"><script type="application/json">{"code": "import heapq\nfrom collections import Counter\n\ndef codes(text):\n    heap = [(n, i, c) for i, (c, n) in enumerate(Counter(text).items())]\n    heapq.heapify(heap)\n    number = len(heap)\n    while len(heap) > 1:\n        a, _, left = heapq.heappop(heap)\n        b, _, right = heapq.heappop(heap)\n        heapq.heappush(heap, (a + b, number, (left, right)))\n        number += 1\n    table = {}\n    def walk(node, code):\n        if isinstance(node, str):\n            table[node] = code or \"0\"\n        else:\n            walk(node[0], code + \"0\")\n            walk(node[1], code + \"1\")\n    walk(heap[0][2], \"\")\n    return table\n\ntext = \"abracadabra\"\ntable = codes(text)\nprint(table)\nbits = \"\".join(table[c] for c in text)\nprint(bits, len(bits), \"bits instead of\", 8 * len(text))"}</script><noscript><pre>import heapq
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The tree and the codes</h3><div class="l-c"><div class="py" data-lang="c" data-key="huffman-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n#include \"heap.h\"\n\ntypedef struct { int left, right; } Inner;   // the nodes from 256 on; 0 to 255 are the characters\nInner inner[256];\nchar table[256][32];\n\nvoid walk(int node, char *code, int length) {\n    if (node < 256) {\n        code[length] = '\\0';\n        strcpy(table[node], length ? code : \"0\");\n        return;\n    }\n    code[length] = '0';\n    walk(inner[node - 256].left, code, length + 1);\n    code[length] = '1';\n    walk(inner[node - 256].right, code, length + 1);\n}\n\nint main(void) {\n    const char *text = \"abracadabra\";\n    int count[256] = {0}, next = 256, bits = 0;\n    static Heap h;\n    for (const char *c = text; *c != '\\0'; c++) count[(unsigned char)*c]++;\n    for (int c = 0; c < 256; c++) if (count[c] > 0) push(&h, count[c], c);\n    while (h.n > 1) {\n        Item a = pop(&h), b = pop(&h);       // the two rarest\n        inner[next - 256] = (Inner){a.value, b.value};\n        push(&h, a.key + b.key, next++);\n    }\n    char code[32];\n    walk(pop(&h).value, code, 0);\n\n    for (int c = 0; c < 256; c++) if (count[c] > 0) printf(\"%c %d times: %s\\n\", c, count[c], table[c]);\n    for (const char *c = text; *c != '\\0'; c++) {\n        printf(\"%s\", table[(unsigned char)*c]);\n        bits += (int)strlen(table[(unsigned char)*c]);\n    }\n    printf(\"\\n%d bits instead of %d\\n\", bits, 8 * (int)strlen(text));\n    return 0;\n}", "files": {"heap.h": "/* heap.h belongs to this course: the min-heap that you build yourself in Data Structures, ready to use.\n   Start with:  Heap h = {0};   The entry with the smallest key comes out first. */\n#pragma once\n#define HEAP_MAX 4000\n\ntypedef struct { long long key; int value; } Item;\ntypedef struct { Item item[HEAP_MAX]; int n; } Heap;\n\nstatic inline void push(Heap *h, long long key, int value) {\n    int k = h->n++;\n    while (k > 0 && h->item[(k - 1) / 2].key > key) {\n        h->item[k] = h->item[(k - 1) / 2];\n        k = (k - 1) / 2;\n    }\n    h->item[k] = (Item){key, value};\n}\n\nstatic inline Item pop(Heap *h) {\n    Item top = h->item[0], last = h->item[--h->n];\n    int k = 0;\n    while (2 * k + 1 < h->n) {\n        int c = 2 * k + 1;\n        if (c + 1 < h->n && h->item[c + 1].key < h->item[c].key) c++;\n        if (last.key <= h->item[c].key) break;\n        h->item[k] = h->item[c];\n        k = c;\n    }\n    h->item[k] = last;\n    return top;\n}\n"}, "steps": "4b2186834c89eaa1"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &quot;heap.h&quot;
+
+typedef struct { int left, right; } Inner;   // the nodes from 256 on; 0 to 255 are the characters
+Inner inner[256];
+char table[256][32];
+
+void walk(int node, char *code, int length) {
+    if (node &lt; 256) {
+        code[length] = &#x27;\0&#x27;;
+        strcpy(table[node], length ? code : &quot;0&quot;);
+        return;
+    }
+    code[length] = &#x27;0&#x27;;
+    walk(inner[node - 256].left, code, length + 1);
+    code[length] = &#x27;1&#x27;;
+    walk(inner[node - 256].right, code, length + 1);
+}
+
+int main(void) {
+    const char *text = &quot;abracadabra&quot;;
+    int count[256] = {0}, next = 256, bits = 0;
+    static Heap h;
+    for (const char *c = text; *c != &#x27;\0&#x27;; c++) count[(unsigned char)*c]++;
+    for (int c = 0; c &lt; 256; c++) if (count[c] &gt; 0) push(&amp;h, count[c], c);
+    while (h.n &gt; 1) {
+        Item a = pop(&amp;h), b = pop(&amp;h);       // the two rarest
+        inner[next - 256] = (Inner){a.value, b.value};
+        push(&amp;h, a.key + b.key, next++);
+    }
+    char code[32];
+    walk(pop(&amp;h).value, code, 0);
+
+    for (int c = 0; c &lt; 256; c++) if (count[c] &gt; 0) printf(&quot;%c %d times: %s\n&quot;, c, count[c], table[c]);
+    for (const char *c = text; *c != &#x27;\0&#x27;; c++) {
+        printf(&quot;%s&quot;, table[(unsigned char)*c]);
+        bits += (int)strlen(table[(unsigned char)*c]);
+    }
+    printf(&quot;\n%d bits instead of %d\n&quot;, bits, 8 * (int)strlen(text));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="huffman-1"><script type="application/json">{"code": "import heapq\nfrom collections import Counter\n\ndef codes(text):\n    heap = [(n, i, c) for i, (c, n) in enumerate(Counter(text).items())]\n    heapq.heapify(heap)\n    number = len(heap)\n    while len(heap) > 1:\n        a, _, left = heapq.heappop(heap)\n        b, _, right = heapq.heappop(heap)\n        heapq.heappush(heap, (a + b, number, (left, right)))\n        number += 1\n    table = {}\n    def walk(node, code):\n        if isinstance(node, str):\n            table[node] = code or \"0\"\n        else:\n            walk(node[0], code + \"0\")\n            walk(node[1], code + \"1\")\n    walk(heap[0][2], \"\")\n    return table\n\ntext = \"abracadabra\"\ntable = codes(text)\nprint(table)\nbits = \"\".join(table[c] for c in text)\nprint(bits, len(bits), \"bits instead of\", 8 * len(text))"}</script><noscript><pre>import heapq
 from collections import Counter
 
 def codes(text):
@@ -75,11 +116,26 @@ text = &quot;abracadabra&quot;
 table = codes(text)
 print(table)
 bits = &quot;&quot;.join(table[c] for c in text)
-print(bits, len(bits), &quot;bits instead of&quot;, 8 * len(text))</pre></noscript></div></div>
-<p>The running number in the tuples only makes sure that Python never has to compare two trees.</p>
+print(bits, len(bits), &quot;bits instead of&quot;, 8 * len(text))</pre></noscript></div></div></div>
+<p><span class="l-c">The inner nodes get the numbers from 256 on, so one int is enough to say which node is meant: a character or an inner node</span><span class="l-py">The running number in the tuples only makes sure that Python never has to compare two trees</span>.</p>
 <div class="check" data-a="1"><p><b>Quick check.</b> Why are the two rarest joined first?</p><div class="opts"><button type="button">They're at the front of the heap</button><button type="button">They end up deepest, so they get the longest codes, which costs least for them</button><button type="button">By chance</button></div><p class="why" aria-live="polite" hidden>In an exchange argument: if a rarer character were higher up than a more common one, swapping the two would save bits.</p></div>
-<div class="ex"><small class="lvl">Core</small><h3>Restore the text</h3><p>Write <code>decode(bits, table)</code>, which turns the bits back into the text.</p><div class="py" data-key="huffman-2"><script type="application/json">{"code": "def decode(bits, table):\n    return \"\"", "tests": "decode(\"0101100\", {\"a\": \"0\", \"b\": \"10\", \"c\": \"11\"}) == \"abcaa\"\ndecode(\"\", {\"a\": \"0\"}) == \"\""}</script><noscript><pre>def decode(bits, table):
-    return &quot;&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def decode(bits, table):
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Restore the text</h3><div class="l-c"><p>Write <code>decode(bits, letters, codes, n, out)</code>. Letter i has the code <code>codes[i]</code>. Turn the bits back into the text.</p></div><div class="l-py"><p>Write <code>decode(bits, table)</code>, which turns the bits back into the text.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="huffman-c-2"><script type="application/json">{"code": "#include <string.h>\n\nvoid decode(const char *bits, const char *letters, const char *codes[], int n, char *out) {\n    out[0] = '\\0';\n}", "tests": "do: const char *codes[] = {\"0\", \"10\", \"11\"}; char out[50]; decode(\"0101100\", \"abc\", codes, 3, out);\nout == \"abcaa\"\ndo: decode(\"\", \"abc\", codes, 3, out);\nout == \"\""}</script><noscript><pre>#include &lt;string.h&gt;
+
+void decode(const char *bits, const char *letters, const char *codes[], int n, char *out) {
+    out[0] = &#x27;\0&#x27;;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="huffman-2"><script type="application/json">{"code": "def decode(bits, table):\n    return \"\"", "tests": "decode(\"0101100\", {\"a\": \"0\", \"b\": \"10\", \"c\": \"11\"}) == \"abcaa\"\ndecode(\"\", {\"a\": \"0\"}) == \"\""}</script><noscript><pre>def decode(bits, table):
+    return &quot;&quot;</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;string.h&gt;
+
+void decode(const char *bits, const char *letters, const char *codes[], int n, char *out) {
+    while (*bits != '\0') {
+        int i = 0;
+        while (i &lt; n &amp;&amp; strncmp(bits, codes[i], strlen(codes[i])) != 0) i++;
+        if (i == n) break;                  // no code fits: damaged data
+        *out++ = letters[i];
+        bits += strlen(codes[i]);
+    }
+    *out = '\0';
+}</pre><p>The first code that fits is the right one, because no other code begins with it. A real program walks through the tree instead, one step for each bit.</p></div><div class="l-py"><pre class="pycode" data-lang="">def decode(bits, table):
     letters = {code: c for c, code in table.items()}
     out, code = [], ""
     for bit in bits:
@@ -87,21 +143,53 @@ print(bits, len(bits), &quot;bits instead of&quot;, 8 * len(text))</pre></noscri
         if code in letters:
             out.append(letters[code])
             code = ""
-    return "".join(out)</pre><p>As soon as the collected bits are a code, they're the right one, because no other code begins with them.</p></div></details></div>
+    return "".join(out)</pre><p>As soon as the collected bits are a code, they're the right one, because no other code begins with them.</p></div></div></details></div>
 <div class="myth"><p><b>Common mistake:</b> “Good compression can make every file smaller.”</p><p>Impossible: there are fewer short files than long ones, so two would have to become the same. Compression uses patterns. Random data has none, and a ZIP file hardly shrinks when you zip it again.</p></div>
 <details class="deep"><summary><span><em>Go deeper</em> How good can it get?</span></summary><div><p>The <b>entropy</b> is the lower limit for the average number of bits per character, if only the frequencies are used: the sum of −p · log₂ p. Huffman is never more than 1 bit per character above it.</p>
-<div class="widget"><div class="py" data-key="huffman-3"><script type="application/json">{"code": "from collections import Counter\nfrom math import log2\ntext = \"abracadabra\"\nn = len(text)\nprint(round(sum(-c / n * log2(c / n) for c in Counter(text).values()), 3), \"bits per character at least\")\nprint(round(23 / n, 3), \"with Huffman\")"}</script><noscript><pre>from collections import Counter
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="l-c"><div class="py" data-lang="c" data-key="huffman-c-3"><script type="application/json">{"code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    int count[] = {5, 2, 2, 1, 1};          // a b r c d in abracadabra\n    double n = 11, entropy = 0;\n    for (int i = 0; i < 5; i++) {\n        double p = count[i] / n;\n        entropy -= p * log2(p);\n    }\n    printf(\"%.3f bits per character at least\\n\", entropy);\n    printf(\"%.3f with Huffman\\n\", 23 / n);\n    return 0;\n}", "steps": "371fb6e77cc42c8b"}</script><noscript><pre>#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void) {
+    int count[] = {5, 2, 2, 1, 1};          // a b r c d in abracadabra
+    double n = 11, entropy = 0;
+    for (int i = 0; i &lt; 5; i++) {
+        double p = count[i] / n;
+        entropy -= p * log2(p);
+    }
+    printf(&quot;%.3f bits per character at least\n&quot;, entropy);
+    printf(&quot;%.3f with Huffman\n&quot;, 23 / n);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="huffman-3"><script type="application/json">{"code": "from collections import Counter\nfrom math import log2\ntext = \"abracadabra\"\nn = len(text)\nprint(round(sum(-c / n * log2(c / n) for c in Counter(text).values()), 3), \"bits per character at least\")\nprint(round(23 / n, 3), \"with Huffman\")"}</script><noscript><pre>from collections import Counter
 from math import log2
 text = &quot;abracadabra&quot;
 n = len(text)
 print(round(sum(-c / n * log2(c / n) for c in Counter(text).values()), 3), &quot;bits per character at least&quot;)
-print(round(23 / n, 3), &quot;with Huffman&quot;)</pre></noscript></div></div></div></details>
+print(round(23 / n, 3), &quot;with Huffman&quot;)</pre></noscript></div></div></div></div></details>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Core</small><h3>How much does it save?</h3><p>Write <code>huffman_bits(text)</code>: the total number of bits, without building the codes. Hint: each time you join two nodes, all characters below them get one bit longer. So add up the sums.</p><div class="py" data-key="huffman-4"><script type="application/json">{"code": "import heapq\nfrom collections import Counter\n\ndef huffman_bits(text):\n    return 8 * len(text)", "tests": "huffman_bits(\"abracadabra\") == 23\nhuffman_bits(\"aabb\") == 4\nhuffman_bits(\"abcd\") == 8"}</script><noscript><pre>import heapq
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>How much does it save?</h3><div class="l-c"><p>Write <code>huffman_bits(text)</code>: the total number of bits, without building the codes. Hint: each time you join two nodes, all characters below them get one bit longer. So add up the sums.</p></div><div class="l-py"><p>Write <code>huffman_bits(text)</code>: the total number of bits, without building the codes. Hint: each time you join two nodes, all characters below them get one bit longer. So add up the sums.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="huffman-c-4"><script type="application/json">{"code": "#include <string.h>\n#include \"heap.h\"\n\nint huffman_bits(const char *text) {\n    return 8 * (int)strlen(text);\n}", "tests": "huffman_bits(\"abracadabra\") == 23\nhuffman_bits(\"aabb\") == 4\nhuffman_bits(\"abcd\") == 8", "files": {"heap.h": "/* heap.h belongs to this course: the min-heap that you build yourself in Data Structures, ready to use.\n   Start with:  Heap h = {0};   The entry with the smallest key comes out first. */\n#pragma once\n#define HEAP_MAX 4000\n\ntypedef struct { long long key; int value; } Item;\ntypedef struct { Item item[HEAP_MAX]; int n; } Heap;\n\nstatic inline void push(Heap *h, long long key, int value) {\n    int k = h->n++;\n    while (k > 0 && h->item[(k - 1) / 2].key > key) {\n        h->item[k] = h->item[(k - 1) / 2];\n        k = (k - 1) / 2;\n    }\n    h->item[k] = (Item){key, value};\n}\n\nstatic inline Item pop(Heap *h) {\n    Item top = h->item[0], last = h->item[--h->n];\n    int k = 0;\n    while (2 * k + 1 < h->n) {\n        int c = 2 * k + 1;\n        if (c + 1 < h->n && h->item[c + 1].key < h->item[c].key) c++;\n        if (last.key <= h->item[c].key) break;\n        h->item[k] = h->item[c];\n        k = c;\n    }\n    h->item[k] = last;\n    return top;\n}\n"}}</script><noscript><pre>#include &lt;string.h&gt;
+#include &quot;heap.h&quot;
+
+int huffman_bits(const char *text) {
+    return 8 * (int)strlen(text);
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="huffman-4"><script type="application/json">{"code": "import heapq\nfrom collections import Counter\n\ndef huffman_bits(text):\n    return 8 * len(text)", "tests": "huffman_bits(\"abracadabra\") == 23\nhuffman_bits(\"aabb\") == 4\nhuffman_bits(\"abcd\") == 8"}</script><noscript><pre>import heapq
 from collections import Counter
 
 def huffman_bits(text):
-    return 8 * len(text)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import heapq
+    return 8 * len(text)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "heap.h"
+
+int huffman_bits(const char *text) {
+    static Heap h;
+    int count[256] = {0}, total = 0;
+    h.n = 0;
+    for (; *text != '\0'; text++) count[(unsigned char)*text]++;
+    for (int c = 0; c &lt; 256; c++) if (count[c] &gt; 0) push(&amp;h, count[c], 0);
+    while (h.n &gt; 1) {
+        int sum = (int)(pop(&amp;h).key + pop(&amp;h).key);
+        total += sum;
+        push(&amp;h, sum, 0);
+    }
+    return total;
+}</pre><p>If you've taken Data Structures: that's exactly the exercise with the ropes.</p></div><div class="l-py"><pre class="pycode" data-lang="">import heapq
 from collections import Counter
 
 def huffman_bits(text):
@@ -111,16 +199,16 @@ def huffman_bits(text):
         s = heapq.heappop(heap) + heapq.heappop(heap)
         total += s
         heapq.heappush(heap, s)
-    return total</pre><p>If you've taken Data Structures: that's exactly the exercise with the ropes.</p></div></details></div>
+    return total</pre><p>If you've taken Data Structures: that's exactly the exercise with the ropes.</p></div></div></details></div>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Common characters get short codes</li><li>In a prefix code, no code begins another</li><li>Join the two rarest again and again</li><li>Random data can't be compressed</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/greedy-choice.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Take the best now</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/checkpoint-4.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/algorithms/outline.js?v=17"></script>
-  <script src="/assets/course-widgets.js?v=17"></script>
-  <script src="/assets/courses.js?v=17"></script>
-  <script src="/assets/course-python.js?v=17"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=18"></script>
+  <script src="/assets/course-widgets.js?v=18"></script>
+  <script src="/assets/courses.js?v=18"></script>
+  <script src="/assets/course-python.js?v=18"></script>
 </body>
 </html>

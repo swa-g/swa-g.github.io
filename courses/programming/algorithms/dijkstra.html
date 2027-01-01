@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=17">
+  <link rel="stylesheet" href="/assets/courses.css?v=18">
 </head>
 <body data-course="algorithms" data-stop="dijkstra">
   <a class="skip" href="#main">Skip to content</a>
@@ -41,7 +41,7 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class="now "></i><i data-stop="a-star" class=""></i><i data-stop="topological-order" class=""></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/checkpoint-5.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/a-star.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>Shortest paths</h1>
 <p class="lead">Breadth-first search finds the way with the fewest edges. Real roads have lengths. Edsger Dijkstra found the solution in 1956, in about twenty minutes, in a café in Amsterdam. Your navigation system still uses a descendant of it.</p>
 <p><i>You need to know how a graph is stored and what breadth-first search does: Data Structures, Chapter 6.</i></p>
@@ -51,7 +51,39 @@
 <ol class="steps"><li>Take the open node with the smallest distance. Its distance is now final.</li><li>For each neighbour: is the way through this node shorter than what's known? If so, improve it.</li></ol>
 <div class="widget" data-widget="dijkstra"><h3>Shortest ways from A</h3></div>
 <p><b>Why is the smallest one final?</b> Every other way to it would have to leave through another open node. But those are all at least as far away already, and no road has a negative length. So no detour can be shorter.</p>
-<div class="widget"><h3>With a heap</h3><div class="py" data-key="dijkstra-1"><script type="application/json">{"code": "import heapq\n\nroads = {\n    \"A\": {\"B\": 4, \"C\": 2}, \"B\": {\"A\": 4, \"C\": 1, \"D\": 5},\n    \"C\": {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10},\n    \"D\": {\"B\": 5, \"C\": 8, \"E\": 2}, \"E\": {\"C\": 10, \"D\": 2},\n}\n\ndef dijkstra(graph, start):\n    dist, heap = {start: 0}, [(0, start)]\n    while heap:\n        d, node = heapq.heappop(heap)\n        if d > dist[node]:\n            continue                       # an outdated entry\n        for n, length in graph[node].items():\n            new = d + length\n            if new < dist.get(n, float(\"inf\")):\n                dist[n] = new\n                heapq.heappush(heap, (new, n))\n    return dist\n\nprint(dijkstra(roads, \"A\"))"}</script><noscript><pre>import heapq
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>With a heap</h3><div class="l-c"><div class="py" data-lang="c" data-key="dijkstra-c-1"><script type="application/json">{"code": "#include <limits.h>\n#include <stdio.h>\n#include \"graph.h\"\n#include \"heap.h\"\n\nvoid dijkstra(const Graph *g, int start, int dist[]) {\n    Heap h = {0};\n    for (int i = 0; i < g->n; i++) dist[i] = INT_MAX;\n    dist[start] = 0;\n    push(&h, 0, start);\n    while (h.n > 0) {\n        Item next = pop(&h);\n        int a = next.value;\n        if (next.key > dist[a]) continue;               // an outdated entry\n        for (int k = 0; k < g->degree[a]; k++) {\n            int b = g->to[a][k], new = dist[a] + g->weight[a][k];\n            if (new < dist[b]) {\n                dist[b] = new;\n                push(&h, new, b);\n            }\n        }\n    }\n}\n\nint main(void) {\n    static Graph g = {.n = 5};                          // A to E are 0 to 4\n    edge(&g, 0, 1, 4); edge(&g, 0, 2, 2); edge(&g, 1, 2, 1); edge(&g, 1, 3, 5);\n    edge(&g, 2, 3, 8); edge(&g, 2, 4, 10); edge(&g, 3, 4, 2);\n    int dist[5];\n    dijkstra(&g, 0, dist);\n    for (int i = 0; i < 5; i++) printf(\"%c: %d\\n\", 'A' + i, dist[i]);\n    return 0;\n}", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n", "heap.h": "/* heap.h belongs to this course: the min-heap that you build yourself in Data Structures, ready to use.\n   Start with:  Heap h = {0};   The entry with the smallest key comes out first. */\n#pragma once\n#define HEAP_MAX 4000\n\ntypedef struct { long long key; int value; } Item;\ntypedef struct { Item item[HEAP_MAX]; int n; } Heap;\n\nstatic inline void push(Heap *h, long long key, int value) {\n    int k = h->n++;\n    while (k > 0 && h->item[(k - 1) / 2].key > key) {\n        h->item[k] = h->item[(k - 1) / 2];\n        k = (k - 1) / 2;\n    }\n    h->item[k] = (Item){key, value};\n}\n\nstatic inline Item pop(Heap *h) {\n    Item top = h->item[0], last = h->item[--h->n];\n    int k = 0;\n    while (2 * k + 1 < h->n) {\n        int c = 2 * k + 1;\n        if (c + 1 < h->n && h->item[c + 1].key < h->item[c].key) c++;\n        if (last.key <= h->item[c].key) break;\n        h->item[k] = h->item[c];\n        k = c;\n    }\n    h->item[k] = last;\n    return top;\n}\n"}, "steps": "54e7d8207030755d"}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+#include &quot;graph.h&quot;
+#include &quot;heap.h&quot;
+
+void dijkstra(const Graph *g, int start, int dist[]) {
+    Heap h = {0};
+    for (int i = 0; i &lt; g-&gt;n; i++) dist[i] = INT_MAX;
+    dist[start] = 0;
+    push(&amp;h, 0, start);
+    while (h.n &gt; 0) {
+        Item next = pop(&amp;h);
+        int a = next.value;
+        if (next.key &gt; dist[a]) continue;               // an outdated entry
+        for (int k = 0; k &lt; g-&gt;degree[a]; k++) {
+            int b = g-&gt;to[a][k], new = dist[a] + g-&gt;weight[a][k];
+            if (new &lt; dist[b]) {
+                dist[b] = new;
+                push(&amp;h, new, b);
+            }
+        }
+    }
+}
+
+int main(void) {
+    static Graph g = {.n = 5};                          // A to E are 0 to 4
+    edge(&amp;g, 0, 1, 4); edge(&amp;g, 0, 2, 2); edge(&amp;g, 1, 2, 1); edge(&amp;g, 1, 3, 5);
+    edge(&amp;g, 2, 3, 8); edge(&amp;g, 2, 4, 10); edge(&amp;g, 3, 4, 2);
+    int dist[5];
+    dijkstra(&amp;g, 0, dist);
+    for (int i = 0; i &lt; 5; i++) printf(&quot;%c: %d\n&quot;, &#x27;A&#x27; + i, dist[i]);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dijkstra-1"><script type="application/json">{"code": "import heapq\n\nroads = {\n    \"A\": {\"B\": 4, \"C\": 2}, \"B\": {\"A\": 4, \"C\": 1, \"D\": 5},\n    \"C\": {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10},\n    \"D\": {\"B\": 5, \"C\": 8, \"E\": 2}, \"E\": {\"C\": 10, \"D\": 2},\n}\n\ndef dijkstra(graph, start):\n    dist, heap = {start: 0}, [(0, start)]\n    while heap:\n        d, node = heapq.heappop(heap)\n        if d > dist[node]:\n            continue                       # an outdated entry\n        for n, length in graph[node].items():\n            new = d + length\n            if new < dist.get(n, float(\"inf\")):\n                dist[n] = new\n                heapq.heappush(heap, (new, n))\n    return dist\n\nprint(dijkstra(roads, \"A\"))"}</script><noscript><pre>import heapq
 
 roads = {
     &quot;A&quot;: {&quot;B&quot;: 4, &quot;C&quot;: 2}, &quot;B&quot;: {&quot;A&quot;: 4, &quot;C&quot;: 1, &quot;D&quot;: 5},
@@ -72,10 +104,17 @@ def dijkstra(graph, start):
                 heapq.heappush(heap, (new, n))
     return dist
 
-print(dijkstra(roads, &quot;A&quot;))</pre></noscript></div></div>
+print(dijkstra(roads, &quot;A&quot;))</pre></noscript></div></div></div>
 <p>We don't search for entries in the heap to change them. We simply push the better one and skip the old one later. The cost is O(m log n), with m edges.</p>
 <div class="check" data-a="1"><p><b>Quick check.</b> What's the difference from breadth-first search?</p><div class="opts"><button type="button">The set of seen nodes</button><button type="button">The queue is replaced by a heap ordered by distance</button><button type="button">It uses recursion</button></div><p class="why" aria-live="polite" hidden>With all lengths equal to 1, Dijkstra does the same as BFS.</p></div>
-<div class="ex"><small class="lvl">Core</small><h3>The way itself</h3><p>Write <code>route(graph, start, goal)</code>. Return the distance and the list of nodes, or None if there's no way.</p><div class="py" data-key="dijkstra-2"><script type="application/json">{"code": "import heapq\n\ndef route(graph, start, goal):\n    return None\n\nroads = {\n    \"A\": {\"B\": 4, \"C\": 2}, \"B\": {\"A\": 4, \"C\": 1, \"D\": 5},\n    \"C\": {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10},\n    \"D\": {\"B\": 5, \"C\": 8, \"E\": 2}, \"E\": {\"C\": 10, \"D\": 2}, \"X\": {},\n}", "tests": "route(roads, \"A\", \"E\") == (10, [\"A\", \"C\", \"B\", \"D\", \"E\"])\nroute(roads, \"A\", \"A\") == (0, [\"A\"])\nroute(roads, \"A\", \"X\") == None"}</script><noscript><pre>import heapq
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The way itself</h3><div class="l-c"><p>Write <code>route(g, start, goal, way, n)</code>. It writes the nodes of the shortest way into <code>way</code> and their number into <code>&#42;n</code>, and returns the distance, or −1 if there's no way.</p></div><div class="l-py"><p>Write <code>route(graph, start, goal)</code>. Return the distance and the list of nodes, or None if there's no way.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="dijkstra-c-2"><script type="application/json">{"code": "#include <limits.h>\n#include \"graph.h\"\n#include \"heap.h\"\n#include \"show.h\"\n\nint route(const Graph *g, int start, int goal, int way[], int *n) {\n    return -1;\n}", "tests": "do: static Graph g; g.n = 6; edge(&g, 0, 1, 4); edge(&g, 0, 2, 2); edge(&g, 1, 2, 1); edge(&g, 1, 3, 5); edge(&g, 2, 3, 8); edge(&g, 2, 4, 10); edge(&g, 3, 4, 2); int w[10], n = 0;\nroute(&g, 0, 4, w, &n) == 10\nshow(w, n) == \"[0, 2, 1, 3, 4]\"\nroute(&g, 0, 0, w, &n) == 0\nshow(w, n) == \"[0]\"\nroute(&g, 0, 5, w, &n) == -1", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n", "heap.h": "/* heap.h belongs to this course: the min-heap that you build yourself in Data Structures, ready to use.\n   Start with:  Heap h = {0};   The entry with the smallest key comes out first. */\n#pragma once\n#define HEAP_MAX 4000\n\ntypedef struct { long long key; int value; } Item;\ntypedef struct { Item item[HEAP_MAX]; int n; } Heap;\n\nstatic inline void push(Heap *h, long long key, int value) {\n    int k = h->n++;\n    while (k > 0 && h->item[(k - 1) / 2].key > key) {\n        h->item[k] = h->item[(k - 1) / 2];\n        k = (k - 1) / 2;\n    }\n    h->item[k] = (Item){key, value};\n}\n\nstatic inline Item pop(Heap *h) {\n    Item top = h->item[0], last = h->item[--h->n];\n    int k = 0;\n    while (2 * k + 1 < h->n) {\n        int c = 2 * k + 1;\n        if (c + 1 < h->n && h->item[c + 1].key < h->item[c].key) c++;\n        if (last.key <= h->item[c].key) break;\n        h->item[k] = h->item[c];\n        k = c;\n    }\n    h->item[k] = last;\n    return top;\n}\n", "show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &quot;graph.h&quot;
+#include &quot;heap.h&quot;
+#include &quot;show.h&quot;
+
+int route(const Graph *g, int start, int goal, int way[], int *n) {
+    return -1;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dijkstra-2"><script type="application/json">{"code": "import heapq\n\ndef route(graph, start, goal):\n    return None\n\nroads = {\n    \"A\": {\"B\": 4, \"C\": 2}, \"B\": {\"A\": 4, \"C\": 1, \"D\": 5},\n    \"C\": {\"A\": 2, \"B\": 1, \"D\": 8, \"E\": 10},\n    \"D\": {\"B\": 5, \"C\": 8, \"E\": 2}, \"E\": {\"C\": 10, \"D\": 2}, \"X\": {},\n}", "tests": "route(roads, \"A\", \"E\") == (10, [\"A\", \"C\", \"B\", \"D\", \"E\"])\nroute(roads, \"A\", \"A\") == (0, [\"A\"])\nroute(roads, \"A\", \"X\") == None"}</script><noscript><pre>import heapq
 
 def route(graph, start, goal):
     return None
@@ -84,7 +123,40 @@ roads = {
     &quot;A&quot;: {&quot;B&quot;: 4, &quot;C&quot;: 2}, &quot;B&quot;: {&quot;A&quot;: 4, &quot;C&quot;: 1, &quot;D&quot;: 5},
     &quot;C&quot;: {&quot;A&quot;: 2, &quot;B&quot;: 1, &quot;D&quot;: 8, &quot;E&quot;: 10},
     &quot;D&quot;: {&quot;B&quot;: 5, &quot;C&quot;: 8, &quot;E&quot;: 2}, &quot;E&quot;: {&quot;C&quot;: 10, &quot;D&quot;: 2}, &quot;X&quot;: {},
-}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import heapq
+}</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;limits.h&gt;
+#include "graph.h"
+#include "heap.h"
+#include "show.h"
+
+int route(const Graph *g, int start, int goal, int way[], int *n) {
+    static Heap h;
+    int dist[MAX_NODES], came_from[MAX_NODES];
+    for (int i = 0; i &lt; g-&gt;n; i++) dist[i] = INT_MAX;
+    dist[start] = 0;
+    came_from[start] = start;
+    h.n = 0;
+    push(&amp;h, 0, start);
+    while (h.n &gt; 0) {
+        Item next = pop(&amp;h);
+        int a = next.value;
+        if (a == goal) {
+            *n = 1;
+            for (int x = goal; x != start; x = came_from[x]) (*n)++;
+            for (int x = goal, i = *n - 1; i &gt;= 0; i--, x = came_from[x]) way[i] = x;
+            return dist[goal];
+        }
+        if (next.key &gt; dist[a]) continue;
+        for (int k = 0; k &lt; g-&gt;degree[a]; k++) {
+            int b = g-&gt;to[a][k], new = dist[a] + g-&gt;weight[a][k];
+            if (new &lt; dist[b]) {
+                dist[b] = new;
+                came_from[b] = a;
+                push(&amp;h, new, b);
+            }
+        }
+    }
+    return -1;
+}</pre><p>You may stop only when the goal <i>comes off</i> the heap, not when it's pushed. When it's pushed, its distance may still improve.</p></div><div class="l-py"><pre class="pycode" data-lang="">import heapq
 
 def route(graph, start, goal):
     dist, came_from, heap = {start: 0}, {start: None}, [(0, start)]
@@ -108,10 +180,36 @@ roads = {
     "A": {"B": 4, "C": 2}, "B": {"A": 4, "C": 1, "D": 5},
     "C": {"A": 2, "B": 1, "D": 8, "E": 10},
     "D": {"B": 5, "C": 8, "E": 2}, "E": {"C": 10, "D": 2}, "X": {},
-}</pre><p>You may stop only when the goal <i>comes off</i> the heap, not when it's pushed. When it's pushed, its distance may still improve.</p></div></details></div>
+}</pre><p>You may stop only when the goal <i>comes off</i> the heap, not when it's pushed. When it's pushed, its distance may still improve.</p></div></div></details></div>
 <div class="myth"><p><b>Common mistake:</b> “Dijkstra also works with negative lengths.”</p><p>Then the argument breaks down: a detour over an expensive road with a refund could be cheaper, although the node is already settled. For that there's Bellman-Ford.</p></div>
 <details class="deep"><summary><span><em>Go deeper</em> Bellman-Ford: negative edges allowed</span></summary><div><p>Go over all edges n − 1 times and improve where possible. Since a shortest way has at most n − 1 edges, everything is right after that. If something still improves in round n, there's a cycle in which the total is negative, and then there's no shortest way at all. The cost is O(n · m).</p>
-<div class="widget"><div class="py" data-key="dijkstra-3"><script type="application/json">{"code": "def bellman_ford(nodes, edges, start):\n    dist = {n: float(\"inf\") for n in nodes}\n    dist[start] = 0\n    for _ in range(len(nodes) - 1):\n        for a, b, w in edges:\n            dist[b] = min(dist[b], dist[a] + w)\n    if any(dist[a] + w < dist[b] for a, b, w in edges):\n        return \"negative cycle\"\n    return dist\n\nprint(bellman_ford(\"ABC\", [(\"A\", \"B\", 4), (\"A\", \"C\", 5), (\"C\", \"B\", -3)], \"A\"))\nprint(bellman_ford(\"AB\", [(\"A\", \"B\", 1), (\"B\", \"A\", -2)], \"A\"))"}</script><noscript><pre>def bellman_ford(nodes, edges, start):
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="l-c"><div class="py" data-lang="c" data-key="dijkstra-c-3"><script type="application/json">{"code": "#include <stdio.h>\n\ntypedef struct { int a, b, w; } Edge;\nenum { FAR = 1000000 };\n\nint bellman_ford(int n, const Edge e[], int m, int start, int dist[]) {\n    for (int i = 0; i < n; i++) dist[i] = FAR;\n    dist[start] = 0;\n    for (int round = 1; round <= n; round++) {\n        int better = 0;\n        for (int i = 0; i < m; i++) {\n            if (dist[e[i].a] != FAR && dist[e[i].a] + e[i].w < dist[e[i].b]) {\n                dist[e[i].b] = dist[e[i].a] + e[i].w;\n                better = 1;\n            }\n        }\n        if (!better) return 1;\n    }\n    return 0;                       // still better in round n: a negative cycle\n}\n\nint main(void) {\n    int d[3];\n    if (bellman_ford(3, (Edge[]){{0, 1, 4}, {0, 2, 5}, {2, 1, -3}}, 3, 0, d)) printf(\"%d %d %d\\n\", d[0], d[1], d[2]);\n    if (!bellman_ford(2, (Edge[]){{0, 1, 1}, {1, 0, -2}}, 2, 0, d)) printf(\"negative cycle\\n\");\n    return 0;\n}", "steps": "8e3b99c04cf287ed"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+typedef struct { int a, b, w; } Edge;
+enum { FAR = 1000000 };
+
+int bellman_ford(int n, const Edge e[], int m, int start, int dist[]) {
+    for (int i = 0; i &lt; n; i++) dist[i] = FAR;
+    dist[start] = 0;
+    for (int round = 1; round &lt;= n; round++) {
+        int better = 0;
+        for (int i = 0; i &lt; m; i++) {
+            if (dist[e[i].a] != FAR &amp;&amp; dist[e[i].a] + e[i].w &lt; dist[e[i].b]) {
+                dist[e[i].b] = dist[e[i].a] + e[i].w;
+                better = 1;
+            }
+        }
+        if (!better) return 1;
+    }
+    return 0;                       // still better in round n: a negative cycle
+}
+
+int main(void) {
+    int d[3];
+    if (bellman_ford(3, (Edge[]){{0, 1, 4}, {0, 2, 5}, {2, 1, -3}}, 3, 0, d)) printf(&quot;%d %d %d\n&quot;, d[0], d[1], d[2]);
+    if (!bellman_ford(2, (Edge[]){{0, 1, 1}, {1, 0, -2}}, 2, 0, d)) printf(&quot;negative cycle\n&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dijkstra-3"><script type="application/json">{"code": "def bellman_ford(nodes, edges, start):\n    dist = {n: float(\"inf\") for n in nodes}\n    dist[start] = 0\n    for _ in range(len(nodes) - 1):\n        for a, b, w in edges:\n            dist[b] = min(dist[b], dist[a] + w)\n    if any(dist[a] + w < dist[b] for a, b, w in edges):\n        return \"negative cycle\"\n    return dist\n\nprint(bellman_ford(\"ABC\", [(\"A\", \"B\", 4), (\"A\", \"C\", 5), (\"C\", \"B\", -3)], \"A\"))\nprint(bellman_ford(\"AB\", [(\"A\", \"B\", 1), (\"B\", \"A\", -2)], \"A\"))"}</script><noscript><pre>def bellman_ford(nodes, edges, start):
     dist = {n: float(&quot;inf&quot;) for n in nodes}
     dist[start] = 0
     for _ in range(len(nodes) - 1):
@@ -122,13 +220,46 @@ roads = {
     return dist
 
 print(bellman_ford(&quot;ABC&quot;, [(&quot;A&quot;, &quot;B&quot;, 4), (&quot;A&quot;, &quot;C&quot;, 5), (&quot;C&quot;, &quot;B&quot;, -3)], &quot;A&quot;))
-print(bellman_ford(&quot;AB&quot;, [(&quot;A&quot;, &quot;B&quot;, 1), (&quot;B&quot;, &quot;A&quot;, -2)], &quot;A&quot;))</pre></noscript></div></div>
+print(bellman_ford(&quot;AB&quot;, [(&quot;A&quot;, &quot;B&quot;, 1), (&quot;B&quot;, &quot;A&quot;, -2)], &quot;A&quot;))</pre></noscript></div></div></div>
 <p>If you take currencies as nodes and logarithms of exchange rates as lengths, a negative cycle is a way to earn money by changing it in a circle.</p></div></details>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Core</small><h3>The easiest hike</h3><p>Each square of a map is a height. You go up, down, left and right. The effort of a way is the <b>largest</b> difference in height in a single step. Write <code>effort(heights)</code>, the smallest possible effort from the top left to the bottom right. Dijkstra works if you replace "sum" by "maximum".</p><div class="py" data-key="dijkstra-4"><script type="application/json">{"code": "import heapq\n\ndef effort(heights):\n    return 0", "tests": "effort([[1, 2, 2], [3, 8, 2], [5, 3, 5]]) == 2\neffort([[1, 2, 3], [3, 8, 4], [5, 3, 5]]) == 1\neffort([[7]]) == 0"}</script><noscript><pre>import heapq
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The easiest hike</h3><div class="l-c"><p>Each square of a map is a height. You go up, down, left and right. The effort of a way is the <b>largest</b> difference in height in a single step. Write <code>effort(rows, cols, h)</code>, the smallest possible effort from the top left to the bottom right (at most 100 squares). Dijkstra works if you replace "sum" by "maximum". Number the squares: row · cols + column.</p></div><div class="l-py"><p>Each square of a map is a height. You go up, down, left and right. The effort of a way is the <b>largest</b> difference in height in a single step. Write <code>effort(heights)</code>, the smallest possible effort from the top left to the bottom right. Dijkstra works if you replace "sum" by "maximum".</p></div><div class="l-c"><div class="py" data-lang="c" data-key="dijkstra-c-4"><script type="application/json">{"code": "#include <limits.h>\n#include <stdlib.h>\n#include \"heap.h\"\n\nint effort(int rows, int cols, int h[rows][cols]) {\n    return 0;\n}", "tests": "effort(3, 3, (int[3][3]){{1, 2, 2}, {3, 8, 2}, {5, 3, 5}}) == 2\neffort(3, 3, (int[3][3]){{1, 2, 3}, {3, 8, 4}, {5, 3, 5}}) == 1\neffort(1, 1, (int[1][1]){{7}}) == 0", "files": {"heap.h": "/* heap.h belongs to this course: the min-heap that you build yourself in Data Structures, ready to use.\n   Start with:  Heap h = {0};   The entry with the smallest key comes out first. */\n#pragma once\n#define HEAP_MAX 4000\n\ntypedef struct { long long key; int value; } Item;\ntypedef struct { Item item[HEAP_MAX]; int n; } Heap;\n\nstatic inline void push(Heap *h, long long key, int value) {\n    int k = h->n++;\n    while (k > 0 && h->item[(k - 1) / 2].key > key) {\n        h->item[k] = h->item[(k - 1) / 2];\n        k = (k - 1) / 2;\n    }\n    h->item[k] = (Item){key, value};\n}\n\nstatic inline Item pop(Heap *h) {\n    Item top = h->item[0], last = h->item[--h->n];\n    int k = 0;\n    while (2 * k + 1 < h->n) {\n        int c = 2 * k + 1;\n        if (c + 1 < h->n && h->item[c + 1].key < h->item[c].key) c++;\n        if (last.key <= h->item[c].key) break;\n        h->item[k] = h->item[c];\n        k = c;\n    }\n    h->item[k] = last;\n    return top;\n}\n"}}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &lt;stdlib.h&gt;
+#include &quot;heap.h&quot;
+
+int effort(int rows, int cols, int h[rows][cols]) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="dijkstra-4"><script type="application/json">{"code": "import heapq\n\ndef effort(heights):\n    return 0", "tests": "effort([[1, 2, 2], [3, 8, 2], [5, 3, 5]]) == 2\neffort([[1, 2, 3], [3, 8, 4], [5, 3, 5]]) == 1\neffort([[7]]) == 0"}</script><noscript><pre>import heapq
 
 def effort(heights):
-    return 0</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import heapq
+    return 0</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;limits.h&gt;
+#include &lt;stdlib.h&gt;
+#include "heap.h"
+
+int effort(int rows, int cols, int h[rows][cols]) {
+    static Heap heap;
+    int best[100];
+    for (int i = 0; i &lt; rows * cols; i++) best[i] = INT_MAX;
+    best[0] = 0;
+    heap.n = 0;
+    push(&amp;heap, 0, 0);
+    while (heap.n &gt; 0) {
+        Item next = pop(&amp;heap);
+        int r = next.value / cols, c = next.value % cols;
+        if (r == rows - 1 &amp;&amp; c == cols - 1) return (int)next.key;
+        for (int d = 0; d &lt; 4; d++) {
+            int y = r + (int[]){1, -1, 0, 0}[d], x = c + (int[]){0, 0, 1, -1}[d];
+            if (y &lt; 0 || y &gt;= rows || x &lt; 0 || x &gt;= cols) continue;
+            int step = abs(h[y][x] - h[r][c]);
+            int new = step &gt; next.key ? step : (int)next.key;
+            if (new &lt; best[y * cols + x]) {
+                best[y * cols + x] = new;
+                push(&amp;heap, new, y * cols + x);
+            }
+        }
+    }
+    return -1;
+}</pre></div><div class="l-py"><pre class="pycode" data-lang="">import heapq
 
 def effort(heights):
     R, C = len(heights), len(heights[0])
@@ -142,17 +273,17 @@ def effort(heights):
                 new = max(e, abs(heights[y][x] - heights[r][c]))
                 if new &lt; best.get((y, x), float("inf")):
                     best[y, x] = new
-                    heapq.heappush(heap, (new, y, x))</pre></div></details></div>
+                    heapq.heappush(heap, (new, y, x))</pre></div></div></details></div>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Take the nearest open node, settle it, and improve its neighbours</li><li>A heap makes it O(m log n)</li><li>It needs lengths that aren't negative</li><li>Stop when the goal comes off the heap</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/checkpoint-5.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/a-star.html"><span>A*</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/algorithms/outline.js?v=17"></script>
-  <script src="/assets/course-widgets.js?v=17"></script>
-  <script src="/assets/course-widgets-2.js?v=17"></script>
-  <script src="/assets/courses.js?v=17"></script>
-  <script src="/assets/course-python.js?v=17"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=18"></script>
+  <script src="/assets/course-widgets.js?v=18"></script>
+  <script src="/assets/course-widgets-2.js?v=18"></script>
+  <script src="/assets/courses.js?v=18"></script>
+  <script src="/assets/course-python.js?v=18"></script>
 </body>
 </html>

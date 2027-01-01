@@ -18,6 +18,26 @@ def change(amount, coins):
 
 print(change(280, [1, 2, 5, 10, 20, 50, 100, 200]))
 print(change(6, [1, 3, 4]), "but [3, 3] would be better")
+[[C]]
+#include <stdio.h>
+
+void change(int amount, const int coins[], int n) {      // coins: largest first
+    printf("%d =", amount);
+    for (int i = 0; i < n; i++) {
+        while (amount >= coins[i]) {
+            printf(" %d", coins[i]);
+            amount -= coins[i];
+        }
+    }
+    printf("\n");
+}
+
+int main(void) {
+    change(280, (int[]){200, 100, 50, 20, 10, 5, 2, 1}, 8);
+    change(6, (int[]){4, 3, 1}, 3);
+    printf("but 3 + 3 would be better\n");
+    return 0;
+}
 [[/run]]
 
 So with every greedy idea comes the duty: **prove it or refute it**. To refute it, a single small counterexample is enough. Look for one first; it takes two minutes.
@@ -41,6 +61,28 @@ def choose(events):
     return chosen
 
 print(choose([(0, 9), (1, 3), (2, 5), (4, 7), (6, 8), (8, 10)]))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct { int start, end; } Event;
+
+static int by_end(const void *a, const void *b) {
+    return ((const Event *)a)->end - ((const Event *)b)->end;
+}
+
+int main(void) {
+    Event e[] = {{0, 9}, {1, 3}, {2, 5}, {4, 7}, {6, 8}, {8, 10}};
+    int n = 6, free_at = 0;
+    qsort(e, n, sizeof *e, by_end);
+    for (int i = 0; i < n; i++) {
+        if (e[i].start >= free_at) {
+            printf("%d to %d\n", e[i].start, e[i].end);
+            free_at = e[i].end;
+        }
+    }
+    return 0;
+}
 [[/run]]
 
 ## Why it's right: the exchange argument
@@ -64,6 +106,31 @@ def fill(things, space):                 # (name, kg, value)
     return total
 
 print(fill([("rice", 8, 16), ("gold", 2, 100), ("silver", 5, 60)], 10))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct { const char *name; double kg, value; } Thing;
+
+static int by_worth(const void *a, const void *b) {          // value per kg, highest first
+    const Thing *x = a, *y = b;
+    double p = x->value / x->kg, q = y->value / y->kg;
+    return (p < q) - (p > q);
+}
+
+int main(void) {
+    Thing t[] = {{"rice", 8, 16}, {"gold", 2, 100}, {"silver", 5, 60}};
+    double space = 10, total = 0;
+    qsort(t, 3, sizeof *t, by_worth);
+    for (int i = 0; i < 3; i++) {
+        double part = t[i].kg < space ? t[i].kg : space;
+        total += t[i].value * part / t[i].kg;
+        space -= part;
+        printf("%g kg %s\n", part, t[i].name);
+    }
+    printf("worth %g\n", total);
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -85,6 +152,43 @@ def happy(hunger, cookies):
         if count < len(hunger) and hunger[count] <= size:
             count += 1
     return count
+---
+The smallest cookie that satisfies anyone goes to the least hungry child. Anything else would waste a larger one.
+[[C]]
+Each child has a hunger, and each cookie a size. A child is happy if its cookie is at least as large as its hunger. One cookie each. Write `happy(hunger, n, cookies, m)`, the largest possible number of happy children. You may sort both arrays; `up` is ready for `qsort`.
+[[start]]
+#include <stdlib.h>
+
+static int up(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+int happy(int hunger[], int n, int cookies[], int m) {
+    return 0;
+}
+[[tests]]
+happy((int[]){1, 2, 3}, 3, (int[]){1, 1}, 2) == 1
+happy((int[]){2, 1}, 2, (int[]){3, 1, 2}, 3) == 2
+happy((int[]){10, 9, 8}, 3, (int[]){5, 6}, 2) == 0
+happy((int[]){1}, 0, (int[]){1}, 1) == 0
+[[sol]]
+#include <stdlib.h>
+
+static int up(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+int happy(int hunger[], int n, int cookies[], int m) {
+    int count = 0;
+    qsort(hunger, n, sizeof *hunger, up);
+    qsort(cookies, m, sizeof *cookies, up);
+    for (int i = 0; i < m && count < n; i++) {
+        if (hunger[count] <= cookies[i]) count++;
+    }
+    return count;
+}
 ---
 The smallest cookie that satisfies anyone goes to the least hungry child. Anything else would waste a larger one.
 [[/try]]
@@ -133,6 +237,58 @@ def first_failure(coins):
     return amount
 ---
 15 = 5 + 5 + 5, but greedy takes 12 + 1 + 1 + 1. Comparing a clever method with brute force on small cases is the best way to check your own ideas.
+[[C]]
+For the coins 12, 5, 1 greedy isn't always best. Write `fewest(amount, coins, n)` by brute force: try each coin first, and take the best result (store results in an array, or keep the amounts small). And `first_failure(coins, n)`, the smallest amount for which greedy uses more coins than necessary. The coins are sorted, largest first, and 1 is always among them.
+[[start]]
+int greedy(int amount, const int coins[], int n) {
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        count += amount / coins[i];
+        amount %= coins[i];
+    }
+    return count;
+}
+
+int fewest(int amount, const int coins[], int n) {
+    return greedy(amount, coins, n);
+}
+
+int first_failure(const int coins[], int n) {
+    return 0;
+}
+[[tests]]
+fewest(15, (int[]){12, 5, 1}, 3) == 3
+fewest(0, (int[]){12, 5, 1}, 3) == 0
+first_failure((int[]){12, 5, 1}, 3) == 15
+first_failure((int[]){4, 3, 1}, 3) == 6
+[[sol]]
+int greedy(int amount, const int coins[], int n) {
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        count += amount / coins[i];
+        amount %= coins[i];
+    }
+    return count;
+}
+
+int fewest(int amount, const int coins[], int n) {
+    if (amount == 0) return 0;
+    int best = amount;                       // only ones
+    for (int i = 0; i < n; i++) {
+        if (coins[i] > amount) continue;
+        int rest = fewest(amount - coins[i], coins, n);
+        if (rest + 1 < best) best = rest + 1;
+    }
+    return best;
+}
+
+int first_failure(const int coins[], int n) {
+    int amount = 1;
+    while (greedy(amount, coins, n) == fewest(amount, coins, n)) amount++;
+    return amount;
+}
+---
+15 = 5 + 5 + 5, but greedy takes 12 + 1 + 1 + 1. Comparing a clever method with brute force on small cases is the best way to check your own ideas.
 [[/try]]
 
 [[try Core | Arrows and balloons]]
@@ -152,6 +308,44 @@ def arrows(balloons):
         if a > last:
             count, last = count + 1, b
     return count
+---
+Shoot as late as possible: exactly where the balloon that ends first ends. This is the choice of events once more, in other clothes.
+[[C]]
+Balloons cover ranges on a line. An arrow at position x bursts all balloons with from ≤ x ≤ to. Write `arrows(b, n)`, the smallest number of arrows for all.
+[[start]]
+#include <stdlib.h>
+
+typedef struct { int from, to; } Balloon;
+
+int arrows(Balloon b[], int n) {
+    return n;
+}
+[[tests]]
+arrows((Balloon[]){{10, 16}, {2, 8}, {1, 6}, {7, 12}}, 4) == 2
+arrows((Balloon[]){{1, 2}, {3, 4}}, 2) == 2
+arrows((Balloon[]){{1, 2}, {2, 3}}, 2) == 1
+arrows((Balloon[]){{0, 0}}, 0) == 0
+[[sol]]
+#include <stdlib.h>
+
+typedef struct { int from, to; } Balloon;
+
+static int by_end(const void *a, const void *b) {
+    const Balloon *x = a, *y = b;
+    return (x->to > y->to) - (x->to < y->to);
+}
+
+int arrows(Balloon b[], int n) {
+    int count = 0, last = 0;
+    qsort(b, n, sizeof *b, by_end);
+    for (int i = 0; i < n; i++) {
+        if (count == 0 || b[i].from > last) {
+            count++;
+            last = b[i].to;
+        }
+    }
+    return count;
+}
 ---
 Shoot as late as possible: exactly where the balloon that ends first ends. This is the choice of events once more, in other clothes.
 [[/try]]
@@ -196,9 +390,52 @@ table = codes(text)
 print(table)
 bits = "".join(table[c] for c in text)
 print(bits, len(bits), "bits instead of", 8 * len(text))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+#include "heap.h"
+
+typedef struct { int left, right; } Inner;   // the nodes from 256 on; 0 to 255 are the characters
+Inner inner[256];
+char table[256][32];
+
+void walk(int node, char *code, int length) {
+    if (node < 256) {
+        code[length] = '\0';
+        strcpy(table[node], length ? code : "0");
+        return;
+    }
+    code[length] = '0';
+    walk(inner[node - 256].left, code, length + 1);
+    code[length] = '1';
+    walk(inner[node - 256].right, code, length + 1);
+}
+
+int main(void) {
+    const char *text = "abracadabra";
+    int count[256] = {0}, next = 256, bits = 0;
+    static Heap h;
+    for (const char *c = text; *c != '\0'; c++) count[(unsigned char)*c]++;
+    for (int c = 0; c < 256; c++) if (count[c] > 0) push(&h, count[c], c);
+    while (h.n > 1) {
+        Item a = pop(&h), b = pop(&h);       // the two rarest
+        inner[next - 256] = (Inner){a.value, b.value};
+        push(&h, a.key + b.key, next++);
+    }
+    char code[32];
+    walk(pop(&h).value, code, 0);
+
+    for (int c = 0; c < 256; c++) if (count[c] > 0) printf("%c %d times: %s\n", c, count[c], table[c]);
+    for (const char *c = text; *c != '\0'; c++) {
+        printf("%s", table[(unsigned char)*c]);
+        bits += (int)strlen(table[(unsigned char)*c]);
+    }
+    printf("\n%d bits instead of %d\n", bits, 8 * (int)strlen(text));
+    return 0;
+}
 [[/run]]
 
-The running number in the tuples only makes sure that Python never has to compare two trees.
+{{The inner nodes get the numbers from 256 on, so one int is enough to say which node is meant: a character or an inner node ^ The running number in the tuples only makes sure that Python never has to compare two trees}}.
 
 [[check: Why are the two rarest joined first? || They're at the front of the heap | *They end up deepest, so they get the longest codes, which costs least for them | By chance || In an exchange argument: if a rarer character were higher up than a more common one, swapping the two would save bits.]]
 
@@ -222,6 +459,34 @@ def decode(bits, table):
     return "".join(out)
 ---
 As soon as the collected bits are a code, they're the right one, because no other code begins with them.
+[[C]]
+Write `decode(bits, letters, codes, n, out)`. Letter i has the code `codes[i]`. Turn the bits back into the text.
+[[start]]
+#include <string.h>
+
+void decode(const char *bits, const char *letters, const char *codes[], int n, char *out) {
+    out[0] = '\0';
+}
+[[tests]]
+do: const char *codes[] = {"0", "10", "11"}; char out[50]; decode("0101100", "abc", codes, 3, out);
+out == "abcaa"
+do: decode("", "abc", codes, 3, out);
+out == ""
+[[sol]]
+#include <string.h>
+
+void decode(const char *bits, const char *letters, const char *codes[], int n, char *out) {
+    while (*bits != '\0') {
+        int i = 0;
+        while (i < n && strncmp(bits, codes[i], strlen(codes[i])) != 0) i++;
+        if (i == n) break;                  // no code fits: damaged data
+        *out++ = letters[i];
+        bits += strlen(codes[i]);
+    }
+    *out = '\0';
+}
+---
+The first code that fits is the right one, because no other code begins with it. A real program walks through the tree instead, one step for each bit.
 [[/try]]
 
 [[myth: Good compression can make every file smaller. || Impossible: there are fewer short files than long ones, so two would have to become the same. Compression uses patterns. Random data has none, and a ZIP file hardly shrinks when you zip it again.]]
@@ -236,6 +501,21 @@ text = "abracadabra"
 n = len(text)
 print(round(sum(-c / n * log2(c / n) for c in Counter(text).values()), 3), "bits per character at least")
 print(round(23 / n, 3), "with Huffman")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    int count[] = {5, 2, 2, 1, 1};          // a b r c d in abracadabra
+    double n = 11, entropy = 0;
+    for (int i = 0; i < 5; i++) {
+        double p = count[i] / n;
+        entropy -= p * log2(p);
+    }
+    printf("%.3f bits per character at least\n", entropy);
+    printf("%.3f with Huffman\n", 23 / n);
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -264,6 +544,37 @@ def huffman_bits(text):
         total += s
         heapq.heappush(heap, s)
     return total
+---
+If you've taken Data Structures: that's exactly the exercise with the ropes.
+[[C]]
+Write `huffman_bits(text)`: the total number of bits, without building the codes. Hint: each time you join two nodes, all characters below them get one bit longer. So add up the sums.
+[[start]]
+#include <string.h>
+#include "heap.h"
+
+int huffman_bits(const char *text) {
+    return 8 * (int)strlen(text);
+}
+[[tests]]
+huffman_bits("abracadabra") == 23
+huffman_bits("aabb") == 4
+huffman_bits("abcd") == 8
+[[sol]]
+#include "heap.h"
+
+int huffman_bits(const char *text) {
+    static Heap h;
+    int count[256] = {0}, total = 0;
+    h.n = 0;
+    for (; *text != '\0'; text++) count[(unsigned char)*text]++;
+    for (int c = 0; c < 256; c++) if (count[c] > 0) push(&h, count[c], 0);
+    while (h.n > 1) {
+        int sum = (int)(pop(&h).key + pop(&h).key);
+        total += sum;
+        push(&h, sum, 0);
+    }
+    return total;
+}
 ---
 If you've taken Data Structures: that's exactly the exercise with the ropes.
 [[/try]]

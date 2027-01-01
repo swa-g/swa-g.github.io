@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=17">
+  <link rel="stylesheet" href="/assets/courses.css?v=18">
 </head>
 <body data-course="algorithms" data-stop="randomness">
   <a class="skip" href="#main">Skip to content</a>
@@ -41,7 +41,7 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="backtracking" class=""></i><i data-stop="hard-problems" class=""></i><i data-stop="randomness" class="now opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/hard-problems.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/checkpoint-7.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 7: Trying, and the limits<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 7: Trying, and the limits<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>The power of chance</h1>
 <p class="lead">Rolling dice as a method sounds like giving up. In fact, chance often leads to the simplest and fastest algorithms we have.</p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Tell the two kinds of random algorithms apart</li><li>Estimate how likely a mistake is</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#always-right-or-almost-certainly-right">Always right, or almost certainly right</a></li><li><a href="#is-this-number-prime">Is this number prime?</a></li><li><a href="#fair-samples-from-a-stream">Fair samples from a stream</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
@@ -49,7 +49,42 @@
 <ul><li><b>Las Vegas</b>: the result is always right, and only the time depends on chance. Example: quicksort with a random pivot.</li><li><b>Monte Carlo</b>: the time is fixed, and the result is right with high probability.</li></ul>
 <h2 id="is-this-number-prime">Is this number prime?</h2>
 <p>Cryptography needs primes with hundreds of digits. Trying divisors would take forever. The Miller-Rabin test asks a random <b>witness</b>. If it says "not prime", that's certain. If it says "looks prime", it's wrong in at most one of four cases. Ask 40 witnesses, and the error is at most 4⁻⁴⁰. It's more likely that lightning strikes your computer at this moment.</p>
-<div class="widget"><h3>Miller-Rabin</h3><div class="py" data-key="randomness-1"><script type="application/json">{"code": "import random\n\ndef probably_prime(n, rounds=40):\n    if n < 4:\n        return n in (2, 3)\n    if n % 2 == 0:\n        return False\n    d, s = n - 1, 0\n    while d % 2 == 0:\n        d, s = d // 2, s + 1\n    for _ in range(rounds):\n        x = pow(random.randrange(2, n - 1), d, n)\n        if x in (1, n - 1):\n            continue\n        for _ in range(s - 1):\n            x = x * x % n\n            if x == n - 1:\n                break\n        else:\n            return False                     # this witness proves it: not prime\n    return True\n\nprint([n for n in range(2, 50) if probably_prime(n)])\nprint(probably_prime(2**521 - 1), probably_prime(2**523 - 1))"}</script><noscript><pre>import random
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Miller-Rabin</h3><div class="l-c"><div class="py" data-lang="c" data-key="randomness-c-1"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n\ntypedef unsigned long long u64;\n\nu64 power(u64 x, u64 n, u64 m) {           // x to the n, mod m (m below 2^32)\n    u64 result = 1;\n    for (x %= m; n > 0; n >>= 1) {\n        if (n & 1) result = result * x % m;\n        x = x * x % m;\n    }\n    return result;\n}\n\nbool probably_prime(u64 n) {\n    if (n < 4) return n == 2 || n == 3;\n    if (n % 2 == 0) return false;\n    u64 d = n - 1;\n    int s = 0;\n    while (d % 2 == 0) { d /= 2; s++; }\n    for (int round = 0; round < 40; round++) {\n        u64 x = power(2 + (u64)rand() % (n - 3), d, n);\n        if (x == 1 || x == n - 1) continue;\n        int i = 1;\n        while (i < s && (x = x * x % n) != n - 1) i++;\n        if (i == s) return false;          // this witness proves it: not prime\n    }\n    return true;\n}\n\nint main(void) {\n    for (int n = 2; n < 50; n++) if (probably_prime(n)) printf(\"%d \", n);\n    printf(\"\\n%d %d\\n\", probably_prime(2147483647), probably_prime(4294967295));\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef unsigned long long u64;
+
+u64 power(u64 x, u64 n, u64 m) {           // x to the n, mod m (m below 2^32)
+    u64 result = 1;
+    for (x %= m; n &gt; 0; n &gt;&gt;= 1) {
+        if (n &amp; 1) result = result * x % m;
+        x = x * x % m;
+    }
+    return result;
+}
+
+bool probably_prime(u64 n) {
+    if (n &lt; 4) return n == 2 || n == 3;
+    if (n % 2 == 0) return false;
+    u64 d = n - 1;
+    int s = 0;
+    while (d % 2 == 0) { d /= 2; s++; }
+    for (int round = 0; round &lt; 40; round++) {
+        u64 x = power(2 + (u64)rand() % (n - 3), d, n);
+        if (x == 1 || x == n - 1) continue;
+        int i = 1;
+        while (i &lt; s &amp;&amp; (x = x * x % n) != n - 1) i++;
+        if (i == s) return false;          // this witness proves it: not prime
+    }
+    return true;
+}
+
+int main(void) {
+    for (int n = 2; n &lt; 50; n++) if (probably_prime(n)) printf(&quot;%d &quot;, n);
+    printf(&quot;\n%d %d\n&quot;, probably_prime(2147483647), probably_prime(4294967295));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="randomness-1"><script type="application/json">{"code": "import random\n\ndef probably_prime(n, rounds=40):\n    if n < 4:\n        return n in (2, 3)\n    if n % 2 == 0:\n        return False\n    d, s = n - 1, 0\n    while d % 2 == 0:\n        d, s = d // 2, s + 1\n    for _ in range(rounds):\n        x = pow(random.randrange(2, n - 1), d, n)\n        if x in (1, n - 1):\n            continue\n        for _ in range(s - 1):\n            x = x * x % n\n            if x == n - 1:\n                break\n        else:\n            return False                     # this witness proves it: not prime\n    return True\n\nprint([n for n in range(2, 50) if probably_prime(n)])\nprint(probably_prime(2**521 - 1), probably_prime(2**523 - 1))"}</script><noscript><pre>import random
 
 def probably_prime(n, rounds=40):
     if n &lt; 4:
@@ -72,12 +107,16 @@ def probably_prime(n, rounds=40):
     return True
 
 print([n for n in range(2, 50) if probably_prime(n)])
-print(probably_prime(2**521 - 1), probably_prime(2**523 - 1))</pre></noscript></div></div>
-<p>2⁵²¹ − 1 has 157 digits, and the answer is there at once.</p>
+print(probably_prime(2**521 - 1), probably_prime(2**523 - 1))</pre></noscript></div></div></div>
+<p><span class="l-c">A <code>long long</code> has only 64 bits. For numbers with hundreds of digits, one uses a library such as GMP, and the method stays exactly the same. 2⁵²¹ − 1, with its 157 digits, is then tested in a few milliseconds</span><span class="l-py">2⁵²¹ − 1 has 157 digits, and the answer is there at once</span>.</p>
 <div class="check" data-a="1"><p><b>Quick check.</b> The test says "not prime" once and "looks prime" 39 times. What's the number?</p><div class="opts"><button type="button">Probably prime</button><button type="button">Certainly not prime</button><button type="button">Undecided</button></div><p class="why" aria-live="polite" hidden>A single witness against it is a proof.</p></div>
 <h2 id="fair-samples-from-a-stream">Fair samples from a stream</h2>
 <p>You want to choose 1 item at random from a stream whose length you don't know in advance. Keep the first. Replace it by the second with probability 1/2, by the third with probability 1/3, and so on. At the end, each item has the same chance (<i>reservoir sampling</i>).</p>
-<div class="ex"><small class="lvl">Core</small><h3>Choose k from a stream</h3><p>Write <code>sample(stream, k)</code>. Keep the first k items. For item number i (counted from 1, i > k), draw a whole number j from 0 to i − 1. If j < k, it replaces place j.</p><div class="py" data-key="randomness-2"><script type="application/json">{"code": "import random\n\ndef sample(stream, k):\n    return list(stream)[:k]\n\nrandom.seed(1)\ncount = [0] * 10\nfor _ in range(5000):\n    for x in sample(iter(range(10)), 3):\n        count[x] += 1", "tests": "len(sample(range(100), 7)) == 7\nsorted(sample(range(3), 3)) == [0, 1, 2]\n1300 < min(count) and max(count) < 1700"}</script><noscript><pre>import random
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Choose k from a stream</h3><div class="l-c"><p>Write <code>sample(n, k, kept)</code>. A stream delivers the items 0, 1, 2 … n − 1, one after the other, and you don't know n in advance. Keep the first k. For item number i (counted from 1, i > k), draw a whole number j from 0 to i − 1. If j < k, it replaces place j.</p></div><div class="l-py"><p>Write <code>sample(stream, k)</code>. Keep the first k items. For item number i (counted from 1, i > k), draw a whole number j from 0 to i − 1. If j < k, it replaces place j.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="randomness-c-2"><script type="application/json">{"code": "#include <stdlib.h>\n\nvoid sample(int n, int k, int kept[]) {\n    for (int i = 0; i < k; i++) kept[i] = i;\n}", "tests": "do: int count[10] = {0}, kept[10], low = 5000, high = 0; srand(1); for (int t = 0; t < 5000; t++) { sample(10, 3, kept); for (int i = 0; i < 3; i++) count[kept[i]]++; } for (int i = 0; i < 10; i++) { if (count[i] < low) low = count[i]; if (count[i] > high) high = count[i]; }\nlow > 1300\nhigh < 1700\ndo: sample(3, 3, kept);\nkept[0] + kept[1] + kept[2] == 3"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+void sample(int n, int k, int kept[]) {
+    for (int i = 0; i &lt; k; i++) kept[i] = i;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="randomness-2"><script type="application/json">{"code": "import random\n\ndef sample(stream, k):\n    return list(stream)[:k]\n\nrandom.seed(1)\ncount = [0] * 10\nfor _ in range(5000):\n    for x in sample(iter(range(10)), 3):\n        count[x] += 1", "tests": "len(sample(range(100), 7)) == 7\nsorted(sample(range(3), 3)) == [0, 1, 2]\n1300 < min(count) and max(count) < 1700"}</script><noscript><pre>import random
 
 def sample(stream, k):
     return list(stream)[:k]
@@ -86,7 +125,19 @@ random.seed(1)
 count = [0] * 10
 for _ in range(5000):
     for x in sample(iter(range(10)), 3):
-        count[x] += 1</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import random
+        count[x] += 1</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdlib.h&gt;
+
+void sample(int n, int k, int kept[]) {
+    for (int x = 0; x &lt; n; x++) {
+        int i = x + 1;                     // item number i
+        if (i &lt;= k) {
+            kept[x] = x;
+        } else {
+            int j = rand() % i;
+            if (j &lt; k) kept[j] = x;
+        }
+    }
+}</pre><p>Each of the 10 numbers should be drawn in about 3/10 of the 5,000 runs, so 1,500 times.</p></div><div class="l-py"><pre class="pycode" data-lang="">import random
 
 def sample(stream, k):
     kept = []
@@ -103,7 +154,7 @@ random.seed(1)
 count = [0] * 10
 for _ in range(5000):
     for x in sample(iter(range(10)), 3):
-        count[x] += 1</pre><p>Each of the 10 numbers should be drawn in about 3/10 of the 5,000 runs, so 1,500 times.</p></div></details></div>
+        count[x] += 1</pre><p>Each of the 10 numbers should be drawn in about 3/10 of the 5,000 runs, so 1,500 times.</p></div></div></details></div>
 <div class="myth"><p><b>Common mistake:</b> “A method that may be wrong can't be used for serious things.”</p><p>Every purchase on the internet relies on keys whose primes were found in this way. An error of 1 in 10²⁴ is smaller than that of any hardware.</p></div>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Las Vegas: always right, with a random duration</li><li>Monte Carlo: always quick, and right with high probability</li><li>Repeating makes the error as small as you like</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/hard-problems.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Problems that are hard</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/checkpoint-7.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
@@ -111,9 +162,9 @@ for _ in range(5000):
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/algorithms/outline.js?v=17"></script>
-  <script src="/assets/course-widgets.js?v=17"></script>
-  <script src="/assets/courses.js?v=17"></script>
-  <script src="/assets/course-python.js?v=17"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=18"></script>
+  <script src="/assets/course-widgets.js?v=18"></script>
+  <script src="/assets/courses.js?v=18"></script>
+  <script src="/assets/course-python.js?v=18"></script>
 </body>
 </html>

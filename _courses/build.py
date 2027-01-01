@@ -36,7 +36,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "17"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "18"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -314,7 +314,7 @@ def b_code(kind, body):
 
 def b_order(title, body):
     lines = body.strip("\n").split("\n")
-    BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": "\n".join(lines), "maps": None, "flag": "input"})
+    BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": "\n".join(lines), "maps": None, "flag": "input", "lang": LANG["lang"]})
     return '<div class="widget"><h3>%s</h3><p>These lines are mixed up. Move them until the program works.</p><div class="order"><script type="application/json">%s</script></div></div>' % (
         inline(title), json.dumps(lines, ensure_ascii=False).replace("</", "<\\/"))
 

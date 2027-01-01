@@ -33,6 +33,26 @@ def best(a):
     return max(best(a[:m]), best(a[m:]), across)
 
 print(best([3, -5, 4, 2, -1, 6, -9, 2]))
+[[C]]
+#include <stdio.h>
+
+static int max(int a, int b) { return a > b ? a : b; }
+
+int best(const int a[], int n) {
+    if (n == 1) return a[0];
+    int m = n / 2;
+    int total = 0, left = a[m - 1], right = a[m];
+    for (int i = m - 1; i >= 0; i--) left = max(left, total += a[i]);   // ends at the cut
+    total = 0;
+    for (int i = m; i < n; i++) right = max(right, total += a[i]);      // begins at the cut
+    return max(left + right, max(best(a, m), best(a + m, n - m)));
+}
+
+int main(void) {
+    int a[] = {3, -5, 4, 2, -1, 6, -9, 2};
+    printf("%d\n", best(a, 8));
+    return 0;
+}
 [[/run]]
 
 The cost is T(n) = 2 · T(n/2) + n, so O(n log n), as for merge sort.
@@ -51,6 +71,23 @@ def kadane(a):
     return top
 
 print(kadane([3, -5, 4, 2, -1, 6, -9, 2]))
+[[C]]
+#include <stdio.h>
+
+int kadane(const int a[], int n) {
+    int here = a[0], top = a[0];
+    for (int i = 1; i < n; i++) {
+        here = here > 0 ? here + a[i] : a[i];
+        if (here > top) top = here;
+    }
+    return top;
+}
+
+int main(void) {
+    int a[] = {3, -5, 4, 2, -1, 6, -9, 2};
+    printf("%d\n", kadane(a, 8));
+    return 0;
+}
 [[/run]]
 
 That's already dynamic programming, the subject of Chapter 5. A problem often has several good solutions, and the first one you find needn't be the best.
@@ -103,6 +140,47 @@ n_big = inversions(big)
 seconds = time.perf_counter() - t
 ---
 This measures how similar two rankings are, for example the taste of two music lovers.
+[[C]]
+How unsorted is an array? An inversion is a pair in the wrong order. 3, 1, 2 has two. Write `inversions(a, n)`, which returns the number, in O(n log n). You may sort the array. Extend merge sort: whenever an item from the right is taken, it's smaller than everything left over on the left.
+[[start]]
+long long inversions(int a[], int n) {
+    long long count = 0;
+    for (int i = 0; i < n; i++) {
+        for (int j = i + 1; j < n; j++) count += a[i] > a[j];
+    }
+    return count;
+}
+[[tests]]
+inversions((int[]){3, 1, 2}, 3) == 2
+inversions((int[]){1, 2, 3}, 3) == 0
+inversions((int[]){2, 2}, 2) == 0
+do: static int big[400000]; for (int i = 0; i < 400000; i++) big[i] = 400000 - i;
+inversions(big, 400000) == 79999800000
+[[sol]]
+#include <string.h>
+
+static int tmp[400000];
+
+long long inversions(int a[], int n) {
+    if (n < 2) return 0;
+    int m = n / 2;
+    long long count = inversions(a, m) + inversions(a + m, n - m);
+    int i = 0, j = m, k = 0;
+    while (i < m && j < n) {
+        if (a[i] <= a[j]) {
+            tmp[k++] = a[i++];
+        } else {
+            count += m - i;              // smaller than all that are left over
+            tmp[k++] = a[j++];
+        }
+    }
+    while (i < m) tmp[k++] = a[i++];
+    while (j < n) tmp[k++] = a[j++];
+    memcpy(a, tmp, n * sizeof *a);
+    return count;
+}
+---
+This measures how similar two rankings are, for example the taste of two music lovers.
 [[/try]]
 
 [[try Core | The one that occurs most]]
@@ -126,6 +204,29 @@ def majority(a):
     return left if a.count(left) > len(a) / 2 else right
 ---
 A value that has the majority in the whole list has it in at least one of the halves. That's why two candidates are enough.
+[[C]]
+In an array, one value occurs more than n/2 times. Write `majority(a, n)` by divide and conquer: if both halves have the same majority, that's it. Otherwise count both candidates.
+[[start]]
+int majority(const int a[], int n) {
+    return a[0];
+}
+[[tests]]
+majority((int[]){2, 1, 1}, 3) == 1
+majority((int[]){3, 3, 4, 2, 3}, 5) == 3
+majority((int[]){7}, 1) == 7
+majority((int[]){1, 2, 2, 1, 2}, 5) == 2
+[[sol]]
+int majority(const int a[], int n) {
+    if (n == 1) return a[0];
+    int m = n / 2;
+    int left = majority(a, m), right = majority(a + m, n - m);
+    if (left == right) return left;
+    int count = 0;
+    for (int i = 0; i < n; i++) count += a[i] == left;
+    return count > n / 2 ? left : right;
+}
+---
+A value that has the majority in the whole array has it in at least one of the halves. That's why two candidates are enough.
 [[/try]]
 
 [[sum: Divide, conquer, combine | Think of answers that cross the cut | Two halves plus linear work make O(n log n)]]
@@ -149,9 +250,36 @@ def quicksort(a):
             + quicksort([x for x in a if x > p]))
 
 print(quicksort([5, 2, 9, 1, 5, 6]))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void quicksort(int a[], int n) {          // simple, with a second array
+    if (n < 2) return;
+    int p = a[rand() % n], k = 0, equal, *b = malloc(n * sizeof *b);
+    if (b == NULL) exit(1);
+    for (int i = 0; i < n; i++) if (a[i] < p) b[k++] = a[i];
+    int small = k;
+    for (int i = 0; i < n; i++) if (a[i] == p) b[k++] = a[i];
+    equal = k;
+    for (int i = 0; i < n; i++) if (a[i] > p) b[k++] = a[i];
+    memcpy(a, b, n * sizeof *a);
+    free(b);
+    quicksort(a, small);
+    quicksort(a + equal, n - equal);
+}
+
+int main(void) {
+    int a[] = {5, 2, 9, 1, 5, 6};
+    quicksort(a, 6);
+    for (int i = 0; i < 6; i++) printf("%d ", a[i]);
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
-That's easy to read, but it makes new lists. The real quicksort works **in place**, by swapping:
+That's easy to read, but it needs a second {{array ^ list}}. The real quicksort works **in place**, by swapping:
 
 [[run In place]]
 import random
@@ -174,6 +302,31 @@ def sort(a, low=0, high=None):
 data = [5, 2, 9, 1, 5, 6]
 sort(data)
 print(data)
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+static void swap(int *x, int *y) { int t = *x; *x = *y; *y = t; }
+
+void sort(int a[], int n) {
+    if (n < 2) return;
+    swap(&a[rand() % n], &a[n - 1]);          // the pivot goes to the end
+    int border = 0;
+    for (int i = 0; i < n - 1; i++) {         // invariant: a[0..border) < pivot <= a[border..i)
+        if (a[i] < a[n - 1]) swap(&a[i], &a[border++]);
+    }
+    swap(&a[border], &a[n - 1]);
+    sort(a, border);
+    sort(a + border + 1, n - border - 1);
+}
+
+int main(void) {
+    int a[] = {5, 2, 9, 1, 5, 6};
+    sort(a, 6);
+    for (int i = 0; i < 6; i++) printf("%d ", a[i]);
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 ## Luck and bad luck
@@ -213,6 +366,54 @@ def kth(a, k):
     return kth([x for x in a if x > p], k - len(small) - len(equal))
 ---
 On average, n + n/2 + n/4 + … = 2n steps, so O(n). You only follow one side, and that makes the difference to sorting.
+[[C]]
+Write `kth(a, n, k)`, the item that would stand at position k (from 0) if the array were sorted. Don't sort. You may change the order of the array.
+[[start]]
+#include <stdlib.h>
+
+static int up(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+int kth(int a[], int n, int k) {
+    qsort(a, n, sizeof *a, up);
+    return a[k];
+}
+[[tests]]
+kth((int[]){5, 2, 9, 1, 7}, 5, 0) == 1
+kth((int[]){5, 2, 9, 1, 7}, 5, 2) == 5
+kth((int[]){4, 4, 4, 1}, 4, 2) == 4
+do: static int big[1000000]; for (int i = 0; i < 1000000; i++) big[i] = (int)((i * 7919LL) % 1000000);
+kth(big, 1000000, 500000) == 500000
+avoid: qsort
+[[sol]]
+#include <stdlib.h>
+
+static void swap(int *x, int *y) { int t = *x; *x = *y; *y = t; }
+
+int kth(int a[], int n, int k) {
+    while (n > 1) {
+        int p = a[rand() % n], low = 0, i = 0, high = n;
+        while (i < high) {                       // smaller | equal | greater
+            if (a[i] < p) swap(&a[low++], &a[i++]);
+            else if (a[i] > p) swap(&a[--high], &a[i]);
+            else i++;
+        }
+        if (k < low) {
+            n = low;                             // go on with the smaller ones
+        } else if (k < high) {
+            return p;
+        } else {
+            a += high;                           // go on with the greater ones
+            n -= high;
+            k -= high;
+        }
+    }
+    return a[0];
+}
+---
+On average, n + n/2 + n/4 + … = 2n steps, so O(n). You only follow one side, and that makes the difference to sorting. Since nothing remains to be done after following it, a loop is enough, and no recursion is necessary.
 [[/try]]
 
 [[myth: Quicksort is always the fastest sorting method. || In languages close to the machine often, because it uses the processor's cache well. Python, Java (for objects) and others use merging methods, because they're stable and have no bad case.]]
@@ -256,10 +457,39 @@ y = [0]
 sort_colours(y)
 ---
 This is Dijkstra's "Dutch national flag". It also makes quicksort fast if there are many equal values.
+[[C]]
+An array contains only 0, 1 and 2. Write `sort_colours(a, n)`, which sorts it in place in a single pass, by swapping. Keep three areas: 0s on the left, 2s on the right, and unknown in the middle.
+[[start]]
+#include "show.h"
+
+void sort_colours(int a[], int n) {
+
+}
+[[tests]]
+do: int x[] = {2, 0, 1, 2, 0, 1, 1}; sort_colours(x, 7);
+show(x, 7) == "[0, 0, 1, 1, 1, 2, 2]"
+do: int y[] = {0}; sort_colours(y, 1);
+show(y, 1) == "[0]"
+avoid: qsort
+[[sol]]
+#include "show.h"
+
+static void swap(int *x, int *y) { int t = *x; *x = *y; *y = t; }
+
+void sort_colours(int a[], int n) {
+    int low = 0, i = 0, high = n - 1;
+    while (i <= high) {
+        if (a[i] == 0) swap(&a[low++], &a[i++]);
+        else if (a[i] == 2) swap(&a[high--], &a[i]);   // what came from the right is still unknown
+        else i++;
+    }
+}
+---
+This is Dijkstra's "Dutch national flag". It also makes quicksort fast if there are many equal values.
 [[/try]]
 
 [[sum: Quicksort divides by a pivot, and there's nothing to combine | A random pivot avoids the bad case O(n²) | Quickselect follows only one side and finds the median in O(n)]]
-=== binary-search-on-the-answer | Search for the answer | Binary search without a list | 30+5 | search
+=== binary-search-on-the-answer | Search for the answer | Binary search without an array | 30+5 | search
 Binary search needs something sorted. But that needn't be a list. If a question has the form "does x suffice?", and every larger x suffices as well, then the *answers* are sorted: no, no, no, yes, yes, yes.
 
 [[goals: Recognise a yes/no border | Turn "find the smallest" into "is it enough?"]]
@@ -287,6 +517,40 @@ def smallest_capacity(parcels, days):
     return low
 
 print(smallest_capacity([5, 3, 8, 2, 6, 4], 3))
+[[C]]
+#include <stdio.h>
+
+int days_needed(const int parcels[], int n, int capacity) {
+    int days = 1, load = 0;
+    for (int i = 0; i < n; i++) {
+        if (load + parcels[i] > capacity) {
+            days++;
+            load = 0;
+        }
+        load += parcels[i];
+    }
+    return days;
+}
+
+int smallest_capacity(const int parcels[], int n, int days) {
+    int low = 0, high = 0;
+    for (int i = 0; i < n; i++) {
+        if (parcels[i] > low) low = parcels[i];      // less is impossible
+        high += parcels[i];                          // this is surely enough
+    }
+    while (low < high) {
+        int middle = low + (high - low) / 2;
+        if (days_needed(parcels, n, middle) <= days) high = middle;   // perhaps less will do
+        else low = middle + 1;
+    }
+    return low;
+}
+
+int main(void) {
+    int parcels[] = {5, 3, 8, 2, 6, 4};
+    printf("%d\n", smallest_capacity(parcels, 6, 3));
+    return 0;
+}
 [[/run]]
 
 The loop is the one from the refresher. Only the comparison has been replaced by a check. The cost is O(n · log(sum)).
@@ -310,6 +574,23 @@ def square_root(x):
     return low
 
 print(square_root(2))
+[[C]]
+#include <stdio.h>
+
+double square_root(double x) {
+    double low = 0, high = x > 1 ? x : 1;
+    for (int i = 0; i < 60; i++) {
+        double middle = (low + high) / 2;
+        if (middle * middle <= x) low = middle;
+        else high = middle;
+    }
+    return low;
+}
+
+int main(void) {
+    printf("%.15f\n", square_root(2));
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -339,6 +620,35 @@ def isqrt(n):
     return low
 ---
 Here the border is "the last yes". So the middle is rounded *up*; otherwise the loop would stand still at low = 3, high = 4.
+[[C]]
+Write `whole_root(n)`, the largest whole number whose square is at most n. Use binary search, and no `sqrt`. Take care that the square doesn't overflow: n can be as large as 9·10¹⁸.
+[[start]]
+long long whole_root(long long n) {
+    long long r = 0;
+    while ((r + 1) * (r + 1) <= n) r++;
+    return r;
+}
+[[tests]]
+whole_root(17) == 4
+whole_root(16) == 4
+whole_root(0) == 0
+whole_root(1) == 1
+whole_root(9000000000000000000) == 3000000000
+whole_root(8999999999999999999) == 2999999999
+avoid: sqrt
+avoid: r++
+[[sol]]
+long long whole_root(long long n) {
+    long long low = 0, high = 3037000499;       // its square just fits into a long long
+    while (low < high) {
+        long long middle = low + (high - low + 1) / 2;
+        if (middle * middle <= n) low = middle;
+        else high = middle - 1;
+    }
+    return low;
+}
+---
+Here the border is "the last yes". So the middle is rounded *up*; otherwise the loop would stand still at low = 3, high = 4.
 [[/try]]
 
 [[try Core | Slowly does it]]
@@ -362,6 +672,32 @@ def slowest(piles, hours):
     return low
 ---
 `(p + k - 1) // k` divides and rounds up, without decimals.
+[[C]]
+Kim eats bananas. There are n piles; each hour she chooses one pile and eats up to k bananas from it. Write `slowest(piles, n, hours)`, the smallest k with which she finishes in time.
+[[start]]
+int slowest(const int piles[], int n, int hours) {
+    int most = 0;
+    for (int i = 0; i < n; i++) if (piles[i] > most) most = piles[i];
+    return most;
+}
+[[tests]]
+slowest((int[]){3, 6, 7, 11}, 4, 8) == 4
+slowest((int[]){30, 11, 23, 4, 20}, 5, 5) == 30
+slowest((int[]){30, 11, 23, 4, 20}, 5, 6) == 23
+[[sol]]
+int slowest(const int piles[], int n, int hours) {
+    int low = 1, high = 1;
+    for (int i = 0; i < n; i++) if (piles[i] > high) high = piles[i];
+    while (low < high) {
+        int k = low + (high - low) / 2, needed = 0;
+        for (int i = 0; i < n; i++) needed += (piles[i] + k - 1) / k;
+        if (needed <= hours) high = k;
+        else low = k + 1;
+    }
+    return low;
+}
+---
+`(p + k - 1) / k` divides and rounds up, without decimals.
 [[/try]]
 
 [[try Challenge | Far apart]]
@@ -390,6 +726,48 @@ def largest_gap(coops, n):
         else:
             high = middle - 1
     return low
+[[C]]
+Chickens are to be put into some of the coops (positions on a line) so that the smallest distance between two of them is as large as possible. Write `largest_gap(coops, n, chickens)` for at least 2 chickens. You may sort the coops.
+[[start]]
+#include <stdlib.h>
+
+int largest_gap(int coops[], int n, int chickens) {
+    return 0;
+}
+[[tests]]
+largest_gap((int[]){1, 2, 8, 4, 9}, 5, 3) == 3
+largest_gap((int[]){0, 10}, 2, 2) == 10
+largest_gap((int[]){1, 2, 3, 4, 5}, 5, 5) == 1
+[[sol]]
+#include <stdbool.h>
+#include <stdlib.h>
+
+static int up(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+static bool fits(const int coops[], int n, int chickens, int gap) {
+    int placed = 1, last = coops[0];
+    for (int i = 1; i < n; i++) {
+        if (coops[i] - last >= gap) {
+            placed++;
+            last = coops[i];
+        }
+    }
+    return placed >= chickens;
+}
+
+int largest_gap(int coops[], int n, int chickens) {
+    qsort(coops, n, sizeof *coops, up);
+    int low = 1, high = coops[n - 1] - coops[0];
+    while (low < high) {
+        int middle = low + (high - low + 1) / 2;
+        if (fits(coops, n, chickens, middle)) low = middle;
+        else high = middle - 1;
+    }
+    return low;
+}
 [[/try]]
 
 [[sum: If the answers go from no to yes once, search for the border | Write a check "is x enough?" and let binary search do the rest | Mind the rounding: first yes, or last yes]]

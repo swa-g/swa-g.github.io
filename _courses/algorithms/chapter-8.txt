@@ -25,6 +25,25 @@ city = ["S..#...A",
 
 places = {ch: (r, c) for r, row in enumerate(city) for c, ch in enumerate(row) if ch.isalpha()}
 print(places)
+[[C]]
+#include <ctype.h>
+#include <stdio.h>
+
+const char *city[] = {"S..#...A",
+                      ".#.#.##.",
+                      ".#...#..",
+                      "...#...B",
+                      ".#.#.#..",
+                      "C....#.D"};
+
+int main(void) {
+    for (int r = 0; r < 6; r++) {
+        for (int c = 0; city[r][c] != '\0'; c++) {
+            if (isalpha((unsigned char)city[r][c])) printf("%c: row %d, column %d\n", city[r][c], r, c);
+        }
+    }
+    return 0;
+}
 [[/run]]
 
 [[check: There are 10,000 squares but only 12 places. Should the planner store the distances between all squares? || Yes, to be safe | *No, only between the 12 places | Only to the start || 12 breadth-first searches give a 12 × 12 table. From then on, the map isn't needed any more.]]
@@ -85,6 +104,56 @@ city = ["S..#...A",
         ".#.#.#..",
         "C....#.D"]
 t = table(city)
+[[C]]
+Write `table(city, rows, t)`. Afterwards, `t['S']['A']` is the shortest way in minutes, or −1 if there's none. So the table simply uses the characters as indexes. The letters themselves count as streets. All rows have the same length, and there are at most 400 squares.
+[[start]]
+#include <ctype.h>
+#include <string.h>
+
+void table(const char *city[], int rows, int t[128][128]) {
+    memset(t, -1, sizeof(int[128][128]));
+}
+[[tests]]
+do: const char *city[] = {"S..#...A", ".#.#.##.", ".#...#..", "...#...B", ".#.#.#..", "C....#.D"}; static int t[128][128]; table(city, 6, t);
+t['S']['S'] == 0
+t['S']['C'] == 5
+t['S']['A'] == 11
+t['B']['D'] == 2
+do: int same = 1; for (const char *a = "SABCD"; *a; a++) for (const char *b = "SABCD"; *b; b++) same = same && t[(int)*a][(int)*b] == t[(int)*b][(int)*a];
+same == 1
+do: table((const char *[]){"X#Y"}, 1, t);
+t['X']['Y'] == -1
+[[sol]]
+#include <ctype.h>
+#include <string.h>
+
+static void search(const char *city[], int rows, int cols, int start, int line[128]) {
+    int far[400], queue[400], from = 0, to = 0;
+    for (int i = 0; i < rows * cols; i++) far[i] = -1;
+    far[start] = 0;
+    queue[to++] = start;
+    while (from < to) {
+        int a = queue[from++], r = a / cols, c = a % cols;
+        if (isalpha((unsigned char)city[r][c])) line[(int)city[r][c]] = far[a];
+        for (int d = 0; d < 4; d++) {
+            int y = r + (int[]){1, -1, 0, 0}[d], x = c + (int[]){0, 0, 1, -1}[d];
+            if (y < 0 || y >= rows || x < 0 || x >= cols || city[y][x] == '#' || far[y * cols + x] >= 0) continue;
+            far[y * cols + x] = far[a] + 1;
+            queue[to++] = y * cols + x;
+        }
+    }
+}
+
+void table(const char *city[], int rows, int t[128][128]) {
+    int cols = (int)strlen(city[0]);
+    memset(t, -1, sizeof(int[128][128]));
+    for (int i = 0; i < rows * cols; i++) {
+        char place = city[i / cols][i % cols];
+        if (isalpha((unsigned char)place)) search(city, rows, cols, i, t[(int)place]);
+    }
+}
+---
+`memset` with −1 works because −1 consists of bytes that are all 255. With any other value, such as 1, it wouldn't.
 [[/try]]
 
 ## Check with properties
@@ -107,6 +176,33 @@ def consistent(t):
     return all(t[a][b] <= t[a][c] + t[c][b] for a in t for b in t for c in t)
 ---
 In the second table, a to c takes 9 directly but only 3 through b. So it can't be a table of shortest ways.
+[[C]]
+Write `consistent(t, n)`, which checks the triangle inequality for all three places of a complete table.
+[[start]]
+#include <stdbool.h>
+
+bool consistent(int t[][10], int n) {
+    return true;
+}
+[[tests]]
+do: int good[][10] = {{0, 2, 3}, {2, 0, 1}, {3, 1, 0}}, bad[][10] = {{0, 2, 9}, {2, 0, 1}, {9, 1, 0}};
+consistent(good, 3)
+!consistent(bad, 3)
+[[sol]]
+#include <stdbool.h>
+
+bool consistent(int t[][10], int n) {
+    for (int a = 0; a < n; a++) {
+        for (int b = 0; b < n; b++) {
+            for (int c = 0; c < n; c++) {
+                if (t[a][b] > t[a][c] + t[c][b]) return false;
+            }
+        }
+    }
+    return true;
+}
+---
+In the second table, place 0 to place 2 takes 9 directly but only 3 through place 1. So it can't be a table of shortest ways.
 [[/try]]
 
 [[check: The city gets one-way streets. Which property is no longer true? || The triangle inequality | *Equal length there and back | Both || The triangle inequality also holds with directions.]]
@@ -155,6 +251,37 @@ t = {"S": {"S": 0, "A": 11, "B": 10, "C": 5}, "A": {"S": 11, "A": 0, "B": 3, "C"
 reward = {"A": 9, "B": 6, "C": 4}
 ---
 The condition `t[here][p] + t[p]["S"] <= left` makes sure that the bike can always get home. So every state is allowed, and "ride home now" is always possible.
+[[C]]
+Place 0 is the start, and the deliveries are places 1 to n − 1 (at most 10 places). Write `best_income(t, reward, n, minutes)`, the highest total reward for a round trip from place 0 back to it within the time.
+[[start]]
+int best_income(int t[][10], const int reward[], int n, int minutes) {
+    int sum = 0;
+    for (int i = 1; i < n; i++) sum += reward[i];
+    return sum;
+}
+[[tests]]
+do: int t[][10] = {{0, 11, 10, 5}, {11, 0, 3, 12}, {10, 3, 0, 9}, {5, 12, 9, 0}}, reward[] = {0, 9, 6, 4};
+best_income(t, reward, 4, 9) == 0
+best_income(t, reward, 4, 10) == 4
+best_income(t, reward, 4, 20) == 6
+best_income(t, reward, 4, 24) == 15
+best_income(t, reward, 4, 28) == 19
+[[sol]]
+static int best(int t[][10], const int reward[], int n, int here, unsigned done, int left) {
+    int top = 0;                                       // ride home now
+    for (int p = 1; p < n; p++) {
+        if (done >> p & 1 || t[here][p] + t[p][0] > left) continue;
+        int value = reward[p] + best(t, reward, n, p, done | 1u << p, left - t[here][p]);
+        if (value > top) top = value;
+    }
+    return top;
+}
+
+int best_income(int t[][10], const int reward[], int n, int minutes) {
+    return best(t, reward, n, 0, 1, minutes);
+}
+---
+The condition `t[here][p] + t[p][0] > left` makes sure that the bike can always get home. So every state is allowed, and "ride home now" is always possible. For up to ten places, this works without a memory. For more, store the results in an array over (here, done, left).
 [[/try]]
 
 ## And with 200 deliveries?
@@ -191,6 +318,56 @@ for _ in range(30):
     reward = {p: random.randint(1, 20) for p in range(1, 8)}
     shares.append(quick(t, reward, 60) / exact(t, reward, 60))
 print(f"on average {sum(shares) / 30:.0%} of the best, worst case {min(shares):.0%}")
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { N = 8 };
+int t[N][N], reward[N];
+
+int exact(int here, unsigned done, int left) {
+    int top = 0;
+    for (int p = 1; p < N; p++) {
+        if (done >> p & 1 || t[here][p] + t[p][0] > left) continue;
+        int value = reward[p] + exact(p, done | 1u << p, left - t[here][p]);
+        if (value > top) top = value;
+    }
+    return top;
+}
+
+int quick(int left) {                       // always the best reward per minute
+    int here = 0, total = 0;
+    unsigned done = 1;
+    while (1) {
+        int best = 0;
+        double most = -1;
+        for (int p = 1; p < N; p++) {
+            if (done >> p & 1 || t[here][p] + t[p][0] > left) continue;
+            double rate = (double)reward[p] / (t[here][p] ? t[here][p] : 1);
+            if (rate > most) { most = rate; best = p; }
+        }
+        if (best == 0) return total;
+        left -= t[here][best];
+        total += reward[best];
+        done |= 1u << best;
+        here = best;
+    }
+}
+
+int main(void) {
+    double sum = 0, worst = 1;
+    srand(3);
+    for (int k = 0; k < 30; k++) {
+        int x[N], y[N];
+        for (int i = 0; i < N; i++) { x[i] = rand() % 21; y[i] = rand() % 21; reward[i] = 1 + rand() % 20; }
+        for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) t[i][j] = abs(x[i] - x[j]) + abs(y[i] - y[j]);
+        double share = (double)quick(60) / exact(0, 1, 60);
+        sum += share;
+        if (share < worst) worst = share;
+    }
+    printf("on average %.0f%% of the best, worst case %.0f%%\n", 100 * sum / 30, 100 * worst);
+    return 0;
+}
 [[/run]]
 
 This is how you judge a heuristic: on small cases, compare it with the exact answer. Then you know what to expect on large ones.
@@ -241,6 +418,65 @@ city = ["S..#...A",
 reward = {"A": 9, "B": 6, "C": 4, "D": 5}
 for minutes in (10, 24, 30, 40):
     print(minutes, "minutes:", plan(city, reward, minutes))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+const char *city[] = {"S..#...A",
+                      ".#.#.##.",
+                      ".#...#..",
+                      "...#...B",
+                      ".#.#.#..",
+                      "C....#.D"};
+enum { R = 6, C = 8, N = 5 };
+const char places[] = "SABCD";
+int reward[N] = {0, 9, 6, 4, 5}, t[N][N];
+
+void search(int from) {                                  // part 1: one line of the table
+    int far[R * C], queue[R * C], head = 0, tail = 0;
+    for (int i = 0; i < R * C; i++) {
+        far[i] = -1;
+        if (city[i / C][i % C] == places[from]) { far[i] = 0; queue[tail++] = i; }
+    }
+    while (head < tail) {
+        int a = queue[head++];
+        const char *p = strchr(places, city[a / C][a % C]);
+        if (p != NULL) t[from][p - places] = far[a];
+        for (int d = 0; d < 4; d++) {
+            int y = a / C + (int[]){1, -1, 0, 0}[d], x = a % C + (int[]){0, 0, 1, -1}[d];
+            if (y < 0 || y >= R || x < 0 || x >= C || city[y][x] == '#' || far[y * C + x] >= 0) continue;
+            far[y * C + x] = far[a] + 1;
+            queue[tail++] = y * C + x;
+        }
+    }
+}
+
+int best(int here, unsigned done, int left, char *way) { // parts 2 and 3
+    int top = 0;
+    way[0] = '\0';
+    for (int p = 1; p < N; p++) {
+        if (done >> p & 1 || t[here][p] + t[p][0] > left) continue;
+        char rest[N + 1];
+        int value = reward[p] + best(p, done | 1u << p, left - t[here][p], rest);
+        if (value > top) {
+            top = value;
+            way[0] = places[p];
+            strcpy(way + 1, rest);
+        }
+    }
+    return top;
+}
+
+int main(void) {
+    for (int i = 0; i < N; i++) search(i);
+    for (int i = 0; i < 4; i++) {
+        int minutes = (int[]){10, 24, 30, 40}[i];
+        char way[N + 1];
+        int income = best(0, 1, minutes, way);
+        printf("%d minutes: income %2d, way S%sS\n", minutes, income, way);
+    }
+    return 0;
+}
 [[/run]]
 
 Change the map, the rewards and the time. Where does the plan tip over?
@@ -272,6 +508,29 @@ def on_time(t, order, deadline):
     return late
 
 t = {"S": {"A": 5, "B": 9}, "A": {"B": 4, "S": 5}, "B": {"A": 4, "S": 9}}
+[[C]]
+Write `on_time(t, order, n, deadline, late)`: the bike starts at place 0 at minute 0 and visits the n places in the given order. Write the places that it reaches too late into `late`, and return how many there are.
+[[start]]
+int on_time(int t[][10], const int order[], int n, const int deadline[], int late[]) {
+    return 0;
+}
+[[tests]]
+do: int t[][10] = {{0, 5, 9}, {5, 0, 4}, {9, 4, 0}}, l[5];
+on_time(t, (int[]){1, 2}, 2, (int[]){0, 5, 8}, l) == 1
+l[0] == 2
+on_time(t, (int[]){2, 1}, 2, (int[]){0, 5, 9}, l) == 1
+l[0] == 1
+on_time(t, (int[]){0}, 0, (int[]){0}, l) == 0
+[[sol]]
+int on_time(int t[][10], const int order[], int n, const int deadline[], int late[]) {
+    int now = 0, here = 0, count = 0;
+    for (int i = 0; i < n; i++) {
+        now += t[here][order[i]];
+        here = order[i];
+        if (now > deadline[here]) late[count++] = here;
+    }
+    return count;
+}
 [[/try]]
 
 ## You've finished Algorithms

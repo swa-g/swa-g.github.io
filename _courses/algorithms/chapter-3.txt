@@ -22,6 +22,27 @@ def pair(a, target):
     return None
 
 print(pair([1, 4, 7, 11, 13, 18], 20))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+bool pair(const int a[], int n, int target) {
+    int left = 0, right = n - 1;
+    while (left < right) {
+        int total = a[left] + a[right];
+        printf("%d + %d = %d\n", a[left], a[right], total);
+        if (total == target) return true;
+        if (total < target) left++;
+        else right--;
+    }
+    return false;
+}
+
+int main(void) {
+    int a[] = {1, 4, 7, 11, 13, 18};
+    printf("%s\n", pair(a, 6, 20) ? "found" : "there's none");
+    return 0;
+}
 [[/run]]
 
 **Why is nothing missed?** Suppose the sum is too small. Then the left number is too small *even with the largest remaining partner*. So it can't be part of any solution, and we may cross it out. Each step crosses out one number for good: n steps in all.
@@ -29,7 +50,7 @@ print(pair([1, 4, 7, 11, 13, 18], 20))
 [[check: The sum is too large. Why may you drop the right number? || It's the largest | *Even with the smallest remaining partner, it's too large | You have to drop one || This argument, and not the code, is the heart of the method.]]
 
 ## Side by side
-The second form: a fast finger reads, a slow one marks the border of what's done. You know it from compacting a list:
+The second form: a fast finger reads, a slow one marks the border of what's done. You know it from compacting an array:
 
 [[run Drop repeats in a sorted list]]
 def unique(a):
@@ -45,6 +66,25 @@ def unique(a):
 a = [1, 1, 2, 2, 2, 5, 9, 9]
 n = unique(a)
 print(a[:n])
+[[C]]
+#include <stdio.h>
+
+int unique(int a[], int n) {
+    if (n == 0) return 0;
+    int write = 1;
+    for (int read = 1; read < n; read++) {
+        if (a[read] != a[write - 1]) a[write++] = a[read];
+    }
+    return write;                   // a[0] to a[write - 1] is the result
+}
+
+int main(void) {
+    int a[] = {1, 1, 2, 2, 2, 5, 9, 9};
+    int n = unique(a, 8);
+    for (int i = 0; i < n; i++) printf("%d ", a[i]);
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 [[predict]]
@@ -55,6 +95,22 @@ while l < r:
 print(a)
 [[opts]]
 [1, 2, 3, 4, 5] | *[5, 4, 3, 2, 1] | [5, 2, 3, 4, 1] || Swapping from the outside to the inside turns the list round, without a second list.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int a[] = {1, 2, 3, 4, 5};
+    for (int l = 0, r = 4; l < r; l++, r--) {
+        int t = a[l];
+        a[l] = a[r];
+        a[r] = t;
+    }
+    for (int i = 0; i < 5; i++) printf("%d", a[i]);
+    printf("\n");
+    return 0;
+}
+[[opts]]
+12345 | *54321 | 52341 || Swapping from the outside to the inside turns the array round, without a second one.
 [[/predict]]
 
 [[myth: Two pointers only work on sorted data. || The argument "this one can be crossed out" must hold. Sorting is the most common reason for it, but not the only one, as the water exercise shows.]]
@@ -76,6 +132,37 @@ def triples(a):
     return sorted(found)
 
 print(triples([-1, 0, 1, 2, -1, -4]))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+static int up(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+void triples(int a[], int n) {
+    qsort(a, n, sizeof *a, up);
+    for (int i = 0; i < n; i++) {
+        if (i > 0 && a[i] == a[i - 1]) continue;       // this first number has had its turn
+        int l = i + 1, r = n - 1;
+        while (l < r) {
+            int s = a[i] + a[l] + a[r];
+            if (s == 0) {
+                printf("%d %d %d\n", a[i], a[l], a[r]);
+                while (l < r && a[l + 1] == a[l]) l++; // skip equal ones
+            }
+            if (s <= 0) l++;
+            else r--;
+        }
+    }
+}
+
+int main(void) {
+    int a[] = {-1, 0, 1, 2, -1, -4};
+    triples(a, 6);
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -103,6 +190,46 @@ def is_palindrome(text):
         else:
             l, r = l + 1, r - 1
     return True
+[[C]]
+Write `is_palindrome(text)` with two pointers and without copies. Ignore everything that isn't a letter or digit, and ignore capitals. `isalnum` and `tolower` from `<ctype.h>` help.
+[[start]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <string.h>
+
+bool is_palindrome(const char *text) {
+    return false;
+}
+[[tests]]
+is_palindrome("Never odd or even")
+is_palindrome("A man, a plan, a canal: Panama!")
+!is_palindrome("pointer")
+is_palindrome(",.")
+is_palindrome("")
+[[sol]]
+#include <ctype.h>
+#include <stdbool.h>
+#include <string.h>
+
+bool is_palindrome(const char *text) {
+    int l = 0, r = (int)strlen(text) - 1;
+    while (l < r) {
+        unsigned char a = (unsigned char)text[l], b = (unsigned char)text[r];
+        if (!isalnum(a)) {
+            l++;
+        } else if (!isalnum(b)) {
+            r--;
+        } else if (tolower(a) != tolower(b)) {
+            return false;
+        } else {
+            l++;
+            r--;
+        }
+    }
+    return true;
+}
+---
+Without the cast to int, `strlen("") - 1` would be a huge number, as `size_t` knows no negative ones.
 [[/try]]
 
 [[try Core | The largest tank]]
@@ -124,6 +251,29 @@ def most_water(h):
         else:
             r -= 1
     return best
+---
+The lower wall limits the water. With any nearer partner, the distance gets smaller and the height no greater. So it has had its best chance and can go.
+[[C]]
+Walls of different heights stand at positions 0, 1, 2 … Two of them, with the ground, hold water: distance times the lower height. Write `most_water(h, n)` in O(n). Which wall can be crossed out at each step?
+[[start]]
+int most_water(const int h[], int n) {
+    return 0;
+}
+[[tests]]
+most_water((int[]){1, 8, 6, 2, 5, 4, 8, 3, 7}, 9) == 49
+most_water((int[]){1, 1}, 2) == 1
+most_water((int[]){4, 3, 2, 1, 4}, 5) == 16
+[[sol]]
+int most_water(const int h[], int n) {
+    int l = 0, r = n - 1, best = 0;
+    while (l < r) {
+        int lower = h[l] < h[r] ? h[l] : h[r];
+        if ((r - l) * lower > best) best = (r - l) * lower;
+        if (h[l] < h[r]) l++;
+        else r--;
+    }
+    return best;
+}
 ---
 The lower wall limits the water. With any nearer partner, the distance gets smaller and the height no greater. So it has had its best chance and can go.
 [[/try]]
@@ -152,6 +302,38 @@ def sorted_squares(a):
     return out[::-1]
 ---
 The largest squares are at the two ends. So collect from large to small, and turn the result round.
+[[C]]
+A sorted array may contain negative numbers. Write `sorted_squares(a, n, out)`: the squares in ascending order, in O(n), so without sorting again.
+[[start]]
+#include "show.h"
+
+void sorted_squares(const int a[], int n, int out[]) {
+    for (int i = 0; i < n; i++) out[i] = a[i] * a[i];
+}
+[[tests]]
+do: int o[5]; sorted_squares((int[]){-4, -1, 0, 3, 10}, 5, o);
+show(o, 5) == "[0, 1, 9, 16, 100]"
+do: sorted_squares((int[]){-3, -2}, 2, o);
+show(o, 2) == "[4, 9]"
+avoid: qsort
+[[sol]]
+#include "show.h"
+
+void sorted_squares(const int a[], int n, int out[]) {
+    int l = 0, r = n - 1;
+    for (int k = n - 1; k >= 0; k--) {          // fill from the end
+        int x = a[l] * a[l], y = a[r] * a[r];
+        if (x > y) {
+            out[k] = x;
+            l++;
+        } else {
+            out[k] = y;
+            r--;
+        }
+    }
+}
+---
+The largest squares are at the two ends. So fill the result from the back to the front.
 [[/try]]
 
 [[sum: Two positions replace two nested loops | At every step, something can be crossed out for good, and you must be able to say why | Towards each other in sorted data, side by side for reading and writing]]
@@ -173,6 +355,25 @@ def best_k(a, k):
     return best
 
 print(best_k([3, 1, 4, 1, 5, 9, 2, 6], 3))
+[[C]]
+#include <stdio.h>
+
+int best_k(const int a[], int n, int k) {
+    int window = 0;
+    for (int i = 0; i < k; i++) window += a[i];
+    int best = window;
+    for (int i = k; i < n; i++) {
+        window += a[i] - a[i - k];          // one in, one out
+        if (window > best) best = window;
+    }
+    return best;
+}
+
+int main(void) {
+    int a[] = {3, 1, 4, 1, 5, 9, 2, 6};
+    printf("%d\n", best_k(a, 8, 3));
+    return 0;
+}
 [[/run]]
 
 ## Grow and shrink
@@ -194,6 +395,29 @@ def longest_unique(text):
     return best
 
 print(longest_unique("abcabcbb"), longest_unique("pwwkew"), longest_unique(""))
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+int longest_unique(const char *text) {
+    bool inside[256] = {false};
+    int left = 0, best = 0;
+    for (int right = 0; text[right] != '\0'; right++) {
+        unsigned char c = (unsigned char)text[right];
+        while (inside[c]) {                          // not allowed: shrink from the left
+            inside[(unsigned char)text[left]] = false;
+            left++;
+        }
+        inside[c] = true;
+        if (right - left + 1 > best) best = right - left + 1;
+    }
+    return best;
+}
+
+int main(void) {
+    printf("%d %d %d\n", longest_unique("abcabcbb"), longest_unique("pwwkew"), longest_unique(""));
+    return 0;
+}
 [[/run]]
 
 Although there's a loop in a loop, it's O(n): each of the two edges moves at most n times in all.
@@ -207,10 +431,22 @@ w += a[2] - a[0]
 print(w)
 [[opts]]
 8 | *3 | 6 || 2 comes in and 5 goes out: 6 + 2 − 5.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int a[] = {5, 1, 2};
+    int w = a[0] + a[1];
+    w += a[2] - a[0];
+    printf("%d\n", w);
+    return 0;
+}
+[[opts]]
+8 | *3 | 6 || 2 comes in and 5 goes out: 6 + 2 − 5.
 [[/predict]]
 
 [[deep The largest in each window]]
-For the sum it's easy to take the leaving item out again. For the **maximum** it isn't: if the largest leaves, who's next? A deque with falling values solves it in O(n). A new item throws out all smaller ones in front of it, since they'll never be the largest again:
+For the sum it's easy to take the leaving item out again. For the **maximum** it isn't: if the largest leaves, who's next? A queue with falling values, open at both ends, solves it in O(n). A new item throws out all smaller ones in front of it, since they'll never be the largest again:
 
 [[run]]
 from collections import deque
@@ -227,6 +463,25 @@ def window_max(a, k):
     return out
 
 print(window_max([1, 3, -1, -3, 5, 3, 6, 7], 3))
+[[C]]
+#include <stdio.h>
+
+void window_max(const int a[], int n, int k) {
+    int q[100], from = 0, to = 0;                     // positions with falling values
+    for (int i = 0; i < n; i++) {
+        while (to > from && a[q[to - 1]] <= a[i]) to--;
+        q[to++] = i;
+        if (q[from] == i - k) from++;
+        if (i >= k - 1) printf("%d ", a[q[from]]);
+    }
+    printf("\n");
+}
+
+int main(void) {
+    int a[] = {1, 3, -1, -3, 5, 3, 6, 7};
+    window_max(a, 8, 3);
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -252,6 +507,33 @@ def moving_average(a, k):
         window += a[i] - a[i - k]
         out.append(window / k)
     return out
+[[C]]
+Write `moving_average(a, n, k, out)`. It writes the averages of all windows of size k into `out`, in O(n), and returns how many there are.
+[[start]]
+int moving_average(const int a[], int n, int k, double out[]) {
+    return 0;
+}
+[[tests]]
+do: double o[10];
+moving_average((int[]){1, 2, 3, 4}, 4, 2, o) == 3
+(o[0] == 1.5 && o[1] == 2.5 && o[2] == 3.5)
+moving_average((int[]){4, 8}, 2, 2, o) == 1
+o[0] == 6.0
+moving_average((int[]){1}, 1, 3, o) == 0
+[[sol]]
+int moving_average(const int a[], int n, int k, double out[]) {
+    if (n < k) return 0;
+    int window = 0, count = 0;
+    for (int i = 0; i < k; i++) window += a[i];
+    out[count++] = (double)window / k;
+    for (int i = k; i < n; i++) {
+        window += a[i] - a[i - k];
+        out[count++] = (double)window / k;
+    }
+    return count;
+}
+---
+Keep the window as a whole number, and divide only for the result. With a floating-point sum, tiny errors would add up over millions of steps.
 [[/try]]
 
 [[try Core | Short enough]]
@@ -274,6 +556,30 @@ def shortest(a, s):
             total -= a[left]
             left += 1
     return best if best <= len(a) else 0
+---
+Here the window shrinks as long as it *is* allowed, because we're looking for the shortest.
+[[C]]
+All numbers are positive. Write `shortest(a, n, s)`: the length of the shortest stretch with a sum of at least s, or 0 if there's none.
+[[start]]
+int shortest(const int a[], int n, int s) {
+    return n;
+}
+[[tests]]
+shortest((int[]){2, 3, 1, 2, 4, 3}, 6, 7) == 2
+shortest((int[]){1, 1, 1}, 3, 9) == 0
+shortest((int[]){5}, 1, 5) == 1
+[[sol]]
+int shortest(const int a[], int n, int s) {
+    int left = 0, total = 0, best = n + 1;
+    for (int right = 0; right < n; right++) {
+        total += a[right];
+        while (total >= s) {
+            if (right - left + 1 < best) best = right - left + 1;
+            total -= a[left++];
+        }
+    }
+    return best <= n ? best : 0;
+}
 ---
 Here the window shrinks as long as it *is* allowed, because we're looking for the shortest.
 [[/try]]
@@ -302,6 +608,31 @@ def most_fruit(row):
             left += 1
         best = max(best, right - left + 1)
     return best
+[[C]]
+Trees stand in a row, each with one kind of fruit, written as a letter. You have two baskets, each for one kind. Write `most_fruit(row)`: the length of the longest stretch with at most two kinds.
+[[start]]
+int most_fruit(const char *row) {
+    return 0;
+}
+[[tests]]
+most_fruit("abac") == 3
+most_fruit("abcbbc") == 5
+most_fruit("aaa") == 3
+most_fruit("") == 0
+[[sol]]
+int most_fruit(const char *row) {
+    int count[256] = {0}, kinds = 0, left = 0, best = 0;
+    for (int right = 0; row[right] != '\0'; right++) {
+        if (count[(unsigned char)row[right]]++ == 0) kinds++;
+        while (kinds > 2) {
+            if (--count[(unsigned char)row[left++]] == 0) kinds--;
+        }
+        if (right - left + 1 > best) best = right - left + 1;
+    }
+    return best;
+}
+---
+The number of kinds is carried along, and not counted anew. It changes only if a counter leaves 0 or comes back to it.
 [[/try]]
 
 [[sum: When a window slides, update its state: one in, one out | Flexible windows grow on the right and shrink on the left | Both edges only move forward, so it's O(n)]]
@@ -324,6 +655,20 @@ def total(a, b):                # from a up to, not including, b
     return P[b] - P[a]
 
 print(total(1, 4), sum(sales[1:4]))
+[[C]]
+#include <stdio.h>
+
+int P[7];
+
+int total(int a, int b) { return P[b] - P[a]; }      // from a up to, not including, b
+
+int main(void) {
+    int sales[] = {5, 3, 8, 2, 6, 4};
+    for (int i = 0; i < 6; i++) P[i + 1] = P[i] + sales[i];
+    for (int i = 0; i <= 6; i++) printf("%d ", P[i]);
+    printf("\n%d %d\n", total(1, 4), 3 + 8 + 2);
+    return 0;
+}
 [[/run]]
 
 The 0 at the front isn't decoration. It makes `total(0, 3)` work without a special case.
@@ -344,6 +689,24 @@ def apply_all(n, changes):
     return list(accumulate(d[:-1]))
 
 print(apply_all(8, [(1, 5, 10), (3, 8, 2)]))
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int n = 8, d[9] = {0};
+    int changes[][3] = {{1, 5, 10}, {3, 8, 2}};      // from, to (not included), plus
+    for (int i = 0; i < 2; i++) {
+        d[changes[i][0]] += changes[i][2];
+        d[changes[i][1]] -= changes[i][2];
+    }
+    int now = 0;
+    for (int i = 0; i < n; i++) {
+        now += d[i];
+        printf("%d ", now);
+    }
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 [[deep Two dimensions]]
@@ -361,6 +724,27 @@ def area(r1, c1, r2, c2):       # r2 and c2 not included
     return P[r2][c2] - P[r1][c2] - P[r2][c1] + P[r1][c1]
 
 print(area(1, 1, 3, 3), 5 + 6 + 8 + 9)
+[[C]]
+#include <stdio.h>
+
+#define R 3
+#define C 3
+int P[R + 1][C + 1];
+
+int area(int r1, int c1, int r2, int c2) {           // r2 and c2 not included
+    return P[r2][c2] - P[r1][c2] - P[r2][c1] + P[r1][c1];
+}
+
+int main(void) {
+    int grid[R][C] = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
+    for (int r = 0; r < R; r++) {
+        for (int c = 0; c < C; c++) {
+            P[r + 1][c + 1] = grid[r][c] + P[r][c + 1] + P[r + 1][c] - P[r][c];
+        }
+    }
+    printf("%d %d\n", area(1, 1, 3, 3), 5 + 6 + 8 + 9);
+    return 0;
+}
 [[/run]]
 
 Face detection in cameras became fast enough for real time with this trick, the *integral image*.
@@ -386,6 +770,26 @@ def balance(a):
             return i
         left += x
     return -1
+[[C]]
+Write `balance(a, n)`: the first position at which the sum of everything to the left equals the sum of everything to the right, or −1.
+[[start]]
+int balance(const int a[], int n) {
+    return -1;
+}
+[[tests]]
+balance((int[]){1, 7, 3, 6, 5, 6}, 6) == 3
+balance((int[]){1, 2, 3}, 3) == -1
+balance((int[]){2, 1, -1}, 3) == 0
+[[sol]]
+int balance(const int a[], int n) {
+    int total = 0, left = 0;
+    for (int i = 0; i < n; i++) total += a[i];
+    for (int i = 0; i < n; i++) {
+        if (left == total - left - a[i]) return i;
+        left += a[i];
+    }
+    return -1;
+}
 [[/try]]
 
 [[try Core | Everything except me]]
@@ -408,6 +812,35 @@ def products(a):
         out[i] *= right
         right *= a[i]
     return out
+[[C]]
+Write `products(a, n, out)`: for each position, the product of all *other* numbers. Without division, in O(n). Idea: products from the left times products from the right.
+[[start]]
+#include "show.h"
+
+void products(const int a[], int n, int out[]) {
+    for (int i = 0; i < n; i++) out[i] = a[i];
+}
+[[tests]]
+do: int o[4]; products((int[]){1, 2, 3, 4}, 4, o);
+show(o, 4) == "[24, 12, 8, 6]"
+do: products((int[]){0, 5, 2}, 3, o);
+show(o, 3) == "[10, 0, 0]"
+do: products((int[]){7, 3}, 2, o);
+show(o, 2) == "[3, 7]"
+[[sol]]
+#include "show.h"
+
+void products(const int a[], int n, int out[]) {
+    int left = 1, right = 1;
+    for (int i = 0; i < n; i++) {
+        out[i] = left;
+        left *= a[i];
+    }
+    for (int i = n - 1; i >= 0; i--) {
+        out[i] *= right;
+        right *= a[i];
+    }
+}
 [[/try]]
 
 [[try Core | The fullest hour]]
@@ -428,6 +861,31 @@ def busiest(guests):
         d[b] -= 1
     there = list(accumulate(d))
     return there.index(max(there))
+[[C]]
+Guest i arrives at hour `from[i]` and leaves at `to[i]`, whole hours from 0 to 23. Write `busiest(from, to, n)`, the first hour with the most guests. Whoever leaves at 15 is no longer there at 15.
+[[start]]
+int busiest(const int from[], const int to[], int n) {
+    return 0;
+}
+[[tests]]
+busiest((int[]){9, 11, 11, 14}, (int[]){12, 15, 12, 16}, 4) == 11
+busiest((int[]){5}, (int[]){6}, 1) == 5
+[[sol]]
+int busiest(const int from[], const int to[], int n) {
+    int d[25] = {0}, there = 0, most = 0, best = 0;
+    for (int i = 0; i < n; i++) {
+        d[from[i]]++;
+        d[to[i]]--;
+    }
+    for (int h = 0; h < 24; h++) {
+        there += d[h];
+        if (there > most) {
+            most = there;
+            best = h;
+        }
+    }
+    return best;
+}
 [[/try]]
 
 [[sum: With prefix sums, any range costs one subtraction | A difference array collects many changes and applies them once | Prepare once if there will be many questions]]

@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=17">
+  <link rel="stylesheet" href="/assets/courses.css?v=18">
 </head>
 <body data-course="algorithms" data-stop="whole-planner">
   <a class="skip" href="#main">Skip to content</a>
@@ -41,11 +41,68 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-planner" class=""></i><i data-stop="distances-between-places" class=""></i><i data-stop="choose-deliveries" class=""></i><i data-stop="whole-planner" class="now "></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/choose-deliveries.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/checkpoint-8.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 8: Project: a route planner</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 8: Project: a route planner</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>The whole planner</h1>
 <p class="lead">All the parts are there. One function connects them, and you can hand over the keys.</p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Connect the parts through simple data</li><li>Look back at the methods of the course</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#extend-it">Extend it</a></li><li><a href="#you-ve-finished-algorithms">You've finished Algorithms</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
-<div class="widget"><h3>From the map to the plan</h3><div class="py" data-key="whole-planner-1"><script type="application/json">{"code": "from collections import deque\nfrom functools import cache\n\ndef table(city):\n    places = {(r, c): ch for r, row in enumerate(city) for c, ch in enumerate(row) if ch.isalpha()}\n    def search(start):\n        far, queue = {start: 0}, deque([start])\n        while queue:\n            r, c = queue.popleft()\n            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n                if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != \"#\" and n not in far:\n                    far[n] = far[r, c] + 1\n                    queue.append(n)\n        return {ch: far[p] for p, ch in places.items() if p in far}\n    return {ch: search(p) for p, ch in places.items()}\n\ndef plan(city, reward, minutes):\n    t = table(city)\n    @cache\n    def best(here, done, left):\n        options = [(0, ())]\n        for p in reward:\n            if p in t[here] and p not in done and t[here][p] + t[p][\"S\"] <= left:\n                value, way = best(p, done | {p}, left - t[here][p])\n                options.append((reward[p] + value, (p,) + way))\n        return max(options)\n    return best(\"S\", frozenset(), minutes)\n\ncity = [\"S..#...A\",\n        \".#.#.##.\",\n        \".#...#..\",\n        \"...#...B\",\n        \".#.#.#..\",\n        \"C....#.D\"]\nreward = {\"A\": 9, \"B\": 6, \"C\": 4, \"D\": 5}\nfor minutes in (10, 24, 30, 40):\n    print(minutes, \"minutes:\", plan(city, reward, minutes))"}</script><noscript><pre>from collections import deque
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>From the map to the plan</h3><div class="l-c"><div class="py" data-lang="c" data-key="whole-planner-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\nconst char *city[] = {\"S..#...A\",\n                      \".#.#.##.\",\n                      \".#...#..\",\n                      \"...#...B\",\n                      \".#.#.#..\",\n                      \"C....#.D\"};\nenum { R = 6, C = 8, N = 5 };\nconst char places[] = \"SABCD\";\nint reward[N] = {0, 9, 6, 4, 5}, t[N][N];\n\nvoid search(int from) {                                  // part 1: one line of the table\n    int far[R * C], queue[R * C], head = 0, tail = 0;\n    for (int i = 0; i < R * C; i++) {\n        far[i] = -1;\n        if (city[i / C][i % C] == places[from]) { far[i] = 0; queue[tail++] = i; }\n    }\n    while (head < tail) {\n        int a = queue[head++];\n        const char *p = strchr(places, city[a / C][a % C]);\n        if (p != NULL) t[from][p - places] = far[a];\n        for (int d = 0; d < 4; d++) {\n            int y = a / C + (int[]){1, -1, 0, 0}[d], x = a % C + (int[]){0, 0, 1, -1}[d];\n            if (y < 0 || y >= R || x < 0 || x >= C || city[y][x] == '#' || far[y * C + x] >= 0) continue;\n            far[y * C + x] = far[a] + 1;\n            queue[tail++] = y * C + x;\n        }\n    }\n}\n\nint best(int here, unsigned done, int left, char *way) { // parts 2 and 3\n    int top = 0;\n    way[0] = '\\0';\n    for (int p = 1; p < N; p++) {\n        if (done >> p & 1 || t[here][p] + t[p][0] > left) continue;\n        char rest[N + 1];\n        int value = reward[p] + best(p, done | 1u << p, left - t[here][p], rest);\n        if (value > top) {\n            top = value;\n            way[0] = places[p];\n            strcpy(way + 1, rest);\n        }\n    }\n    return top;\n}\n\nint main(void) {\n    for (int i = 0; i < N; i++) search(i);\n    for (int i = 0; i < 4; i++) {\n        int minutes = (int[]){10, 24, 30, 40}[i];\n        char way[N + 1];\n        int income = best(0, 1, minutes, way);\n        printf(\"%d minutes: income %2d, way S%sS\\n\", minutes, income, way);\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+const char *city[] = {&quot;S..#...A&quot;,
+                      &quot;.#.#.##.&quot;,
+                      &quot;.#...#..&quot;,
+                      &quot;...#...B&quot;,
+                      &quot;.#.#.#..&quot;,
+                      &quot;C....#.D&quot;};
+enum { R = 6, C = 8, N = 5 };
+const char places[] = &quot;SABCD&quot;;
+int reward[N] = {0, 9, 6, 4, 5}, t[N][N];
+
+void search(int from) {                                  // part 1: one line of the table
+    int far[R * C], queue[R * C], head = 0, tail = 0;
+    for (int i = 0; i &lt; R * C; i++) {
+        far[i] = -1;
+        if (city[i / C][i % C] == places[from]) { far[i] = 0; queue[tail++] = i; }
+    }
+    while (head &lt; tail) {
+        int a = queue[head++];
+        const char *p = strchr(places, city[a / C][a % C]);
+        if (p != NULL) t[from][p - places] = far[a];
+        for (int d = 0; d &lt; 4; d++) {
+            int y = a / C + (int[]){1, -1, 0, 0}[d], x = a % C + (int[]){0, 0, 1, -1}[d];
+            if (y &lt; 0 || y &gt;= R || x &lt; 0 || x &gt;= C || city[y][x] == &#x27;#&#x27; || far[y * C + x] &gt;= 0) continue;
+            far[y * C + x] = far[a] + 1;
+            queue[tail++] = y * C + x;
+        }
+    }
+}
+
+int best(int here, unsigned done, int left, char *way) { // parts 2 and 3
+    int top = 0;
+    way[0] = &#x27;\0&#x27;;
+    for (int p = 1; p &lt; N; p++) {
+        if (done &gt;&gt; p &amp; 1 || t[here][p] + t[p][0] &gt; left) continue;
+        char rest[N + 1];
+        int value = reward[p] + best(p, done | 1u &lt;&lt; p, left - t[here][p], rest);
+        if (value &gt; top) {
+            top = value;
+            way[0] = places[p];
+            strcpy(way + 1, rest);
+        }
+    }
+    return top;
+}
+
+int main(void) {
+    for (int i = 0; i &lt; N; i++) search(i);
+    for (int i = 0; i &lt; 4; i++) {
+        int minutes = (int[]){10, 24, 30, 40}[i];
+        char way[N + 1];
+        int income = best(0, 1, minutes, way);
+        printf(&quot;%d minutes: income %2d, way S%sS\n&quot;, minutes, income, way);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="whole-planner-1"><script type="application/json">{"code": "from collections import deque\nfrom functools import cache\n\ndef table(city):\n    places = {(r, c): ch for r, row in enumerate(city) for c, ch in enumerate(row) if ch.isalpha()}\n    def search(start):\n        far, queue = {start: 0}, deque([start])\n        while queue:\n            r, c = queue.popleft()\n            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n                if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != \"#\" and n not in far:\n                    far[n] = far[r, c] + 1\n                    queue.append(n)\n        return {ch: far[p] for p, ch in places.items() if p in far}\n    return {ch: search(p) for p, ch in places.items()}\n\ndef plan(city, reward, minutes):\n    t = table(city)\n    @cache\n    def best(here, done, left):\n        options = [(0, ())]\n        for p in reward:\n            if p in t[here] and p not in done and t[here][p] + t[p][\"S\"] <= left:\n                value, way = best(p, done | {p}, left - t[here][p])\n                options.append((reward[p] + value, (p,) + way))\n        return max(options)\n    return best(\"S\", frozenset(), minutes)\n\ncity = [\"S..#...A\",\n        \".#.#.##.\",\n        \".#...#..\",\n        \"...#...B\",\n        \".#.#.#..\",\n        \"C....#.D\"]\nreward = {\"A\": 9, \"B\": 6, \"C\": 4, \"D\": 5}\nfor minutes in (10, 24, 30, 40):\n    print(minutes, \"minutes:\", plan(city, reward, minutes))"}</script><noscript><pre>from collections import deque
 from functools import cache
 
 def table(city):
@@ -81,14 +138,24 @@ city = [&quot;S..#...A&quot;,
         &quot;C....#.D&quot;]
 reward = {&quot;A&quot;: 9, &quot;B&quot;: 6, &quot;C&quot;: 4, &quot;D&quot;: 5}
 for minutes in (10, 24, 30, 40):
-    print(minutes, &quot;minutes:&quot;, plan(city, reward, minutes))</pre></noscript></div></div>
+    print(minutes, &quot;minutes:&quot;, plan(city, reward, minutes))</pre></noscript></div></div></div>
 <p>Change the map, the rewards and the time. Where does the plan tip over?</p>
 <h2 id="extend-it">Extend it</h2>
 <ul><li>Rush hour: some streets take 3 minutes. Which search do you need now? (Dijkstra.)</li><li>Each delivery has a deadline of its own. What gets added to the condition?</li><li>Two bikes. First divide the places, then plan each bike separately.</li></ul>
-<details class="deep"><summary><span><em>Go deeper</em> A challenge: With deadlines</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>With deadlines</h3><p>Write <code>on_time(t, order, deadline)</code>: the bike starts at S at minute 0 and visits the places in the given order. Return the list of places that it reaches too late.</p><div class="py" data-key="whole-planner-2"><script type="application/json">{"code": "def on_time(t, order, deadline):\n    return []\n\nt = {\"S\": {\"A\": 5, \"B\": 9}, \"A\": {\"B\": 4, \"S\": 5}, \"B\": {\"A\": 4, \"S\": 9}}", "tests": "on_time(t, [\"A\", \"B\"], {\"A\": 5, \"B\": 8}) == [\"B\"]\non_time(t, [\"B\", \"A\"], {\"A\": 5, \"B\": 9}) == [\"A\"]\non_time(t, [], {}) == []"}</script><noscript><pre>def on_time(t, order, deadline):
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: With deadlines</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>With deadlines</h3><div class="l-c"><p>Write <code>on_time(t, order, n, deadline, late)</code>: the bike starts at place 0 at minute 0 and visits the n places in the given order. Write the places that it reaches too late into <code>late</code>, and return how many there are.</p></div><div class="l-py"><p>Write <code>on_time(t, order, deadline)</code>: the bike starts at S at minute 0 and visits the places in the given order. Return the list of places that it reaches too late.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="whole-planner-c-2"><script type="application/json">{"code": "int on_time(int t[][10], const int order[], int n, const int deadline[], int late[]) {\n    return 0;\n}", "tests": "do: int t[][10] = {{0, 5, 9}, {5, 0, 4}, {9, 4, 0}}, l[5];\non_time(t, (int[]){1, 2}, 2, (int[]){0, 5, 8}, l) == 1\nl[0] == 2\non_time(t, (int[]){2, 1}, 2, (int[]){0, 5, 9}, l) == 1\nl[0] == 1\non_time(t, (int[]){0}, 0, (int[]){0}, l) == 0"}</script><noscript><pre>int on_time(int t[][10], const int order[], int n, const int deadline[], int late[]) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="whole-planner-2"><script type="application/json">{"code": "def on_time(t, order, deadline):\n    return []\n\nt = {\"S\": {\"A\": 5, \"B\": 9}, \"A\": {\"B\": 4, \"S\": 5}, \"B\": {\"A\": 4, \"S\": 9}}", "tests": "on_time(t, [\"A\", \"B\"], {\"A\": 5, \"B\": 8}) == [\"B\"]\non_time(t, [\"B\", \"A\"], {\"A\": 5, \"B\": 9}) == [\"A\"]\non_time(t, [], {}) == []"}</script><noscript><pre>def on_time(t, order, deadline):
     return []
 
-t = {&quot;S&quot;: {&quot;A&quot;: 5, &quot;B&quot;: 9}, &quot;A&quot;: {&quot;B&quot;: 4, &quot;S&quot;: 5}, &quot;B&quot;: {&quot;A&quot;: 4, &quot;S&quot;: 9}}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def on_time(t, order, deadline):
+t = {&quot;S&quot;: {&quot;A&quot;: 5, &quot;B&quot;: 9}, &quot;A&quot;: {&quot;B&quot;: 4, &quot;S&quot;: 5}, &quot;B&quot;: {&quot;A&quot;: 4, &quot;S&quot;: 9}}</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">int on_time(int t[][10], const int order[], int n, const int deadline[], int late[]) {
+    int now = 0, here = 0, count = 0;
+    for (int i = 0; i &lt; n; i++) {
+        now += t[here][order[i]];
+        here = order[i];
+        if (now &gt; deadline[here]) late[count++] = here;
+    }
+    return count;
+}</pre></div><div class="l-py"><pre class="pycode" data-lang="">def on_time(t, order, deadline):
     now, here, late = 0, "S", []
     for p in order:
         now += t[here][p]
@@ -97,7 +164,7 @@ t = {&quot;S&quot;: {&quot;A&quot;: 5, &quot;B&quot;: 9}, &quot;A&quot;: {&quot;
             late.append(p)
     return late
 
-t = {"S": {"A": 5, "B": 9}, "A": {"B": 4, "S": 5}, "B": {"A": 4, "S": 9}}</pre></div></details></div></div></details>
+t = {"S": {"A": 5, "B": 9}, "A": {"B": 4, "S": 5}, "B": {"A": 4, "S": 9}}</pre></div></div></details></div></div></details>
 <h2 id="you-ve-finished-algorithms">You've finished Algorithms</h2>
 <p>When you meet a new problem, go through these questions:</p>
 <ol class="steps"><li>What's the simplest correct solution? Write it, even if it's slow. You'll need it for comparison.</li><li>How large is n? So what may it cost?</li><li>Is something calculated twice? (DP, prefix sums.) Something searched again and again? (Hash table, heap, sorting.)</li><li>Can I halve it? Can I decide greedily, and prove it?</li><li>Is it a graph in disguise?</li><li>Is it a hard problem? Then: what's good enough?</li></ol>
@@ -108,9 +175,9 @@ t = {"S": {"A": 5, "B": 9}, "A": {"B": 4, "S": 5}, "B": {"A": 4, "S": 9}}</pre><
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/algorithms/outline.js?v=17"></script>
-  <script src="/assets/course-widgets.js?v=17"></script>
-  <script src="/assets/courses.js?v=17"></script>
-  <script src="/assets/course-python.js?v=17"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=18"></script>
+  <script src="/assets/course-widgets.js?v=18"></script>
+  <script src="/assets/courses.js?v=18"></script>
+  <script src="/assets/course-python.js?v=18"></script>
 </body>
 </html>

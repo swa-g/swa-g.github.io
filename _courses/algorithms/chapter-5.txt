@@ -21,12 +21,42 @@ def ways(r, c):
 t = time.perf_counter(); print(slow(10, 10), f"{time.perf_counter() - t:.3f} s")
 t = time.perf_counter(); print(ways(10, 10), f"{time.perf_counter() - t:.6f} s")
 print(ways(100, 100))
+[[C]]
+#include <stdio.h>
+
+long calls;
+
+long long slow(int r, int c) {
+    calls++;
+    return r == 0 || c == 0 ? 1 : slow(r - 1, c) + slow(r, c - 1);
+}
+
+long long memory[101][101];          // 0 means: not calculated yet
+
+long long ways(int r, int c) {
+    calls++;
+    if (r == 0 || c == 0) return 1;
+    if (memory[r][c] == 0) memory[r][c] = ways(r - 1, c) + ways(r, c - 1);
+    return memory[r][c];
+}
+
+int main(void) {
+    printf("%lld", slow(10, 10));
+    printf(" with %ld calls\n", calls);
+    calls = 0;
+    printf("%lld", ways(10, 10));
+    printf(" with %ld calls\n", calls);
+    calls = 0;
+    printf("%lld", ways(30, 30));
+    printf(" with %ld calls\n", calls);
+    return 0;
+}
 [[/run]]
 
-The last step comes from above or from the left. So the number of ways is the sum of these two. `slow` calculates the same squares again and again. With `@cache`, there are only 101 · 101 different ones.
+The last step comes from above or from the left. So the number of ways is the sum of these two. `slow` calculates the same squares again and again. With a memory, there are only as many calculations as squares{{: count the calls ^ . `@cache` is such a memory, ready-made}}.
 
 ## Two directions
-**From the top** (memoisation): write the recursion, and put `@cache` above it.
+**From the top** (memoisation): write the recursion, and {{look first whether the result is in the memory already ^ put `@cache` above it}}.
 
 **From the bottom** (table): fill in the small problems first, until the large one is reached.
 
@@ -39,9 +69,23 @@ def ways(rows, cols):
     return table[rows][cols]
 
 print(ways(10, 10))
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    enum { ROWS = 10, COLS = 10 };
+    long long table[ROWS + 1][COLS + 1];
+    for (int r = 0; r <= ROWS; r++) {
+        for (int c = 0; c <= COLS; c++) {
+            table[r][c] = r == 0 || c == 0 ? 1 : table[r - 1][c] + table[r][c - 1];
+        }
+    }
+    printf("%lld\n", table[ROWS][COLS]);
+    return 0;
+}
 [[/run]]
 
-From the top is easier to write. From the bottom is usually faster, has no recursion limit, and can often save memory, because only the last row is needed.
+From the top is easier to write. From the bottom is usually faster, {{can't overflow the stack ^ has no recursion limit}}, and can often save memory, because only the last row is needed.
 
 ## Four steps to every DP solution
 1. **State**: what describes a smaller problem? Here: the square (r, c).
@@ -51,7 +95,7 @@ From the top is easier to write. From the bottom is usually faster, has no recur
 
 The cost is the number of states times the work for each state.
 
-[[check: 1,000 · 1,000 states, and for each one you look at 2 smaller ones. What does it cost? || 2 to the power of 1,000 | *About 2 million steps | 1,000 steps || States times work. That takes a fraction of a second up to a second in Python.]]
+[[check: 1,000 · 1,000 states, and for each one you look at 2 smaller ones. What does it cost? || 2 to the power of 1,000 | *About 2 million steps | 1,000 steps || States times work. {{That takes a few milliseconds in C ^ That takes a fraction of a second up to a second in Python}}.]]
 
 ## Example: the robber
 Houses stand in a row, each with its loot. Neighbouring houses share an alarm, so you can't rob both. What's the most you can get? The last decision: rob the last house or leave it?
@@ -77,6 +121,34 @@ def loot(houses):
     return best
 ---
 The start version always takes every second house and fails for [2, 1, 1, 2], where 2 + 2 is best. Only the last two values of the table are ever needed, so two variables are enough.
+[[C]]
+Write `loot(a, n)` for the houses a[0] to a[n − 1]. State: the best result for the first i houses.
+[[start]]
+int loot(const int a[], int n) {
+    int even = 0, odd = 0;
+    for (int i = 0; i < n; i++) {
+        if (i % 2 == 0) even += a[i];
+        else odd += a[i];
+    }
+    return even > odd ? even : odd;
+}
+[[tests]]
+loot((int[]){2, 7, 9, 3, 1}, 5) == 12
+loot((int[]){2, 1, 1, 2}, 4) == 4
+loot((int[]){1}, 0) == 0
+loot((int[]){5}, 1) == 5
+[[sol]]
+int loot(const int a[], int n) {
+    int before = 0, best = 0;            // best without the last house, best so far
+    for (int i = 0; i < n; i++) {
+        int rob = before + a[i];
+        before = best;
+        if (rob > best) best = rob;
+    }
+    return best;
+}
+---
+The start version always takes every second house and fails for 2, 1, 1, 2, where 2 + 2 is best. Only the last two values of the table are ever needed, so two variables are enough.
 [[/try]]
 
 [[myth: Dynamic programming is something with dynamic memory. || The name has nothing to do with that. Richard Bellman chose it in the 1950s, as he later told, because it sounded impressive and no one could object to it.]]
@@ -103,6 +175,31 @@ def climbs(n, broken):
         if i not in broken:
             ways[i] = ways[i - 1] + (ways[i - 2] if i > 1 else 0)
     return ways[n]
+[[C]]
+You climb n steps (at most 80), one or two at a time. `broken[i]` is true if step i can't be used. Write `climbs(n, broken)`, the number of ways to reach step n.
+[[start]]
+#include <stdbool.h>
+
+long long climbs(int n, const bool broken[]) {
+    return 1;
+}
+[[tests]]
+do: bool none[81] = {false}, three[81] = {false}, both[81] = {false}; three[3] = both[2] = both[3] = true;
+climbs(3, none) == 3
+climbs(5, three) == 2
+climbs(4, both) == 0
+climbs(60, none) == 2504730781961
+[[sol]]
+#include <stdbool.h>
+
+long long climbs(int n, const bool broken[]) {
+    long long ways[81] = {1};
+    for (int i = 1; i <= n; i++) {
+        if (broken[i]) continue;                 // stays 0
+        ways[i] = ways[i - 1] + (i > 1 ? ways[i - 2] : 0);
+    }
+    return ways[n];
+}
 [[/try]]
 
 [[try Core | The cheapest way]]
@@ -123,9 +220,35 @@ def cheapest(grid):
     return row[-1]
 ---
 `row[c]` still holds the value of the row above, and `row[c - 1]` already the new one on the left. So one row is enough.
+[[C]]
+Each square of a grid has a cost. Write `cheapest(rows, cols, grid)`, the lowest total cost from the top left to the bottom right, going only right and down. There are at most 50 columns.
+[[start]]
+int cheapest(int rows, int cols, int grid[rows][cols]) {
+    return 0;
+}
+[[tests]]
+cheapest(3, 3, (int[3][3]){{1, 3, 1}, {1, 5, 1}, {4, 2, 1}}) == 7
+cheapest(1, 1, (int[1][1]){{5}}) == 5
+cheapest(1, 3, (int[1][3]){{1, 2, 3}}) == 6
+cheapest(3, 1, (int[3][1]){{1}, {2}, {3}}) == 6
+[[sol]]
+int cheapest(int rows, int cols, int grid[rows][cols]) {
+    int row[50];
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            if (r == 0 && c == 0) row[c] = 0;
+            else if (r == 0) row[c] = row[c - 1];
+            else if (c > 0 && row[c - 1] < row[c]) row[c] = row[c - 1];
+            row[c] += grid[r][c];
+        }
+    }
+    return row[cols - 1];
+}
+---
+`row[c]` still holds the value of the row above, and `row[c - 1]` already the new one on the left. So one row is enough.
 [[/try]]
 
-[[sum: Solve each small problem only once | From the top with @cache, from the bottom with a table | State, recurrence, base cases, order | Look at the last decision | Cost: number of states times work per state]]
+[[sum: Solve each small problem only once | From the top with a memory, from the bottom with a table | State, recurrence, base cases, order | Look at the last decision | Cost: number of states times work per state]]
 === knapsack | The knapsack | Choose with a limit | 40+10 | box
 You may take 10 kg with you. Every thing has a weight and a value, and nothing can be cut. Which choice is worth the most? This is the mother of countless problems: budgets, loading, memory, study plans.
 
@@ -153,6 +276,34 @@ def knapsack(things, limit):                    # (name, weight, value)
 
 things = [("tent", 5, 10), ("stove", 4, 40), ("camera", 6, 30), ("book", 3, 50)]
 print(knapsack(things, 10))
+[[C]]
+#include <stdio.h>
+
+typedef struct { const char *name; int weight, value; } Thing;
+
+int main(void) {
+    enum { N = 4, LIMIT = 10 };
+    Thing t[N] = {{"tent", 5, 10}, {"stove", 4, 40}, {"camera", 6, 30}, {"book", 3, 50}};
+    int best[N + 1][LIMIT + 1] = {0};
+    for (int i = 1; i <= N; i++) {
+        for (int w = 0; w <= LIMIT; w++) {
+            best[i][w] = best[i - 1][w];                                   // leave it
+            if (t[i - 1].weight <= w) {                                    // or take it
+                int take = best[i - 1][w - t[i - 1].weight] + t[i - 1].value;
+                if (take > best[i][w]) best[i][w] = take;
+            }
+        }
+    }
+    printf("value %d:", best[N][LIMIT]);
+    for (int i = N, w = LIMIT; i > 0; i--) {       // walk back: where did the value change?
+        if (best[i][w] != best[i - 1][w]) {
+            printf(" %s", t[i - 1].name);
+            w -= t[i - 1].weight;
+        }
+    }
+    printf("\n");
+    return 0;
+}
 [[/run]]
 
 The table gives only the value. To get the **choice**, walk backwards and check at each thing whether the value has changed. This trick works for every DP table.
@@ -163,7 +314,7 @@ The cost is O(number of things · limit). Trying all subsets would be O(2ⁿ).
 
 ## In disguise
 - **Divide fairly**: split numbers into two groups with the same sum. That's a knapsack with the limit sum/2.
-- **Can this sum be reached?** The values are just True and False.
+- **Can this sum be reached?** The values are just {{true and false ^ True and False}}.
 - **Coins**: each thing may be taken as often as you like.
 
 [[try Core | Fewest coins]]
@@ -190,11 +341,52 @@ def fewest(coins, amount):
     return best[amount] if best[amount] < float("inf") else -1
 ---
 The last decision: which coin was the last one? For each coin c, there's the smaller problem a − c.
+[[C]]
+Write `fewest(coins, n, amount)`, the smallest number of coins for the amount (at most 1000), or −1 if it's impossible. Each coin may be used any number of times. State: the amount.
+[[start]]
+int fewest(const int coins[], int n, int amount) {
+    int count = 0;
+    for (int i = n - 1; i >= 0; i--) {
+        count += amount / coins[i];
+        amount %= coins[i];
+    }
+    return count;
+}
+[[tests]]
+fewest((int[]){1, 3, 4}, 3, 6) == 2
+fewest((int[]){2}, 1, 3) == -1
+fewest((int[]){1, 2, 5}, 3, 11) == 3
+fewest((int[]){7}, 1, 0) == 0
+[[sol]]
+int fewest(const int coins[], int n, int amount) {
+    enum { NEVER = 1000000 };
+    int best[1001] = {0};
+    for (int a = 1; a <= amount; a++) {
+        best[a] = NEVER;
+        for (int i = 0; i < n; i++) {
+            if (coins[i] <= a && best[a - coins[i]] + 1 < best[a]) best[a] = best[a - coins[i]] + 1;
+        }
+    }
+    return best[amount] < NEVER ? best[amount] : -1;
+}
+---
+The last decision: which coin was the last one? For each coin c, there's the smaller problem a − c. `NEVER` is a large number and not INT_MAX, because 1 is added to it.
 [[/try]]
 
 [[predict]]
 best = [0, 1, 2, 1]                 # fewest coins for 0 to 3, with the coins 1 and 3
 print(min(best[4 - c] + 1 for c in (1, 3)))
+[[opts]]
+1 | *2 | 3 || 4 − 1 = 3 needs 1 coin, and 4 − 3 = 1 needs 1 coin. Plus one makes 2.
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    int best[] = {0, 1, 2, 1};      // fewest coins for 0 to 3, with the coins 1 and 3
+    int one = best[4 - 1] + 1, three = best[4 - 3] + 1;
+    printf("%d\n", one < three ? one : three);
+    return 0;
+}
 [[opts]]
 1 | *2 | 3 || 4 − 1 = 3 needs 1 coin, and 4 − 3 = 1 needs 1 coin. Plus one makes 2.
 [[/predict]]
@@ -225,6 +417,38 @@ def can_split(numbers):
     for n in numbers:
         reachable |= {r + n for r in reachable if r + n <= half}
     return half in reachable
+[[C]]
+Write `can_split(a, n)`: can the numbers be divided into two groups with the same sum? The total is at most 2000. Keep an array `reachable[s]`: can the sum s be reached?
+[[start]]
+#include <stdbool.h>
+
+bool can_split(const int a[], int n) {
+    int sum = 0;
+    for (int i = 0; i < n; i++) sum += a[i];
+    return sum % 2 == 0;
+}
+[[tests]]
+can_split((int[]){1, 5, 11, 5}, 4)
+!can_split((int[]){1, 2, 3, 5}, 4)
+can_split((int[]){2, 2, 1, 1}, 4)
+!can_split((int[]){2, 6}, 2)
+[[sol]]
+#include <stdbool.h>
+
+bool can_split(const int a[], int n) {
+    int sum = 0;
+    for (int i = 0; i < n; i++) sum += a[i];
+    if (sum % 2 != 0) return false;
+    bool reachable[1001] = {true};
+    for (int i = 0; i < n; i++) {
+        for (int s = sum / 2; s >= a[i]; s--) {       // from the top!
+            if (reachable[s - a[i]]) reachable[s] = true;
+        }
+    }
+    return reachable[sum / 2];
+}
+---
+Why from the top? From the bottom, a number could be used twice: first it makes s reachable, and then s + a[i] out of that. For coins that you may use any number of times, this is exactly what you want, and then the loop runs upwards.
 [[/try]]
 
 [[try Core | In how many ways?]]
@@ -244,6 +468,27 @@ def count_ways(coins, amount):
         for a in range(c, amount + 1):
             ways[a] += ways[a - c]
     return ways[amount]
+---
+The order of the loops matters. With the coins outside, each way is built in one fixed order of coins and counted once. The other way round, you'd count all orders.
+[[C]]
+Write `count_ways(coins, n, amount)`: in how many ways can you make the amount (at most 1000), if the order doesn't matter? 1 + 2 and 2 + 1 are the same way.
+[[start]]
+long long count_ways(const int coins[], int n, int amount) {
+    return 1;
+}
+[[tests]]
+count_ways((int[]){1, 2, 5}, 3, 5) == 4
+count_ways((int[]){2}, 1, 3) == 0
+count_ways((int[]){5, 2, 1}, 3, 0) == 1
+count_ways((int[]){1, 2, 5, 10, 20, 50, 100, 200}, 8, 200) == 73682
+[[sol]]
+long long count_ways(const int coins[], int n, int amount) {
+    long long ways[1001] = {1};
+    for (int i = 0; i < n; i++) {
+        for (int a = coins[i]; a <= amount; a++) ways[a] += ways[a - coins[i]];
+    }
+    return ways[amount];
+}
 ---
 The order of the loops matters. With the coins outside, each way is built in one fixed order of coins and counted once. The other way round, you'd count all orders.
 [[/try]]
@@ -285,6 +530,40 @@ def distance(a, b):
     return row[-1]
 ---
 The start version compares position by position. "abc" and "bc" then look completely different, although only one letter is missing.
+[[C]]
+Write `distance(a, b)` for texts of at most 99 letters.
+[[start]]
+#include <string.h>
+
+int distance(const char *a, const char *b) {
+    int count = 0;
+    while (*a != '\0' && *b != '\0') count += *a++ != *b++;
+    return count + (int)strlen(a) + (int)strlen(b);
+}
+[[tests]]
+distance("house", "mouse") == 1
+distance("kitten", "sitting") == 3
+distance("abc", "bc") == 1
+distance("", "abc") == 3
+[[sol]]
+#include <string.h>
+
+static int min(int a, int b) { return a < b ? a : b; }
+
+int distance(const char *a, const char *b) {
+    int n = (int)strlen(a), m = (int)strlen(b), d[100][100];
+    for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= m; j++) {
+            if (i == 0) d[i][j] = j;
+            else if (j == 0) d[i][j] = i;
+            else if (a[i - 1] == b[j - 1]) d[i][j] = d[i - 1][j - 1];
+            else d[i][j] = 1 + min(d[i - 1][j - 1], min(d[i - 1][j], d[i][j - 1]));
+        }
+    }
+    return d[n][m];
+}
+---
+The start version compares position by position. "abc" and "bc" then look completely different, although only one letter is missing. Each row needs only the one before it, so two rows would be enough for the table.
 [[/try]]
 
 [[check: The texts have 1,000 and 2,000 letters. How many cells does the table have? || 3,000 | *About 2 million | 2 to the power of 1,000 || n · m. That's fine for words and paragraphs; for whole books you need tricks.]]
@@ -315,6 +594,36 @@ same = lcs(old, new)
 print("same:   ", same)
 print("removed:", [x for x in old if x not in same])
 print("added:  ", [x for x in new if x not in same])
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *old[] = {"eggs", "milk", "bread", "tea"};
+    const char *new[] = {"milk", "butter", "bread", "jam"};
+    enum { N = 4, M = 4 };
+    int t[N + 1][M + 1] = {0};
+    for (int i = 1; i <= N; i++) {
+        for (int j = 1; j <= M; j++) {
+            if (strcmp(old[i - 1], new[j - 1]) == 0) t[i][j] = t[i - 1][j - 1] + 1;
+            else t[i][j] = t[i - 1][j] > t[i][j - 1] ? t[i - 1][j] : t[i][j - 1];
+        }
+    }
+    int i = N, j = M;                                   // walk back, from the end
+    while (i > 0 || j > 0) {
+        if (i > 0 && j > 0 && strcmp(old[i - 1], new[j - 1]) == 0) {
+            printf("  %s\n", old[i - 1]);
+            i--;
+            j--;
+        } else if (j > 0 && (i == 0 || t[i][j - 1] >= t[i - 1][j])) {
+            printf("+ %s\n", new[--j]);
+        } else {
+            printf("- %s\n", old[--i]);
+        }
+    }
+    printf("(read from the bottom to the top)\n");
+    return 0;
+}
 [[/run]]
 
 With lines in place of letters, that's what `diff` and Git show you.
@@ -333,6 +642,29 @@ def longest_rising(a):
     return len(ends)
 
 print(longest_rising([10, 9, 2, 5, 3, 7, 101, 18]))
+[[C]]
+#include <stdio.h>
+
+int longest_rising(const int a[], int n) {
+    int ends[100], length = 0;       // ends[k]: smallest last item of a rising sequence of length k + 1
+    for (int i = 0; i < n; i++) {
+        int lo = 0, hi = length;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if (ends[mid] < a[i]) lo = mid + 1;
+            else hi = mid;
+        }
+        ends[lo] = a[i];
+        if (lo == length) length++;
+    }
+    return length;
+}
+
+int main(void) {
+    int a[] = {10, 9, 2, 5, 3, 7, 101, 18};
+    printf("%d\n", longest_rising(a, 8));
+    return 0;
+}
 [[/run]]
 [[/deep]]
 
@@ -370,6 +702,63 @@ def suggest(word, known):
     return min(known, key=lambda k: distance(word, k))
 ---
 "huose" has distance 2 from "house": two letters are swapped. Some versions count swapping neighbours as a single change.
+[[C]]
+Write `suggest(word, known, n)`: the position of the known word with the smallest edit distance. In case of a tie, the first one.
+[[start]]
+#include <string.h>
+
+static int min(int a, int b) { return a < b ? a : b; }
+
+int distance(const char *a, const char *b) {
+    int n = (int)strlen(a), m = (int)strlen(b), d[100][100];
+    for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= m; j++) {
+            if (i == 0 || j == 0) d[i][j] = i + j;
+            else if (a[i - 1] == b[j - 1]) d[i][j] = d[i - 1][j - 1];
+            else d[i][j] = 1 + min(d[i - 1][j - 1], min(d[i - 1][j], d[i][j - 1]));
+        }
+    }
+    return d[n][m];
+}
+
+int suggest(const char *word, const char *known[], int n) {
+    return 0;
+}
+[[tests]]
+do: const char *a[] = {"mouse", "house", "horse"}, *b[] = {"cotton", "python"};
+suggest("huose", a, 3) == 1
+suggest("pyton", b, 2) == 1
+suggest("mouse", a, 3) == 0
+[[sol]]
+#include <string.h>
+
+static int min(int a, int b) { return a < b ? a : b; }
+
+int distance(const char *a, const char *b) {
+    int n = (int)strlen(a), m = (int)strlen(b), d[100][100];
+    for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= m; j++) {
+            if (i == 0 || j == 0) d[i][j] = i + j;
+            else if (a[i - 1] == b[j - 1]) d[i][j] = d[i - 1][j - 1];
+            else d[i][j] = 1 + min(d[i - 1][j - 1], min(d[i - 1][j], d[i][j - 1]));
+        }
+    }
+    return d[n][m];
+}
+
+int suggest(const char *word, const char *known[], int n) {
+    int best = 0, least = distance(word, known[0]);
+    for (int i = 1; i < n; i++) {
+        int d = distance(word, known[i]);
+        if (d < least) {
+            least = d;
+            best = i;
+        }
+    }
+    return best;
+}
+---
+"huose" has distance 2 from "house": two letters are swapped. Some versions count swapping neighbours as a single change.
 [[/try]]
 
 [[try Core | Cut into words]]
@@ -390,6 +779,44 @@ def can_cut(text, words):
     return good[-1]
 ---
 The last test destroys every solution without memory: there are billions of ways to divide the a's.
+[[C]]
+Write `can_cut(text, words, n)`: can the text (at most 99 letters) be divided completely into words from the list? "catsanddog" can, with cats, and, dog. State: can the first i letters be divided?
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+bool can_cut(const char *text, const char *words[], int n) {
+    if (*text == '\0') return true;
+    for (int i = 0; i < n; i++) {
+        size_t k = strlen(words[i]);
+        if (strncmp(text, words[i], k) == 0 && can_cut(text + k, words, n)) return true;
+    }
+    return false;
+}
+[[tests]]
+do: const char *w[] = {"cat", "cats", "and", "sand", "dog"}, *a[] = {"a", "aa", "aaa"};
+can_cut("catsanddog", w, 5)
+!can_cut("catsandog", w, 5)
+can_cut("", a, 3)
+!can_cut("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab", a, 3)
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+bool can_cut(const char *text, const char *words[], int n) {
+    bool good[100] = {true};                     // good[i]: the first i letters can be divided
+    int length = (int)strlen(text);
+    for (int i = 0; i < length; i++) {
+        if (!good[i]) continue;
+        for (int w = 0; w < n; w++) {
+            size_t k = strlen(words[w]);
+            if (strncmp(text + i, words[w], k) == 0) good[i + k] = true;
+        }
+    }
+    return good[length];
+}
+---
+The start version is right, but the last test destroys it: there are billions of ways to divide the a's. Here each position is looked at only once.
 [[/try]]
 
 [[try Challenge | The longest palindrome inside]]
@@ -415,6 +842,36 @@ def palindrome_length(text):
     return lcs(text, text[::-1])
 ---
 The longest palindrome in a text is the longest common subsequence of the text and its mirror image. Leading a new problem back to a solved one is the finest trick of all.
+[[C]]
+Write `palindrome_length(text)`, the length of the longest subsequence that reads the same from both sides (at most 99 letters). "character" contains "carac", so 5. State: the part from i to j. Are the two ends equal?
+[[start]]
+#include <string.h>
+
+int palindrome_length(const char *text) {
+    return 1;
+}
+[[tests]]
+palindrome_length("character") == 5
+palindrome_length("bbbab") == 4
+palindrome_length("") == 0
+palindrome_length("x") == 1
+[[sol]]
+#include <string.h>
+
+int palindrome_length(const char *text) {
+    int n = (int)strlen(text), best[101][101] = {0};       // best[i][j]: for text[i] to text[j - 1]
+    for (int length = 1; length <= n; length++) {
+        for (int i = 0; i + length <= n; i++) {
+            int j = i + length;
+            if (length == 1) best[i][j] = 1;
+            else if (text[i] == text[j - 1]) best[i][j] = best[i + 1][j - 1] + 2;
+            else best[i][j] = best[i + 1][j] > best[i][j - 1] ? best[i + 1][j] : best[i][j - 1];
+        }
+    }
+    return best[0][n];
+}
+---
+Here the order is by *length*: short parts first. Another way: it's the longest common subsequence of the text and its mirror image. Leading a new problem back to a solved one is the finest trick of all.
 [[/try]]
 
 [[sum: State: the beginnings of both texts | The last letters decide | Edit distance counts changes, and LCS finds what's common | Walk back through the table to see what was done]]
@@ -423,7 +880,7 @@ Dynamic programming takes practice. These questions show whether the idea has ar
 
 [[quiz]]
 When is dynamic programming worthwhile? || Always | *If the same smaller problems occur again and again | If the data is sorted | Only for texts || Otherwise there's nothing to remember.
-What does @cache on a recursion give you? || A table from the bottom | *DP from the top | A greedy algorithm | More recursion || Memoisation.
+What does a recursion with a memory give you? || A table from the bottom | *DP from the top | A greedy algorithm | More recursion || Memoisation.
 What's the first step? || Write loops | *Describe the state | Choose the table size | Find the base cases || What does a smaller problem look like?
 How do you find the recurrence? || By guessing | *By looking at the last decision | From the base cases | By sorting || For each option there's a smaller problem.
 What does a DP solution cost? || The number of states | *States times work per state | 2 to the n | The recursion depth || And that also tells you whether it will be fast enough.

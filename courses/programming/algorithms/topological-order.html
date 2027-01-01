@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=17">
+  <link rel="stylesheet" href="/assets/courses.css?v=18">
 </head>
 <body data-course="algorithms" data-stop="topological-order">
   <a class="skip" href="#main">Skip to content</a>
@@ -41,13 +41,41 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class=""></i><i data-stop="a-star" class=""></i><i data-stop="topological-order" class="now "></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/a-star.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/spanning-trees.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>The right order</h1>
 <p class="lead">First socks, then shoes. First the foundation, then the walls. First Programming Basics, then Algorithms. Given lots of such rules, find an order that keeps them all.</p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Sort tasks topologically</li><li>Detect contradictions</li><li>Calculate the earliest finish</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#take-away-what-s-free">Take away what's free</a></li><li><a href="#when-will-it-be-finished">When will it be finished?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="take-away-what-s-free">Take away what's free</h2>
 <p>Count for each task how many others must be finished before it. Those with 0 are free. Do one, and reduce the counter of everything that was waiting for it. This is Kahn's algorithm, and it's O(n + m):</p>
-<div class="widget"><h3>Get dressed</h3><div class="py" data-key="topological-order-1"><script type="application/json">{"code": "from collections import deque\n\nbefore = {\"socks\": [], \"trousers\": [], \"shoes\": [\"socks\", \"trousers\"], \"shirt\": [], \"jacket\": [\"shirt\"], \"go out\": [\"shoes\", \"jacket\"]}\n\ndef order(before):\n    waiting = {t: len(b) for t, b in before.items()}\n    after = {t: [] for t in before}\n    for t, b in before.items():\n        for x in b:\n            after[x].append(t)\n    free, out = deque(t for t, n in waiting.items() if n == 0), []\n    while free:\n        t = free.popleft()\n        out.append(t)\n        for x in after[t]:\n            waiting[x] -= 1\n            if waiting[x] == 0:\n                free.append(x)\n    return out if len(out) == len(before) else None      # None: there's a circle\n\nprint(order(before))\nprint(order({\"chicken\": [\"egg\"], \"egg\": [\"chicken\"]}))"}</script><noscript><pre>from collections import deque
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Get dressed</h3><div class="l-c"><div class="py" data-lang="c" data-key="topological-order-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include \"graph.h\"\n\nint order(const Graph *g, int out[]) {               // arrow a -> b: a comes before b\n    int waiting[MAX_NODES] = {0}, n = 0;\n    for (int a = 0; a < g->n; a++) {\n        for (int k = 0; k < g->degree[a]; k++) waiting[g->to[a][k]]++;\n    }\n    for (int a = 0; a < g->n; a++) if (waiting[a] == 0) out[n++] = a;\n    for (int i = 0; i < n; i++) {                    // out is the queue at the same time\n        int a = out[i];\n        for (int k = 0; k < g->degree[a]; k++) {\n            if (--waiting[g->to[a][k]] == 0) out[n++] = g->to[a][k];\n        }\n    }\n    return n == g->n;                                // false: there's a circle\n}\n\nint main(void) {\n    const char *name[] = {\"socks\", \"trousers\", \"shoes\", \"shirt\", \"jacket\", \"go out\"};\n    static Graph g = {.n = 6}, egg = {.n = 2};\n    arrow(&g, 0, 2, 0); arrow(&g, 1, 2, 0); arrow(&g, 3, 4, 0); arrow(&g, 2, 5, 0); arrow(&g, 4, 5, 0);\n    int out[MAX_NODES];\n    if (order(&g, out)) for (int i = 0; i < 6; i++) printf(\"%s\\n\", name[out[i]]);\n    arrow(&egg, 0, 1, 0);                            // chicken and egg\n    arrow(&egg, 1, 0, 0);\n    printf(\"chicken and egg: %s\\n\", order(&egg, out) ? \"possible\" : \"a circle\");\n    return 0;\n}", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n"}}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &quot;graph.h&quot;
+
+int order(const Graph *g, int out[]) {               // arrow a -&gt; b: a comes before b
+    int waiting[MAX_NODES] = {0}, n = 0;
+    for (int a = 0; a &lt; g-&gt;n; a++) {
+        for (int k = 0; k &lt; g-&gt;degree[a]; k++) waiting[g-&gt;to[a][k]]++;
+    }
+    for (int a = 0; a &lt; g-&gt;n; a++) if (waiting[a] == 0) out[n++] = a;
+    for (int i = 0; i &lt; n; i++) {                    // out is the queue at the same time
+        int a = out[i];
+        for (int k = 0; k &lt; g-&gt;degree[a]; k++) {
+            if (--waiting[g-&gt;to[a][k]] == 0) out[n++] = g-&gt;to[a][k];
+        }
+    }
+    return n == g-&gt;n;                                // false: there&#x27;s a circle
+}
+
+int main(void) {
+    const char *name[] = {&quot;socks&quot;, &quot;trousers&quot;, &quot;shoes&quot;, &quot;shirt&quot;, &quot;jacket&quot;, &quot;go out&quot;};
+    static Graph g = {.n = 6}, egg = {.n = 2};
+    arrow(&amp;g, 0, 2, 0); arrow(&amp;g, 1, 2, 0); arrow(&amp;g, 3, 4, 0); arrow(&amp;g, 2, 5, 0); arrow(&amp;g, 4, 5, 0);
+    int out[MAX_NODES];
+    if (order(&amp;g, out)) for (int i = 0; i &lt; 6; i++) printf(&quot;%s\n&quot;, name[out[i]]);
+    arrow(&amp;egg, 0, 1, 0);                            // chicken and egg
+    arrow(&amp;egg, 1, 0, 0);
+    printf(&quot;chicken and egg: %s\n&quot;, order(&amp;egg, out) ? &quot;possible&quot; : &quot;a circle&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="topological-order-1"><script type="application/json">{"code": "from collections import deque\n\nbefore = {\"socks\": [], \"trousers\": [], \"shoes\": [\"socks\", \"trousers\"], \"shirt\": [], \"jacket\": [\"shirt\"], \"go out\": [\"shoes\", \"jacket\"]}\n\ndef order(before):\n    waiting = {t: len(b) for t, b in before.items()}\n    after = {t: [] for t in before}\n    for t, b in before.items():\n        for x in b:\n            after[x].append(t)\n    free, out = deque(t for t, n in waiting.items() if n == 0), []\n    while free:\n        t = free.popleft()\n        out.append(t)\n        for x in after[t]:\n            waiting[x] -= 1\n            if waiting[x] == 0:\n                free.append(x)\n    return out if len(out) == len(before) else None      # None: there's a circle\n\nprint(order(before))\nprint(order({\"chicken\": [\"egg\"], \"egg\": [\"chicken\"]}))"}</script><noscript><pre>from collections import deque
 
 before = {&quot;socks&quot;: [], &quot;trousers&quot;: [], &quot;shoes&quot;: [&quot;socks&quot;, &quot;trousers&quot;], &quot;shirt&quot;: [], &quot;jacket&quot;: [&quot;shirt&quot;], &quot;go out&quot;: [&quot;shoes&quot;, &quot;jacket&quot;]}
 
@@ -68,16 +96,43 @@ def order(before):
     return out if len(out) == len(before) else None      # None: there&#x27;s a circle
 
 print(order(before))
-print(order({&quot;chicken&quot;: [&quot;egg&quot;], &quot;egg&quot;: [&quot;chicken&quot;]}))</pre></noscript></div></div>
+print(order({&quot;chicken&quot;: [&quot;egg&quot;], &quot;egg&quot;: [&quot;chicken&quot;]}))</pre></noscript></div></div></div>
 <p>If tasks are left over, they wait for each other in a circle, and no order exists. Spreadsheets do this to work out their cells, and report "circular reference" if it fails.</p>
 <div class="check" data-a="1"><p><b>Quick check.</b> How many correct orders can there be?</p><div class="opts"><button type="button">Exactly one</button><button type="button">None, one, or very many</button><button type="button">At most two</button></div><p class="why" aria-live="polite" hidden>Socks and shirt are independent, so either may come first.</p></div>
 <h2 id="when-will-it-be-finished">When will it be finished?</h2>
 <p>Each task takes a while, and independent ones run at the same time. A task starts when its <i>last</i> predecessor is finished. In topological order, all predecessors are already calculated:</p>
-<div class="ex"><small class="lvl">Core</small><h3>The earliest finish</h3><p>Write <code>finish(before, time)</code>, the moment at which everything is finished.</p><div class="py" data-key="topological-order-2"><script type="application/json">{"code": "def finish(before, time):\n    return sum(time.values())\n\nplan = {\"walls\": [\"ground\"], \"ground\": [], \"roof\": [\"walls\"], \"garden\": [\"ground\"], \"move in\": [\"roof\", \"garden\"]}\ndays = {\"walls\": 30, \"ground\": 10, \"roof\": 12, \"garden\": 20, \"move in\": 1}", "tests": "finish(plan, days) == 53\nfinish({\"a\": [], \"b\": []}, {\"a\": 3, \"b\": 5}) == 5"}</script><noscript><pre>def finish(before, time):
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The earliest finish</h3><div class="l-c"><p>An arrow a → b means that a must be finished before b begins. Write <code>finish(g, time)</code>, the moment at which everything is finished. There are no circles. Hint: a recursive function with a memory, which says when task a <i>and everything after it</i> is finished if a starts at 0.</p></div><div class="l-py"><p>Write <code>finish(before, time)</code>, the moment at which everything is finished.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="topological-order-c-2"><script type="application/json">{"code": "#include \"graph.h\"\n\nint finish(const Graph *g, const int time[]) {\n    int sum = 0;\n    for (int a = 0; a < g->n; a++) sum += time[a];\n    return sum;\n}", "tests": "do: static Graph g, two; g.n = 5; arrow(&g, 1, 0, 0); arrow(&g, 0, 2, 0); arrow(&g, 1, 3, 0); arrow(&g, 2, 4, 0); arrow(&g, 3, 4, 0); two.n = 2;\nfinish(&g, (int[]){30, 10, 12, 20, 1}) == 53\nfinish(&two, (int[]){3, 5}) == 5", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n"}}</script><noscript><pre>#include &quot;graph.h&quot;
+
+int finish(const Graph *g, const int time[]) {
+    int sum = 0;
+    for (int a = 0; a &lt; g-&gt;n; a++) sum += time[a];
+    return sum;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="topological-order-2"><script type="application/json">{"code": "def finish(before, time):\n    return sum(time.values())\n\nplan = {\"walls\": [\"ground\"], \"ground\": [], \"roof\": [\"walls\"], \"garden\": [\"ground\"], \"move in\": [\"roof\", \"garden\"]}\ndays = {\"walls\": 30, \"ground\": 10, \"roof\": 12, \"garden\": 20, \"move in\": 1}", "tests": "finish(plan, days) == 53\nfinish({\"a\": [], \"b\": []}, {\"a\": 3, \"b\": 5}) == 5"}</script><noscript><pre>def finish(before, time):
     return sum(time.values())
 
 plan = {&quot;walls&quot;: [&quot;ground&quot;], &quot;ground&quot;: [], &quot;roof&quot;: [&quot;walls&quot;], &quot;garden&quot;: [&quot;ground&quot;], &quot;move in&quot;: [&quot;roof&quot;, &quot;garden&quot;]}
-days = {&quot;walls&quot;: 30, &quot;ground&quot;: 10, &quot;roof&quot;: 12, &quot;garden&quot;: 20, &quot;move in&quot;: 1}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from functools import cache
+days = {&quot;walls&quot;: 30, &quot;ground&quot;: 10, &quot;roof&quot;: 12, &quot;garden&quot;: 20, &quot;move in&quot;: 1}</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "graph.h"
+
+static int longest(const Graph *g, const int time[], int a, int memory[]) {
+    if (memory[a] == 0) {
+        int after = 0;
+        for (int k = 0; k &lt; g-&gt;degree[a]; k++) {
+            int t = longest(g, time, g-&gt;to[a][k], memory);
+            if (t &gt; after) after = t;
+        }
+        memory[a] = time[a] + after;
+    }
+    return memory[a];
+}
+
+int finish(const Graph *g, const int time[]) {
+    int memory[MAX_NODES] = {0}, latest = 0;
+    for (int a = 0; a &lt; g-&gt;n; a++) {
+        int t = longest(g, time, a, memory);
+        if (t &gt; latest) latest = t;
+    }
+    return latest;
+}</pre><p>The recursion with a memory automatically follows a topological order: it goes to the end of each chain first. This is dynamic programming on a graph.</p></div><div class="l-py"><pre class="pycode" data-lang="">from functools import cache
 
 def finish(before, time):
     @cache
@@ -86,11 +141,37 @@ def finish(before, time):
     return max(done(t) for t in before)
 
 plan = {"walls": ["ground"], "ground": [], "roof": ["walls"], "garden": ["ground"], "move in": ["roof", "garden"]}
-days = {"walls": 30, "ground": 10, "roof": 12, "garden": 20, "move in": 1}</pre><p>The recursion with a cache automatically follows a topological order: it goes to the predecessors first. This is dynamic programming on a graph.</p></div></details></div>
+days = {"walls": 30, "ground": 10, "roof": 12, "garden": 20, "move in": 1}</pre><p>The recursion with a cache automatically follows a topological order: it goes to the predecessors first. This is dynamic programming on a graph.</p></div></div></details></div>
 <p>The chain ground, walls, roof, move in determines the time. It's the <b>critical path</b>. Hurrying with the garden gains nothing.</p>
 <div class="myth"><p><b>Common mistake:</b> “Topological sorting works on every graph.”</p><p>Only on directed graphs without cycles. They're called DAGs, <i>directed acyclic graphs</i>.</p></div>
 <details class="deep"><summary><span><em>Go deeper</em> With depth-first search</span></summary><div><p>It also works the other way round: in DFS, a node is <i>finished</i> when everything after it is finished. So write down each node when it's finished, and turn the list round.</p>
-<div class="widget"><div class="py" data-key="topological-order-3"><script type="application/json">{"code": "def order(after):\n    seen, out = set(), []\n    def visit(x):\n        seen.add(x)\n        for n in after[x]:\n            if n not in seen:\n                visit(n)\n        out.append(x)\n    for x in after:\n        if x not in seen:\n            visit(x)\n    return out[::-1]\n\nprint(order({\"socks\": [\"shoes\"], \"shoes\": [\"go\"], \"shirt\": [\"go\"], \"go\": []}))"}</script><noscript><pre>def order(after):
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="l-c"><div class="py" data-lang="c" data-key="topological-order-c-3"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n#include \"graph.h\"\n\nstatic int out[MAX_NODES], at;\n\nvoid visit(const Graph *g, int a, bool seen[]) {\n    seen[a] = true;\n    for (int k = 0; k < g->degree[a]; k++) {\n        if (!seen[g->to[a][k]]) visit(g, g->to[a][k], seen);\n    }\n    out[--at] = a;                  // finished: write it down, from the back to the front\n}\n\nint main(void) {\n    const char *name[] = {\"socks\", \"shoes\", \"shirt\", \"go\"};\n    static Graph g = {.n = 4};\n    arrow(&g, 0, 1, 0);\n    arrow(&g, 1, 3, 0);\n    arrow(&g, 2, 3, 0);\n    bool seen[MAX_NODES] = {false};\n    at = g.n;\n    for (int a = 0; a < g.n; a++) if (!seen[a]) visit(&g, a, seen);\n    for (int i = 0; i < g.n; i++) printf(\"%s \", name[out[i]]);\n    printf(\"\\n\");\n    return 0;\n}", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n"}, "steps": "15e9b1d612db7437"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &quot;graph.h&quot;
+
+static int out[MAX_NODES], at;
+
+void visit(const Graph *g, int a, bool seen[]) {
+    seen[a] = true;
+    for (int k = 0; k &lt; g-&gt;degree[a]; k++) {
+        if (!seen[g-&gt;to[a][k]]) visit(g, g-&gt;to[a][k], seen);
+    }
+    out[--at] = a;                  // finished: write it down, from the back to the front
+}
+
+int main(void) {
+    const char *name[] = {&quot;socks&quot;, &quot;shoes&quot;, &quot;shirt&quot;, &quot;go&quot;};
+    static Graph g = {.n = 4};
+    arrow(&amp;g, 0, 1, 0);
+    arrow(&amp;g, 1, 3, 0);
+    arrow(&amp;g, 2, 3, 0);
+    bool seen[MAX_NODES] = {false};
+    at = g.n;
+    for (int a = 0; a &lt; g.n; a++) if (!seen[a]) visit(&amp;g, a, seen);
+    for (int i = 0; i &lt; g.n; i++) printf(&quot;%s &quot;, name[out[i]]);
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="topological-order-3"><script type="application/json">{"code": "def order(after):\n    seen, out = set(), []\n    def visit(x):\n        seen.add(x)\n        for n in after[x]:\n            if n not in seen:\n                visit(n)\n        out.append(x)\n    for x in after:\n        if x not in seen:\n            visit(x)\n    return out[::-1]\n\nprint(order({\"socks\": [\"shoes\"], \"shoes\": [\"go\"], \"shirt\": [\"go\"], \"go\": []}))"}</script><noscript><pre>def order(after):
     seen, out = set(), []
     def visit(x):
         seen.add(x)
@@ -103,10 +184,31 @@ days = {"walls": 30, "ground": 10, "roof": 12, "garden": 20, "move in": 1}</pre>
             visit(x)
     return out[::-1]
 
-print(order({&quot;socks&quot;: [&quot;shoes&quot;], &quot;shoes&quot;: [&quot;go&quot;], &quot;shirt&quot;: [&quot;go&quot;], &quot;go&quot;: []}))</pre></noscript></div></div></div></details>
+print(order({&quot;socks&quot;: [&quot;shoes&quot;], &quot;shoes&quot;: [&quot;go&quot;], &quot;shirt&quot;: [&quot;go&quot;], &quot;go&quot;: []}))</pre></noscript></div></div></div></div></details>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Core</small><h3>How many terms?</h3><p>Courses have requirements, and you can take any number at once. Write <code>terms(before)</code>, the smallest number of terms, or −1 if it's impossible.</p><div class="py" data-key="topological-order-4"><script type="application/json">{"code": "def terms(before):\n    return len(before)", "tests": "terms({\"a\": [], \"b\": [\"a\"], \"c\": [\"a\"], \"d\": [\"b\", \"c\"]}) == 3\nterms({\"a\": [], \"b\": []}) == 1\nterms({\"a\": [\"b\"], \"b\": [\"a\"]}) == -1\nterms({}) == 0"}</script><noscript><pre>def terms(before):
-    return len(before)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def terms(before):
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>How many terms?</h3><div class="l-c"><p>Courses have requirements, and you can take any number at once. An arrow a → b means that b requires a. Write <code>terms(g)</code>, the smallest number of terms, or −1 if it's impossible.</p></div><div class="l-py"><p>Courses have requirements, and you can take any number at once. Write <code>terms(before)</code>, the smallest number of terms, or −1 if it's impossible.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="topological-order-c-4"><script type="application/json">{"code": "#include \"graph.h\"\n\nint terms(const Graph *g) {\n    return g->n;\n}", "tests": "do: static Graph a, b, c, d; a.n = 4; arrow(&a, 0, 1, 0); arrow(&a, 0, 2, 0); arrow(&a, 1, 3, 0); arrow(&a, 2, 3, 0); b.n = 2; c.n = 2; arrow(&c, 0, 1, 0); arrow(&c, 1, 0, 0);\nterms(&a) == 3\nterms(&b) == 1\nterms(&c) == -1\nterms(&d) == 0", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n"}}</script><noscript><pre>#include &quot;graph.h&quot;
+
+int terms(const Graph *g) {
+    return g-&gt;n;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="topological-order-4"><script type="application/json">{"code": "def terms(before):\n    return len(before)", "tests": "terms({\"a\": [], \"b\": [\"a\"], \"c\": [\"a\"], \"d\": [\"b\", \"c\"]}) == 3\nterms({\"a\": [], \"b\": []}) == 1\nterms({\"a\": [\"b\"], \"b\": [\"a\"]}) == -1\nterms({}) == 0"}</script><noscript><pre>def terms(before):
+    return len(before)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "graph.h"
+
+int terms(const Graph *g) {
+    int waiting[MAX_NODES] = {0}, queue[MAX_NODES], n = 0, count = 0;
+    for (int a = 0; a &lt; g-&gt;n; a++) {
+        for (int k = 0; k &lt; g-&gt;degree[a]; k++) waiting[g-&gt;to[a][k]]++;
+    }
+    for (int a = 0; a &lt; g-&gt;n; a++) if (waiting[a] == 0) queue[n++] = a;
+    for (int i = 0; i &lt; n; count++) {
+        for (int end = n; i &lt; end; i++) {            // one term: everything that's free now
+            int a = queue[i];
+            for (int k = 0; k &lt; g-&gt;degree[a]; k++) {
+                if (--waiting[g-&gt;to[a][k]] == 0) queue[n++] = g-&gt;to[a][k];
+            }
+        }
+    }
+    return n == g-&gt;n ? count : -1;
+}</pre><p>This is Kahn's algorithm, level by level, like a breadth-first search.</p></div><div class="l-py"><pre class="pycode" data-lang="">def terms(before):
     done, count = set(), 0
     while len(done) &lt; len(before):
         now = {t for t in before if t not in done and done.issuperset(before[t])}
@@ -114,16 +216,16 @@ print(order({&quot;socks&quot;: [&quot;shoes&quot;], &quot;shoes&quot;: [&quot;g
             return -1
         done |= now
         count += 1
-    return count</pre></div></details></div>
+    return count</pre></div></div></details></div>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Again and again, take a task that waits for nothing</li><li>If something is left over, there's a circle</li><li>In topological order you can calculate along the graph</li><li>The longest chain determines the total time</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/a-star.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>A*</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/spanning-trees.html"><span>The cheapest network</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/algorithms/outline.js?v=17"></script>
-  <script src="/assets/course-widgets.js?v=17"></script>
-  <script src="/assets/courses.js?v=17"></script>
-  <script src="/assets/course-python.js?v=17"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=18"></script>
+  <script src="/assets/course-widgets.js?v=18"></script>
+  <script src="/assets/courses.js?v=18"></script>
+  <script src="/assets/course-python.js?v=18"></script>
 </body>
 </html>

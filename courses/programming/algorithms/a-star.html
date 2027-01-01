@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=17">
+  <link rel="stylesheet" href="/assets/courses.css?v=18">
 </head>
 <body data-course="algorithms" data-stop="a-star">
   <a class="skip" href="#main">Skip to content</a>
@@ -41,13 +41,58 @@
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
       <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/algorithms/">Algorithms</a></nav><div class="segs" aria-hidden="true"><i data-stop="dijkstra" class=""></i><i data-stop="a-star" class="now "></i><i data-stop="topological-order" class=""></i><i data-stop="spanning-trees" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/algorithms/dijkstra.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/algorithms/topological-order.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-mode"><small>Chapter 6: Graph algorithms</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>A*</h1>
 <p class="lead">Dijkstra spreads out evenly in all directions, like water. From Ljubljana to Vienna, it also looks carefully at Trieste. <b>A\</b>* (say "A star") knows roughly where the goal is, and searches there first.</p>
 <div class="goals"><div><h2>After this lesson you can</h2><ul><li>Add an estimate to Dijkstra</li><li>Say which estimates are allowed</li><li>Measure what it saves</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#way-so-far-plus-estimate">Way so far plus estimate</a></li><li><a href="#the-estimate-must-not-exaggerate">The estimate must not exaggerate</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="way-so-far-plus-estimate">Way so far plus estimate</h2>
 <p>Dijkstra orders by g, the way so far. A\* orders by <b>f = g + h</b>, where h estimates the rest. On a map, h is the straight-line distance. On a grid without diagonals, it's the number of rows plus the number of columns to the goal, the <i>Manhattan distance</i>.</p>
-<div class="widget"><h3>Count the squares visited</h3><div class="py" data-key="a-star-1"><script type="application/json">{"code": "import heapq\n\ncity = [\"....................\",\n        \"....................\",\n        \"..........#.........\",\n        \"S.........#........G\",\n        \"..........#.........\",\n        \"....................\",\n        \"....................\"]\n\ndef search(city, h):\n    spots = {ch: (r, c) for r, row in enumerate(city) for c, ch in enumerate(row) if ch in \"SG\"}\n    start, goal = spots[\"S\"], spots[\"G\"]\n    g, heap, looked_at = {start: 0}, [(h(start, goal), start)], 0\n    while heap:\n        _, (r, c) = heapq.heappop(heap)\n        looked_at += 1\n        if (r, c) == goal:\n            return g[goal], looked_at\n        for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != \"#\":\n                if g[r, c] + 1 < g.get(n, float(\"inf\")):\n                    g[n] = g[r, c] + 1\n                    heapq.heappush(heap, (g[n] + h(n, goal), n))\n\nprint(\"Dijkstra:\", search(city, lambda a, b: 0))\nprint(\"A*:      \", search(city, lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])))"}</script><noscript><pre>import heapq
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Count the squares visited</h3><div class="l-c"><div class="py" data-lang="c" data-key="a-star-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include \"heap.h\"\n\nenum { R = 7, C = 20 };\nconst char *city[R] = {\"....................\",\n                       \"....................\",\n                       \"..........#.........\",\n                       \"S.........#........G\",\n                       \"..........#.........\",\n                       \"....................\",\n                       \"....................\"};\n\nint zero(int a, int b) { return 0; }\nint manhattan(int a, int b) { return abs(a / C - b / C) + abs(a % C - b % C); }\n\nvoid search(const char *name, int (*h)(int, int)) {\n    static Heap heap;\n    int g[R * C], start = 3 * C, goal = 3 * C + 19, looked_at = 0;\n    for (int i = 0; i < R * C; i++) g[i] = 1000000;\n    g[start] = 0;\n    heap.n = 0;\n    push(&heap, h(start, goal), start);\n    while (heap.n > 0) {\n        int a = pop(&heap).value;\n        looked_at++;\n        if (a == goal) break;\n        for (int d = 0; d < 4; d++) {\n            int y = a / C + (int[]){1, -1, 0, 0}[d], x = a % C + (int[]){0, 0, 1, -1}[d];\n            if (y < 0 || y >= R || x < 0 || x >= C || city[y][x] == '#') continue;\n            int b = y * C + x;\n            if (g[a] + 1 < g[b]) {\n                g[b] = g[a] + 1;\n                push(&heap, g[b] + h(b, goal), b);\n            }\n        }\n    }\n    printf(\"%-9s way %d, squares looked at: %d\\n\", name, g[goal], looked_at);\n}\n\nint main(void) {\n    search(\"Dijkstra:\", zero);\n    search(\"A*:\", manhattan);\n    return 0;\n}", "files": {"heap.h": "/* heap.h belongs to this course: the min-heap that you build yourself in Data Structures, ready to use.\n   Start with:  Heap h = {0};   The entry with the smallest key comes out first. */\n#pragma once\n#define HEAP_MAX 4000\n\ntypedef struct { long long key; int value; } Item;\ntypedef struct { Item item[HEAP_MAX]; int n; } Heap;\n\nstatic inline void push(Heap *h, long long key, int value) {\n    int k = h->n++;\n    while (k > 0 && h->item[(k - 1) / 2].key > key) {\n        h->item[k] = h->item[(k - 1) / 2];\n        k = (k - 1) / 2;\n    }\n    h->item[k] = (Item){key, value};\n}\n\nstatic inline Item pop(Heap *h) {\n    Item top = h->item[0], last = h->item[--h->n];\n    int k = 0;\n    while (2 * k + 1 < h->n) {\n        int c = 2 * k + 1;\n        if (c + 1 < h->n && h->item[c + 1].key < h->item[c].key) c++;\n        if (last.key <= h->item[c].key) break;\n        h->item[k] = h->item[c];\n        k = c;\n    }\n    h->item[k] = last;\n    return top;\n}\n"}}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+#include &quot;heap.h&quot;
+
+enum { R = 7, C = 20 };
+const char *city[R] = {&quot;....................&quot;,
+                       &quot;....................&quot;,
+                       &quot;..........#.........&quot;,
+                       &quot;S.........#........G&quot;,
+                       &quot;..........#.........&quot;,
+                       &quot;....................&quot;,
+                       &quot;....................&quot;};
+
+int zero(int a, int b) { return 0; }
+int manhattan(int a, int b) { return abs(a / C - b / C) + abs(a % C - b % C); }
+
+void search(const char *name, int (*h)(int, int)) {
+    static Heap heap;
+    int g[R * C], start = 3 * C, goal = 3 * C + 19, looked_at = 0;
+    for (int i = 0; i &lt; R * C; i++) g[i] = 1000000;
+    g[start] = 0;
+    heap.n = 0;
+    push(&amp;heap, h(start, goal), start);
+    while (heap.n &gt; 0) {
+        int a = pop(&amp;heap).value;
+        looked_at++;
+        if (a == goal) break;
+        for (int d = 0; d &lt; 4; d++) {
+            int y = a / C + (int[]){1, -1, 0, 0}[d], x = a % C + (int[]){0, 0, 1, -1}[d];
+            if (y &lt; 0 || y &gt;= R || x &lt; 0 || x &gt;= C || city[y][x] == &#x27;#&#x27;) continue;
+            int b = y * C + x;
+            if (g[a] + 1 &lt; g[b]) {
+                g[b] = g[a] + 1;
+                push(&amp;heap, g[b] + h(b, goal), b);
+            }
+        }
+    }
+    printf(&quot;%-9s way %d, squares looked at: %d\n&quot;, name, g[goal], looked_at);
+}
+
+int main(void) {
+    search(&quot;Dijkstra:&quot;, zero);
+    search(&quot;A*:&quot;, manhattan);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="a-star-1"><script type="application/json">{"code": "import heapq\n\ncity = [\"....................\",\n        \"....................\",\n        \"..........#.........\",\n        \"S.........#........G\",\n        \"..........#.........\",\n        \"....................\",\n        \"....................\"]\n\ndef search(city, h):\n    spots = {ch: (r, c) for r, row in enumerate(city) for c, ch in enumerate(row) if ch in \"SG\"}\n    start, goal = spots[\"S\"], spots[\"G\"]\n    g, heap, looked_at = {start: 0}, [(h(start, goal), start)], 0\n    while heap:\n        _, (r, c) = heapq.heappop(heap)\n        looked_at += 1\n        if (r, c) == goal:\n            return g[goal], looked_at\n        for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):\n            if 0 <= n[0] < len(city) and 0 <= n[1] < len(city[0]) and city[n[0]][n[1]] != \"#\":\n                if g[r, c] + 1 < g.get(n, float(\"inf\")):\n                    g[n] = g[r, c] + 1\n                    heapq.heappush(heap, (g[n] + h(n, goal), n))\n\nprint(\"Dijkstra:\", search(city, lambda a, b: 0))\nprint(\"A*:      \", search(city, lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])))"}</script><noscript><pre>import heapq
 
 city = [&quot;....................&quot;,
         &quot;....................&quot;,
@@ -73,19 +118,35 @@ def search(city, h):
                     heapq.heappush(heap, (g[n] + h(n, goal), n))
 
 print(&quot;Dijkstra:&quot;, search(city, lambda a, b: 0))
-print(&quot;A*:      &quot;, search(city, lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])))</pre></noscript></div></div>
+print(&quot;A*:      &quot;, search(city, lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])))</pre></noscript></div></div></div>
 <p>Both find the same shortest length, but A\* looks at far fewer squares. With h = 0, A\* <i>is</i> Dijkstra.</p>
 <h2 id="the-estimate-must-not-exaggerate">The estimate must not exaggerate</h2>
 <p>As long as h is <b>never larger</b> than the true rest, A\* finds a shortest way. The straight line is such an estimate, since no road is shorter. If h exaggerates, A\* gets faster, but the way may be a detour.</p>
 <div class="check" data-a="1"><p><b>Quick check.</b> Travel times on roads with at most 130 km/h. Which estimate for the rest is allowed?</p><div class="opts"><button type="button">Distance divided by the average speed</button><button type="button">Straight-line distance divided by 130 km/h</button><button type="button">Always 1 hour</button></div><p class="why" aria-live="polite" hidden>You can't be faster than that, so it never exaggerates.</p></div>
-<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">g, goal, here = 4, (5, 7), (3, 2)
-print(g + abs(goal[0] - here[0]) + abs(goal[1] - here[1]))</pre><div class="opts"><button type="button">7</button><button type="button">11</button><button type="button">14</button></div><p class="why" aria-live="polite" hidden>4 steps so far, and at least 2 + 5 more.</p></div>
+<div class="l-c"><div class="check" data-a="1"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode" data-lang="c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int main(void) {
+    int g = 4, goal[] = {5, 7}, here[] = {3, 2};
+    printf("%d\n", g + abs(goal[0] - here[0]) + abs(goal[1] - here[1]));
+    return 0;
+}</pre><div class="opts"><button type="button">7</button><button type="button">11</button><button type="button">14</button></div><p class="why" aria-live="polite" hidden>4 steps so far, and at least 2 + 5 more.</p></div></div><div class="l-py"><div class="check" data-a="1"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode" data-lang="">g, goal, here = 4, (5, 7), (3, 2)
+print(g + abs(goal[0] - here[0]) + abs(goal[1] - here[1]))</pre><div class="opts"><button type="button">7</button><button type="button">11</button><button type="button">14</button></div><p class="why" aria-live="polite" hidden>4 steps so far, and at least 2 + 5 more.</p></div></div>
 <div class="myth"><p><b>Common mistake:</b> “A* is always faster than Dijkstra.”</p><p>If the goal lies behind a large obstacle, the estimate leads the search astray, and it has to look at almost everything. And if you need the distances to <i>all</i> places, Dijkstra is the right one.</p></div>
 <details class="deep"><summary><span><em>Go deeper</em> How navigation systems do it</span></summary><div><p>Europe's road network has tens of millions of nodes. Even A\* would take seconds. So the map is prepared for hours in advance: unimportant crossings are bridged by <i>shortcuts</i> (contraction hierarchies). After that, a question takes less than a millisecond. The principle is known to you: prepare once if there will be many questions.</p></div></details>
 <h2 id="exercises">Exercises</h2>
-<div class="ex"><small class="lvl">Core</small><h3>Diagonal moves</h3><p>On a chessboard, a king moves one square in any direction, diagonals included. Write <code>h_king(a, b)</code>, the best estimate for the number of moves that never exaggerates.</p><div class="py" data-key="a-star-2"><script type="application/json">{"code": "def h_king(a, b):\n    return abs(a[0] - b[0]) + abs(a[1] - b[1])", "tests": "h_king((0, 0), (3, 3)) == 3\nh_king((0, 0), (2, 5)) == 5\nh_king((4, 4), (4, 4)) == 0"}</script><noscript><pre>def h_king(a, b):
-    return abs(a[0] - b[0]) + abs(a[1] - b[1])</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def h_king(a, b):
-    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))</pre><p>A diagonal move shortens both distances at once. So the larger of the two decides. The Manhattan distance would exaggerate here.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Diagonal moves</h3><div class="l-c"><p>On a chessboard, a king moves one square in any direction, diagonals included. Write <code>h_king(r1, c1, r2, c2)</code>, the best estimate for the number of moves that never exaggerates.</p></div><div class="l-py"><p>On a chessboard, a king moves one square in any direction, diagonals included. Write <code>h_king(a, b)</code>, the best estimate for the number of moves that never exaggerates.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="a-star-c-2"><script type="application/json">{"code": "#include <stdlib.h>\n\nint h_king(int r1, int c1, int r2, int c2) {\n    return abs(r1 - r2) + abs(c1 - c2);\n}", "tests": "h_king(0, 0, 3, 3) == 3\nh_king(0, 0, 2, 5) == 5\nh_king(4, 4, 4, 4) == 0"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+int h_king(int r1, int c1, int r2, int c2) {
+    return abs(r1 - r2) + abs(c1 - c2);
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="a-star-2"><script type="application/json">{"code": "def h_king(a, b):\n    return abs(a[0] - b[0]) + abs(a[1] - b[1])", "tests": "h_king((0, 0), (3, 3)) == 3\nh_king((0, 0), (2, 5)) == 5\nh_king((4, 4), (4, 4)) == 0"}</script><noscript><pre>def h_king(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdlib.h&gt;
+
+int h_king(int r1, int c1, int r2, int c2) {
+    int dr = abs(r1 - r2), dc = abs(c1 - c2);
+    return dr &gt; dc ? dr : dc;
+}</pre><p>A diagonal move shortens both distances at once. So the larger of the two decides. The Manhattan distance would exaggerate here.</p></div><div class="l-py"><pre class="pycode" data-lang="">def h_king(a, b):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))</pre><p>A diagonal move shortens both distances at once. So the larger of the two decides. The Manhattan distance would exaggerate here.</p></div></div></details></div>
 <p><div class="ex"><small class="lvl">Core</small>Someone multiplies the estimate by 1.5 "to make it faster". What changes?<details><summary>Show solution</summary><div>The search runs more directly towards the goal and looks at fewer nodes. But the way found may be up to 1.5 times as long as the shortest one. In games this is often accepted. It's called weighted A*.</div></details></div></p>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>A* orders by way so far plus estimate</li><li>The estimate must never exaggerate</li><li>h = 0 gives Dijkstra</li><li>It pays off for a single goal</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/algorithms/dijkstra.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Shortest paths</span></a><a class="btn primary" data-finish href="/courses/programming/algorithms/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/algorithms/topological-order.html"><span>The right order</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
@@ -93,9 +154,9 @@ print(g + abs(goal[0] - here[0]) + abs(goal[1] - here[1]))</pre><div class="opts
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/algorithms/outline.js?v=17"></script>
-  <script src="/assets/course-widgets.js?v=17"></script>
-  <script src="/assets/courses.js?v=17"></script>
-  <script src="/assets/course-python.js?v=17"></script>
+  <script src="/courses/programming/algorithms/outline.js?v=18"></script>
+  <script src="/assets/course-widgets.js?v=18"></script>
+  <script src="/assets/courses.js?v=18"></script>
+  <script src="/assets/course-python.js?v=18"></script>
 </body>
 </html>
