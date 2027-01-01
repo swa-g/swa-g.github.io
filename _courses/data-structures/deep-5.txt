@@ -1,0 +1,656 @@
+=== heaps
+[[deep Why building a heap costs only O(n)]]
+n times `push` costs O(n log n) in the worst case. But if all the values are there already, "sift down", starting with the last parent and going back to the root, costs only O(n). Why?
+
+Half of the nodes are leaves, and have nothing to do. A quarter can sink by at most one level, an eighth by two, and so on. In all, that's
+
+n/4 · 1 + n/8 · 2 + n/16 · 3 + … = n/2 · (1/2 + 2/4 + 3/8 + …) = n/2 · 2 = n
+
+at most n steps. Most nodes are at the bottom, where the way down is short. With `push` it's the other way round: most nodes are at the bottom, and the way *up* is long.
+
+[[run Count the steps of both]]
+def up(a, k):
+    steps = 0
+    while k and a[(k - 1) // 2] > a[k]:
+        a[k], a[(k - 1) // 2] = a[(k - 1) // 2], a[k]
+        k, steps = (k - 1) // 2, steps + 1
+    return steps
+
+def down(a, k, n):
+    steps = 0
+    while 2 * k + 1 < n:
+        c = 2 * k + 1
+        if c + 1 < n and a[c + 1] < a[c]:
+            c += 1
+        if a[k] <= a[c]:
+            break
+        a[k], a[c] = a[c], a[k]
+        k, steps = c, steps + 1
+    return steps
+
+n = 16_384
+falling = list(range(n, 0, -1))             # the worst case
+a = falling[:]
+print("one by one: ", sum(up(a, k) for k in range(n)), "swaps")
+a = falling[:]
+print("all at once:", sum(down(a, k, n) for k in range(n // 2 - 1, -1, -1)), "swaps for", n, "values")
+[[C]]
+#include <stdio.h>
+
+enum { N = 16384 };
+int a[N];
+
+void swap(int i, int j) {
+    int t = a[i];
+    a[i] = a[j];
+    a[j] = t;
+}
+
+int up(int k) {
+    int steps = 0;
+    for (; k > 0 && a[(k - 1) / 2] > a[k]; k = (k - 1) / 2, steps++) swap(k, (k - 1) / 2);
+    return steps;
+}
+
+int down(int k) {
+    int steps = 0;
+    while (2 * k + 1 < N) {
+        int c = 2 * k + 1;
+        if (c + 1 < N && a[c + 1] < a[c]) c++;
+        if (a[k] <= a[c]) break;
+        swap(k, c);
+        k = c;
+        steps++;
+    }
+    return steps;
+}
+
+int main(void) {
+    int one = 0, all = 0;
+    for (int i = 0; i < N; i++) a[i] = N - i;               // falling: the worst case
+    for (int k = 0; k < N; k++) one += up(k);
+    for (int i = 0; i < N; i++) a[i] = N - i;
+    for (int k = N / 2 - 1; k >= 0; k--) all += down(k);
+    printf("one by one:  %d swaps\nall at once: %d swaps for %d values\n", one, all, N);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Four children instead of two]]
+Nothing forces a heap to have two children per node. With d children, the children of k are at d·k + 1 to d·k + d, and the parent at (k − 1) / d. The tree becomes flatter: log_d n levels.
+
+`push` becomes faster, since one comparison per level is enough. `pop` has to find the smallest of d children on each level: d comparisons, but fewer levels. For d = 4, that's 4 · log₄ n = 2 · log₂ n, the same as for d = 2. But four children lie side by side in *one* cache line. So heaps with four children are measurably faster in practice, often by 20 to 50 percent for large amounts. Network programs and Go's runtime use them for their timers.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The k smallest, and not a step more]]
+`a` is a min-heap with a million values. Write `smallest(a, k)`: the k smallest values in rising order, *without changing a*, and in O(k log k), however large the heap is. Idea: keep a second, small heap of *candidates*. At the start, only the root is in it. Whenever you take out a position, its two children become candidates.
+[[start]]
+import heapq
+
+def smallest(a, k):
+    return sorted(a)[:k]
+
+from time import perf_counter
+heap = [i // 2 for i in range(300_000)]
+t = perf_counter()
+many = [smallest(heap, 20) for _ in range(200)][0]
+seconds = perf_counter() - t
+[[tests]]
+smallest([1, 3, 2, 7, 4, 5, 6], 4) == [1, 2, 3, 4]
+smallest([1, 3, 2], 5) == [1, 2, 3]
+smallest([], 2) == []
+many == [i // 2 for i in range(20)]
+seconds < 0.5
+avoid: sorted
+[[sol]]
+import heapq
+
+def smallest(a, k):
+    candidates, out = ([(a[0], 0)] if a else []), []
+    while candidates and len(out) < k:
+        value, i = heapq.heappop(candidates)
+        out.append(value)
+        for c in (2 * i + 1, 2 * i + 2):
+            if c < len(a):
+                heapq.heappush(candidates, (a[c], c))
+    return out
+
+from time import perf_counter
+heap = [i // 2 for i in range(300_000)]
+t = perf_counter()
+many = [smallest(heap, 20) for _ in range(200)][0]
+seconds = perf_counter() - t
+---
+The next smallest value always has a parent that's already out. So it's among the candidates, of which there are never more than k + 1.
+[[C]]
+`a` is a min-heap with n values. Write `smallest(a, n, k, out)`: the k smallest values in rising order, *without changing a*, and in O(k log k), however large the heap is. Return how many there were. Idea: keep a second, small heap of *candidates* (`heap.h`: the value as the key, the position as the value). At the start, only the root is in it. Whenever you take out a position, its two children become candidates.
+[[start]]
+#include "heap.h"
+#include "show.h"
+
+int smallest(const int a[], int n, int k, int out[]) {
+    return 0;
+}
+[[tests]]
+do: int o[20]; int n = smallest((int[]){1, 3, 2, 7, 4, 5, 6}, 7, 4, o);
+show(o, n) == "[1, 2, 3, 4]"
+do: n = smallest((int[]){1, 3, 2}, 3, 5, o);
+show(o, n) == "[1, 2, 3]"
+smallest(NULL, 0, 2, o) == 0
+do: static int big[300000]; for (int i = 0; i < 300000; i++) big[i] = i / 2; n = smallest(big, 300000, 20, o);
+n == 20
+o[19] == 9
+avoid: qsort
+[[sol]]
+#include "heap.h"
+#include "show.h"
+
+int smallest(const int a[], int n, int k, int out[]) {
+    static Heap candidates;
+    candidates.n = 0;
+    if (n > 0) push(&candidates, a[0], 0);
+    int count = 0;
+    while (candidates.n > 0 && count < k) {
+        Item least = pop(&candidates);
+        out[count++] = least.key;
+        for (int c = 2 * least.value + 1; c <= 2 * least.value + 2; c++) {
+            if (c < n) push(&candidates, a[c], c);
+        }
+    }
+    return count;
+}
+---
+The next smallest value always has a parent that's already out. So it's among the candidates, of which there are never more than k + 1.
+[[/try]]
+
+[[ex Core]]Where can the *largest* value of a min-heap be? And where the second smallest and the third smallest? How many comparisons does one need for the largest?[[sol]]The largest value has no children, so it's a leaf: somewhere in the second half of the array. To find it, all n/2 leaves must be looked at; the heap doesn't help. The second smallest is a child of the root. The third smallest is either the other child of the root or a child of the second smallest: one of the positions 1 to 6.[[/ex]]
+[[/deep]]
+=== indexed-heap | A heap that can be changed | Lower a priority in O(log n) | 0 | sort | after:heaps
+A parcel service has 10,000 open jobs, and the phone rings: job 4,711 has become urgent. In the heap it lies somewhere in the middle. To look for it would take 10,000 steps. The solution: a heap that knows *where* each of its entries is.
+
+[[goals: Keep a table of positions in step with the heap | Change and delete any entry in O(log n) | Recognise when the lazy way is enough]]
+
+## Two arrays that know each other
+Each job has a fixed number. Besides the heap (which contains job numbers), there's an array `where`: `where[job]` is its position in the heap. The rule that must always be true:
+
+[[code plain]]
+heap[where[job]] == job
+[[/code]]
+
+So whenever two entries of the heap are swapped, both entries of `where` must be changed along with them. If *all* changes go through a single function `swap`, you can't forget it.
+
+[[run The indexed heap]]
+class IndexedHeap:
+    def __init__(self):
+        self.heap, self.where, self.key = [], {}, {}
+
+    def swap(self, i, j):
+        h = self.heap
+        h[i], h[j] = h[j], h[i]
+        self.where[h[i]], self.where[h[j]] = i, j
+
+    def up(self, i):
+        while i and self.key[self.heap[i]] < self.key[self.heap[(i - 1) // 2]]:
+            self.swap(i, (i - 1) // 2)
+            i = (i - 1) // 2
+
+    def down(self, i):
+        while True:
+            least = min((c for c in (i, 2 * i + 1, 2 * i + 2) if c < len(self.heap)),
+                        key=lambda c: self.key[self.heap[c]])
+            if least == i:
+                return
+            self.swap(i, least)
+            i = least
+
+    def set(self, job, key):
+        """Insert, or change the key in either direction."""
+        if job not in self.where:
+            self.where[job] = len(self.heap)
+            self.heap.append(job)
+        self.key[job] = key
+        self.up(self.where[job])
+        self.down(self.where[job])            # at most one of the two does anything
+
+    def remove(self, job):
+        i = self.where[job]
+        self.swap(i, len(self.heap) - 1)
+        self.heap.pop()
+        del self.where[job], self.key[job]
+        if i < len(self.heap):                # whoever came into the gap has to find its place
+            moved = self.heap[i]
+            self.up(i)
+            self.down(self.where[moved])
+
+    def pop(self):
+        job = self.heap[0]
+        self.remove(job)
+        return job
+
+h = IndexedHeap()
+for job, key in [("letter", 5), ("parcel", 3), ("flowers", 8), ("medicine", 9)]:
+    h.set(job, key)
+print("first:", h.heap[0])
+h.set("medicine", 1)                          # the phone rings
+h.remove("parcel")                            # cancelled
+print([h.pop() for _ in range(3)])
+[[C]]
+#include <stdio.h>
+
+enum { MOST = 100 };
+typedef struct { int heap[MOST], where[MOST], key[MOST], n; } IndexedHeap;      // where: position + 1, 0 = not in it
+
+void swap(IndexedHeap *h, int i, int j) {
+    int a = h->heap[i], b = h->heap[j];
+    h->heap[i] = b;
+    h->heap[j] = a;
+    h->where[b] = i + 1;
+    h->where[a] = j + 1;
+}
+
+int key_at(const IndexedHeap *h, int i) { return h->key[h->heap[i]]; }
+
+void up(IndexedHeap *h, int i) {
+    for (; i > 0 && key_at(h, i) < key_at(h, (i - 1) / 2); i = (i - 1) / 2) swap(h, i, (i - 1) / 2);
+}
+
+void down(IndexedHeap *h, int i) {
+    for (;;) {
+        int least = i;
+        for (int c = 2 * i + 1; c <= 2 * i + 2; c++) if (c < h->n && key_at(h, c) < key_at(h, least)) least = c;
+        if (least == i) return;
+        swap(h, i, least);
+        i = least;
+    }
+}
+
+void set(IndexedHeap *h, int job, int key) {       // insert, or change the key in either direction
+    if (h->where[job] == 0) {
+        h->heap[h->n++] = job;
+        h->where[job] = h->n;
+    }
+    h->key[job] = key;
+    up(h, h->where[job] - 1);
+    down(h, h->where[job] - 1);                    // at most one of the two does anything
+}
+
+void remove_job(IndexedHeap *h, int job) {
+    int i = h->where[job] - 1;
+    swap(h, i, h->n - 1);
+    h->n--;
+    h->where[job] = 0;
+    if (i < h->n) {                                // whoever came into the gap has to find its place
+        int moved = h->heap[i];
+        up(h, i);
+        down(h, h->where[moved] - 1);
+    }
+}
+
+int pop(IndexedHeap *h) {
+    int job = h->heap[0];
+    remove_job(h, job);
+    return job;
+}
+
+int main(void) {
+    const char *name[] = {"letter", "parcel", "flowers", "medicine"};
+    IndexedHeap h = {0};
+    for (int i = 0; i < 4; i++) set(&h, i, (int[]){5, 3, 8, 9}[i]);
+    printf("first: %s\n", name[h.heap[0]]);
+    set(&h, 3, 1);                                 // the phone rings
+    remove_job(&h, 1);                             // cancelled
+    while (h.n > 0) printf("%s ", name[pop(&h)]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+[[check: Why does `remove` call *both* up and down for the entry that came into the gap? || To be on the safe side, once would do | *It comes from a different part of the tree, so it can be too small or too large for its new place | Because it's the largest one || The last entry isn't necessarily larger than the parent of the gap, if the gap lies in another branch.]]
+
+## Lazy or exact?
+In the lesson on priority queues, there was another trick: push the job again with its new priority, and skip the old entry when it comes out. Which is better?
+
+- **Lazy** is shorter, and works with any finished heap. But the heap grows with each change. For a shortest path in a network with m roads, it can contain m entries instead of n.
+- **Exact** needs the positions, so more memory per entry and more work per swap. In return, each job is there only once.
+
+For road networks with two to four roads per crossing, the lazy way usually wins. With many changes per entry, the exact one does.
+
+[[deep Better in theory: pairing heaps and Fibonacci heaps]]
+With a **Fibonacci heap**, lowering a priority costs only O(1) amortised. That makes Dijkstra's algorithm O(m + n log n), the best bound for a long time. The idea: don't clean up at once. A lowered entry is simply cut off and put into a list of trees. Only the next `pop` tidies up, by joining trees of the same size.
+
+In practice, hardly anybody uses it. The constant factor is large, and all those pointers are poison for the cache. The simpler **pairing heap** is often really fast: one tree, in which `push` and "lower" only compare two roots. Its exact cost has been an open question since 1986. So there are simple, useful programs of 40 lines that nobody fully understands.
+[[/deep]]
+
+## Exercises
+[[try Core | Is everything in step?]]
+Programs with two arrays that have to match need a check. Write `consistent(heap, where, key)`: True if both the heap rule holds (each parent's key is at most that of its children) and `where[heap[i]] == i` for all i, and `where` has no further entries.
+[[start]]
+def consistent(heap, where, key):
+    return True
+
+good = (["a", "b", "c"], {"a": 0, "b": 1, "c": 2}, {"a": 1, "b": 5, "c": 2})
+wrong_order = (["b", "a"], {"b": 0, "a": 1}, {"a": 1, "b": 5})
+wrong_place = (["a", "b", "c"], {"a": 0, "b": 2, "c": 1}, {"a": 1, "b": 5, "c": 2})
+left_over = (["a"], {"a": 0, "b": 1}, {"a": 1, "b": 5})
+[[tests]]
+consistent(*good) == True
+consistent(*wrong_order) == False
+consistent(*wrong_place) == False
+consistent(*left_over) == False
+consistent([], {}, {}) == True
+[[sol]]
+def consistent(heap, where, key):
+    if len(where) != len(heap):
+        return False
+    for i, job in enumerate(heap):
+        if where.get(job) != i:
+            return False
+        if i and key[heap[(i - 1) // 2]] > key[job]:
+            return False
+    return True
+
+good = (["a", "b", "c"], {"a": 0, "b": 1, "c": 2}, {"a": 1, "b": 5, "c": 2})
+wrong_order = (["b", "a"], {"b": 0, "a": 1}, {"a": 1, "b": 5})
+wrong_place = (["a", "b", "c"], {"a": 0, "b": 2, "c": 1}, {"a": 1, "b": 5, "c": 2})
+left_over = (["a"], {"a": 0, "b": 1}, {"a": 1, "b": 5})
+---
+Call such a function after each of a thousand random operations, and nearly all mistakes in the structure come to light, at the very place where they happen.
+[[C]]
+Programs with two arrays that have to match need a check. Write `consistent(heap, where, key, n, jobs)`: true if both the heap rule holds (each parent's key is at most that of its children) and `where[heap[i]] == i` for all i < n, and all other jobs (numbers 0 to jobs − 1) have `where` −1.
+[[start]]
+#include <stdbool.h>
+
+bool consistent(const int heap[], const int where[], const int key[], int n, int jobs) {
+    return true;
+}
+[[tests]]
+consistent((int[]){0, 1, 2}, (int[]){0, 1, 2}, (int[]){1, 5, 2}, 3, 3)
+!consistent((int[]){1, 0}, (int[]){1, 0}, (int[]){1, 5}, 2, 2)
+!consistent((int[]){0, 1, 2}, (int[]){0, 2, 1}, (int[]){1, 5, 2}, 3, 3)
+!consistent((int[]){0}, (int[]){0, 1}, (int[]){1, 5}, 1, 2)
+consistent((int[]){0}, (int[]){0, -1}, (int[]){1, 5}, 1, 2)
+[[sol]]
+#include <stdbool.h>
+
+bool consistent(const int heap[], const int where[], const int key[], int n, int jobs) {
+    for (int i = 0; i < n; i++) {
+        if (where[heap[i]] != i) return false;
+        if (i > 0 && key[heap[(i - 1) / 2]] > key[heap[i]]) return false;
+    }
+    int inside = 0;
+    for (int j = 0; j < jobs; j++) inside += where[j] != -1;
+    return inside == n;
+}
+---
+Call such a function after each of a thousand random operations, and nearly all mistakes in the structure come to light, at the very place where they happen.
+[[/try]]
+
+[[ex Challenge]]A game server has 50,000 timers ("in 30 seconds the shield ends"). Most of them are cancelled before they run out. Which structure would you take? There's one with O(1) for all operations, if an accuracy of one tick is enough.[[sol]]An indexed heap does it in O(log n), and a lazy one would be filled with cancelled timers. The better solution is called a *timing wheel*: a ring with, say, 1,024 places, one per tick, and each place holds a doubly linked list of the timers that run out then. Starting a timer: into the list at (now + t) mod 1,024, O(1). Cancelling: unhook the node, O(1). Each tick: work through one list. For longer times, there's a second wheel whose places stand for 1,024 ticks each, like minutes beside seconds. Linux has managed its network timers like this for decades.[[/ex]]
+
+[[sum: A table of positions makes any entry of the heap reachable | All changes go through one swap function, so both arrays stay in step | After removing, the replacement may have to go up or down | Often, the lazy way is enough]]
+=== priority-queues
+[[deep Sort more than fits into memory]]
+100 GB of data on the disk, 8 GB of memory. How do you sort it? **External merge sort**: read 8 GB, sort it, write it back as a sorted piece. That gives 13 pieces. Then merge all 13 *at once*: a small buffer of each piece in memory, and a heap that knows the next item of each piece. Take out the smallest, and refill from the same piece.
+
+With 13 pieces, each item needs about log₂ 13 ≈ 4 comparisons, and the whole file is read twice and written twice. Databases do this whenever you write `ORDER BY` for a large table.
+
+A nice detail: *replacement selection*. If you read the items through a heap, instead of sorting block by block, the sorted pieces become twice as long on average. An item that's larger than the last one written may still go into the present piece. A smaller one is marked for the next.
+
+[[run Pieces twice as long]]
+import heapq
+import random
+
+def pieces(data, memory):
+    data = iter(data)
+    heap = [(0, x) for _, x in zip(range(memory), data)]     # (number of the piece, value)
+    heapq.heapify(heap)
+    out = [[]]
+    while heap:
+        piece, x = heapq.heappop(heap)
+        if piece == len(out):
+            out.append([])
+        out[piece].append(x)
+        new = next(data, None)
+        if new is not None:
+            heapq.heappush(heap, (piece if new >= x else piece + 1, new))
+    return out
+
+random.seed(1)
+data = [random.randrange(10**6) for _ in range(20_000)]
+p = pieces(data, 1000)
+print(len(p), "pieces, lengths", [len(x) for x in p][:6])
+print(all(x == sorted(x) for x in p), list(heapq.merge(*p)) == sorted(data))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include "heap.h"
+
+enum { DATA = 20000, MEMORY = 1000 };
+
+int main(void) {
+    static Heap h;
+    static int length[100];
+    int read = 0, pieces = 0, last = -1, sorted = 1;
+    srand(1);
+    // key: number of the piece * 1,000,000 + value, so the present piece always comes first
+    for (; read < MEMORY; read++) push(&h, rand() % 1000000, 0);
+    while (h.n > 0) {
+        long long key = pop(&h).key;
+        int piece = key / 1000000, x = key % 1000000;
+        if (piece == pieces) {
+            pieces++;
+            last = -1;
+        }
+        length[piece]++;
+        if (x < last) sorted = 0;
+        last = x;
+        if (read < DATA) {
+            int new = rand() % 1000000;
+            read++;
+            push(&h, (new >= x ? piece : piece + 1) * 1000000LL + new, 0);
+        }
+    }
+    printf("%d pieces, all sorted: %d, lengths", pieces, sorted);
+    for (int i = 0; i < 6; i++) printf(" %d", length[i]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+Why twice? Imagine a snow plough on a circular road, in steady snowfall. When it has gone round once, just as much snow has fallen on the average as lies there, and in front of the plough it's deepest. This proof is by Donald Knuth.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Never the same one twice in a row]]
+Rearrange the letters of a text so that two equal ones never stand side by side. Write `spread(text)`, which returns any such arrangement, or `""` if there's none. Idea: always take the letter of which there are most left, except for the one just used.
+[[start]]
+from collections import Counter
+import heapq
+
+def spread(text):
+    return text
+
+def fine(text):                 # a helper for the tests
+    s = spread(text)
+    return sorted(s) == sorted(text) and all(a != b for a, b in zip(s, s[1:]))
+[[tests]]
+fine("aab") == True
+fine("aaabbc") == True
+fine("mississippi") == True
+fine("aaabb") == True
+spread("aaab") == ""
+spread("") == ""
+fine("a" * 500 + "bcdefg" * 90) == True
+[[sol]]
+from collections import Counter
+import heapq
+
+def spread(text):
+    heap = [(-n, c) for c, n in Counter(text).items()]
+    heapq.heapify(heap)
+    out, resting = [], None
+    while heap:
+        n, c = heapq.heappop(heap)
+        out.append(c)
+        if resting:
+            heapq.heappush(heap, resting)          # its break is over
+        resting = (n + 1, c) if n + 1 else None
+    return "" if resting else "".join(out)
+
+def fine(text):                 # a helper for the tests
+    s = spread(text)
+    return sorted(s) == sorted(text) and all(a != b for a, b in zip(s, s[1:]))
+---
+It fails only if one letter occurs more often than (n + 1)/2 times. The same pattern plans jobs on a processor with a break between two of the same kind.
+[[C]]
+Rearrange the letters (a to z) of a text so that two equal ones never stand side by side. Write `spread(text, out)`, which writes any such arrangement into `out` and returns true, or returns false if there's none. Idea: always take the letter of which there are most left, except for the one just used. Use `heap.h` with the negative number as the key.
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+#include "heap.h"
+
+bool spread(const char *text, char *out) {
+    strcpy(out, text);
+    return true;
+}
+
+bool fine(const char *text) {              // a helper for the tests
+    char out[2000];
+    int count[256] = {0};
+    if (!spread(text, out)) return false;
+    for (const char *c = text; *c; c++) count[(unsigned char)*c]++;
+    for (const char *c = out; *c; c++) count[(unsigned char)*c]--;
+    for (int i = 0; i < 256; i++) if (count[i] != 0) return false;
+    for (int i = 1; out[0] && out[i]; i++) if (out[i] == out[i - 1]) return false;
+    return true;
+}
+[[tests]]
+do: char o[100];
+fine("aab")
+fine("aaabbc")
+fine("mississippi")
+fine("aaabb")
+!spread("aaab", o)
+fine("")
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+#include "heap.h"
+
+bool spread(const char *text, char *out) {
+    static Heap h;
+    int count[26] = {0}, n = 0;
+    h.n = 0;
+    for (const char *c = text; *c; c++) count[*c - 'a']++;
+    for (int i = 0; i < 26; i++) if (count[i] > 0) push(&h, -count[i], i);
+    Item resting = {0, 0};
+    while (h.n > 0) {
+        Item most = pop(&h);
+        out[n++] = 'a' + most.value;
+        if (resting.key < 0) push(&h, resting.key, resting.value);      // its break is over
+        resting = (Item){most.key + 1, most.value};
+    }
+    out[n] = '\0';
+    return resting.key == 0;
+}
+
+bool fine(const char *text) {              // a helper for the tests
+    char out[2000];
+    int count[256] = {0};
+    if (!spread(text, out)) return false;
+    for (const char *c = text; *c; c++) count[(unsigned char)*c]++;
+    for (const char *c = out; *c; c++) count[(unsigned char)*c]--;
+    for (int i = 0; i < 256; i++) if (count[i] != 0) return false;
+    for (int i = 1; out[0] && out[i]; i++) if (out[i] == out[i - 1]) return false;
+    return true;
+}
+---
+It fails only if one letter occurs more often than (n + 1)/2 times. The same pattern plans jobs on a processor with a break between two of the same kind.
+[[/try]]
+
+[[try Challenge | The smallest range with one from each]]
+k sorted lists are given. Find the smallest range [a, b] that contains at least one number from *each* of them. For [4, 10, 15, 24, 26], [0, 9, 12, 20] and [5, 18, 22, 30], it's 20 to 24: it contains 24, 20 and 22. Write `smallest_range(lists)`, which returns (a, b), the first one (with the smallest a) if several have the same width. Idea: one finger per list. The heap knows the smallest finger, and a variable the largest.
+[[start]]
+import heapq
+
+def smallest_range(lists):
+    return (0, 0)
+[[tests]]
+smallest_range([[4, 10, 15, 24, 26], [0, 9, 12, 20], [5, 18, 22, 30]]) == (20, 24)
+smallest_range([[1, 2, 3]]) == (1, 1)
+smallest_range([[1, 5, 8], [4, 12], [7, 8, 10]]) == (4, 7)
+smallest_range([[1], [100]]) == (1, 100)
+[[sol]]
+import heapq
+
+def smallest_range(lists):
+    heap = [(a[0], i, 0) for i, a in enumerate(lists)]
+    heapq.heapify(heap)
+    largest = max(a[0] for a in lists)
+    best = (heap[0][0], largest)
+    while True:
+        low, i, k = heap[0]
+        if largest - low < best[1] - best[0]:
+            best = (low, largest)
+        if k + 1 == len(lists[i]):
+            return best                       # this list has nothing more to offer
+        new = lists[i][k + 1]
+        largest = max(largest, new)
+        heapq.heapreplace(heap, (new, i, k + 1))
+---
+Only by moving the smallest finger can the range become narrower. So the others needn't be tried. With n numbers in k lists, it's O(n log k).
+[[C]]
+k sorted arrays are given. Find the smallest range from a to b that contains at least one number from *each* of them. For {4, 10, 15, 24, 26}, {0, 9, 12, 20} and {5, 18, 22, 30}, it's 20 to 24. Write `smallest_range(lists, n, k, &a, &b)`; `n[i]` is the length of list i. If several have the same width, take the one with the smallest a. Idea: one finger per list. The heap (`heap.h`) knows the smallest finger, and a variable the largest.
+[[start]]
+#include "heap.h"
+
+void smallest_range(const int *lists[], const int n[], int k, int *a, int *b) {
+    *a = *b = 0;
+}
+[[tests]]
+do: int a, b; smallest_range((const int *[]){(int[]){4, 10, 15, 24, 26}, (int[]){0, 9, 12, 20}, (int[]){5, 18, 22, 30}}, (int[]){5, 4, 4}, 3, &a, &b);
+a == 20
+b == 24
+do: smallest_range((const int *[]){(int[]){1, 5, 8}, (int[]){4, 12}, (int[]){7, 8, 10}}, (int[]){3, 2, 3}, 3, &a, &b);
+a == 4
+b == 7
+do: smallest_range((const int *[]){(int[]){1}, (int[]){100}}, (int[]){1, 1}, 2, &a, &b);
+b == 100
+[[sol]]
+#include "heap.h"
+
+void smallest_range(const int *lists[], const int n[], int k, int *a, int *b) {
+    static Heap h;
+    int finger[100] = {0}, largest = lists[0][0];
+    h.n = 0;
+    for (int i = 0; i < k; i++) {
+        push(&h, lists[i][0], i);
+        if (lists[i][0] > largest) largest = lists[i][0];
+    }
+    *a = h.item[0].key;
+    *b = largest;
+    for (;;) {
+        Item low = pop(&h);
+        if (largest - low.key < *b - *a) {
+            *a = low.key;
+            *b = largest;
+        }
+        int i = low.value;
+        if (++finger[i] == n[i]) return;          // this list has nothing more to offer
+        int new = lists[i][finger[i]];
+        if (new > largest) largest = new;
+        push(&h, new, i);
+    }
+}
+---
+Only by moving the smallest finger can the range become narrower. So the others needn't be tried. With n numbers in k lists, it's O(n log k).
+[[/try]]
+[[/deep]]
+=== checkpoint-5
+Why does building a heap all at once cost only O(n)? || Comparisons are free | *Most nodes are near the bottom and can sink only a little | The values are already sorted | It costs O(n log n) || n/4 · 1 + n/8 · 2 + … ≤ n.
+Where can the third smallest value of a min-heap be? || Anywhere | Only at position 2 | *At one of the positions 1 to 6 | In the last level || A child of the root, or a child of the second smallest.
+An indexed heap additionally keeps || the sorted order | *the position of each entry | the sum | a linked list || So any entry can be found in O(1) and changed in O(log n).
+How are 100 GB sorted with 8 GB of memory? || Not at all | With quicksort on the disk | *Sort pieces, then merge them all at once with a heap | With a hash table || External merge sort.
+What's the advantage of a heap with four children per node? || Less memory | *Fewer levels, and the children share a cache line | It's sorted better | No comparisons || The number of comparisons for pop stays about the same.

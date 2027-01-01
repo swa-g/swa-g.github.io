@@ -1,0 +1,1139 @@
+=== cost-of-an-operation
+[[deep Three letters: O, Ω and Θ]]
+O is an *upper* limit: "it grows at most like this". There are two more, and a clear statement often needs them:
+
+| Written | Means | Example
+| f is O(g) | at most like g | insertion sort is O(n²)
+| f is Ω(g) | at least like g | every method that reads all its data is Ω(n)
+| f is Θ(g) | exactly like g, both at once | merge sort is Θ(n log n)
+
+A common muddle: "O is the worst case, Ω the best case". That's wrong. Worst, best and average are *different functions*, and each of them can have an upper and a lower limit. Insertion sort in the best case is Θ(n), in the worst case Θ(n²).
+
+To compare two functions, look at the limit of f(n)/g(n). If it goes to 0, f grows more slowly. So log n loses against every power of n, even n^0.01, and every power loses against 2ⁿ. But "for large n" can mean *very* large:
+
+[[run When does n to the 0.1 overtake log n?]]
+from math import log2
+
+n = 2
+while n ** 0.1 <= log2(n) or n < 100:
+    n *= 2
+print(f"only from n = 2^{int(log2(n))} on, which is {n:.1e}")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double k = 7;                          // n = 2 to the k, so log2(n) is simply k
+    while (pow(2, 0.1 * k) <= k) k++;
+    printf("only from n = 2^%.0f on, which is %.1e\n", k, pow(2, k));
+    return 0;
+}
+[[/run]]
+
+So O alone never decides which program is faster on *your* data. It tells you what happens when the data grows.
+[[/deep]]
+
+[[deep Amortised cost, proved with a bank account]]
+"On average, over many operations" can be made exact. Imagine that each cheap operation *pays a little extra* into an account, and the rare expensive ones are paid from it. If the account never goes below zero, the price per operation is honest.
+
+For the growing array: let each append cost 3 coins. 1 pays for writing the item itself. 2 go into the account, attached to the new item. When the array with n places is full and doubles, n items must be copied. Since the last doubling, n/2 new items have come in, with 2 coins each: exactly n coins. So every copy is paid for, always. Three coins per append means O(1) amortised.
+
+[[run Watch the account]]
+account = lowest = size = 0
+capacity = 1
+for _ in range(100_000):
+    account += 3
+    if size == capacity:
+        account -= size              # copy everything
+        capacity *= 2
+    account -= 1                     # write the new item
+    size += 1
+    lowest = min(lowest, account)
+print("lowest balance:", lowest, " at the end:", account)
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    long account = 0, lowest = 0, size = 0, capacity = 1;
+    for (int i = 0; i < 100000; i++) {
+        account += 3;
+        if (size == capacity) {
+            account -= size;             // copy everything
+            capacity *= 2;
+        }
+        account--;                       // write the new item
+        size++;
+        if (account < lowest) lowest = account;
+    }
+    printf("lowest balance: %ld  at the end: %ld\n", lowest, account);
+    return 0;
+}
+[[/run]]
+
+Try it with 2 coins, and then with "always 100 more places" instead of doubling. Amortised isn't the same as average: no chance is involved. The guarantee holds for *every* sequence of operations. But a single append can still take long, and that matters in a game or in the control of a machine.
+[[/deep]]
+
+[[deep Why some limits can't be beaten]]
+Can one find an item in a sorted array with fewer than log₂ n comparisons? No, and the proof doesn't look at any algorithm. Each comparison has two outcomes. After k comparisons, at most 2ᵏ different situations can be told apart. But there are n possible answers. So 2ᵏ ≥ n must hold, and k ≥ log₂ n.
+
+The same argument for sorting: there are n! possible orders of the input. So every method that only compares needs at least log₂(n!) comparisons, which is about n · log₂ n − 1.44 · n. For 5 items: 5! = 120, and 2⁷ = 128, so 7 are necessary. And there really is a way with 7.
+
+If a method seems to beat such a limit, it uses something else than comparisons. Hash tables calculate with the key. Counting sort uses it as an index.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | What does it cost?]]
+Don't guess, count. Write `steps(kind, n)`, which returns how often the inner line of each of these loops runs, calculated by a formula and *without* running the loops. Kind 1: i from 0 to n − 1, j from 0 to n − 1. Kind 2: i from 0 to n − 1, j from i + 1 to n − 1. Kind 3: i = n, n/2, n/4 … 1 (whole numbers), and j from 0 to i − 1, where n is a power of two.
+[[start]]
+def steps(kind, n):
+    return n
+[[tests]]
+steps(1, 10) == 100
+steps(2, 10) == 45
+steps(2, 1_000_000) == 499999500000
+steps(3, 8) == 15
+steps(3, 1024) == 2047
+[[sol]]
+def steps(kind, n):
+    if kind == 1:
+        return n * n
+    if kind == 2:
+        return n * (n - 1) // 2
+    return 2 * n - 1
+---
+Kind 3 looks like n log n, but it's only O(n): 8 + 4 + 2 + 1. If each round has half the work of the one before, the first one decides.
+[[C]]
+Don't guess, count. Write `steps(kind, n)`, which returns how often the inner line of each of these loops runs, calculated by a formula and *without* running the loops. Kind 1: i from 0 to n − 1, j from 0 to n − 1. Kind 2: i from 0 to n − 1, j from i + 1 to n − 1. Kind 3: i = n, n/2, n/4 … 1, and j from 0 to i − 1, where n is a power of two.
+[[start]]
+long long steps(int kind, long long n) {
+    return n;
+}
+[[tests]]
+steps(1, 10) == 100
+steps(2, 10) == 45
+steps(2, 1000000) == 499999500000
+steps(3, 8) == 15
+steps(3, 1024) == 2047
+[[sol]]
+long long steps(int kind, long long n) {
+    if (kind == 1) return n * n;
+    if (kind == 2) return n * (n - 1) / 2;
+    return 2 * n - 1;
+}
+---
+Kind 3 looks like n log n, but it's only O(n): 8 + 4 + 2 + 1. If each round has half the work of the one before, the first one decides.
+[[/try]]
+
+[[ex Challenge]]You have two identical glass balls and a building with 100 floors. From some floor on, a ball breaks when it's dropped. Find this floor with as few drops as possible in the worst case. Why doesn't binary search work, and what's the best plan?[[sol]]With binary search, the first ball may break on floor 50. Then only one is left, and you have to go up floor by floor from 1: 50 drops. Plan: drop the first ball from floors with growing heights, so that the *total* stays the same. First 14, then 13 higher (27), then 12 higher (39), and so on. If it breaks at the k-th drop, 14 − k floors remain to be tested one by one, together at most 14. And 14 + 13 + … + 1 = 105 ≥ 100, so it's enough. In general it's about √(2n) drops. With k balls and d drops, you can handle as many floors as there are ways to choose at most k breaks among d drops. That's counting of possibilities again.[[/ex]]
+[[/deep]]
+=== memory-and-speed | What memory really does | Why neighbours are fast | 0 | memory | after:cost-of-an-operation
+In theory, each access to memory costs the same. In reality, one can cost 200 times as much as another. That decides which data structure is fast in practice. This lesson gives you a small model with which you can predict it.
+
+[[goals: Explain the levels of memory | Predict how many cache lines a loop loads | Choose a layout that suits the access]]
+
+## A desk, a shelf, a library
+| Level | Size | One access takes | If 1 ns were a second
+| registers | 100 bytes | 0.3 ns | a third of a second
+| L1 cache | 48 KB | 1 ns | 1 second
+| L2 cache | 1–2 MB | 4 ns | 4 seconds
+| L3 cache | 30 MB | 20 ns | 20 seconds
+| main memory | 16 GB | 100 ns | nearly 2 minutes
+| SSD | 1 TB | 100,000 ns | a whole day
+
+The processor never fetches a single number. It loads a **cache line**, 64 bytes at once. That's 16 ints. If you need the neighbours next, they're already there. If you jump around, each step costs the full price, and 60 of the 64 bytes were loaded for nothing.
+
+## A model that you can run
+Let's build a small cache of 16 KB and count how often it has to fetch a line from memory:
+
+[[run Two ways through a table]]
+LINES = 256                       # 256 lines of 64 bytes: 16 KB
+
+def misses(addresses):
+    tags, missed = [None] * LINES, 0
+    for a in addresses:
+        line = a // 64
+        if tags[line % LINES] != line:
+            tags[line % LINES] = line
+            missed += 1
+    return missed
+
+N = 600                           # a table of 600 x 600 numbers, 4 bytes each, row after row
+by_rows = (4 * (r * N + c) for r in range(N) for c in range(N))
+by_cols = (4 * (r * N + c) for c in range(N) for r in range(N))
+print("row by row:      ", misses(by_rows), "lines loaded")
+print("column by column:", misses(by_cols), "lines loaded")
+[[C]]
+#include <stdio.h>
+
+#define LINES 256                      // 256 lines of 64 bytes: 16 KB
+#define N 600                          // a table of 600 x 600 ints, row after row
+static long tag[LINES], missed;
+
+void touch(long address) {
+    long line = address / 64 + 1;      // + 1, so that 0 means "empty"
+    if (tag[line % LINES] != line) {
+        tag[line % LINES] = line;
+        missed++;
+    }
+}
+
+int main(void) {
+    for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) touch(4L * (r * N + c));
+    printf("row by row:       %ld lines loaded\n", missed);
+    missed = 0;
+    for (int i = 0; i < LINES; i++) tag[i] = 0;
+    for (int c = 0; c < N; c++) for (int r = 0; r < N; r++) touch(4L * (r * N + c));
+    printf("column by column: %ld lines loaded\n", missed);
+    return 0;
+}
+[[/run]]
+
+The same additions, the same result, and a large difference in the number of trips to memory. In C you can measure it as a factor of 5 to 20 for large tables. Sometimes swapping two loops is the best optimisation of the year.
+
+[[check: A loop reads every 16th int of a large array. How much faster is it than one that reads all of them? || 16 times | 4 times | *Hardly at all || Each step needs a new line, just as many as if you read everything. Loading is what takes the time.]]
+
+## What it means for data structures
+Now look at the structures of this course with these eyes:
+
+- **Array:** neighbours are neighbours. 16 ints per load. The best there is.
+- **Linked list:** each node lies somewhere. One load for each item, and the next can't even begin before this one has arrived, because the address is in it. For reading everything, a list is easily 10 to 50 times slower than an array.
+- **Binary search** in a large array: the first steps jump far, each costs a load. Only the last four or five are within one line.
+- **B-tree:** its nodes are made so that they fill whole lines or blocks. Fewer, but larger bites.
+
+That's why many professional libraries don't use the textbook structures. {{ ^ Python's `deque` is a linked list of blocks with 64 items each.}} A hash table with all entries in a single array beats one with linked lists, and "unrolled" linked lists with ten items per node are common.
+
+[[deep Struct of arrays, array of structs]]
+A million people, each with a name, an address, an age and a photo, 200 bytes each. You want the average age. If each person lies in one piece, you load 200 bytes per person and use 4. If all the ages lie in an array of their own, a single line has 16 of them: 50 times fewer loads.
+
+Databases know both kinds. *Row stores* such as PostgreSQL keep a record together, good for "show me customer 17". *Column stores* such as DuckDB or Parquet files keep each column together, good for "the average over all". {{ ^ NumPy and pandas store data column by column, and that's one reason for their speed.}}
+
+Ask what's used *together*, and put that together.
+[[/deep]]
+
+[[deep The prefetcher reads your mind]]
+Processors notice regular patterns: lines 5, 6, 7 … so 8 is fetched in advance, before you ask for it. With a stride of 10 lines it works as well. With a linked list, or a random order, it doesn't.
+
+So reading an array from front to back is even faster than our model says. And the other way round: if each address depends on the previous access (*pointer chasing*), nothing helps. Memory can deliver perhaps 50 GB per second, but only ten million *dependent* accesses per second.
+[[/deep]]
+
+## Exercises
+[[try Core | Predict the loads]]
+Write `loads(n, item, stride, line=64)`: an array of n items with `item` bytes each begins at the start of a cache line. A loop reads item 0, then `stride`, 2 · `stride` and so on. How many different lines are loaded? Calculate it, without simulating every step: n can be a billion.
+[[start]]
+def loads(n, item, stride, line=64):
+    return n // stride
+[[tests]]
+loads(160, 4, 1) == 10
+loads(160, 4, 16) == 10
+loads(160, 4, 32) == 5
+loads(17, 4, 1) == 2
+loads(1, 8, 5) == 1
+loads(10**9, 8, 1) == 125000000
+loads(100, 24, 1) == 38
+[[sol]]
+def loads(n, item, stride, line=64):
+    step = item * stride
+    count = (n + stride - 1) // stride          # how many items are read
+    last = (count - 1) * step + item - 1        # the last byte that's needed
+    if step >= line:
+        first = [range(k * step // line, (k * step + item - 1) // line + 1) for k in range(count)]
+        return sum(len(r) for r in first)
+    return last // line + 1
+---
+If the step is smaller than a line, no line is skipped, and the last byte decides. Otherwise each item has its own line (or two, if it lies across a border).
+[[C]]
+Write `loads(n, item, stride)`: an array of n items with `item` bytes each (item divides 64) begins at the start of a cache line of 64 bytes. A loop reads item 0, then `stride`, 2 · `stride` and so on. How many different lines are loaded? Calculate it, without simulating every step: n can be a billion.
+[[start]]
+long loads(long n, long item, long stride) {
+    return n / stride;
+}
+[[tests]]
+loads(160, 4, 1) == 10
+loads(160, 4, 16) == 10
+loads(160, 4, 32) == 5
+loads(17, 4, 1) == 2
+loads(1, 8, 5) == 1
+loads(200000000, 8, 1) == 25000000
+loads(100, 4, 5) == 6
+[[sol]]
+long loads(long n, long item, long stride) {
+    long count = (n + stride - 1) / stride;       // how many items are read
+    if (stride * item >= 64) return count;        // each one in a line of its own
+    long last = (count - 1) * stride * item;      // the last item that's read
+    return last / 64 + 1;
+}
+---
+If the step is smaller than a line, no line is skipped, and the last item decides. Otherwise each item has its own line.
+[[/try]]
+
+[[ex Core]]A game stores 50,000 particles as an array of structs: position (3 floats), speed (3 floats), colour (4 bytes), a name (32 bytes) and the remaining life (float). 60 times a second all positions are updated from the speeds. What would you change, and how much does it save?[[sol]]One struct has 24 + 4 + 32 + 4 = 64 bytes, so a whole line, of which 24 are needed. Put positions and speeds into arrays of their own: 24 bytes per particle, so about 2.7 times fewer loads. The name belongs in a separate table anyway, as it's hardly ever needed. With six separate arrays (x, y, z, vx, vy, vz), the processor can also calculate 8 particles at once with vector instructions. First measure whether this loop is really what takes the time.[[/ex]]
+
+[[read: Ulrich Drepper: *What Every Programmer Should Know About Memory* | Scott Meyers: *CPU Caches and Why You Care* (a talk)]]
+
+[[sum: Memory is loaded in lines of 64 bytes | Neighbours are nearly free, jumps are expensive | Arrays beat linked lists for reading, even with the same O | Put together what's used together]]
+=== arrays
+[[deep Tables in a single row]]
+Memory has only one dimension. A table with `cols` columns is laid out row by row, and the item in row r, column c lies at position r · cols + c. The way back is a division with remainder:
+
+[[run There and back]]
+rows, cols = 3, 4
+flat = list(range(10, 22))
+
+def at(r, c):
+    return flat[r * cols + c]
+
+print(at(0, 0), at(1, 0), at(2, 3))
+for i in (0, 5, 11):
+    print("position", i, "is row", i // cols, "column", i % cols)
+
+# a column is every cols-th item
+print(flat[1::cols])
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    enum { ROWS = 3, COLS = 4 };
+    int flat[ROWS * COLS];
+    for (int i = 0; i < ROWS * COLS; i++) flat[i] = 10 + i;
+    int (*t)[COLS] = (int (*)[COLS])flat;              // the same memory, seen as a table
+
+    printf("%d %d\n", flat[1 * COLS + 0], t[1][0]);
+    printf("%d %d\n", flat[2 * COLS + 3], t[2][3]);
+    for (int i = 0; i < 12; i += 5) printf("position %d is row %d column %d\n", i, i / COLS, i % COLS);
+    for (int i = 1; i < ROWS * COLS; i += COLS) printf("%d ", flat[i]);   // one column
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+With this calculation, some operations need no copying at all. To *transpose* a table, you only have to swap the two step widths: from (cols, 1) to (1, cols). {{ ^ NumPy does exactly this, and calls them *strides*.}} A section of a table is a start and two step widths.
+
+In C, Python and most languages, rows come first. In Fortran, MATLAB and R, columns do. Whoever passes data from one to the other has to think of it.
+[[/deep]]
+
+[[deep The rotation trick]]
+Rotate an array to the left by k places, in place, without a second array: 1 2 3 4 5 6 7 with k = 3 becomes 4 5 6 7 1 2 3. Moving one place at a time costs n · k. There's a beautiful way with three reversals: reverse the first k, reverse the rest, reverse everything.
+
+[[run Three reversals]]
+def reverse(a, i, j):
+    while i < j:
+        a[i], a[j] = a[j], a[i]
+        i, j = i + 1, j - 1
+
+def rotate(a, k):
+    n = len(a)
+    k %= n
+    reverse(a, 0, k - 1)
+    print(a)
+    reverse(a, k, n - 1)
+    print(a)
+    reverse(a, 0, n - 1)
+
+a = [1, 2, 3, 4, 5, 6, 7]
+rotate(a, 3)
+print(a)
+[[C]]
+#include <stdio.h>
+#include "show.h"
+
+void reverse(int a[], int i, int j) {
+    for (; i < j; i++, j--) {
+        int t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+    }
+}
+
+void rotate(int a[], int n, int k) {
+    k %= n;
+    reverse(a, 0, k - 1);
+    printf("%s\n", show(a, n));
+    reverse(a, k, n - 1);
+    printf("%s\n", show(a, n));
+    reverse(a, 0, n - 1);
+}
+
+int main(void) {
+    int a[] = {1, 2, 3, 4, 5, 6, 7};
+    rotate(a, 7, 3);
+    printf("%s\n", show(a, 7));
+    return 0;
+}
+[[/run]]
+
+Why does it work? Write the array as AB. Reversing everything gives B'A', where the dash means "reversed". If A and B have been reversed beforehand, the second reversal cancels the first: BA. Each item moves twice, so it's O(n) with no extra memory. Text editors use it to move paragraphs.
+[[/deep]]
+
+[[deep Gaps on purpose: the gap buffer]]
+A text editor inserts a letter at the cursor, thousands of times, in the middle of a long text. An array would have to move everything behind it each time. The trick: leave the free space not at the end but *at the cursor*.
+
+[[code plain]]
+T h e   q u i c k [ . . . . . . ]   f o x
+                  ^ gap, where the cursor is
+[[/code]]
+
+Typing fills the gap: O(1). Only when the cursor moves do letters have to hop from one side of the gap to the other. And since people type in one place most of the time, it's hardly noticed. Emacs has worked like this since the 1970s. You'll build one in the last chapter.
+
+The lesson behind it: *where* the reserve is matters as much as *whether* there is one.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Merge in place]]
+`a` has room for m + n numbers. The first m are sorted, and the rest is free (0). `b` holds n sorted numbers. Write `merge_into(a, m, b)`, so that a holds all of them sorted, without another list. Hint: where's the free space? So from which side do you fill?
+[[start]]
+def merge_into(a, m, b):
+    a[m:] = b
+
+x = [1, 4, 9, 0, 0, 0]
+merge_into(x, 3, [2, 4, 12])
+y = [0]
+merge_into(y, 0, [5])
+z = [7, 8, 0, 0]
+merge_into(z, 2, [1, 2])
+[[tests]]
+x == [1, 2, 4, 4, 9, 12]
+y == [5]
+z == [1, 2, 7, 8]
+avoid: sort
+[[sol]]
+def merge_into(a, m, b):
+    i, j = m - 1, len(b) - 1
+    for k in range(m + len(b) - 1, -1, -1):
+        if j < 0 or (i >= 0 and a[i] > b[j]):
+            a[k] = a[i]
+            i -= 1
+        else:
+            a[k] = b[j]
+            j -= 1
+
+x = [1, 4, 9, 0, 0, 0]
+merge_into(x, 3, [2, 4, 12])
+y = [0]
+merge_into(y, 0, [5])
+z = [7, 8, 0, 0]
+merge_into(z, 2, [1, 2])
+---
+From the back to the front, the writing position can never overtake the reading position i. So nothing that's still needed is overwritten.
+[[C]]
+`a` has room for m + n numbers. The first m are sorted, and the rest is free. `b` holds n sorted numbers. Write `merge_into(a, m, b, n)`, so that a holds all of them sorted, without another array. Hint: where's the free space? So from which side do you fill?
+[[start]]
+#include "show.h"
+
+void merge_into(int a[], int m, const int b[], int n) {
+    for (int i = 0; i < n; i++) a[m + i] = b[i];
+}
+[[tests]]
+do: int x[6] = {1, 4, 9}; merge_into(x, 3, (int[]){2, 4, 12}, 3);
+show(x, 6) == "[1, 2, 4, 4, 9, 12]"
+do: int y[1] = {0}; merge_into(y, 0, (int[]){5}, 1);
+show(y, 1) == "[5]"
+do: int z[4] = {7, 8}; merge_into(z, 2, (int[]){1, 2}, 2);
+show(z, 4) == "[1, 2, 7, 8]"
+avoid: qsort
+[[sol]]
+#include "show.h"
+
+void merge_into(int a[], int m, const int b[], int n) {
+    int i = m - 1, j = n - 1;
+    for (int k = m + n - 1; j >= 0; k--) {
+        if (i >= 0 && a[i] > b[j]) a[k] = a[i--];
+        else a[k] = b[j--];
+    }
+}
+---
+From the back to the front, the writing position can never overtake the reading position i. So nothing that's still needed is overwritten. And once b is empty, the rest of a is already in place.
+[[/try]]
+
+[[try Challenge | The missing positive number]]
+Write `first_missing(a)`: the smallest positive whole number that's *not* in the unsorted list. In O(n), and without any extra list or set; you may change a. Idea: the answer lies between 1 and n + 1. So the list itself can be the table: bring each number x with 1 ≤ x ≤ n to position x − 1.
+[[start]]
+def first_missing(a):
+    x = 1
+    while x in a:
+        x += 1
+    return x
+
+from time import perf_counter
+t = perf_counter()
+big = first_missing(list(range(30000, 0, -1)))
+seconds = perf_counter() - t
+[[tests]]
+first_missing([3, 4, -1, 1]) == 2
+first_missing([1, 2, 0]) == 3
+first_missing([7, 8]) == 1
+first_missing([]) == 1
+first_missing([1, 1]) == 2
+big == 30001
+seconds < 0.5
+avoid: set
+avoid: sort
+[[sol]]
+def first_missing(a):
+    n = len(a)
+    for i in range(n):
+        while 1 <= a[i] <= n and a[a[i] - 1] != a[i]:
+            place = a[i] - 1
+            a[i], a[place] = a[place], a[i]
+    for i in range(n):
+        if a[i] != i + 1:
+            return i + 1
+    return n + 1
+
+from time import perf_counter
+t = perf_counter()
+big = first_missing(list(range(30000, 0, -1)))
+seconds = perf_counter() - t
+---
+There's a while in a for, and still it's O(n): each swap brings one number to its final place, and that can happen at most n times. The variable `place` is necessary. In `a[i], a[a[i] - 1] = …`, the first assignment would change the index of the second.
+[[C]]
+Write `first_missing(a, n)`: the smallest positive whole number that's *not* in the unsorted array. In O(n), and without any extra array; you may change a. Idea: the answer lies between 1 and n + 1. So the array itself can be the table: bring each number x with 1 ≤ x ≤ n to position x − 1.
+[[start]]
+int first_missing(int a[], int n) {
+    for (int x = 1; ; x++) {
+        int found = 0;
+        for (int i = 0; i < n; i++) found |= a[i] == x;
+        if (!found) return x;
+    }
+}
+[[tests]]
+first_missing((int[]){3, 4, -1, 1}, 4) == 2
+first_missing((int[]){1, 2, 0}, 3) == 3
+first_missing((int[]){7, 8}, 2) == 1
+first_missing((int[]){1, 1}, 2) == 2
+do: static int big[300000]; for (int i = 0; i < 300000; i++) big[i] = 300000 - i;
+first_missing(big, 300000) == 300001
+[[sol]]
+int first_missing(int a[], int n) {
+    for (int i = 0; i < n; i++) {
+        while (1 <= a[i] && a[i] <= n && a[a[i] - 1] != a[i]) {
+            int place = a[i] - 1, t = a[place];
+            a[place] = a[i];
+            a[i] = t;
+        }
+    }
+    for (int i = 0; i < n; i++) if (a[i] != i + 1) return i + 1;
+    return n + 1;
+}
+---
+There's a while in a for, and still it's O(n): each swap brings one number to its final place, and that can happen at most n times.
+[[/try]]
+[[/deep]]
+=== linked-lists
+[[deep Intrusive lists: the links live in the data]]
+In our lists, a node *contains* the value. Operating systems do it the other way round: the data contains the links. A process in Linux has a field for its place in the list of all processes, another for the queue of those that wait, and so on. One object can be in several lists at once, and no memory is needed for inserting. That's essential when memory is just what's missing.
+
+{{In C, a macro calculates the way from the link back to the whole object, with `offsetof`. In the Linux kernel it's called `container_of`, and it's used in tens of thousands of places ^ In Python, it's simply attributes such as `next_waiting` in the object itself}}.
+
+A second idea of the professionals is the **ring with a head**: a doubly linked list whose dummy node is the beginning *and* the end. An empty list is a dummy that points to itself, in both directions. Then no case is special any more: no first, no last, no empty.
+[[/deep]]
+
+[[deep A list on an array]]
+Pointers aren't necessary. Put all nodes into one array, and use positions as links. Then the free places can be linked into a list as well, the *free list*:
+
+[[run Links as numbers]]
+value = [None] * 6
+link = [1, 2, 3, 4, 5, -1]           # at the start, all places are in the free list
+free, head = 0, -1
+
+def push(x):
+    global free, head
+    place = free                     # take a place from the free list
+    free = link[place]
+    value[place], link[place] = x, head
+    head = place
+
+def pop():
+    global free, head
+    place = head
+    head = link[place]
+    link[place] = free               # give the place back
+    free = place
+    return value[place]
+
+for x in "ABC":
+    push(x)
+print(pop())
+push("D")
+print(value, link, "head", head, "free", free)
+[[C]]
+#include <stdio.h>
+
+char value[6];
+int link[6] = {1, 2, 3, 4, 5, -1};       // at the start, all places are in the free list
+int free_place = 0, head = -1;
+
+void push(char x) {
+    int place = free_place;              // take a place from the free list
+    free_place = link[place];
+    value[place] = x;
+    link[place] = head;
+    head = place;
+}
+
+char pop(void) {
+    int place = head;
+    head = link[place];
+    link[place] = free_place;            // give the place back
+    free_place = place;
+    return value[place];
+}
+
+int main(void) {
+    push('A');
+    push('B');
+    push('C');
+    printf("%c\n", pop());
+    push('D');
+    for (int i = head; i >= 0; i = link[i]) printf("%c ", value[i]);
+    printf("\nhead %d, first free place %d\n", head, free_place);
+    return 0;
+}
+[[/run]]
+
+Advantages: everything lies close together, a link needs only 4 bytes or fewer, the whole list can be written to a file as it is, and to clear it, you reset a single number. `malloc` manages its free blocks in the same way.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Merge two sorted lists]]
+Write `merge(a, b)`, which makes one sorted list from two sorted linked lists by changing the arrows. No new nodes, except for a dummy.
+[[start]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def merge(a, b):
+    return a
+
+def values(n):                   # helpers for the tests
+    return [] if n is None else [n.value] + values(n.next)
+def make(*v):
+    return Node(v[0], make(*v[1:])) if v else None
+[[tests]]
+values(merge(make(1, 4, 9), make(2, 3, 10, 11))) == [1, 2, 3, 4, 9, 10, 11]
+values(merge(None, make(5))) == [5]
+merge(None, None) is None
+values(merge(make(2), make(1))) == [1, 2]
+[[sol]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def merge(a, b):
+    dummy = last = Node(None)
+    while a and b:
+        if a.value <= b.value:
+            last.next, a = a, a.next
+        else:
+            last.next, b = b, b.next
+        last = last.next
+    last.next = a or b
+    return dummy.next
+
+def values(n):                   # helpers for the tests
+    return [] if n is None else [n.value] + values(n.next)
+def make(*v):
+    return Node(v[0], make(*v[1:])) if v else None
+---
+When one list is used up, the rest of the other is hung on with a single arrow. With arrays you'd have to copy it. That's why merge sort is the natural sorting method for linked lists: it needs no additional memory there.
+[[C]]
+Write `merge(a, b)`, which makes one sorted list from two sorted linked lists by changing the arrows. No new nodes, except for a dummy on the stack.
+[[start]]
+#include <stdio.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+Node *merge(Node *a, Node *b) {
+    return a;
+}
+
+const char *text(const Node *n) {     // a helper for the tests
+    static char s[200];
+    int at = 0;
+    s[0] = '\0';
+    for (; n != NULL; n = n->next) at += sprintf(s + at, "%d ", n->value);
+    return s;
+}
+[[tests]]
+do: Node a3 = {9}, a2 = {4, &a3}, a1 = {1, &a2}, b4 = {11}, b3 = {10, &b4}, b2 = {3, &b3}, b1 = {2, &b2};
+text(merge(&a1, &b1)) == "1 2 3 4 9 10 11 "
+do: Node x = {2}, y = {1}, z = {5};
+text(merge(&x, &y)) == "1 2 "
+text(merge(NULL, &z)) == "5 "
+merge(NULL, NULL) == NULL
+[[sol]]
+#include <stdio.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+Node *merge(Node *a, Node *b) {
+    Node dummy = {0}, *last = &dummy;
+    while (a != NULL && b != NULL) {
+        Node **smaller = a->value <= b->value ? &a : &b;
+        last->next = *smaller;
+        last = *smaller;
+        *smaller = (*smaller)->next;
+    }
+    last->next = a != NULL ? a : b;
+    return dummy.next;
+}
+
+const char *text(const Node *n) {     // a helper for the tests
+    static char s[200];
+    int at = 0;
+    s[0] = '\0';
+    for (; n != NULL; n = n->next) at += sprintf(s + at, "%d ", n->value);
+    return s;
+}
+---
+When one list is used up, the rest of the other is hung on with a single arrow. With arrays you'd have to copy it. `smaller` points to the variable a or b itself, so the two cases need only one piece of code.
+[[/try]]
+
+[[try Challenge | Where does the circle begin?]]
+Extend Floyd's two runners: write `circle_start(head)`, which returns the node where the circle begins, or nothing. After they've met, put one of them back to the beginning, and let both go *one* step at a time. They meet exactly at the entrance. First convince yourself on paper why.
+[[start]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def circle_start(head):
+    return None
+
+nodes = [Node(i) for i in range(7)]
+for a, b in zip(nodes, nodes[1:]):
+    a.next = b
+straight = Node(1, Node(2))
+results = [circle_start(straight)]
+for back in (2, 0, 6):
+    nodes[6].next = nodes[back]
+    found = circle_start(nodes[0])
+    results.append(found.value if found else None)
+[[tests]]
+results == [None, 2, 0, 6]
+circle_start(None) is None
+[[sol]]
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def circle_start(head):
+    slow = fast = head
+    while fast and fast.next:
+        slow, fast = slow.next, fast.next.next
+        if slow is fast:
+            slow = head
+            while slow is not fast:
+                slow, fast = slow.next, fast.next
+            return slow
+    return None
+
+nodes = [Node(i) for i in range(7)]
+for a, b in zip(nodes, nodes[1:]):
+    a.next = b
+straight = Node(1, Node(2))
+results = [circle_start(straight)]
+for back in (2, 0, 6):
+    nodes[6].next = nodes[back]
+    found = circle_start(nodes[0])
+    results.append(found.value if found else None)
+---
+Let L be the way to the entrance, and C the length of the circle. When they meet, the slow one has gone s steps and the fast one 2s, and the difference s is a multiple of C. So whoever goes on from the meeting point for L steps has gone s + L in all. That's the same place as after L steps from the beginning, plus whole rounds: the entrance.
+[[C]]
+Extend Floyd's two runners: write `circle_start(head)`, which returns the node where the circle begins, or NULL. After they've met, put one of them back to the beginning, and let both go *one* step at a time. They meet exactly at the entrance. First convince yourself on paper why.
+[[start]]
+#include <stddef.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+Node *circle_start(Node *head) {
+    return NULL;
+}
+[[tests]]
+do: Node n[7]; for (int i = 0; i < 7; i++) n[i] = (Node){i, i < 6 ? &n[i + 1] : NULL};
+circle_start(n) == NULL
+do: n[6].next = &n[2];
+circle_start(n) == &n[2]
+do: n[6].next = &n[0];
+circle_start(n) == &n[0]
+do: n[6].next = &n[6];
+circle_start(n) == &n[6]
+[[sol]]
+#include <stddef.h>
+
+typedef struct node { int value; struct node *next; } Node;
+
+Node *circle_start(Node *head) {
+    Node *slow = head, *fast = head;
+    while (fast != NULL && fast->next != NULL) {
+        slow = slow->next;
+        fast = fast->next->next;
+        if (slow != fast) continue;
+        for (slow = head; slow != fast; slow = slow->next) fast = fast->next;
+        return slow;
+    }
+    return NULL;
+}
+---
+Let L be the way to the entrance, and C the length of the circle. When they meet, the slow one has gone s steps and the fast one 2s, and the difference s is a multiple of C. So whoever goes on from the meeting point for L steps has gone s + L in all. That's the same place as after L steps from the beginning, plus whole rounds: the entrance.
+[[/try]]
+[[/deep]]
+=== skip-lists | Skip lists | A linked list with express lanes | 0 | layers | after:linked-lists
+A sorted linked list has one great weakness: to find something, you have to walk through half of it. An underground railway shows the way out: besides the line that stops everywhere, there's an express line that stops at every second station, and another one that stops at every fourth. William Pugh turned this into a data structure in 1989, and left the timetable to chance.
+
+[[goals: Explain how express lanes make a list fast | Insert with coin tosses instead of rebalancing | Estimate height and cost]]
+
+## Express lanes
+[[code plain]]
+level 3   start ------------------------> 30 --------------------> end
+level 2   start --------> 12 -----------> 30 --------------------> end
+level 1   start --> 7 --> 12 -----------> 30 --> 41 -------------> end
+level 0   start --> 7 --> 12 --> 19 ----> 30 --> 41 --> 55 ------> end
+[[/code]]
+
+To find 41: begin at the top on the left. Go right as long as the next one isn't too large. Otherwise go down one level. 30 on level 3, then down to level 1, then 41. Three stops instead of five. With perfect lanes, where each level has half the stations of the one below, a search needs about 2 · log₂ n steps.
+
+But if you insert something, perfect lanes would be ruined, and you'd have to rebuild them. Pugh's idea: **toss a coin**. Each new item joins level 0. Heads? Then also level 1. Heads again? Level 2 as well. And so on. So half of the items are on level 1, a quarter on level 2, all by itself, and no matter in which order they arrive.
+
+[[run A complete skip list]]
+import random
+
+class Node:
+    def __init__(self, value, height):
+        self.value = value
+        self.next = [None] * height          # one arrow for each level
+
+class SkipList:
+    def __init__(self, levels=16):
+        self.start = Node(None, levels)
+        self.steps = 0
+
+    def before(self, value):
+        """On each level, the last node that's smaller than value."""
+        node, path = self.start, [None] * len(self.start.next)
+        for level in range(len(path) - 1, -1, -1):
+            while node.next[level] and node.next[level].value < value:
+                node = node.next[level]
+                self.steps += 1
+            path[level] = node               # from here we go down
+        return path
+
+    def insert(self, value):
+        height = 1
+        while height < len(self.start.next) and random.random() < 0.5:
+            height += 1
+        path, new = self.before(value), Node(value, height)
+        for level in range(height):          # like in an ordinary list, on each level
+            new.next[level] = path[level].next[level]
+            path[level].next[level] = new
+
+    def contains(self, value):
+        node = self.before(value)[0].next[0]
+        return node is not None and node.value == value
+
+random.seed(1)
+s = SkipList()
+for x in range(10_000):                      # sorted input, the worst case for a simple tree
+    s.insert(x)
+s.steps = 0
+print(all(s.contains(x) for x in range(0, 10_000, 100)), s.contains(-5))
+print("steps per search:", s.steps / 101)
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define LEVELS 16
+typedef struct node {
+    int value, height;
+    struct node *next[];                     // one arrow for each level
+} Node;
+
+Node *start;
+long steps;
+
+Node *new_node(int value, int height) {
+    Node *n = calloc(1, sizeof *n + height * sizeof n->next[0]);
+    if (n == NULL) exit(1);
+    n->value = value;
+    n->height = height;
+    return n;
+}
+
+void before(int value, Node *path[]) {       // on each level, the last node that's smaller
+    Node *n = start;
+    for (int level = LEVELS - 1; level >= 0; level--) {
+        while (n->next[level] != NULL && n->next[level]->value < value) {
+            n = n->next[level];
+            steps++;
+        }
+        path[level] = n;                     // from here we go down
+    }
+}
+
+void insert(int value) {
+    Node *path[LEVELS];
+    int height = 1;
+    while (height < LEVELS && rand() % 2) height++;
+    before(value, path);
+    Node *n = new_node(value, height);
+    for (int level = 0; level < height; level++) {     // like in an ordinary list, on each level
+        n->next[level] = path[level]->next[level];
+        path[level]->next[level] = n;
+    }
+}
+
+bool contains(int value) {
+    Node *path[LEVELS];
+    before(value, path);
+    Node *n = path[0]->next[0];
+    return n != NULL && n->value == value;
+}
+
+int main(void) {
+    srand(1);
+    start = new_node(0, LEVELS);
+    for (int x = 0; x < 10000; x++) insert(x);         // sorted input, the worst case for a simple tree
+    steps = 0;
+    int found = 0;
+    for (int x = 0; x < 10000; x += 100) found += contains(x);
+    printf("%d of 100 found, steps per search: %.1f\n", found, steps / 100.0);
+    for (Node *n = start, *next; n != NULL; n = next) {
+        next = n->next[0];
+        free(n);
+    }
+    return 0;
+}
+[[/run]]
+
+About 13 steps to the right instead of 5,000, plus 16 steps downwards. And there isn't a single line for rebalancing.
+
+[[check: Why does a skip list not care about sorted input, in contrast to a simple search tree? || It sorts the input first | *The heights come from coin tosses, and not from the order of arrival | It has more memory || An attacker who knows all the values still can't bring about a bad shape, as he doesn't know the coin.]]
+
+## How high, how expensive?
+- **Memory:** each item has 1 + 1/2 + 1/4 + … = 2 arrows on average. That's as many as in a binary tree.
+- **Height:** level k has about n/2ᵏ items. At k = log₂ n there's about one left. So for a million items, about 20 levels.
+- **Search:** look at the path *backwards*. From the goal, you go up if the coin showed heads, and otherwise left. Going up happens with probability 1/2 in each step, and there are log₂ n levels to climb. So on average it's 2 · log₂ n steps.
+
+That's the expected value. Could it go wrong? For 10,000 items, the probability that a search takes more than three times as long is less than one in a million.
+
+[[deep Who uses this?]]
+Redis stores its sorted sets in skip lists. Its author gave three reasons: simple to implement, fast for "everything from 10 to 20" (find the beginning, then walk along level 0), and easy to extend. LevelDB and RocksDB, which many databases are built on, keep new entries in memory in a skip list.
+
+The strongest reason is called *concurrency*. If several threads change a balanced tree at the same time, a rotation can affect large parts of it, and everyone has to wait. In a skip list, an insertion changes only a few arrows, one after the other. With atomic operations it even works without any locks. Java therefore has a `ConcurrentSkipListMap`, and no concurrent balanced tree.
+[[/deep]]
+
+## Exercises
+[[try Core | Delete from a skip list]]
+Add `delete(value)`: unhook the node on *all* its levels. Return True if it was there.
+[[start]]
+import random
+
+class Node:
+    def __init__(self, value, height):
+        self.value, self.next = value, [None] * height
+
+class SkipList:
+    def __init__(self, levels=8):
+        self.start = Node(None, levels)
+
+    def before(self, value):
+        node, path = self.start, [None] * len(self.start.next)
+        for level in range(len(path) - 1, -1, -1):
+            while node.next[level] and node.next[level].value < value:
+                node = node.next[level]
+            path[level] = node
+        return path
+
+    def insert(self, value):
+        height = 1
+        while height < len(self.start.next) and random.random() < 0.5:
+            height += 1
+        path, new = self.before(value), Node(value, height)
+        for level in range(height):
+            new.next[level], path[level].next[level] = path[level].next[level], new
+
+    def delete(self, value):
+        return False
+
+    def level(self, k):
+        out, node = [], self.start.next[k]
+        while node:
+            out.append(node.value)
+            node = node.next[k]
+        return out
+
+random.seed(3)
+s = SkipList()
+for x in range(30):
+    s.insert(x)
+results = [s.delete(0), s.delete(17), s.delete(17), s.delete(99), s.delete(29)]
+[[tests]]
+results == [True, True, False, False, True]
+s.level(0) == [x for x in range(30) if x not in (0, 17, 29)]
+all(set(s.level(k + 1)) <= set(s.level(k)) for k in range(7)) == True
+[[sol]]
+import random
+
+class Node:
+    def __init__(self, value, height):
+        self.value, self.next = value, [None] * height
+
+class SkipList:
+    def __init__(self, levels=8):
+        self.start = Node(None, levels)
+
+    def before(self, value):
+        node, path = self.start, [None] * len(self.start.next)
+        for level in range(len(path) - 1, -1, -1):
+            while node.next[level] and node.next[level].value < value:
+                node = node.next[level]
+            path[level] = node
+        return path
+
+    def insert(self, value):
+        height = 1
+        while height < len(self.start.next) and random.random() < 0.5:
+            height += 1
+        path, new = self.before(value), Node(value, height)
+        for level in range(height):
+            new.next[level], path[level].next[level] = path[level].next[level], new
+
+    def delete(self, value):
+        path = self.before(value)
+        gone = path[0].next[0]
+        if gone is None or gone.value != value:
+            return False
+        for level in range(len(gone.next)):
+            path[level].next[level] = gone.next[level]
+        return True
+
+    def level(self, k):
+        out, node = [], self.start.next[k]
+        while node:
+            out.append(node.value)
+            node = node.next[k]
+        return out
+
+random.seed(3)
+s = SkipList()
+for x in range(30):
+    s.insert(x)
+results = [s.delete(0), s.delete(17), s.delete(17), s.delete(99), s.delete(29)]
+---
+`before` already finds the predecessor on each level, so deleting is four lines. Compare it with deleting from a balanced tree.
+[[C]]
+Add `delete(s, value)`: unhook the node on *all* its levels and free it. Return true if it was there.
+[[start]]
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define LEVELS 8
+typedef struct node { int value, height; struct node *next[LEVELS]; } Node;
+typedef struct { Node start; } SkipList;
+
+void before(SkipList *s, int value, Node *path[]) {
+    Node *n = &s->start;
+    for (int level = LEVELS - 1; level >= 0; level--) {
+        while (n->next[level] != NULL && n->next[level]->value < value) n = n->next[level];
+        path[level] = n;
+    }
+}
+
+void insert(SkipList *s, int value) {
+    Node *path[LEVELS], *n = calloc(1, sizeof *n);
+    if (n == NULL) exit(1);
+    n->value = value;
+    n->height = 1;
+    while (n->height < LEVELS && rand() % 2) n->height++;
+    before(s, value, path);
+    for (int level = 0; level < n->height; level++) {
+        n->next[level] = path[level]->next[level];
+        path[level]->next[level] = n;
+    }
+}
+
+bool delete(SkipList *s, int value) {
+    return false;
+}
+
+const char *text(const SkipList *s, int level) {
+    static char t[300];
+    int at = 0;
+    t[0] = '\0';
+    for (Node *n = s->start.next[level]; n != NULL; n = n->next[level]) at += sprintf(t + at, "%d ", n->value);
+    return t;
+}
+[[tests]]
+do: static SkipList s; srand(3); for (int x = 0; x < 10; x++) insert(&s, x);
+delete(&s, 0)
+delete(&s, 7)
+!delete(&s, 7)
+!delete(&s, 99)
+delete(&s, 9)
+text(&s, 0) == "1 2 3 4 5 6 8 "
+do: int gone = 0; for (int k = 0; k < LEVELS; k++) for (Node *n = s.start.next[k]; n != NULL; n = n->next[k]) gone += n->value == 0 || n->value == 7 || n->value == 9;
+gone == 0
+[[sol]]
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define LEVELS 8
+typedef struct node { int value, height; struct node *next[LEVELS]; } Node;
+typedef struct { Node start; } SkipList;
+
+void before(SkipList *s, int value, Node *path[]) {
+    Node *n = &s->start;
+    for (int level = LEVELS - 1; level >= 0; level--) {
+        while (n->next[level] != NULL && n->next[level]->value < value) n = n->next[level];
+        path[level] = n;
+    }
+}
+
+void insert(SkipList *s, int value) {
+    Node *path[LEVELS], *n = calloc(1, sizeof *n);
+    if (n == NULL) exit(1);
+    n->value = value;
+    n->height = 1;
+    while (n->height < LEVELS && rand() % 2) n->height++;
+    before(s, value, path);
+    for (int level = 0; level < n->height; level++) {
+        n->next[level] = path[level]->next[level];
+        path[level]->next[level] = n;
+    }
+}
+
+bool delete(SkipList *s, int value) {
+    Node *path[LEVELS];
+    before(s, value, path);
+    Node *gone = path[0]->next[0];
+    if (gone == NULL || gone->value != value) return false;
+    for (int level = 0; level < gone->height; level++) path[level]->next[level] = gone->next[level];
+    free(gone);
+    return true;
+}
+
+const char *text(const SkipList *s, int level) {
+    static char t[300];
+    int at = 0;
+    t[0] = '\0';
+    for (Node *n = s->start.next[level]; n != NULL; n = n->next[level]) at += sprintf(t + at, "%d ", n->value);
+    return t;
+}
+---
+`before` already finds the predecessor on each level, so deleting is a handful of lines. Compare it with deleting from a balanced tree.
+[[/try]]
+
+[[ex Challenge]]Instead of a fair coin, one could go up with probability 1/4. What does this change for memory and for speed? (Redis does it.)[[sol]]Memory: 1 + 1/4 + 1/16 + … = 1.33 arrows per item instead of 2. Height: log₄ n, so only half as many levels. But on each level you now go 1/(1/4) − 1 = 3 steps to the right on average instead of 1. Backwards: each level costs 4 steps on average (until the coin with 1/4 comes), times log₄ n = half of log₂ n: 2 · log₂ n in all, exactly as many as before. So it saves a third of the memory and costs nothing on average. Only the variation is somewhat larger.[[/ex]]
+
+[[read: William Pugh: *Skip Lists: A Probabilistic Alternative to Balanced Trees*, 1990]]
+
+[[sum: Express lanes turn a linked list into something like binary search | Coin tosses decide the height, and nothing ever has to be rebalanced | Search, insert and delete cost O(log n) on average | Ranges are easy: walk along the lowest level]]
+=== checkpoint-1
+What does Θ(n log n) say? || At most n log n | At least n log n | *Both: it grows exactly like that | On average || O is the upper limit, Ω the lower one, Θ both.
+Amortised O(1) for append means || each append takes the same time | *any sequence of n appends costs O(n) in all | it's O(1) with luck | only the average of random inputs || It's a guarantee, without any chance.
+Why must sorting by comparisons take about n log n? || Nobody has found anything better yet | *n! orders have to be told apart, and each comparison only doubles the possibilities | Because of memory | Because of recursion || log₂(n!) comparisons are necessary.
+How large is a cache line usually? || 4 bytes | *64 bytes | 4 KB | 1 MB || 16 ints come together.
+Why is reading a linked list slower than reading an array, in spite of the same O? || More comparisons | *Nearly every node is a trip to memory, and the next address is only known after it | Pointers are larger | It isn't || Neighbours in an array are already in the cache.
+Who decides how high a node in a skip list is? || Its value | The order of arrival | *Coin tosses | The neighbours || So no input can spoil the shape.
+Rotating an array by k with three reversals costs || O(n · k) | *O(n) | O(k) | O(log n) || Each item moves twice.

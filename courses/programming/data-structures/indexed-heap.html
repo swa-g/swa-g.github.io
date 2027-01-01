@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A heap that can be changed, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Lower a priority in O(log n).">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/indexed-heap.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="indexed-heap">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="heaps" class=""></i><i data-stop="indexed-heap" class="now opt"></i><i data-stop="priority-queues" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/heaps.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/priority-queues.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Heaps and priority queues<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>A heap that can be changed</h1>
+<p class="lead">A parcel service has 10,000 open jobs, and the phone rings: job 4,711 has become urgent. In the heap it lies somewhere in the middle. To look for it would take 10,000 steps. The solution: a heap that knows <i>where</i> each of its entries is.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Keep a table of positions in step with the heap</li><li>Change and delete any entry in O(log n)</li><li>Recognise when the lazy way is enough</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-arrays-that-know-each-other">Two arrays that know each other</a></li><li><a href="#lazy-or-exact">Lazy or exact?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="two-arrays-that-know-each-other">Two arrays that know each other</h2>
+<p>Each job has a fixed number. Besides the heap (which contains job numbers), there's an array <code>where</code>: <code>where[job]</code> is its position in the heap. The rule that must always be true:</p>
+<pre class="pycode plain" data-lang="">heap[where[job]] == job</pre>
+<p>So whenever two entries of the heap are swapped, both entries of <code>where</code> must be changed along with them. If <i>all</i> changes go through a single function <code>swap</code>, you can't forget it.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The indexed heap</h3><div class="l-c"><div class="py" data-lang="c" data-key="indexed-heap-c-1"><script type="application/json">{"code": "#include <stdio.h>\n\nenum { MOST = 100 };\ntypedef struct { int heap[MOST], where[MOST], key[MOST], n; } IndexedHeap;      // where: position + 1, 0 = not in it\n\nvoid swap(IndexedHeap *h, int i, int j) {\n    int a = h->heap[i], b = h->heap[j];\n    h->heap[i] = b;\n    h->heap[j] = a;\n    h->where[b] = i + 1;\n    h->where[a] = j + 1;\n}\n\nint key_at(const IndexedHeap *h, int i) { return h->key[h->heap[i]]; }\n\nvoid up(IndexedHeap *h, int i) {\n    for (; i > 0 && key_at(h, i) < key_at(h, (i - 1) / 2); i = (i - 1) / 2) swap(h, i, (i - 1) / 2);\n}\n\nvoid down(IndexedHeap *h, int i) {\n    for (;;) {\n        int least = i;\n        for (int c = 2 * i + 1; c <= 2 * i + 2; c++) if (c < h->n && key_at(h, c) < key_at(h, least)) least = c;\n        if (least == i) return;\n        swap(h, i, least);\n        i = least;\n    }\n}\n\nvoid set(IndexedHeap *h, int job, int key) {       // insert, or change the key in either direction\n    if (h->where[job] == 0) {\n        h->heap[h->n++] = job;\n        h->where[job] = h->n;\n    }\n    h->key[job] = key;\n    up(h, h->where[job] - 1);\n    down(h, h->where[job] - 1);                    // at most one of the two does anything\n}\n\nvoid remove_job(IndexedHeap *h, int job) {\n    int i = h->where[job] - 1;\n    swap(h, i, h->n - 1);\n    h->n--;\n    h->where[job] = 0;\n    if (i < h->n) {                                // whoever came into the gap has to find its place\n        int moved = h->heap[i];\n        up(h, i);\n        down(h, h->where[moved] - 1);\n    }\n}\n\nint pop(IndexedHeap *h) {\n    int job = h->heap[0];\n    remove_job(h, job);\n    return job;\n}\n\nint main(void) {\n    const char *name[] = {\"letter\", \"parcel\", \"flowers\", \"medicine\"};\n    IndexedHeap h = {0};\n    for (int i = 0; i < 4; i++) set(&h, i, (int[]){5, 3, 8, 9}[i]);\n    printf(\"first: %s\\n\", name[h.heap[0]]);\n    set(&h, 3, 1);                                 // the phone rings\n    remove_job(&h, 1);                             // cancelled\n    while (h.n > 0) printf(\"%s \", name[pop(&h)]);\n    printf(\"\\n\");\n    return 0;\n}", "steps": "4e4a1c52a05d8010"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+enum { MOST = 100 };
+typedef struct { int heap[MOST], where[MOST], key[MOST], n; } IndexedHeap;      // where: position + 1, 0 = not in it
+
+void swap(IndexedHeap *h, int i, int j) {
+    int a = h-&gt;heap[i], b = h-&gt;heap[j];
+    h-&gt;heap[i] = b;
+    h-&gt;heap[j] = a;
+    h-&gt;where[b] = i + 1;
+    h-&gt;where[a] = j + 1;
+}
+
+int key_at(const IndexedHeap *h, int i) { return h-&gt;key[h-&gt;heap[i]]; }
+
+void up(IndexedHeap *h, int i) {
+    for (; i &gt; 0 &amp;&amp; key_at(h, i) &lt; key_at(h, (i - 1) / 2); i = (i - 1) / 2) swap(h, i, (i - 1) / 2);
+}
+
+void down(IndexedHeap *h, int i) {
+    for (;;) {
+        int least = i;
+        for (int c = 2 * i + 1; c &lt;= 2 * i + 2; c++) if (c &lt; h-&gt;n &amp;&amp; key_at(h, c) &lt; key_at(h, least)) least = c;
+        if (least == i) return;
+        swap(h, i, least);
+        i = least;
+    }
+}
+
+void set(IndexedHeap *h, int job, int key) {       // insert, or change the key in either direction
+    if (h-&gt;where[job] == 0) {
+        h-&gt;heap[h-&gt;n++] = job;
+        h-&gt;where[job] = h-&gt;n;
+    }
+    h-&gt;key[job] = key;
+    up(h, h-&gt;where[job] - 1);
+    down(h, h-&gt;where[job] - 1);                    // at most one of the two does anything
+}
+
+void remove_job(IndexedHeap *h, int job) {
+    int i = h-&gt;where[job] - 1;
+    swap(h, i, h-&gt;n - 1);
+    h-&gt;n--;
+    h-&gt;where[job] = 0;
+    if (i &lt; h-&gt;n) {                                // whoever came into the gap has to find its place
+        int moved = h-&gt;heap[i];
+        up(h, i);
+        down(h, h-&gt;where[moved] - 1);
+    }
+}
+
+int pop(IndexedHeap *h) {
+    int job = h-&gt;heap[0];
+    remove_job(h, job);
+    return job;
+}
+
+int main(void) {
+    const char *name[] = {&quot;letter&quot;, &quot;parcel&quot;, &quot;flowers&quot;, &quot;medicine&quot;};
+    IndexedHeap h = {0};
+    for (int i = 0; i &lt; 4; i++) set(&amp;h, i, (int[]){5, 3, 8, 9}[i]);
+    printf(&quot;first: %s\n&quot;, name[h.heap[0]]);
+    set(&amp;h, 3, 1);                                 // the phone rings
+    remove_job(&amp;h, 1);                             // cancelled
+    while (h.n &gt; 0) printf(&quot;%s &quot;, name[pop(&amp;h)]);
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="indexed-heap-1"><script type="application/json">{"code": "class IndexedHeap:\n    def __init__(self):\n        self.heap, self.where, self.key = [], {}, {}\n\n    def swap(self, i, j):\n        h = self.heap\n        h[i], h[j] = h[j], h[i]\n        self.where[h[i]], self.where[h[j]] = i, j\n\n    def up(self, i):\n        while i and self.key[self.heap[i]] < self.key[self.heap[(i - 1) // 2]]:\n            self.swap(i, (i - 1) // 2)\n            i = (i - 1) // 2\n\n    def down(self, i):\n        while True:\n            least = min((c for c in (i, 2 * i + 1, 2 * i + 2) if c < len(self.heap)),\n                        key=lambda c: self.key[self.heap[c]])\n            if least == i:\n                return\n            self.swap(i, least)\n            i = least\n\n    def set(self, job, key):\n        \"\"\"Insert, or change the key in either direction.\"\"\"\n        if job not in self.where:\n            self.where[job] = len(self.heap)\n            self.heap.append(job)\n        self.key[job] = key\n        self.up(self.where[job])\n        self.down(self.where[job])            # at most one of the two does anything\n\n    def remove(self, job):\n        i = self.where[job]\n        self.swap(i, len(self.heap) - 1)\n        self.heap.pop()\n        del self.where[job], self.key[job]\n        if i < len(self.heap):                # whoever came into the gap has to find its place\n            moved = self.heap[i]\n            self.up(i)\n            self.down(self.where[moved])\n\n    def pop(self):\n        job = self.heap[0]\n        self.remove(job)\n        return job\n\nh = IndexedHeap()\nfor job, key in [(\"letter\", 5), (\"parcel\", 3), (\"flowers\", 8), (\"medicine\", 9)]:\n    h.set(job, key)\nprint(\"first:\", h.heap[0])\nh.set(\"medicine\", 1)                          # the phone rings\nh.remove(\"parcel\")                            # cancelled\nprint([h.pop() for _ in range(3)])"}</script><noscript><pre>class IndexedHeap:
+    def __init__(self):
+        self.heap, self.where, self.key = [], {}, {}
+
+    def swap(self, i, j):
+        h = self.heap
+        h[i], h[j] = h[j], h[i]
+        self.where[h[i]], self.where[h[j]] = i, j
+
+    def up(self, i):
+        while i and self.key[self.heap[i]] &lt; self.key[self.heap[(i - 1) // 2]]:
+            self.swap(i, (i - 1) // 2)
+            i = (i - 1) // 2
+
+    def down(self, i):
+        while True:
+            least = min((c for c in (i, 2 * i + 1, 2 * i + 2) if c &lt; len(self.heap)),
+                        key=lambda c: self.key[self.heap[c]])
+            if least == i:
+                return
+            self.swap(i, least)
+            i = least
+
+    def set(self, job, key):
+        &quot;&quot;&quot;Insert, or change the key in either direction.&quot;&quot;&quot;
+        if job not in self.where:
+            self.where[job] = len(self.heap)
+            self.heap.append(job)
+        self.key[job] = key
+        self.up(self.where[job])
+        self.down(self.where[job])            # at most one of the two does anything
+
+    def remove(self, job):
+        i = self.where[job]
+        self.swap(i, len(self.heap) - 1)
+        self.heap.pop()
+        del self.where[job], self.key[job]
+        if i &lt; len(self.heap):                # whoever came into the gap has to find its place
+            moved = self.heap[i]
+            self.up(i)
+            self.down(self.where[moved])
+
+    def pop(self):
+        job = self.heap[0]
+        self.remove(job)
+        return job
+
+h = IndexedHeap()
+for job, key in [(&quot;letter&quot;, 5), (&quot;parcel&quot;, 3), (&quot;flowers&quot;, 8), (&quot;medicine&quot;, 9)]:
+    h.set(job, key)
+print(&quot;first:&quot;, h.heap[0])
+h.set(&quot;medicine&quot;, 1)                          # the phone rings
+h.remove(&quot;parcel&quot;)                            # cancelled
+print([h.pop() for _ in range(3)])</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does <code>remove</code> call <i>both</i> up and down for the entry that came into the gap?</p><div class="opts"><button type="button">To be on the safe side, once would do</button><button type="button">It comes from a different part of the tree, so it can be too small or too large for its new place</button><button type="button">Because it's the largest one</button></div><p class="why" aria-live="polite" hidden>The last entry isn't necessarily larger than the parent of the gap, if the gap lies in another branch.</p></div>
+<h2 id="lazy-or-exact">Lazy or exact?</h2>
+<p>In the lesson on priority queues, there was another trick: push the job again with its new priority, and skip the old entry when it comes out. Which is better?</p>
+<ul><li><b>Lazy</b> is shorter, and works with any finished heap. But the heap grows with each change. For a shortest path in a network with m roads, it can contain m entries instead of n.</li><li><b>Exact</b> needs the positions, so more memory per entry and more work per swap. In return, each job is there only once.</li></ul>
+<p>For road networks with two to four roads per crossing, the lazy way usually wins. With many changes per entry, the exact one does.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Better in theory: pairing heaps and Fibonacci heaps</span></summary><div><p>With a <b>Fibonacci heap</b>, lowering a priority costs only O(1) amortised. That makes Dijkstra's algorithm O(m + n log n), the best bound for a long time. The idea: don't clean up at once. A lowered entry is simply cut off and put into a list of trees. Only the next <code>pop</code> tidies up, by joining trees of the same size.</p>
+<p>In practice, hardly anybody uses it. The constant factor is large, and all those pointers are poison for the cache. The simpler <b>pairing heap</b> is often really fast: one tree, in which <code>push</code> and "lower" only compare two roots. Its exact cost has been an open question since 1986. So there are simple, useful programs of 40 lines that nobody fully understands.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Is everything in step?</h3><div class="l-c"><p>Programs with two arrays that have to match need a check. Write <code>consistent(heap, where, key, n, jobs)</code>: true if both the heap rule holds (each parent's key is at most that of its children) and <code>where[heap[i]] == i</code> for all i < n, and all other jobs (numbers 0 to jobs − 1) have <code>where</code> −1.</p></div><div class="l-py"><p>Programs with two arrays that have to match need a check. Write <code>consistent(heap, where, key)</code>: True if both the heap rule holds (each parent's key is at most that of its children) and <code>where[heap[i]] == i</code> for all i, and <code>where</code> has no further entries.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="indexed-heap-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n\nbool consistent(const int heap[], const int where[], const int key[], int n, int jobs) {\n    return true;\n}", "tests": "consistent((int[]){0, 1, 2}, (int[]){0, 1, 2}, (int[]){1, 5, 2}, 3, 3)\n!consistent((int[]){1, 0}, (int[]){1, 0}, (int[]){1, 5}, 2, 2)\n!consistent((int[]){0, 1, 2}, (int[]){0, 2, 1}, (int[]){1, 5, 2}, 3, 3)\n!consistent((int[]){0}, (int[]){0, 1}, (int[]){1, 5}, 1, 2)\nconsistent((int[]){0}, (int[]){0, -1}, (int[]){1, 5}, 1, 2)"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+
+bool consistent(const int heap[], const int where[], const int key[], int n, int jobs) {
+    return true;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="indexed-heap-2"><script type="application/json">{"code": "def consistent(heap, where, key):\n    return True\n\ngood = ([\"a\", \"b\", \"c\"], {\"a\": 0, \"b\": 1, \"c\": 2}, {\"a\": 1, \"b\": 5, \"c\": 2})\nwrong_order = ([\"b\", \"a\"], {\"b\": 0, \"a\": 1}, {\"a\": 1, \"b\": 5})\nwrong_place = ([\"a\", \"b\", \"c\"], {\"a\": 0, \"b\": 2, \"c\": 1}, {\"a\": 1, \"b\": 5, \"c\": 2})\nleft_over = ([\"a\"], {\"a\": 0, \"b\": 1}, {\"a\": 1, \"b\": 5})", "tests": "consistent(*good) == True\nconsistent(*wrong_order) == False\nconsistent(*wrong_place) == False\nconsistent(*left_over) == False\nconsistent([], {}, {}) == True"}</script><noscript><pre>def consistent(heap, where, key):
+    return True
+
+good = ([&quot;a&quot;, &quot;b&quot;, &quot;c&quot;], {&quot;a&quot;: 0, &quot;b&quot;: 1, &quot;c&quot;: 2}, {&quot;a&quot;: 1, &quot;b&quot;: 5, &quot;c&quot;: 2})
+wrong_order = ([&quot;b&quot;, &quot;a&quot;], {&quot;b&quot;: 0, &quot;a&quot;: 1}, {&quot;a&quot;: 1, &quot;b&quot;: 5})
+wrong_place = ([&quot;a&quot;, &quot;b&quot;, &quot;c&quot;], {&quot;a&quot;: 0, &quot;b&quot;: 2, &quot;c&quot;: 1}, {&quot;a&quot;: 1, &quot;b&quot;: 5, &quot;c&quot;: 2})
+left_over = ([&quot;a&quot;], {&quot;a&quot;: 0, &quot;b&quot;: 1}, {&quot;a&quot;: 1, &quot;b&quot;: 5})</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+
+bool consistent(const int heap[], const int where[], const int key[], int n, int jobs) {
+    for (int i = 0; i &lt; n; i++) {
+        if (where[heap[i]] != i) return false;
+        if (i &gt; 0 &amp;&amp; key[heap[(i - 1) / 2]] &gt; key[heap[i]]) return false;
+    }
+    int inside = 0;
+    for (int j = 0; j &lt; jobs; j++) inside += where[j] != -1;
+    return inside == n;
+}</pre><p>Call such a function after each of a thousand random operations, and nearly all mistakes in the structure come to light, at the very place where they happen.</p></div><div class="l-py"><pre class="pycode" data-lang="">def consistent(heap, where, key):
+    if len(where) != len(heap):
+        return False
+    for i, job in enumerate(heap):
+        if where.get(job) != i:
+            return False
+        if i and key[heap[(i - 1) // 2]] &gt; key[job]:
+            return False
+    return True
+
+good = (["a", "b", "c"], {"a": 0, "b": 1, "c": 2}, {"a": 1, "b": 5, "c": 2})
+wrong_order = (["b", "a"], {"b": 0, "a": 1}, {"a": 1, "b": 5})
+wrong_place = (["a", "b", "c"], {"a": 0, "b": 2, "c": 1}, {"a": 1, "b": 5, "c": 2})
+left_over = (["a"], {"a": 0, "b": 1}, {"a": 1, "b": 5})</pre><p>Call such a function after each of a thousand random operations, and nearly all mistakes in the structure come to light, at the very place where they happen.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>A game server has 50,000 timers ("in 30 seconds the shield ends"). Most of them are cancelled before they run out. Which structure would you take? There's one with O(1) for all operations, if an accuracy of one tick is enough.<details><summary>Show solution</summary><div>An indexed heap does it in O(log n), and a lazy one would be filled with cancelled timers. The better solution is called a <i>timing wheel</i>: a ring with, say, 1,024 places, one per tick, and each place holds a doubly linked list of the timers that run out then. Starting a timer: into the list at (now + t) mod 1,024, O(1). Cancelling: unhook the node, O(1). Each tick: work through one list. For longer times, there's a second wheel whose places stand for 1,024 ticks each, like minutes beside seconds. Linux has managed its network timers like this for decades.</div></details></div></div></details></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A table of positions makes any entry of the heap reachable</li><li>All changes go through one swap function, so both arrays stay in step</li><li>After removing, the replacement may have to go up or down</li><li>Often, the lazy way is enough</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/heaps.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The heap</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/priority-queues.html"><span>Priority queues</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

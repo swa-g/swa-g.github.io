@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B-trees, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="The structure behind every database.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/b-trees.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="b-trees">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="trees-and-traversal" class=""></i><i data-stop="search-trees" class=""></i><i data-stop="balanced-trees" class="opt"></i><i data-stop="avl-trees" class="opt"></i><i data-stop="b-trees" class="now opt"></i><i data-stop="tries" class=""></i><i data-stop="range-trees" class="opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/avl-trees.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/tries.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 4: Trees<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>B-trees</h1>
+<p class="lead">A table with a billion rows lies on a disk. A binary tree would be 30 levels deep, and each level costs an access. But a disk always reads a whole block of 4 or 8 KB anyway. So make the nodes <i>as large as a block</i>, with hundreds of keys. Then three or four levels are enough. That's the B-tree, by Rudolf Bayer and Edward McCreight, 1970. Every relational database and most file systems use it.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Describe the rules of a B-tree</li><li>Insert with splitting</li><li>Calculate the height for real sizes</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-rules">The rules</a></li><li><a href="#the-numbers">The numbers</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-rules">The rules</h2>
+<p>For a B-tree with at most m children per node:</p>
+<ul><li>A node has up to m − 1 sorted keys, and between them are the arrows to the children: one more than keys.</li><li>Every node except the root is at least half full.</li><li><i>All leaves are on the same level.</i> Always. Without rotations.</li></ul>
+<pre class="pycode plain" data-lang="">                 [ 20 | 50 ]
+        /             |              \
+ [ 5 | 9 | 14 ]   [ 28 | 33 ]   [ 61 | 70 | 88 ]</pre>
+<p>To search for 33: between 20 and 50, so to the middle child, and there it is. Within a node, binary search is used.</p>
+<p>How is it possible that all leaves remain on the same level? The tree doesn't grow at the bottom, but <b>at the top</b>. If a leaf is too full, it's split in the middle, and its middle key moves <i>up</i> to the parent. If the parent is now too full, it's split as well. If it reaches the root, the root is split, and a new root with a single key is created. Only then does the height grow by one, for all leaves at once.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>A B-tree with splitting</h3><div class="l-c"><div class="py" data-lang="c" data-key="b-trees-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nenum { MOST = 4 };                          // keys per node\ntypedef struct node { int n, keys[MOST + 1]; struct node *kids[MOST + 2]; } Node;    // one place more, for a moment\n\nNode *new_node(void) {\n    Node *p = calloc(1, sizeof *p);\n    if (p == NULL) exit(1);\n    return p;\n}\n\nvoid put(Node *p, int i, int key, Node *right) {     // key at position i, right is the child behind it\n    for (int k = p->n; k > i; k--) {\n        p->keys[k] = p->keys[k - 1];\n        p->kids[k + 1] = p->kids[k];\n    }\n    p->keys[i] = key;\n    p->kids[i + 1] = right;\n    p->n++;\n}\n\nNode *add(Node *p, int key, int *middle) {           // returns the new right half if p had to be split\n    int i = 0;\n    while (i < p->n && p->keys[i] < key) i++;\n    if (p->kids[0] == NULL) {\n        put(p, i, key, NULL);\n    } else {\n        int up;\n        Node *right = add(p->kids[i], key, &up);\n        if (right != NULL) put(p, i, up, right);     // the child was split: take in its middle key\n    }\n    if (p->n <= MOST) return NULL;\n    Node *right = new_node();\n    int m = p->n / 2;\n    *middle = p->keys[m];\n    for (int k = m + 1; k < p->n; k++) right->keys[right->n++] = p->keys[k];\n    for (int k = m + 1; k <= p->n; k++) {\n        right->kids[k - m - 1] = p->kids[k];\n        p->kids[k] = NULL;\n    }\n    p->n = m;\n    return right;\n}\n\nNode *insert(Node *root, int key) {\n    int middle;\n    Node *right = add(root, key, &middle);\n    if (right == NULL) return root;\n    Node *top = new_node();                          // the tree grows at the top\n    top->n = 1;\n    top->keys[0] = middle;\n    top->kids[0] = root;\n    top->kids[1] = right;\n    return top;\n}\n\nvoid show(const Node *p, int depth) {\n    printf(\"%*s[\", 4 * depth, \"\");\n    for (int i = 0; i < p->n; i++) printf(i ? \" %d\" : \"%d\", p->keys[i]);\n    printf(\"]\\n\");\n    for (int i = 0; i <= p->n && p->kids[i] != NULL; i++) show(p->kids[i], depth + 1);\n}\n\nvoid free_all(Node *p) {\n    if (p == NULL) return;\n    for (int i = 0; i <= p->n; i++) free_all(p->kids[i]);\n    free(p);\n}\n\nint main(void) {\n    int keys[] = {50, 20, 70, 10, 30, 60, 80, 90, 25, 27, 28, 65, 67, 68, 5, 7, 12};\n    Node *root = new_node();\n    for (int i = 1; i <= 17; i++) {\n        root = insert(root, keys[i - 1]);\n        if (i == 4 || i == 5 || i == 11 || i == 17) {\n            printf(\"after %d keys:\\n\", i);\n            show(root, 0);\n        }\n    }\n    free_all(root);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+enum { MOST = 4 };                          // keys per node
+typedef struct node { int n, keys[MOST + 1]; struct node *kids[MOST + 2]; } Node;    // one place more, for a moment
+
+Node *new_node(void) {
+    Node *p = calloc(1, sizeof *p);
+    if (p == NULL) exit(1);
+    return p;
+}
+
+void put(Node *p, int i, int key, Node *right) {     // key at position i, right is the child behind it
+    for (int k = p-&gt;n; k &gt; i; k--) {
+        p-&gt;keys[k] = p-&gt;keys[k - 1];
+        p-&gt;kids[k + 1] = p-&gt;kids[k];
+    }
+    p-&gt;keys[i] = key;
+    p-&gt;kids[i + 1] = right;
+    p-&gt;n++;
+}
+
+Node *add(Node *p, int key, int *middle) {           // returns the new right half if p had to be split
+    int i = 0;
+    while (i &lt; p-&gt;n &amp;&amp; p-&gt;keys[i] &lt; key) i++;
+    if (p-&gt;kids[0] == NULL) {
+        put(p, i, key, NULL);
+    } else {
+        int up;
+        Node *right = add(p-&gt;kids[i], key, &amp;up);
+        if (right != NULL) put(p, i, up, right);     // the child was split: take in its middle key
+    }
+    if (p-&gt;n &lt;= MOST) return NULL;
+    Node *right = new_node();
+    int m = p-&gt;n / 2;
+    *middle = p-&gt;keys[m];
+    for (int k = m + 1; k &lt; p-&gt;n; k++) right-&gt;keys[right-&gt;n++] = p-&gt;keys[k];
+    for (int k = m + 1; k &lt;= p-&gt;n; k++) {
+        right-&gt;kids[k - m - 1] = p-&gt;kids[k];
+        p-&gt;kids[k] = NULL;
+    }
+    p-&gt;n = m;
+    return right;
+}
+
+Node *insert(Node *root, int key) {
+    int middle;
+    Node *right = add(root, key, &amp;middle);
+    if (right == NULL) return root;
+    Node *top = new_node();                          // the tree grows at the top
+    top-&gt;n = 1;
+    top-&gt;keys[0] = middle;
+    top-&gt;kids[0] = root;
+    top-&gt;kids[1] = right;
+    return top;
+}
+
+void show(const Node *p, int depth) {
+    printf(&quot;%*s[&quot;, 4 * depth, &quot;&quot;);
+    for (int i = 0; i &lt; p-&gt;n; i++) printf(i ? &quot; %d&quot; : &quot;%d&quot;, p-&gt;keys[i]);
+    printf(&quot;]\n&quot;);
+    for (int i = 0; i &lt;= p-&gt;n &amp;&amp; p-&gt;kids[i] != NULL; i++) show(p-&gt;kids[i], depth + 1);
+}
+
+void free_all(Node *p) {
+    if (p == NULL) return;
+    for (int i = 0; i &lt;= p-&gt;n; i++) free_all(p-&gt;kids[i]);
+    free(p);
+}
+
+int main(void) {
+    int keys[] = {50, 20, 70, 10, 30, 60, 80, 90, 25, 27, 28, 65, 67, 68, 5, 7, 12};
+    Node *root = new_node();
+    for (int i = 1; i &lt;= 17; i++) {
+        root = insert(root, keys[i - 1]);
+        if (i == 4 || i == 5 || i == 11 || i == 17) {
+            printf(&quot;after %d keys:\n&quot;, i);
+            show(root, 0);
+        }
+    }
+    free_all(root);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="b-trees-1"><script type="application/json">{"code": "from bisect import bisect_left, insort\n\nMOST = 4                                    # keys per node\n\nclass Node:\n    def __init__(self, keys, kids=()):\n        self.keys, self.kids = list(keys), list(kids)\n\ndef split(node):\n    \"\"\"Too full: returns the middle key and a new right half.\"\"\"\n    m = len(node.keys) // 2\n    middle, right = node.keys[m], Node(node.keys[m + 1:], node.kids[m + 1:])\n    node.keys, node.kids = node.keys[:m], node.kids[:m + 1]\n    return middle, right\n\ndef add(node, key):\n    \"\"\"Insert below node. Returns (middle, right) if node had to be split.\"\"\"\n    if not node.kids:\n        insort(node.keys, key)\n    else:\n        i = bisect_left(node.keys, key)\n        result = add(node.kids[i], key)\n        if result:                          # the child was split: take in its middle key\n            node.keys.insert(i, result[0])\n            node.kids.insert(i + 1, result[1])\n    if len(node.keys) > MOST:\n        return split(node)\n\ndef insert(root, key):\n    result = add(root, key)\n    return Node([result[0]], [root, result[1]]) if result else root\n\ndef show(root):\n    level = [root]\n    while level:\n        print(\"   \".join(str(n.keys) for n in level))\n        level = [k for n in level for k in n.kids]\n\nroot = Node([])\nfor i, key in enumerate([50, 20, 70, 10, 30, 60, 80, 90, 25, 27, 28, 65, 67, 68, 5, 7, 12], 1):\n    root = insert(root, key)\n    if i in (4, 5, 11, 17):\n        print(f\"after {i} keys:\")\n        show(root)"}</script><noscript><pre>from bisect import bisect_left, insort
+
+MOST = 4                                    # keys per node
+
+class Node:
+    def __init__(self, keys, kids=()):
+        self.keys, self.kids = list(keys), list(kids)
+
+def split(node):
+    &quot;&quot;&quot;Too full: returns the middle key and a new right half.&quot;&quot;&quot;
+    m = len(node.keys) // 2
+    middle, right = node.keys[m], Node(node.keys[m + 1:], node.kids[m + 1:])
+    node.keys, node.kids = node.keys[:m], node.kids[:m + 1]
+    return middle, right
+
+def add(node, key):
+    &quot;&quot;&quot;Insert below node. Returns (middle, right) if node had to be split.&quot;&quot;&quot;
+    if not node.kids:
+        insort(node.keys, key)
+    else:
+        i = bisect_left(node.keys, key)
+        result = add(node.kids[i], key)
+        if result:                          # the child was split: take in its middle key
+            node.keys.insert(i, result[0])
+            node.kids.insert(i + 1, result[1])
+    if len(node.keys) &gt; MOST:
+        return split(node)
+
+def insert(root, key):
+    result = add(root, key)
+    return Node([result[0]], [root, result[1]]) if result else root
+
+def show(root):
+    level = [root]
+    while level:
+        print(&quot;   &quot;.join(str(n.keys) for n in level))
+        level = [k for n in level for k in n.kids]
+
+root = Node([])
+for i, key in enumerate([50, 20, 70, 10, 30, 60, 80, 90, 25, 27, 28, 65, 67, 68, 5, 7, 12], 1):
+    root = insert(root, key)
+    if i in (4, 5, 11, 17):
+        print(f&quot;after {i} keys:&quot;)
+        show(root)</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> What happens to the height when a leaf is split?</p><div class="opts"><button type="button">It always grows by 1</button><button type="button">Nothing, unless the splitting goes all the way up to the root</button><button type="button">The leaf lies one level deeper</button></div><p class="why" aria-live="polite" hidden>The two halves are neighbours on the same level. Only a new root makes the tree higher.</p></div>
+<h2 id="the-numbers">The numbers</h2>
+<p>A block of 8 KB, 8 bytes per key and 8 per arrow: about 500 children. Since the nodes are at least half full, and usually two thirds, let's say 300.</p>
+<div class="scroll"><table><thead><tr><th>Levels</th><th>Keys</th></tr></thead><tbody><tr><td>1</td><td>300</td></tr><tr><td>2</td><td>90,000</td></tr><tr><td>3</td><td>27 million</td></tr><tr><td>4</td><td>8 billion</td></tr></tbody></table></div>
+<p>The upper two levels together take about 2.5 MB, so they're always in main memory. So one of 8 billion keys is found with <i>two</i> accesses to the disk.</p>
+<details class="deep"><summary><span><em>Go deeper</em> B+ trees: what databases really use</span></summary><div><p>In a <b>B+ tree</b>, the inner nodes contain only signposts. All real entries are in the leaves, and the leaves are linked to one another from left to right. Two advantages: without data, more signposts fit into an inner node, so the tree is flatter. And "all orders between 1 and 31 March" means: find the first one, then walk along the leaves, which often even lie next to each other on the disk.</p>
+<p><code>CREATE INDEX</code> in SQL builds just such a tree. An index over (country, city) is sorted like a telephone book: it helps with "Slovenia" and with "Slovenia, Ljubljana", but not with "any country, city Ljubljana". You now know why.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> The competitor: LSM trees</span></summary><div><p>In a B-tree, each new entry changes a block somewhere on the disk. With millions of writes per second, that's too slow. The <b>log-structured merge tree</b> (LSM) collects new entries in memory (often in a skip list). When there are enough, they're written to the disk as one sorted file, in one go. From time to time, small files are merged into larger ones, as in merge sort.</p>
+<p>Writing becomes extremely fast. Reading has to look in several files, and a Bloom filter per file spares it most of them. Cassandra, RocksDB and many others work like this. The rule of thumb: many writes, LSM; many reads, B-tree.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Search in a B-tree</h3><div class="l-c"><p>Write <code>find(node, key, visited)</code>, which returns true if the key is there and counts the visited nodes in <code>&#42;visited</code>. A leaf has <code>kids[0] == NULL</code>.</p></div><div class="l-py"><p>Write <code>find(node, key)</code>, which returns the pair (found, number of nodes visited). A node has <code>keys</code> (sorted) and <code>kids</code> (empty for a leaf).</p></div><div class="l-c"><div class="py" data-lang="c" data-key="b-trees-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stddef.h>\n\ntypedef struct node { int n, keys[4]; struct node *kids[5]; } Node;\n\nbool find(const Node *p, int key, int *visited) {\n    *visited = 1;\n    return false;\n}", "tests": "do: Node a = {3, {5, 9, 14}}, b = {2, {28, 33}}, c = {3, {61, 70, 88}}, t = {2, {20, 50}, {&a, &b, &c}}; int v;\nfind(&t, 33, &v)\nv == 2\nfind(&t, 50, &v)\nv == 1\nfind(&t, 5, &v)\n!find(&t, 99, &v)\nv == 2\n!find(&t, 21, &v)"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stddef.h&gt;
+
+typedef struct node { int n, keys[4]; struct node *kids[5]; } Node;
+
+bool find(const Node *p, int key, int *visited) {
+    *visited = 1;
+    return false;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="b-trees-2"><script type="application/json">{"code": "from bisect import bisect_left\n\nclass Node:\n    def __init__(self, keys, kids=()):\n        self.keys, self.kids = list(keys), list(kids)\n\ndef find(node, key):\n    return False, 1\n\nt = Node([20, 50], [Node([5, 9, 14]), Node([28, 33]), Node([61, 70, 88])])", "tests": "find(t, 33) == (True, 2)\nfind(t, 50) == (True, 1)\nfind(t, 5) == (True, 2)\nfind(t, 99) == (False, 2)\nfind(t, 21) == (False, 2)\nfind(Node([]), 1) == (False, 1)"}</script><noscript><pre>from bisect import bisect_left
+
+class Node:
+    def __init__(self, keys, kids=()):
+        self.keys, self.kids = list(keys), list(kids)
+
+def find(node, key):
+    return False, 1
+
+t = Node([20, 50], [Node([5, 9, 14]), Node([28, 33]), Node([61, 70, 88])])</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;stddef.h&gt;
+
+typedef struct node { int n, keys[4]; struct node *kids[5]; } Node;
+
+bool find(const Node *p, int key, int *visited) {
+    *visited = 0;
+    while (p != NULL) {
+        ++*visited;
+        int i = 0;
+        while (i &lt; p-&gt;n &amp;&amp; p-&gt;keys[i] &lt; key) i++;
+        if (i &lt; p-&gt;n &amp;&amp; p-&gt;keys[i] == key) return true;
+        p = p-&gt;kids[i];
+    }
+    return false;
+}</pre><p>i is the number of smaller keys, and that's also the number of the right child. A lovely coincidence that isn't one. With hundreds of keys per node, one would use binary search here.</p></div><div class="l-py"><pre class="pycode" data-lang="">from bisect import bisect_left
+
+class Node:
+    def __init__(self, keys, kids=()):
+        self.keys, self.kids = list(keys), list(kids)
+
+def find(node, key):
+    visited = 1
+    while True:
+        i = bisect_left(node.keys, key)
+        if i &lt; len(node.keys) and node.keys[i] == key:
+            return True, visited
+        if not node.kids:
+            return False, visited
+        node, visited = node.kids[i], visited + 1
+
+t = Node([20, 50], [Node([5, 9, 14]), Node([28, 33]), Node([61, 70, 88])])</pre><p><code>bisect_left</code> returns the number of smaller keys, and that's also the number of the right child. A lovely coincidence that isn't one.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Deleting can leave a node less than half full. Which two repairs are possible, and when does the tree become lower?<details><summary>Show solution</summary><div>1. Borrow: if a neighbour has more than the minimum, one key moves over through the parent. The separating key of the parent goes down into the poor node, and the outermost key of the neighbour goes up in its place. 2. Merge: if both are poor, they're put together, with the separating key from the parent between them. That gives just one full node. The parent loses a key, and may now be too poor itself, and so on upwards. If the root loses its last key, it's deleted, and its only child becomes the new root. The tree becomes lower at the top, just as it grew.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>Rudolf Bayer, Edward McCreight: <i>Organization and Maintenance of Large Ordered Indexes</i>, 1970</li><li>Use The Index, Luke (use-the-index-luke.com), a free book on indexes in databases</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Nodes as large as a block, with hundreds of children, make the tree very flat</li><li>Too full? Split, and the middle key moves up</li><li>The tree grows at the root, so all leaves stay on one level</li><li>Databases use B+ trees, with all the data in linked leaves</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/avl-trees.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>An AVL tree, line by line</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/tries.html"><span>Tries</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

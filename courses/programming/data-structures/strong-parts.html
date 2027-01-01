@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One-way streets, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Strongly connected parts.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/strong-parts.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="strong-parts">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="graphs" class=""></i><i data-stop="storing-graphs" class="opt"></i><i data-stop="bfs-and-dfs" class=""></i><i data-stop="strong-parts" class="now opt"></i><i data-stop="union-find" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/bfs-and-dfs.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/union-find.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Graphs<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>One-way streets</h1>
+<p class="lead">In a city full of one-way streets, you can get from the station to the market, but perhaps not back. Which places can <i>all</i> reach one another? Such groups are called strongly connected parts. Once you have them, every directed graph becomes a simple one without cycles.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain strongly connected parts and the shrunken graph</li><li>Find them with two depth-first searches</li><li>Use them for "can everybody reach everybody?"</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#parts-and-the-shrunken-graph">Parts and the shrunken graph</a></li><li><a href="#kosaraju-s-method">Kosaraju's method</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="parts-and-the-shrunken-graph">Parts and the shrunken graph</h2>
+<p>Two nodes belong to the same part if there's a way from a to b <i>and</i> back. Every node belongs to exactly one part (perhaps alone). If you shrink each part to a single point, there are no cycles left. For if there were one between two parts, they'd be a single part.</p>
+<pre class="pycode plain" data-lang="">  A → B → C       D ⇄ E → F
+  ↑_______|   C → D
+
+  parts: {A, B, C}  →  {D, E}  →  {F}</pre>
+<h2 id="kosaraju-s-method">Kosaraju's method</h2>
+<p>Two searches, and a clever order:</p>
+<ol class="steps"><li>Walk through the graph in depth, and write down each node when it's <i>finished</i>.</li><li>Turn round all the arrows.</li><li>Go through the list from the back. From each node that hasn't been assigned yet, search in the reversed graph. Everything that's reached is one part.</li></ol>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Two searches</h3><div class="l-c"><div class="py" data-lang="c" data-key="strong-parts-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include \"graph.h\"\n\nint seen[MAX_NODES], order[MAX_NODES], count, part[MAX_NODES];\n\nvoid first(const Graph *g, int a) {\n    seen[a] = 1;\n    for (int k = 0; k < g->degree[a]; k++) if (!seen[g->to[a][k]]) first(g, g->to[a][k]);\n    order[count++] = a;                                       // finished\n}\n\nvoid second(const Graph *back, int a, int name) {\n    part[a] = name;\n    for (int k = 0; k < back->degree[a]; k++) if (part[back->to[a][k]] == 0) second(back, back->to[a][k], name);\n}\n\nint main(void) {\n    static Graph g = {6}, back = {6};\n    const char *arrows[] = {\"AB\", \"BC\", \"CA\", \"CD\", \"DE\", \"ED\", \"EF\"};\n    for (int i = 0; i < 7; i++) {\n        arrow(&g, arrows[i][0] - 'A', arrows[i][1] - 'A', 1);\n        arrow(&back, arrows[i][1] - 'A', arrows[i][0] - 'A', 1);\n    }\n    for (int a = 0; a < g.n; a++) if (!seen[a]) first(&g, a);\n    int parts = 0;\n    for (int i = g.n - 1; i >= 0; i--) if (part[order[i]] == 0) second(&back, order[i], ++parts);\n    for (int a = 0; a < g.n; a++) printf(\"%c: part %d\\n\", 'A' + a, part[a]);\n    return 0;\n}", "files": {"graph.h": "/* graph.h belongs to this course: a graph with the nodes 0 to n - 1, stored as an adjacency list. */\n#pragma once\n#define MAX_NODES 64\n\ntypedef struct {\n    int n;                                /* how many nodes */\n    int degree[MAX_NODES];                /* degree[a]: how many neighbours a has */\n    int to[MAX_NODES][MAX_NODES];         /* to[a][k]: neighbour number k of a */\n    int weight[MAX_NODES][MAX_NODES];     /* weight[a][k]: the weight of this edge */\n} Graph;\n\n/* One direction: a -> b */\nstatic inline void arrow(Graph *g, int a, int b, int weight) {\n    int k = g->degree[a]++;\n    g->to[a][k] = b;\n    g->weight[a][k] = weight;\n}\n\n/* Both directions: a - b */\nstatic inline void edge(Graph *g, int a, int b, int weight) {\n    arrow(g, a, b, weight);\n    arrow(g, b, a, weight);\n}\n"}, "steps": "cf6434fa13e2d3a9"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &quot;graph.h&quot;
+
+int seen[MAX_NODES], order[MAX_NODES], count, part[MAX_NODES];
+
+void first(const Graph *g, int a) {
+    seen[a] = 1;
+    for (int k = 0; k &lt; g-&gt;degree[a]; k++) if (!seen[g-&gt;to[a][k]]) first(g, g-&gt;to[a][k]);
+    order[count++] = a;                                       // finished
+}
+
+void second(const Graph *back, int a, int name) {
+    part[a] = name;
+    for (int k = 0; k &lt; back-&gt;degree[a]; k++) if (part[back-&gt;to[a][k]] == 0) second(back, back-&gt;to[a][k], name);
+}
+
+int main(void) {
+    static Graph g = {6}, back = {6};
+    const char *arrows[] = {&quot;AB&quot;, &quot;BC&quot;, &quot;CA&quot;, &quot;CD&quot;, &quot;DE&quot;, &quot;ED&quot;, &quot;EF&quot;};
+    for (int i = 0; i &lt; 7; i++) {
+        arrow(&amp;g, arrows[i][0] - &#x27;A&#x27;, arrows[i][1] - &#x27;A&#x27;, 1);
+        arrow(&amp;back, arrows[i][1] - &#x27;A&#x27;, arrows[i][0] - &#x27;A&#x27;, 1);
+    }
+    for (int a = 0; a &lt; g.n; a++) if (!seen[a]) first(&amp;g, a);
+    int parts = 0;
+    for (int i = g.n - 1; i &gt;= 0; i--) if (part[order[i]] == 0) second(&amp;back, order[i], ++parts);
+    for (int a = 0; a &lt; g.n; a++) printf(&quot;%c: part %d\n&quot;, &#x27;A&#x27; + a, part[a]);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="strong-parts-1"><script type="application/json">{"code": "def parts(graph):\n    order, seen = [], set()\n    def first(a):\n        seen.add(a)\n        for b in graph[a]:\n            if b not in seen:\n                first(b)\n        order.append(a)                       # finished\n    for a in graph:\n        if a not in seen:\n            first(a)\n\n    back = {a: [] for a in graph}\n    for a in graph:\n        for b in graph[a]:\n            back[b].append(a)\n\n    part = {}\n    def second(a, name):\n        part[a] = name\n        for b in back[a]:\n            if b not in part:\n                second(b, name)\n    for a in reversed(order):\n        if a not in part:\n            second(a, a)\n    return part\n\ncity = {\"A\": \"B\", \"B\": \"C\", \"C\": \"AD\", \"D\": \"E\", \"E\": \"DF\", \"F\": \"\"}\nprint(parts(city))"}</script><noscript><pre>def parts(graph):
+    order, seen = [], set()
+    def first(a):
+        seen.add(a)
+        for b in graph[a]:
+            if b not in seen:
+                first(b)
+        order.append(a)                       # finished
+    for a in graph:
+        if a not in seen:
+            first(a)
+
+    back = {a: [] for a in graph}
+    for a in graph:
+        for b in graph[a]:
+            back[b].append(a)
+
+    part = {}
+    def second(a, name):
+        part[a] = name
+        for b in back[a]:
+            if b not in part:
+                second(b, name)
+    for a in reversed(order):
+        if a not in part:
+            second(a, a)
+    return part
+
+city = {&quot;A&quot;: &quot;B&quot;, &quot;B&quot;: &quot;C&quot;, &quot;C&quot;: &quot;AD&quot;, &quot;D&quot;: &quot;E&quot;, &quot;E&quot;: &quot;DF&quot;, &quot;F&quot;: &quot;&quot;}
+print(parts(city))</pre></noscript></div></div></div>
+<p>Why does it work? Look at the shrunken graph. If an arrow leads from part X to part Y, then the last node to be finished lies in X: either the search began in X, and then Y was finished on the way. Or it began in Y, and could never get to X. So the list, read from the back, begins with a part into which no arrow leads. In the <i>reversed</i> graph, no arrow leads out of it. The search is trapped inside, and finds exactly this one part. Then the next one, and so on.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> A directed graph has 8 nodes and no cycle at all. How many strongly connected parts does it have?</p><div class="opts"><button type="button">1</button><button type="button">8</button><button type="button">It depends</button></div><p class="why" aria-live="polite" hidden>Without a cycle, nobody can come back. So each node is alone.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> What it's good for</span></summary><div><ul><li><b>Compilers</b> look for groups of functions that call one another. They're translated together.</li><li><b>Spreadsheets</b> find circular references this way: each part with more than one cell is one.</li><li><b>The web</b>, as measured in 2000, has one giant part in the middle, with about a quarter of all pages. Another quarter leads into it, and another one can be reached from it but doesn't lead back. The shape was called a bow tie.</li><li><b>Logic puzzles of the kind "A or B"</b> (2-SAT): each statement "a or b" means "not a → b" and "not b → a". The whole thing can be solved exactly if no variable is in the same part as its opposite. So a whole class of problems that looks hard is solved in linear time.</li></ul></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Tarjan: only one search</span></summary><div><p>With the numbers <code>low</code> from the bridges, a single search is enough. A stack contains the nodes whose part isn't complete yet. If <code>low[a] == number[a]</code> at the end of the visit, a is the first node of its part, and everything above it on the stack belongs to it.</p>
+<p>It's twice as fast, and also yields the parts in the reverse of the topological order, as a free gift. But most people find Kosaraju's version easier to remember. Both are O(n + m).</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>How many new one-way streets?</h3><div class="l-c"><p>Some parts have no arrow coming in (<i>sources</i>), and some have none going out (<i>sinks</i>). To be able to drive from everywhere to everywhere, one needs at least max(sources, sinks) additional streets (and it's always enough), or 0 if there's only one part. Given is <code>part[]</code>, the number of the part (from 0 to parts − 1, at most 100) for each node, and the m arrows. Write <code>missing_streets(part, parts, arrows, m)</code>.</p></div><div class="l-py"><p>Some parts have no arrow coming in (<i>sources</i>), and some have none going out (<i>sinks</i>). To be able to drive from everywhere to everywhere, one needs at least max(sources, sinks) additional streets (and it's always enough), or 0 if there's only one part. Given is <code>part</code>, the number of the part for each node, and the arrows. Write <code>missing_streets(part, arrows)</code>.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="strong-parts-c-2"><script type="application/json">{"code": "int missing_streets(const int part[], int parts, int arrows[][2], int m) {\n    return 0;\n}", "tests": "missing_streets((int[]){0, 0, 0, 1, 1, 2}, 3, (int[][2]){{0, 1}, {1, 2}, {2, 0}, {2, 3}, {3, 4}, {4, 3}, {4, 5}}, 7) == 1\nmissing_streets((int[]){0, 0}, 1, (int[][2]){{0, 1}, {1, 0}}, 2) == 0\nmissing_streets((int[]){0, 1, 2}, 3, (int[][2]){{0, 1}, {0, 2}}, 2) == 2\nmissing_streets((int[]){0, 1, 2}, 3, NULL, 0) == 3"}</script><noscript><pre>int missing_streets(const int part[], int parts, int arrows[][2], int m) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="strong-parts-2"><script type="application/json">{"code": "def missing_streets(part, arrows):\n    return 0", "tests": "missing_streets([0, 0, 0, 1, 1, 2], [(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 3), (4, 5)]) == 1\nmissing_streets([0, 0], [(0, 1), (1, 0)]) == 0\nmissing_streets([0, 1, 2], [(0, 1), (0, 2)]) == 2\nmissing_streets([0, 1, 2], []) == 3"}</script><noscript><pre>def missing_streets(part, arrows):
+    return 0</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">int missing_streets(const int part[], int parts, int arrows[][2], int m) {
+    int entered[100] = {0}, left[100] = {0}, sources = 0, sinks = 0;
+    if (parts == 1) return 0;
+    for (int i = 0; i &lt; m; i++) {
+        int a = part[arrows[i][0]], b = part[arrows[i][1]];
+        if (a != b) left[a] = entered[b] = 1;
+    }
+    for (int p = 0; p &lt; parts; p++) {
+        sources += !entered[p];
+        sinks += !left[p];
+    }
+    return sources &gt; sinks ? sources : sinks;
+}</pre><p>Only arrows between <i>different</i> parts count. A part without any arrows is a source and a sink at the same time.</p></div><div class="l-py"><pre class="pycode" data-lang="">def missing_streets(part, arrows):
+    parts = set(part)
+    if len(parts) == 1:
+        return 0
+    entered = {part[b] for a, b in arrows if part[a] != part[b]}
+    left = {part[a] for a, b in arrows if part[a] != part[b]}
+    return max(len(parts - entered), len(parts - left))</pre><p>Only arrows between <i>different</i> parts count. A part without any arrows is a source and a sink at the same time.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>You want to start a rumour that reaches everybody in a network where a → b means "a tells b". To how many people do you have to tell it at least?<details><summary>Show solution</summary><div>To one person in each source of the shrunken graph, so in each part into which no arrow leads. Nobody else can reach these, so at least one in each of them is necessary. And it's enough: if you go backwards along the arrows from any part, you end at a source, since there are no cycles. So everybody can be reached from some source.</div></details></div></div></details></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>In a strongly connected part, everybody can reach everybody</li><li>Shrunk to points, the parts form a graph without cycles</li><li>Kosaraju: search in depth, turn round the arrows, and search again in reverse order of finishing</li><li>All in O(n + m)</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/bfs-and-dfs.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Walk through a graph</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/union-find.html"><span>Union-find</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

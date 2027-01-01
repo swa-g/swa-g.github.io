@@ -1,0 +1,854 @@
+=== choose-the-structure
+[[deep Invariants: the contract with yourself]]
+Every data structure in this course has a sentence that's true before and after each operation. That's its **invariant**:
+
+| Structure | Invariant
+| Sorted array | a[i] ≤ a[i + 1] for all i
+| Heap | no child is smaller than its parent
+| Search tree | everything on the left is smaller, everything on the right larger
+| Hash table | each key lies where its hash value leads
+| Ring | the items are at head, head + 1 … in a circle
+| Indexed heap | heap[where[x]] == x
+
+The invariant is the best documentation: whoever knows it understands every line. It helps to write the code: which step breaks it, and how is it restored? And it can be *tested*: a function `check()` that calculates the sentence for the whole structure.
+
+So here's the recipe with which the structures in real libraries are tested:
+
+1. Write a second version that's as simple as possible and certainly correct (a plain list).
+2. Carry out thousands of random operations on both.
+3. After each one, compare the results and call `check()`.
+4. If something differs, print the random number with which the run began, so that it can be repeated.
+[[/deep]]
+
+[[deep Memory: the quiet cost]]
+How much does one whole number cost in each structure, in bytes? An estimate for a 64-bit computer:
+
+| Structure | {{In C ^ In Python}}
+| Array | {{4 ^ 8, plus 28 for the number}}
+| Linked list | {{32 (8 for the node's data, 8 for the arrow, 16 for malloc) ^ about 90 per node object}}
+| Search tree | {{32 to 48 ^ about 100 per node object}}
+| Hash table, half full | {{8 ^ about 60 to 100}}
+| Bit set | 1/8
+
+Ten million numbers can take 1 MB or 1 GB. If a structure no longer fits into the cache, or into main memory, all the O-notation is of little use. {{So think about arrays and indices before you reach for pointers ^ So for large amounts of numbers, use `array`, NumPy or a bit set}}.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]Choose, and justify in one sentence each: a) a program shows the 100 best scores of a game, with thousands of new ones per minute. b) An editor colours words: which of 80 keywords is this? c) A system for meeting rooms: is the room free from 10:15 to 11:00? d) A video player: which subtitle belongs to second 1,234.5? e) A firewall: is this address in one of 10,000 blocked *ranges*?[[sol]]a) A min-heap with 100 entries: compare each new score with the smallest of the best. b) A hash table, or since the words are fixed, a perfect hash function without any collisions, calculated in advance. c) Bookings of a room sorted by start, in a balanced tree or a sorted array: look at the last one that begins before 11:00. As bookings don't overlap, this one is enough. d) A sorted array and binary search: subtitles never change. e) The ranges sorted by their beginning, overlapping ones merged, then binary search: find the last range that begins at or before the address. Or a trie of bits if the ranges are network addresses such as 10.0.0.0/8.[[/ex]]
+
+[[try Challenge | Free or booked?]]
+Write a class `Room` with `book(start, end)`: returns True and stores the booking if it doesn't overlap with any other one. End = start of the next one is allowed. Keep the bookings sorted and use binary search, so that looking costs only O(log n).
+[[start]]
+from bisect import bisect_right
+
+class Room:
+    def __init__(self):
+        self.starts, self.ends = [], []
+
+    def book(self, start, end):
+        return True
+
+r = Room()
+results = [r.book(10, 12), r.book(14, 15), r.book(12, 14), r.book(11, 13), r.book(8, 10), r.book(7, 9), r.book(9, 16), r.book(15, 20)]
+[[tests]]
+results == [True, True, True, False, True, False, False, True]
+r.starts == [8, 10, 12, 14, 15]
+uses: bisect_right
+[[sol]]
+from bisect import bisect_right
+
+class Room:
+    def __init__(self):
+        self.starts, self.ends = [], []
+
+    def book(self, start, end):
+        i = bisect_right(self.starts, start)
+        if i > 0 and self.ends[i - 1] > start:                 # the one before still runs
+            return False
+        if i < len(self.starts) and self.starts[i] < end:      # the next one begins too soon
+            return False
+        self.starts.insert(i, start)
+        self.ends.insert(i, end)
+        return True
+
+r = Room()
+results = [r.book(10, 12), r.book(14, 15), r.book(12, 14), r.book(11, 13), r.book(8, 10), r.book(7, 9), r.book(9, 16), r.book(15, 20)]
+---
+Since the bookings don't overlap, only the two neighbours can be in the way. Inserting still moves O(n) items, but that's a single fast copy. Only with very many bookings is a balanced tree worth it.
+[[C]]
+Write `book(room, start, end)`: returns true and stores the booking if it doesn't overlap with any other one. End = start of the next one is allowed. Keep the bookings sorted and use binary search, so that looking costs only O(log n).
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+typedef struct { int start, end; } Booking;
+typedef struct { Booking b[1000]; int n; } Room;
+
+bool book(Room *r, int start, int end) {
+    return true;
+}
+[[tests]]
+do: static Room r;
+book(&r, 10, 12)
+book(&r, 14, 15)
+book(&r, 12, 14)
+!book(&r, 11, 13)
+book(&r, 8, 10)
+!book(&r, 7, 9)
+!book(&r, 9, 16)
+book(&r, 15, 20)
+r.n == 5
+r.b[1].start == 10
+r.b[4].start == 15
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+typedef struct { int start, end; } Booking;
+typedef struct { Booking b[1000]; int n; } Room;
+
+bool book(Room *r, int start, int end) {
+    int low = 0, high = r->n;                                   // the first one that begins after start
+    while (low < high) {
+        int mid = (low + high) / 2;
+        if (r->b[mid].start <= start) low = mid + 1;
+        else high = mid;
+    }
+    if (low > 0 && r->b[low - 1].end > start) return false;     // the one before still runs
+    if (low < r->n && r->b[low].start < end) return false;      // the next one begins too soon
+    memmove(&r->b[low + 1], &r->b[low], (r->n - low) * sizeof r->b[0]);
+    r->b[low] = (Booking){start, end};
+    r->n++;
+    return true;
+}
+---
+Since the bookings don't overlap, only the two neighbours can be in the way. Inserting still moves O(n) items, but that's a single fast copy. Only with very many bookings is a balanced tree worth it.
+[[/try]]
+[[/deep]]
+=== lru-cache
+[[deep LRU isn't always best]]
+LRU has a famous weakness. Somebody reads a long list from beginning to end, once. Each item goes into the cache and throws out something useful, although it'll never be needed again. If a loop runs over 101 items and the cache has room for 100, LRU doesn't get a *single* hit: it always throws out just what's needed next.
+
+What would be the best possible? Laszlo Belady answered this in 1966: throw out whatever will be needed *furthest in the future*. Nobody can look into the future, but afterwards one can calculate how good it would have been, and measure the real methods against it.
+
+[[run Three rules, one loop]]
+import random
+
+def hits(requests, room, choose):
+    cache, count = {}, 0                       # key -> time of the last use
+    for now, x in enumerate(requests):
+        if x in cache:
+            count += 1
+        elif len(cache) == room:
+            del cache[choose(cache, now)]
+        cache[x] = now
+    return count
+
+requests = [i % 12 for i in range(1200)]       # 12 items in a circle, room for 10
+
+def lru(cache, now):
+    return min(cache, key=cache.get)
+
+def chance(cache, now):
+    return random.choice(list(cache))
+
+def belady(cache, now):
+    def next_use(x):
+        return next((t for t in range(now, len(requests)) if requests[t] == x), 10**9)
+    return max(cache, key=next_use)
+
+random.seed(1)
+for rule in (lru, chance, belady):
+    print(f"{rule.__name__:<7} {hits(requests, 10, rule) / len(requests):.0%} hits")
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { ROOM = 10, REQUESTS = 1200 };
+int requests[REQUESTS], item[ROOM], used[ROOM];
+
+int next_use(int x, int now) {
+    while (now < REQUESTS && requests[now] != x) now++;
+    return now;
+}
+
+int choose(int rule, int now) {                 // which place becomes free?
+    int best = 0;
+    if (rule == 1) return rand() % ROOM;
+    for (int i = 1; i < ROOM; i++) {
+        if (rule == 0 && used[i] < used[best]) best = i;
+        if (rule == 2 && next_use(item[i], now) > next_use(item[best], now)) best = i;
+    }
+    return best;
+}
+
+int main(void) {
+    const char *name[] = {"lru", "chance", "belady"};
+    srand(1);
+    for (int i = 0; i < REQUESTS; i++) requests[i] = i % 12;      // 12 items in a circle, room for 10
+    for (int rule = 0; rule < 3; rule++) {
+        int n = 0, hits = 0;
+        for (int now = 0; now < REQUESTS; now++) {
+            int at = 0;
+            while (at < n && item[at] != requests[now]) at++;
+            if (at < n) hits++;
+            else if (n < ROOM) at = n++;
+            else at = choose(rule, now);
+            item[at] = requests[now];
+            used[at] = now;
+        }
+        printf("%-7s %.0f%% hits\n", name[rule], 100.0 * hits / REQUESTS);
+    }
+    return 0;
+}
+[[/run]]
+
+In this situation, pure chance beats LRU by far. Real systems therefore use mixtures: a new item first gets a short trial period, and only moves to the main part when it's used a second time (2Q, ARC). Others count how often something is used with a count-min sketch (TinyLFU). Operating systems use the **clock**: a ring with one bit per place, "recently used". The hand goes round, clears set bits, and throws out the first one whose bit is already clear. Almost as good as LRU, and much cheaper.
+[[/deep]]
+=== text-editor | Project: the heart of an editor | Gap buffer and undo | 0 | text | after:lru-cache
+Every time you type a letter, a data structure decides whether it's instant or whether the cursor stutters. In this project you build the core of a text editor: a text with a cursor, inserting, deleting, moving, and unlimited undo.
+
+[[goals: Build a gap buffer | Describe every change so that it can be undone | Test it against a simple version]]
+
+## The gap buffer
+The text lies in an array with a gap at the cursor. `left` is the beginning of the gap (so also the position of the cursor), and `right` its end.
+
+[[code plain]]
+ H e l l o [ . . . . ]   w o r l d
+           ^left       ^right
+[[/code]]
+
+- **Insert**: write to `left`, then left + 1. If the gap is used up, double the array.
+- **Delete** (backspace): left − 1. Nothing has to be moved or cleared.
+- **Move the cursor to the left**: the letter before the gap hops to its other side.
+
+[[try Core | The buffer]]
+Complete `insert`, `backspace` and `move`. `move(k)` moves the cursor by k places (negative: to the left) and stops at the ends. `backspace` returns the deleted letter, or `""` at the beginning.
+[[start]]
+class Buffer:
+    def __init__(self):
+        self.a, self.left, self.right = [""] * 4, 0, 4
+
+    def insert(self, c):
+        if self.left == self.right:                # no gap any more: a new one, as large as the text
+            n = len(self.a)
+            self.a[self.left:self.left] = [""] * n
+            self.right += n
+        # your code: put c into the gap
+
+    def backspace(self):
+        return ""
+
+    def move(self, k):
+        pass
+
+    def text(self):
+        return "".join(self.a[:self.left]) + "".join(self.a[self.right:])
+
+b = Buffer()
+for c in "Helo world":
+    b.insert(c)
+b.move(-7)
+b.insert("l")
+first = b.text()
+b.move(-100)
+gone = b.backspace()
+b.move(3)
+deleted = b.backspace() + b.backspace()
+second, cursor = b.text(), b.left
+b.move(100)
+b.insert("!")
+[[tests]]
+first == "Hello world"
+gone == ""
+deleted == "le"
+second == "Hlo world"
+cursor == 1
+b.text() == "Hlo world!"
+[[sol]]
+class Buffer:
+    def __init__(self):
+        self.a, self.left, self.right = [""] * 4, 0, 4
+
+    def insert(self, c):
+        if self.left == self.right:                # no gap any more: a new one, as large as the text
+            n = len(self.a)
+            self.a[self.left:self.left] = [""] * n
+            self.right += n
+        self.a[self.left] = c
+        self.left += 1
+
+    def backspace(self):
+        if self.left == 0:
+            return ""
+        self.left -= 1
+        return self.a[self.left]
+
+    def move(self, k):
+        while k < 0 and self.left > 0:
+            self.left, self.right, k = self.left - 1, self.right - 1, k + 1
+            self.a[self.right] = self.a[self.left]
+        while k > 0 and self.right < len(self.a):
+            self.a[self.left] = self.a[self.right]
+            self.left, self.right, k = self.left + 1, self.right + 1, k - 1
+
+    def text(self):
+        return "".join(self.a[:self.left]) + "".join(self.a[self.right:])
+
+b = Buffer()
+for c in "Helo world":
+    b.insert(c)
+b.move(-7)
+b.insert("l")
+first = b.text()
+b.move(-100)
+gone = b.backspace()
+b.move(3)
+deleted = b.backspace() + b.backspace()
+second, cursor = b.text(), b.left
+b.move(100)
+b.insert("!")
+---
+Nothing is ever cleared: what lies in the gap is simply invisible. Moving by k costs O(k), and typing O(1) amortised.
+[[C]]
+Complete `insert`, `backspace` and `move`. `move(b, k)` moves the cursor by k places (negative: to the left) and stops at the ends. `backspace` returns the deleted letter, or `'\0'` at the beginning.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { char *a; int left, right, cap; } Buffer;
+
+Buffer new_buffer(void) { return (Buffer){malloc(4), 0, 4, 4}; }
+
+void insert(Buffer *b, char c) {
+    if (b->left == b->right) {                     // no gap any more: double the array
+        char *a = malloc(2 * b->cap);
+        if (a == NULL) exit(1);
+        memcpy(a, b->a, b->left);
+        memcpy(a + b->right + b->cap, b->a + b->right, b->cap - b->right);
+        free(b->a);
+        b->a = a;
+        b->right += b->cap;
+        b->cap *= 2;
+    }
+    // your code: put c into the gap
+}
+
+char backspace(Buffer *b) {
+    return '\0';
+}
+
+void move(Buffer *b, int k) {
+}
+
+const char *text(const Buffer *b) {
+    static char s[1000];
+    snprintf(s, sizeof s, "%.*s%.*s", b->left, b->a, b->cap - b->right, b->a + b->right);
+    return s;
+}
+[[tests]]
+do: Buffer b = new_buffer(); for (const char *c = "Helo world"; *c; c++) insert(&b, *c); move(&b, -7); insert(&b, 'l');
+text(&b) == "Hello world"
+do: move(&b, -100);
+backspace(&b) == 0
+do: move(&b, 3);
+backspace(&b) == 'l'
+backspace(&b) == 'e'
+text(&b) == "Hlo world"
+b.left == 1
+do: move(&b, 100); insert(&b, '!');
+text(&b) == "Hlo world!"
+do: free(b.a);
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { char *a; int left, right, cap; } Buffer;
+
+Buffer new_buffer(void) { return (Buffer){malloc(4), 0, 4, 4}; }
+
+void insert(Buffer *b, char c) {
+    if (b->left == b->right) {                     // no gap any more: double the array
+        char *a = malloc(2 * b->cap);
+        if (a == NULL) exit(1);
+        memcpy(a, b->a, b->left);
+        memcpy(a + b->right + b->cap, b->a + b->right, b->cap - b->right);
+        free(b->a);
+        b->a = a;
+        b->right += b->cap;
+        b->cap *= 2;
+    }
+    b->a[b->left++] = c;
+}
+
+char backspace(Buffer *b) {
+    return b->left == 0 ? '\0' : b->a[--b->left];
+}
+
+void move(Buffer *b, int k) {
+    for (; k < 0 && b->left > 0; k++) b->a[--b->right] = b->a[--b->left];
+    for (; k > 0 && b->right < b->cap; k--) b->a[b->left++] = b->a[b->right++];
+}
+
+const char *text(const Buffer *b) {
+    static char s[1000];
+    snprintf(s, sizeof s, "%.*s%.*s", b->left, b->a, b->cap - b->right, b->a + b->right);
+    return s;
+}
+---
+Nothing is ever cleared: what lies in the gap is simply invisible. Moving by k costs O(k), and typing O(1) amortised.
+[[/try]]
+
+## Undo and redo
+Storing the whole text after each letter would be terribly wasteful. Instead, each change is described so that one can *turn it round*: "a letter c was inserted at position p" or "a letter c was deleted before position p".
+
+Two stacks are enough. Undo: take the last change from the stack *done*, carry out the opposite, and put it onto *undone*. Redo is the other way round. And an important rule: a **new** change clears the stack *undone*. Otherwise, one would redo something that doesn't fit any more.
+
+[[run Undo and redo]]
+class Editor:
+    def __init__(self):
+        self.text, self.cursor = [], 0             # a simple list here; the buffer would go here
+        self.done, self.undone = [], []
+
+    def change(self, kind, at, c):
+        if kind == "+":
+            self.text.insert(at, c)
+            self.cursor = at + 1
+        else:
+            self.text.pop(at)
+            self.cursor = at
+
+    def do(self, kind, at, c):
+        self.change(kind, at, c)
+        self.done.append((kind, at, c))
+        self.undone.clear()                        # from here on, the old future is invalid
+
+    def type(self, s):
+        for c in s:
+            self.do("+", self.cursor, c)
+
+    def backspace(self):
+        if self.cursor:
+            self.do("-", self.cursor - 1, self.text[self.cursor - 1])
+
+    def undo(self):
+        if self.done:
+            kind, at, c = step = self.done.pop()
+            self.change("-" if kind == "+" else "+", at, c)
+            self.undone.append(step)
+
+    def redo(self):
+        if self.undone:
+            step = self.undone.pop()
+            self.change(*step)
+            self.done.append(step)
+
+e = Editor()
+e.type("cat")
+e.backspace()
+e.type("r")
+log = ["".join(e.text)]
+for action in (e.undo, e.undo, e.undo, e.redo, e.redo):
+    action()
+    log.append("".join(e.text))
+e.type("p")
+e.redo()                                           # nothing happens: a new future has begun
+print(log, "".join(e.text))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { char kind; int at; char c; } Step;
+char text[100];
+int length, cursor, done_n, undone_n;
+Step done[200], undone[200];
+
+void change(char kind, int at, char c) {           // a simple array here; the buffer would go here
+    if (kind == '+') {
+        memmove(text + at + 1, text + at, ++length - at);
+        text[at] = c;
+        cursor = at + 1;
+    } else {
+        memmove(text + at, text + at + 1, length-- - at);
+        cursor = at;
+    }
+}
+
+void make(char kind, int at, char c) {
+    change(kind, at, c);
+    done[done_n++] = (Step){kind, at, c};
+    undone_n = 0;                                  // from here on, the old future is invalid
+}
+
+void type(const char *s) { for (; *s; s++) make('+', cursor, *s); }
+void backspace(void) { if (cursor > 0) make('-', cursor - 1, text[cursor - 1]); }
+
+void undo(void) {
+    if (done_n == 0) return;
+    Step s = done[--done_n];
+    change(s.kind == '+' ? '-' : '+', s.at, s.c);
+    undone[undone_n++] = s;
+}
+
+void redo(void) {
+    if (undone_n == 0) return;
+    Step s = undone[--undone_n];
+    change(s.kind, s.at, s.c);
+    done[done_n++] = s;
+}
+
+int main(void) {
+    type("cat");
+    backspace();
+    type("r");
+    printf("%s", text);
+    void (*actions[])(void) = {undo, undo, undo, redo, redo};
+    for (int i = 0; i < 5; i++) {
+        actions[i]();
+        printf(" | %s", text);
+    }
+    type("p");
+    redo();                                        // nothing happens: a new future has begun
+    printf(" | %s\n", text);
+    return 0;
+}
+[[/run]]
+
+[[check: Why must each step store the letter c, even for insertions? || For statistics | *So that redo can insert it again, and for deletions undo needs it | It isn't necessary || A step must contain everything that's needed for both directions.]]
+
+[[deep How real editors do it]]
+A gap buffer is slow if somebody jumps back and forth a lot in a file of 500 MB, or writes in 20 places at once (multiple cursors). Modern editors use trees:
+
+- **Rope**: a balanced tree with pieces of text in its leaves. Each node knows the length of its left part, so position 1,234,567 is found in O(log n). That's the augmented tree from chapter 4.
+- **Piece table**: the original file is never changed. Everything that's typed is appended to a second array. The text is a list of pieces: "characters 0 to 999 from the original, 0 to 5 from the additions, from 1,000 on the original again". Microsoft Word and VS Code are built on this idea. VS Code keeps the pieces in a red-black tree, which also counts the line breaks, so it quickly finds line 40,000.
+
+Undo in a piece table is almost free: nothing was ever overwritten. One only has to put back the old list of pieces.
+[[/deep]]
+
+## Exercises
+[[try Challenge | Undo whole words]]
+Nobody wants to undo letter by letter. Write `group(steps)`, which combines the steps ("+", position, letter) into groups that are undone together: a new group begins if the kind changes, if the position doesn't follow on directly from the step before, or if the previous letter was a space and the new one isn't (so at the beginning of a word). Return the texts of the groups. All the steps are insertions or deletions. For insertions, "follows on" means position + 1, and for deletions with backspace, position − 1.
+[[start]]
+def group(steps):
+    return ["".join(c for _, _, c in steps)]
+
+typed = [("+", i, c) for i, c in enumerate("the cat")]
+[[tests]]
+group(typed) == ["the ", "cat"]
+group(typed + [("-", 6, "t"), ("-", 5, "a"), ("+", 5, "u")]) == ["the ", "cat", "ta", "u"]
+group([("+", 0, "a"), ("+", 5, "b"), ("+", 6, "c")]) == ["a", "bc"]
+group([]) == []
+[[sol]]
+def group(steps):
+    groups, before = [], None
+    for kind, at, c in steps:
+        follows = before and kind == before[0] and at == before[1] + (1 if kind == "+" else -1)
+        if follows and not (before[2] == " " and c != " "):
+            groups[-1] += c
+        else:
+            groups.append(c)
+        before = (kind, at, c)
+    return groups
+
+typed = [("+", i, c) for i, c in enumerate("the cat")]
+---
+Real editors also look at the clock: a pause of a second begins a new group, too.
+[[C]]
+Nobody wants to undo letter by letter. Write `groups(steps, n)`, which counts the groups of steps that are undone together: a new group begins if the kind changes, if the position doesn't follow on directly from the step before, or if the previous letter was a space and the new one isn't (so at the beginning of a word). For insertions ('+'), "follows on" means position + 1, and for deletions with backspace ('-'), position − 1.
+[[start]]
+#include <stdbool.h>
+
+typedef struct { char kind; int at; char c; } Step;
+
+int groups(const Step s[], int n) {
+    return n > 0;
+}
+[[tests]]
+do: Step s[20]; const char *t = "the cat"; for (int i = 0; i < 7; i++) s[i] = (Step){'+', i, t[i]};
+groups(s, 7) == 2
+do: s[7] = (Step){'-', 6, 't'}; s[8] = (Step){'-', 5, 'a'}; s[9] = (Step){'+', 5, 'u'};
+groups(s, 9) == 3
+groups(s, 10) == 4
+groups((Step[]){{'+', 0, 'a'}, {'+', 5, 'b'}, {'+', 6, 'c'}}, 3) == 2
+groups(s, 0) == 0
+[[sol]]
+#include <stdbool.h>
+
+typedef struct { char kind; int at; char c; } Step;
+
+int groups(const Step s[], int n) {
+    int count = n > 0;
+    for (int i = 1; i < n; i++) {
+        Step a = s[i - 1], b = s[i];
+        bool follows = a.kind == b.kind && b.at == a.at + (b.kind == '+' ? 1 : -1);
+        if (!follows || (a.c == ' ' && b.c != ' ')) count++;
+    }
+    return count;
+}
+---
+Real editors also look at the clock: a pause of a second begins a new group, too.
+[[/try]]
+
+[[ex Core]]Test your buffer against a simple version: a thousand random operations on both, and compare after each one. What should be among the operations so that all the special cases occur?[[sol]]Insert, backspace, and move by random distances, also by 0 and far beyond both ends. Insert more often than delete, so that the text grows and the array has to be doubled several times, also when the gap is at the beginning, in the middle and at the end. Backspace at the beginning. And now and then a phase with a lot of deleting, until the text is empty. The simple version is {{an array with memmove ^ a plain string and a number for the cursor}}. Compare the text *and* the position of the cursor.[[/ex]]
+
+[[sum: The gap lies at the cursor, so typing costs O(1) | A change is stored so that it can be carried out in both directions | Two stacks give undo and redo, and a new change clears redo | Large editors use ropes or piece tables]]
+=== key-value-store | Project: a small database | It survives even a crash | 0 | disk | after:text-editor
+Your data should still be there tomorrow, even if the power fails just while it's being written. In this last project, a hash table and a file together become a small database, in the manner of Bitcask, which really is used in production.
+
+[[goals: Explain why one only ever appends | Keep an index in memory to positions in the file | Rebuild after a crash, and clean up]]
+
+## Only ever append
+Changing a file in the middle is dangerous: if the power fails halfway, half is old and half is new, and both are lost. So the store never changes anything. Each `put` *appends* a line to the end of the file (the **log**): key and new value. A deletion appends a mark. The newest line for a key counts.
+
+To find something quickly, there's a hash table in memory: key → position of its newest line. So a `get` is one look into the table, and one jump into the file.
+
+At the start, the file is read once from the beginning to the end, and the index is built anew. If the last line is incomplete (no line break at the end), the power failed while it was being written. It's ignored. Everything before it is unharmed.
+
+[[run The whole database]]
+import os
+
+class Store:
+    def __init__(self, path):
+        self.path, self.index = path, {}
+        open(path, "ab").close()                       # create it if it doesn't exist
+        self.file = open(path, "r+b")
+        at = 0
+        for line in self.file:                         # rebuild the index
+            if not line.endswith(b"\n"):
+                break                                  # torn off in the middle: ignore it
+            self.note(line, at)
+            at += len(line)
+        self.file.seek(at)
+        self.file.truncate()                           # cut off the torn line
+
+    def note(self, line, at):
+        key, sign, _ = line.decode().rstrip("\n").partition("=")
+        if sign:
+            self.index[key] = at
+        else:
+            self.index.pop(key, None)                  # a line without "=" is a deletion
+
+    def append(self, line):
+        data = (line + "\n").encode()
+        at = self.file.seek(0, os.SEEK_END)
+        self.file.write(data)
+        self.file.flush()
+        self.note(data, at)
+
+    def put(self, key, value):
+        self.append(f"{key}={value}")
+
+    def delete(self, key):
+        self.append(key)
+
+    def get(self, key):
+        if key not in self.index:
+            return None
+        self.file.seek(self.index[key])
+        return self.file.readline().decode().rstrip("\n").partition("=")[2]
+
+s = Store("data.log")
+s.put("ana", "Ljubljana")
+s.put("ben", "Graz")
+s.put("ana", "Koper")
+s.delete("ben")
+print(s.get("ana"), s.get("ben"))
+s.file.close()
+
+with open("data.log", "a") as f:                       # the power fails in the middle of a line
+    f.write("cleo=Zag")
+again = Store("data.log")
+print(again.get("ana"), again.get("cleo"), again.index)
+print(open("data.log").read())
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+enum { KEYS = 100 };
+typedef struct { char key[20]; long at; } Entry;       // at = -1: deleted
+Entry index_[KEYS];                                    // small here; your hash table would go here
+int entries;
+FILE *file;
+
+void note(const char *key, long at) {
+    int i = 0;
+    while (i < entries && strcmp(index_[i].key, key) != 0) i++;
+    if (i == entries) snprintf(index_[entries++].key, 20, "%s", key);
+    index_[i].at = at;
+}
+
+void start(const char *path) {                         // rebuild the index from the file
+    char line[100], clean[2000] = "";
+    entries = 0;
+    file = fopen(path, "a+");
+    rewind(file);
+    long at = 0;
+    while (fgets(line, sizeof line, file)) {
+        if (strchr(line, '\n') == NULL) break;         // torn off in the middle: ignore it
+        strcat(clean, line);
+        long length = strlen(line);
+        line[length - 1] = '\0';
+        char *sign = strchr(line, '=');
+        if (sign) *sign = '\0';
+        note(line, sign ? at : -1);                    // a line without "=" is a deletion
+        at += length;
+    }
+    fclose(file);
+    file = fopen(path, "w+");                          // without the torn line (simplified)
+    fputs(clean, file);
+    fflush(file);
+}
+
+void put(const char *key, const char *value) {
+    fseek(file, 0, SEEK_END);
+    long at = ftell(file);
+    fprintf(file, "%s=%s\n", key, value);
+    fflush(file);
+    note(key, at);
+}
+
+void delete(const char *key) {
+    fseek(file, 0, SEEK_END);
+    fprintf(file, "%s\n", key);
+    fflush(file);
+    note(key, -1);
+}
+
+const char *get(const char *key) {
+    static char line[100];
+    for (int i = 0; i < entries; i++) {
+        if (strcmp(index_[i].key, key) != 0 || index_[i].at < 0) continue;
+        fseek(file, index_[i].at, SEEK_SET);
+        fgets(line, sizeof line, file);
+        line[strcspn(line, "\n")] = '\0';
+        return strchr(line, '=') + 1;
+    }
+    return "(nothing)";
+}
+
+int main(void) {
+    start("data.log");
+    put("ana", "Ljubljana");
+    put("ben", "Graz");
+    put("ana", "Koper");
+    delete("ben");
+    printf("%s ", get("ana"));
+    printf("%s\n", get("ben"));
+    fseek(file, 0, SEEK_END);
+    fputs("cleo=Zag", file);                           // the power fails in the middle of a line
+    fclose(file);
+
+    start("data.log");
+    printf("%s ", get("ana"));
+    printf("%s\n", get("cleo"));
+    put("cleo", "Zagreb");
+    printf("%s\n", get("cleo"));
+    fclose(file);
+    return 0;
+}
+[[/run]]
+
+[[check: In the file there are 5 lines for the key "ana". What does `get("ana")` cost? || It has to read all 5 | *One look into the index and one jump into the file | It reads the file from the end || The index knows only the position of the newest line.]]
+
+## Cleaning up
+The file grows with each change, even if there's only one key. From time to time, it's **compacted**: write a new file which contains only the newest line of each key. Then replace the old file with the new one by *renaming* it. Renaming is a single step for the operating system: after a crash, there's either the old file or the new one, and never half of each.
+
+[[try Core | Compaction]]
+Write `compact(lines)`: from the lines of a log (`"key=value"` or just `"key"` for a deletion), make the shortest log with the same meaning. The keys should appear in the order in which their newest lines stood in the log.
+[[start]]
+def compact(lines):
+    return lines
+[[tests]]
+compact(["a=1", "b=2", "a=3"]) == ["b=2", "a=3"]
+compact(["a=1", "a"]) == []
+compact(["a=1", "a", "a=5", "b=x=y"]) == ["a=5", "b=x=y"]
+compact(["z"]) == []
+compact([]) == []
+[[sol]]
+def compact(lines):
+    newest = {}
+    for line in lines:
+        key, sign, _ = line.partition("=")
+        newest.pop(key, None)                # so that the key moves to the end
+        if sign:
+            newest[key] = line
+    return list(newest.values())
+---
+A deletion mark may disappear only because the *whole* log is compacted. If a store consists of several files, and only some of them are merged, the mark must stay. Otherwise, an old value in another file would rise from the dead.
+[[C]]
+Write `compact(lines, n, out)`: from the lines of a log (`"key=value"` or just `"key"` for a deletion), make the shortest log with the same meaning. The lines that remain keep their order. `out` receives the pointers, and their number is returned. O(n²) is good enough here.
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+int compact(const char *lines[], int n, const char *out[]) {
+    for (int i = 0; i < n; i++) out[i] = lines[i];
+    return n;
+}
+[[tests]]
+do: const char *o[10]; int n = compact((const char *[]){"a=1", "b=2", "a=3"}, 3, o);
+n == 2
+o[0] == "b=2"
+o[1] == "a=3"
+compact((const char *[]){"a=1", "a"}, 2, o) == 0
+do: n = compact((const char *[]){"a=1", "a", "a=5", "b=x=y", "ab=1"}, 5, o);
+n == 3
+o[0] == "a=5"
+o[1] == "b=x=y"
+compact((const char *[]){"z"}, 1, o) == 0
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+static bool same_key(const char *a, const char *b) {
+    size_t n = strcspn(a, "=");
+    return n == strcspn(b, "=") && strncmp(a, b, n) == 0;
+}
+
+int compact(const char *lines[], int n, const char *out[]) {
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        bool newest = strchr(lines[i], '=') != NULL;            // a deletion never stays
+        for (int j = i + 1; j < n; j++) if (same_key(lines[i], lines[j])) newest = false;
+        if (newest) out[count++] = lines[i];
+    }
+    return count;
+}
+---
+A deletion mark may disappear only because the *whole* log is compacted. If a store consists of several files, and only some of them are merged, the mark must stay. Otherwise, an old value in another file would rise from the dead. With a hash table for the newest line of each key, it would be O(n).
+[[/try]]
+
+[[deep When is something really written?]]
+`flush` only passes the data on to the operating system, which keeps it in memory for some seconds and writes it later. If the *program* crashes, the data is safe, but not if the *power* fails. For that there's {{`fsync(fileno(file))` ^ `os.fsync(file.fileno())`}}: it waits until the disk confirms. It takes between 0.1 and 10 milliseconds, so it allows only some hundred to some thousand writes per second.
+
+Databases therefore collect the changes of many users, and write them with a single `fsync` (*group commit*). And each record gets a checksum, so that it's noticed if a block has been only half written.
+[[/deep]]
+
+[[deep From here to a real database]]
+What's still missing?
+
+- **More keys than memory:** the index itself goes onto the disk, as a B-tree. Or you write sorted files with a sparse index: that's the LSM tree.
+- **Ranges** ("all keys from a to c"): a hash table can't do that. A sorted structure in memory can.
+- **Several changes that belong together** (transactions): take the money from one account *and* put it into the other, or neither. In the log, both stand between the marks "begin" and "done". Without "done", they're ignored when rebuilding.
+- **Several users at once:** old versions are still in the file anyway! So whoever began reading earlier can simply go on with the old state. That's the basic idea of MVCC in PostgreSQL.
+
+You know all the parts now. SQLite, the most widely used database of all, consists of about 150,000 lines of C: B-trees, a cache with a rule similar to LRU, a log against crashes, and a compiler for SQL.
+[[/deep]]
+
+## Exercises
+[[ex Core]]A store has 1 million keys of 20 bytes, with values of 10 KB each. How large is the file after each key has been changed five times? How much memory does the index need? How long does rebuilding take with a disk that reads 500 MB/s, and how could it be made shorter?[[sol]]File: 6 versions (the first one plus five changes) · 10 KB · 1 million = 60 GB. Index: 20 bytes for the key, 8 for the position, plus overhead: about 50 to 100 MB. Rebuilding: 60 GB / 0.5 GB per second = 2 minutes. It gets shorter by compacting first (10 GB, 20 seconds). Or the lines also store the length of the value, so that one can jump over it without reading. Or, when compacting, one writes a second small file that contains only keys and positions (a *hint file*), 30 MB, read in a tenth of a second.[[/ex]]
+
+[[ex Challenge]]Combine it all: put the LRU cache from this chapter in front of `get`, so that popular values don't have to be read from the file. What must happen on `put` and on `delete`? What goes wrong if you forget it?[[sol]]On `put`: append to the log first, and then write the new value into the cache (or remove the old one from it). On `delete`: also remove it from the cache. If you forget it, `get` returns an old value, although the file is right: a *stale* cache. The order matters as well. If the cache were changed first and then the writing failed, others would have seen a value that doesn't exist. There's a well-known joke that there are only two hard things in computer science: cache invalidation and naming things. This is the first one.[[/ex]]
+
+[[read: Justin Sheehy, David Smith: *Bitcask: A Log-Structured Hash Table for Fast Key/Value Data*, 2010 | Martin Kleppmann: *Designing Data-Intensive Applications*, chapter 3]]
+
+[[sum: Only ever append, and never change anything in place | A hash table in memory leads to the newest line | After a crash, the index is rebuilt and a torn line is ignored | Compaction writes a new file and renames it]]
+=== checkpoint-7
+What's an invariant? || A constant | *A statement that's true before and after each operation | An unchangeable list | A test || It explains a structure, and can be checked by the program.
+A loop runs over 101 items, and an LRU cache has room for 100. How many hits are there? || 100 of 101 | About half | *None at all | It depends on chance || It always throws out just the one that's needed next.
+In a gap buffer, where's the free space? || At the end | *At the cursor | At the beginning | Spread evenly || So typing costs O(1).
+What happens to the stack for redo when something new is typed? || Nothing | It's appended to | *It's cleared | It's reversed || The old future doesn't fit the changed text any more.
+Why does a store only ever append to its file? || It saves space | *A crash can then only damage the last line | It's easier to read | The system demands it || What's been written is never touched again.
+What's the cheapest structure for the 100 best of a million scores? || A sorted list with all of them | *A min-heap with 100 entries | A hash table | A balanced tree || Each new score is compared with the smallest of the best.

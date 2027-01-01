@@ -1,0 +1,883 @@
+=== graphs
+[[deep A graph as a matrix]]
+An adjacency matrix has a 1 in row i, column j if there's an edge from i to j. That's wasteful for sparse graphs, but it can do something magical: *multiply*. In the matrix A², the entry (i, j) counts the ways from i to j with exactly two steps, and in Aᵏ those with k steps.
+
+Why? The entry is the sum over all m of A[i][m] · A[m][j]: 1 for each intermediate stop m that connects both.
+
+[[run Count the ways]]
+A = [[0, 1, 1, 0],        # 0 -> 1, 0 -> 2
+     [0, 0, 1, 1],        # 1 -> 2, 1 -> 3
+     [1, 0, 0, 1],        # 2 -> 0, 2 -> 3
+     [1, 0, 0, 0]]        # 3 -> 0
+
+def multiply(X, Y):
+    n = range(len(X))
+    return [[sum(X[i][m] * Y[m][j] for m in n) for j in n] for i in n]
+
+P = A
+for k in range(1, 6):
+    print(f"ways from 0 to 3 with {k} steps:", P[0][3])
+    P = multiply(P, A)
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+enum { N = 4 };
+
+void multiply(int X[N][N], int Y[N][N], int out[N][N]) {
+    int r[N][N] = {0};
+    for (int i = 0; i < N; i++)
+        for (int m = 0; m < N; m++)
+            for (int j = 0; j < N; j++) r[i][j] += X[i][m] * Y[m][j];
+    memcpy(out, r, sizeof r);
+}
+
+int main(void) {
+    int A[N][N] = {{0, 1, 1, 0},        // 0 -> 1, 0 -> 2
+                   {0, 0, 1, 1},        // 1 -> 2, 1 -> 3
+                   {1, 0, 0, 1},        // 2 -> 0, 2 -> 3
+                   {1, 0, 0, 0}};       // 3 -> 0
+    int P[N][N];
+    memcpy(P, A, sizeof A);
+    for (int k = 1; k <= 5; k++) {
+        printf("ways from 0 to 3 with %d steps: %d\n", k, P[0][3]);
+        multiply(P, A, P);
+    }
+    return 0;
+}
+[[/run]]
+
+PageRank, Google's first ranking method, is such a multiplication as well: somebody clicks on random links forever. The matrix contains the probabilities, and its high powers show where he is most often.
+[[/deep]]
+
+[[deep Three small proofs]]
+**The handshake rule.** In every undirected graph, the sum of all degrees is twice the number of edges, because each edge is counted at both ends. So the number of nodes with an *odd* degree is always even. At no party in the world can exactly three people have shaken an odd number of hands.
+
+**A tree with n nodes has n − 1 edges.** Begin with one node. Each edge that's added brings exactly one new node, otherwise there'd be a cycle. In the other direction: connected and n − 1 edges means tree.
+
+**The bridges of Königsberg.** In 1736, Leonhard Euler asked: is there a walk that uses each edge exactly once? Each visit to a node uses two edges: in and out. So all the nodes except the first and the last must have an even degree. In Königsberg, four nodes were odd, so it's impossible. If at most two are odd and the graph is connected, it always works. This was the beginning of graph theory.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The village judge]]
+In a village with n people (0 to n − 1), there may be a judge: everybody trusts him, and he trusts nobody. Given are pairs (a, b), "a trusts b". Write `judge(n, trust)`, his number or −1. In O(n + number of pairs).
+[[start]]
+def judge(n, trust):
+    return -1
+[[tests]]
+judge(3, [(0, 2), (1, 2)]) == 2
+judge(3, [(0, 2), (1, 2), (2, 0)]) == -1
+judge(1, []) == 0
+judge(4, [(0, 1), (1, 2), (2, 3)]) == -1
+judge(4, [(0, 1), (0, 3), (1, 3), (2, 3)]) == 3
+[[sol]]
+def judge(n, trust):
+    score = [0] * n
+    for a, b in trust:
+        score[a] -= 1                # whoever trusts somebody is out
+        score[b] += 1
+    return score.index(n - 1) if n - 1 in score else -1
+---
+Incoming minus outgoing arrows: only the judge can reach n − 1. Often, a question about a graph is only a question about degrees.
+[[C]]
+In a village with n people (0 to n − 1, at most 1,000), there may be a judge: everybody trusts him, and he trusts nobody. Given are m pairs {a, b}, "a trusts b". Write `judge(n, trust, m)`, his number or −1. In O(n + m).
+[[start]]
+int judge(int n, int trust[][2], int m) {
+    return -1;
+}
+[[tests]]
+judge(3, (int[][2]){{0, 2}, {1, 2}}, 2) == 2
+judge(3, (int[][2]){{0, 2}, {1, 2}, {2, 0}}, 3) == -1
+judge(1, NULL, 0) == 0
+judge(4, (int[][2]){{0, 1}, {1, 2}, {2, 3}}, 3) == -1
+judge(4, (int[][2]){{0, 1}, {0, 3}, {1, 3}, {2, 3}}, 4) == 3
+[[sol]]
+int judge(int n, int trust[][2], int m) {
+    int score[1000] = {0};
+    for (int i = 0; i < m; i++) {
+        score[trust[i][0]]--;        // whoever trusts somebody is out
+        score[trust[i][1]]++;
+    }
+    for (int p = 0; p < n; p++) if (score[p] == n - 1) return p;
+    return -1;
+}
+---
+Incoming minus outgoing arrows: only the judge can reach n − 1. Often, a question about a graph is only a question about degrees.
+[[/try]]
+
+[[ex Challenge]]Six people are at a party. Show: there are always three who all know one another, or three of whom no one knows another.[[sol]]Pick one person, Ana. Of the other five, she knows at least three, or she doesn't know at least three (otherwise it would be at most 2 + 2 = 4). Case 1: she knows three. If two of them know each other, those two and Ana are a group of three who all know one another. If none of the three know each other, they are themselves the group of strangers. Case 2 works in the same way, with the roles changed. With five people it can go wrong: a circle of five, in which everybody knows just the two neighbours. Questions of this kind are called Ramsey theory. For groups of five, the necessary size of the party is still unknown today (between 43 and 46).[[/ex]]
+[[/deep]]
+=== storing-graphs | Graphs with a billion edges | Packed tightly | 0 | grid | after:graphs
+A friendship network with 100 million people and 5 billion connections: with a list per person, the overhead alone fills the memory. This lesson shows the form that's used for really large graphs, and what it gains.
+
+[[goals: Build the compact form CSR in two passes | Compare memory use | Store a dense graph in bits]]
+
+## Two arrays are enough
+Write all neighbour lists one after the other into *one* array, `to`. A second array, `start`, tells where each list begins. The neighbours of node a are `to[start[a]]` to `to[start[a + 1] - 1]`. This is called **CSR** (*compressed sparse row*).
+
+[[code plain]]
+edges: 0→1  0→2  1→2  3→0  3→1  3→2
+
+start:  0  2  3  3  6          node 2 has the range 3 to 3: no neighbours
+to:     1  2  2  0  1  2
+        └ 0 ┘ └1┘ └── 3 ──┘
+[[/code]]
+
+Building it takes two passes, and it's counting sort: first count how many edges leave each node. The prefix sums of these numbers are `start`. In the second pass, put each edge into its place.
+
+[[run Build it in two passes]]
+def csr(n, edges):
+    start = [0] * (n + 1)
+    for a, _ in edges:
+        start[a + 1] += 1                    # count
+    for i in range(n):
+        start[i + 1] += start[i]             # prefix sums
+    to, free = [0] * len(edges), start[:]
+    for a, b in edges:
+        to[free[a]] = b                      # into the next free place of a
+        free[a] += 1
+    return start, to
+
+start, to = csr(4, [(3, 0), (0, 1), (1, 2), (3, 1), (0, 2), (3, 2)])
+print("start", start)
+print("to   ", to)
+for a in range(4):
+    print(a, "->", to[start[a]:start[a + 1]])
+[[C]]
+#include <stdio.h>
+#include "show.h"
+
+void csr(int n, int m, int edges[][2], int start[], int to[]) {
+    for (int i = 0; i <= n; i++) start[i] = 0;
+    for (int e = 0; e < m; e++) start[edges[e][0] + 1]++;          // count
+    for (int i = 0; i < n; i++) start[i + 1] += start[i];          // prefix sums
+    for (int e = 0; e < m; e++) to[start[edges[e][0]]++] = edges[e][1];     // start serves as "next free place"
+    for (int i = n; i > 0; i--) start[i] = start[i - 1];           // now each is one list too far: move back
+    start[0] = 0;
+}
+
+int main(void) {
+    int edges[][2] = {{3, 0}, {0, 1}, {1, 2}, {3, 1}, {0, 2}, {3, 2}}, start[5], to[6];
+    csr(4, 6, edges, start, to);
+    printf("start %s\n", show(start, 5));
+    printf("to    %s\n", show(to, 6));
+    for (int a = 0; a < 4; a++) printf("%d -> %s\n", a, show(to + start[a], start[a + 1] - start[a]));
+    return 0;
+}
+[[/run]]
+
+[[check: How do you get the number of neighbours of node a from the CSR form? || By counting | *`start[a + 1] - start[a]` | `to[a]` || The last place, start[n], exists just so that this also works for the last node.]]
+
+## What it saves
+For 100 million nodes and 5 billion arrows, with 4 bytes per number:
+
+| Form | Memory | Insert an edge | Neighbours
+| Matrix, 1 bit per pair | 1.25 million GB | O(1) | O(n)
+| A separate list per node{{ (a vector each) ^ (Python lists)}} | {{about 25 GB ^ over 200 GB}} | O(1) | fast
+| CSR | 20.8 GB | O(n + m) | fastest
+
+The price: it's rigid. For a new edge, everything behind it would have to move. So CSR is for graphs that are built once and then read a lot. For changes, one keeps a small extra list, and rebuilds the whole thing at night.
+
+[[deep Dense graphs: 64 friends at once]]
+If nearly everybody is connected with everybody, a matrix of *bits* is unbeatable: 1,000 nodes need 125 KB. And questions about sets become single instructions. "How many friends do a and b have in common?" means: AND of two rows, and count the ones, 64 nodes at a time.
+
+With this, one can count all the triangles of a graph:
+
+[[run Count triangles with bits]]
+import random
+
+random.seed(4)
+n = 200
+row = [0] * n                                # a whole number as a row of bits
+for a in range(n):
+    for b in range(a + 1, n):
+        if random.random() < 0.3:
+            row[a] |= 1 << b
+            row[b] |= 1 << a
+
+triangles = sum((row[a] & row[b]).bit_count() for a in range(n) for b in range(a) if row[a] >> b & 1) // 3
+print(triangles, "triangles, expected about", round(n * (n - 1) * (n - 2) / 6 * 0.3 ** 3))
+[[C]]
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { N = 200, WORDS = (N + 63) / 64 };
+uint64_t row[N][WORDS];
+
+void connect(int a, int b) { row[a][b / 64] |= 1ull << b % 64; }
+int linked(int a, int b) { return row[a][b / 64] >> b % 64 & 1; }
+
+int main(void) {
+    srand(4);
+    for (int a = 0; a < N; a++) {
+        for (int b = a + 1; b < N; b++) {
+            if (rand() % 10 >= 3) continue;
+            connect(a, b);
+            connect(b, a);
+        }
+    }
+    long triangles = 0;
+    for (int a = 0; a < N; a++) {
+        for (int b = 0; b < a; b++) {
+            if (!linked(a, b)) continue;
+            for (int w = 0; w < WORDS; w++) triangles += __builtin_popcountll(row[a][w] & row[b][w]);
+        }
+    }
+    printf("%ld triangles, expected about %.0f\n", triangles / 3, N * (N - 1.0) * (N - 2) / 6 * 0.027);
+    return 0;
+}
+[[/run]]
+
+Each triangle is found three times, once for each of its edges, hence the division by 3.
+[[/deep]]
+
+[[deep The numbering decides]]
+In CSR, a search through the graph jumps from node to node. If neighbours have similar numbers, they're close together in memory, and the cache helps. With random numbers, each step is a trip to main memory.
+
+So it's worth renumbering a graph before use, for example in the order of a breadth-first search. For road maps, people sort the crossings along a space-filling curve, so that places that are close on the map are also close in memory. This makes route planners two to four times faster, without changing a single line of the algorithm.
+[[/deep]]
+
+## Exercises
+[[try Core | Turn a CSR graph round]]
+Write `reverse(start, to)`, which returns the CSR form of the graph with all arrows turned round. In O(n + m), without a list of edges.
+[[start]]
+def reverse(start, to):
+    return start, to
+[[tests]]
+reverse([0, 2, 3, 3, 6], [1, 2, 2, 0, 1, 2]) == ([0, 1, 3, 6, 6], [3, 0, 3, 0, 1, 3])
+reverse([0, 0, 0], []) == ([0, 0, 0], [])
+reverse([0, 1, 2], [1, 0]) == ([0, 1, 2], [1, 0])
+[[sol]]
+def reverse(start, to):
+    n = len(start) - 1
+    new_start = [0] * (n + 1)
+    for b in to:
+        new_start[b + 1] += 1
+    for i in range(n):
+        new_start[i + 1] += new_start[i]
+    new_to, free = [0] * len(to), new_start[:]
+    for a in range(n):
+        for b in to[start[a]:start[a + 1]]:
+            new_to[free[b]] = a
+            free[b] += 1
+    return new_start, new_to
+---
+The same two passes, only counting the goals instead of the starts. By the way, the new lists come out sorted, because a runs upwards. So turning it round twice sorts all the neighbour lists in O(n + m).
+[[C]]
+Write `reverse(n, start, to, new_start, new_to)`, which builds the CSR form of the graph with all arrows turned round. In O(n + m), without a list of edges. n is at most 1,000.
+[[start]]
+#include "show.h"
+
+void reverse(int n, const int start[], const int to[], int new_start[], int new_to[]) {
+    for (int i = 0; i <= n; i++) new_start[i] = 0;
+}
+[[tests]]
+do: int s[5], t[6]; reverse(4, (int[]){0, 2, 3, 3, 6}, (int[]){1, 2, 2, 0, 1, 2}, s, t);
+show(s, 5) == "[0, 1, 3, 6, 6]"
+show(t, 6) == "[3, 0, 3, 0, 1, 3]"
+do: reverse(2, (int[]){0, 1, 2}, (int[]){1, 0}, s, t);
+show(s, 3) == "[0, 1, 2]"
+show(t, 2) == "[1, 0]"
+[[sol]]
+#include "show.h"
+
+void reverse(int n, const int start[], const int to[], int new_start[], int new_to[]) {
+    int free[1000];
+    for (int i = 0; i <= n; i++) new_start[i] = 0;
+    for (int e = 0; e < start[n]; e++) new_start[to[e] + 1]++;
+    for (int i = 0; i < n; i++) new_start[i + 1] += new_start[i];
+    for (int i = 0; i < n; i++) free[i] = new_start[i];
+    for (int a = 0; a < n; a++) {
+        for (int e = start[a]; e < start[a + 1]; e++) new_to[free[to[e]]++] = a;
+    }
+}
+---
+The same two passes, only counting the goals instead of the starts. By the way, the new lists come out sorted, because a runs upwards. So turning it round twice sorts all the neighbour lists in O(n + m).
+[[/try]]
+
+[[ex Core]]A metro network has 300 stations and 340 connections, a class has 30 pupils with 200 friendships, and the web has 50 billion pages with 2 trillion links. Which form do you choose for each?[[sol]]Metro: a list per station. It's tiny, everything would do, and lists are the simplest. Class: 30 · 29 / 2 = 435 possible pairs, and 200 exist, so nearly half: a matrix, perhaps with one 32-bit number per pupil. The web: CSR, and even that takes 8 terabytes with 4 bytes per link (and for 50 billion pages, 4 bytes aren't enough for a number). So it's split up over many computers, and compressed: most links lead to pages of the same site, and if the pages are numbered alphabetically, one stores only the small *differences*. That brings it down to 2 to 3 bits per link.[[/ex]]
+
+[[sum: CSR stores all neighbours in one array, and a second one says where each list begins | It's built in two passes, by counting and prefix sums | It's the smallest and fastest form, but rigid | Dense graphs belong into bits, 64 at a time]]
+=== bfs-and-dfs
+[[deep Bridges: which connection must not fail?]]
+A *bridge* is an edge without which the network falls apart. Trying each edge with a new search costs O(m · (n + m)). In 1972, Robert Tarjan found them all with a single depth-first search.
+
+Number the nodes in the order in which they're discovered. For each node, calculate `low`: the smallest number that can be reached from its subtree, going *back* once over an edge that doesn't belong to the search tree. If, for a child b of a, `low[b] > number[a]`, there's no other way from b's subtree back up. So the edge a–b is a bridge.
+
+[[run Find all bridges]]
+def bridges(graph):
+    number, low, out = {}, {}, []
+    def visit(a, parent):
+        number[a] = low[a] = len(number)
+        for b in graph[a]:
+            if b not in number:
+                visit(b, a)
+                low[a] = min(low[a], low[b])
+                if low[b] > number[a]:
+                    out.append((a, b))
+            elif b != parent:
+                low[a] = min(low[a], number[b])      # an edge back up
+    for a in graph:
+        if a not in number:
+            visit(a, None)
+    return out
+
+net = {"A": "BC", "B": "AC", "C": "ABD", "D": "CEF", "E": "DF", "F": "DEG", "G": "F"}
+print(bridges(net))
+[[C]]
+#include <stdio.h>
+#include "graph.h"
+
+int number[MAX_NODES], low[MAX_NODES], count;       // number 0: not visited yet
+
+void visit(const Graph *g, int a, int parent) {
+    number[a] = low[a] = ++count;
+    for (int k = 0; k < g->degree[a]; k++) {
+        int b = g->to[a][k];
+        if (number[b] == 0) {
+            visit(g, b, a);
+            if (low[b] < low[a]) low[a] = low[b];
+            if (low[b] > number[a]) printf("%c-%c ", 'A' + a, 'A' + b);
+        } else if (b != parent && number[b] < low[a]) {
+            low[a] = number[b];                     // an edge back up
+        }
+    }
+}
+
+int main(void) {
+    static Graph g = {7};
+    const char *edges[] = {"AB", "AC", "BC", "CD", "DE", "DF", "EF", "FG"};
+    for (int i = 0; i < 8; i++) edge(&g, edges[i][0] - 'A', edges[i][1] - 'A', 1);
+    for (int a = 0; a < g.n; a++) if (number[a] == 0) visit(&g, a, -1);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+Power companies and network providers run exactly this analysis. The same method, with a slightly different condition, finds the nodes that must not fail (*articulation points*).
+[[/deep]]
+
+[[deep Search from both sides]]
+In a social network with 200 friends each, a breadth-first search of depth 6 visits 200⁶ = 64 trillion people, so in fact everybody. If you search *from both ends* at the same time, each side only has to go to depth 3: 2 · 8 million. Whenever one side meets a node that the other has already seen, there's a connection.
+
+Always expand the side with the smaller border. And be careful at the end: the first meeting need not be the shortest way if you go on node by node. So finish the whole level, and take the best meeting.
+[[/deep]]
+
+[[deep The depth of a depth-first search]]
+The recursive version can become as deep as the graph has nodes. A maze with 1,000 × 1,000 cells can have a single way with half a million steps, and the call stack overflows. {{In C the program simply crashes ^ In Python the limit is 1,000}}.
+
+Replacing recursion with a stack of *nodes* isn't quite the same, by the way: the nodes are then visited in a different order, and there's no moment "all children are finished", which one needs for bridges and for topological sorting. An exact replacement stores a pair: the node *and* how far we've got with its neighbours. So you come back to it until all of them are done.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The shortest word ladder]]
+From "cold" to "warm", changing one letter at a time, and each step must be in the dictionary: cold, cord, card, ward, warm. Write `ladder(start, goal, words)`: the number of steps, or −1. The graph is never written down: neighbours are calculated.
+[[start]]
+from collections import deque
+
+def ladder(start, goal, words):
+    return -1
+
+W = {"cord", "card", "ward", "warm", "word", "worm", "corm", "gold", "bold"}
+[[tests]]
+ladder("cold", "warm", W) == 4
+ladder("cold", "cold", W) == 0
+ladder("cold", "bold", W) == 1
+ladder("cold", "fish", W) == -1
+ladder("gold", "ward", W | {"cold"}) == 4
+[[sol]]
+from collections import deque
+
+def ladder(start, goal, words):
+    queue, seen = deque([(start, 0)]), {start}
+    while queue:
+        word, steps = queue.popleft()
+        if word == goal:
+            return steps
+        for i in range(len(word)):
+            for c in "abcdefghijklmnopqrstuvwxyz":
+                new = word[:i] + c + word[i + 1:]
+                if new in words and new not in seen:
+                    seen.add(new)
+                    queue.append((new, steps + 1))
+    return -1
+
+W = {"cord", "card", "ward", "warm", "word", "worm", "corm", "gold", "bold"}
+---
+With 4 letters there are 4 · 26 = 104 attempts per word, however large the dictionary is. Comparing with every word in the dictionary would be much slower for large ones.
+[[C]]
+From "cold" to "warm", changing one letter at a time, and each step must be in the dictionary: cold, cord, card, ward, warm. Write `ladder(start, goal, words, n)`: the number of steps, or −1. The dictionary is small (at most 100 words), so compare the present word with all of them. `start` need not be in it.
+[[start]]
+#include <string.h>
+
+int differences(const char *a, const char *b) {       // in how many letters do they differ?
+    int d = 0;
+    for (; *a && *b; a++, b++) d += *a != *b;
+    return d;
+}
+
+int ladder(const char *start, const char *goal, const char *words[], int n) {
+    return -1;
+}
+[[tests]]
+do: const char *w[] = {"cord", "card", "ward", "warm", "word", "worm", "corm", "gold", "bold"};
+ladder("cold", "warm", w, 9) == 4
+ladder("cold", "cold", w, 9) == 0
+ladder("cold", "bold", w, 9) == 1
+ladder("cold", "fish", w, 9) == -1
+[[sol]]
+#include <string.h>
+
+int differences(const char *a, const char *b) {       // in how many letters do they differ?
+    int d = 0;
+    for (; *a && *b; a++, b++) d += *a != *b;
+    return d;
+}
+
+int ladder(const char *start, const char *goal, const char *words[], int n) {
+    const char *queue[101];
+    int steps[101], from = 0, to = 0, seen[100] = {0};
+    queue[to] = start;
+    steps[to++] = 0;
+    while (from < to) {
+        const char *word = queue[from];
+        int s = steps[from++];
+        if (strcmp(word, goal) == 0) return s;
+        for (int i = 0; i < n; i++) {
+            if (seen[i] || differences(word, words[i]) != 1) continue;
+            seen[i] = 1;
+            queue[to] = words[i];
+            steps[to++] = s + 1;
+        }
+    }
+    return -1;
+}
+---
+With a large dictionary, one would try out all 4 · 26 changes of a word, and look each one up in a hash table, instead of comparing with every word.
+[[/try]]
+
+[[try Challenge | Fire in the labyrinth]]
+A grid contains walls `#`, free cells `.`, fires `F` and you, `Y`. Every minute, the fire spreads to all free neighbours (4 directions). You take one step per minute, and may not enter a cell that's burning or catches fire in the same minute. You're saved if you step off the edge of the grid. Write `escape(grid)`: the smallest number of minutes, or −1. Hint: first a breadth-first search for the fire, from *all* fires at once. Then one for you.
+[[start]]
+from collections import deque
+
+def escape(grid):
+    return -1
+[[tests]]
+escape(["####", "#YF#", "#..#", "#..#"]) == 3
+escape(["###", "#Y#", "###"]) == -1
+escape(["Y"]) == 1
+escape([".F.", "#Y#", "#.#"]) == 2
+escape(["#####", "#F.Y#", "#.#.#", "#...#", "##.##"]) == -1
+[[sol]]
+from collections import deque
+
+def escape(grid):
+    h, w = len(grid), len(grid[0])
+    def spread(sources, allowed):
+        time, queue = {s: 0 for s in sources}, deque(sources)
+        while queue:
+            r, c = queue.popleft()
+            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= nr < h and 0 <= nc < w and grid[nr][nc] != "#" and (nr, nc) not in time:
+                    if allowed(nr, nc, time[r, c] + 1):
+                        time[nr, nc] = time[r, c] + 1
+                        queue.append((nr, nc))
+        return time
+    cells = [(r, c) for r in range(h) for c in range(w)]
+    fire = spread([p for p in cells if grid[p[0]][p[1]] == "F"], lambda r, c, t: True)
+    you = spread([p for p in cells if grid[p[0]][p[1]] == "Y"], lambda r, c, t: t < fire.get((r, c), 10**9))
+    ways = [t + 1 for (r, c), t in you.items() if r in (0, h - 1) or c in (0, w - 1)]
+    return min(ways, default=-1)
+---
+A search with several sources: simply put all of them into the queue at the start. Then you have the distance to the *nearest* fire for each cell, in a single pass.
+[[C]]
+A grid (at most 50 × 50) contains walls `#`, free cells `.`, fires `F` and you, `Y`. Every minute, the fire spreads to all free neighbours (4 directions). You take one step per minute, and may not enter a cell that's burning or catches fire in the same minute. You're saved if you step off the edge of the grid. Write `escape(grid, h)`: the smallest number of minutes, or −1. Hint: first a breadth-first search for the fire, from *all* fires at once. Then one for you.
+[[start]]
+#include <string.h>
+
+int escape(const char *grid[], int h) {
+    return -1;
+}
+[[tests]]
+escape((const char *[]){"####", "#YF#", "#..#", "#..#"}, 4) == 3
+escape((const char *[]){"###", "#Y#", "###"}, 3) == -1
+escape((const char *[]){"Y"}, 1) == 1
+escape((const char *[]){".F.", "#Y#", "#.#"}, 3) == 2
+escape((const char *[]){"#####", "#F.Y#", "#.#.#", "#...#", "##.##"}, 5) == -1
+[[sol]]
+#include <string.h>
+
+enum { MOST = 50, NEVER = 1000000 };
+
+static void spread(const char *grid[], int h, int w, char source, int time[MOST][MOST], int limit[MOST][MOST]) {
+    int queue[MOST * MOST], from = 0, to = 0;
+    for (int r = 0; r < h; r++) {
+        for (int c = 0; c < w; c++) {
+            time[r][c] = grid[r][c] == source ? 0 : NEVER;
+            if (grid[r][c] == source) queue[to++] = r * w + c;
+        }
+    }
+    while (from < to) {
+        int r = queue[from] / w, c = queue[from] % w, t = time[r][c] + 1;
+        from++;
+        for (int d = 0; d < 4; d++) {
+            int nr = r + (d == 0) - (d == 1), nc = c + (d == 2) - (d == 3);
+            if (nr < 0 || nr >= h || nc < 0 || nc >= w || grid[nr][nc] == '#' || time[nr][nc] != NEVER) continue;
+            if (limit != NULL && t >= limit[nr][nc]) continue;
+            time[nr][nc] = t;
+            queue[to++] = nr * w + nc;
+        }
+    }
+}
+
+int escape(const char *grid[], int h) {
+    int fire[MOST][MOST], you[MOST][MOST], w = strlen(grid[0]), best = NEVER;
+    spread(grid, h, w, 'F', fire, NULL);
+    spread(grid, h, w, 'Y', you, fire);
+    for (int r = 0; r < h; r++) {
+        for (int c = 0; c < w; c++) {
+            if ((r == 0 || r == h - 1 || c == 0 || c == w - 1) && you[r][c] < best) best = you[r][c];
+        }
+    }
+    return best == NEVER ? -1 : best + 1;
+}
+---
+A search with several sources: simply put all of them into the queue at the start. Then you have the distance to the *nearest* fire for each cell, in a single pass.
+[[/try]]
+[[/deep]]
+=== strong-parts | One-way streets | Strongly connected parts | 0 | loop | after:bfs-and-dfs
+In a city full of one-way streets, you can get from the station to the market, but perhaps not back. Which places can *all* reach one another? Such groups are called strongly connected parts. Once you have them, every directed graph becomes a simple one without cycles.
+
+[[goals: Explain strongly connected parts and the shrunken graph | Find them with two depth-first searches | Use them for "can everybody reach everybody?"]]
+
+## Parts and the shrunken graph
+Two nodes belong to the same part if there's a way from a to b *and* back. Every node belongs to exactly one part (perhaps alone). If you shrink each part to a single point, there are no cycles left. For if there were one between two parts, they'd be a single part.
+
+[[code plain]]
+  A → B → C       D ⇄ E → F
+  ↑_______|   C → D
+
+  parts: {A, B, C}  →  {D, E}  →  {F}
+[[/code]]
+
+## Kosaraju's method
+Two searches, and a clever order:
+
+1. Walk through the graph in depth, and write down each node when it's *finished*.
+2. Turn round all the arrows.
+3. Go through the list from the back. From each node that hasn't been assigned yet, search in the reversed graph. Everything that's reached is one part.
+
+[[run Two searches]]
+def parts(graph):
+    order, seen = [], set()
+    def first(a):
+        seen.add(a)
+        for b in graph[a]:
+            if b not in seen:
+                first(b)
+        order.append(a)                       # finished
+    for a in graph:
+        if a not in seen:
+            first(a)
+
+    back = {a: [] for a in graph}
+    for a in graph:
+        for b in graph[a]:
+            back[b].append(a)
+
+    part = {}
+    def second(a, name):
+        part[a] = name
+        for b in back[a]:
+            if b not in part:
+                second(b, name)
+    for a in reversed(order):
+        if a not in part:
+            second(a, a)
+    return part
+
+city = {"A": "B", "B": "C", "C": "AD", "D": "E", "E": "DF", "F": ""}
+print(parts(city))
+[[C]]
+#include <stdio.h>
+#include "graph.h"
+
+int seen[MAX_NODES], order[MAX_NODES], count, part[MAX_NODES];
+
+void first(const Graph *g, int a) {
+    seen[a] = 1;
+    for (int k = 0; k < g->degree[a]; k++) if (!seen[g->to[a][k]]) first(g, g->to[a][k]);
+    order[count++] = a;                                       // finished
+}
+
+void second(const Graph *back, int a, int name) {
+    part[a] = name;
+    for (int k = 0; k < back->degree[a]; k++) if (part[back->to[a][k]] == 0) second(back, back->to[a][k], name);
+}
+
+int main(void) {
+    static Graph g = {6}, back = {6};
+    const char *arrows[] = {"AB", "BC", "CA", "CD", "DE", "ED", "EF"};
+    for (int i = 0; i < 7; i++) {
+        arrow(&g, arrows[i][0] - 'A', arrows[i][1] - 'A', 1);
+        arrow(&back, arrows[i][1] - 'A', arrows[i][0] - 'A', 1);
+    }
+    for (int a = 0; a < g.n; a++) if (!seen[a]) first(&g, a);
+    int parts = 0;
+    for (int i = g.n - 1; i >= 0; i--) if (part[order[i]] == 0) second(&back, order[i], ++parts);
+    for (int a = 0; a < g.n; a++) printf("%c: part %d\n", 'A' + a, part[a]);
+    return 0;
+}
+[[/run]]
+
+Why does it work? Look at the shrunken graph. If an arrow leads from part X to part Y, then the last node to be finished lies in X: either the search began in X, and then Y was finished on the way. Or it began in Y, and could never get to X. So the list, read from the back, begins with a part into which no arrow leads. In the *reversed* graph, no arrow leads out of it. The search is trapped inside, and finds exactly this one part. Then the next one, and so on.
+
+[[check: A directed graph has 8 nodes and no cycle at all. How many strongly connected parts does it have? || 1 | *8 | It depends || Without a cycle, nobody can come back. So each node is alone.]]
+
+[[deep What it's good for]]
+- **Compilers** look for groups of functions that call one another. They're translated together.
+- **Spreadsheets** find circular references this way: each part with more than one cell is one.
+- **The web**, as measured in 2000, has one giant part in the middle, with about a quarter of all pages. Another quarter leads into it, and another one can be reached from it but doesn't lead back. The shape was called a bow tie.
+- **Logic puzzles of the kind "A or B"** (2-SAT): each statement "a or b" means "not a → b" and "not b → a". The whole thing can be solved exactly if no variable is in the same part as its opposite. So a whole class of problems that looks hard is solved in linear time.
+[[/deep]]
+
+[[deep Tarjan: only one search]]
+With the numbers `low` from the bridges, a single search is enough. A stack contains the nodes whose part isn't complete yet. If `low[a] == number[a]` at the end of the visit, a is the first node of its part, and everything above it on the stack belongs to it.
+
+It's twice as fast, and also yields the parts in the reverse of the topological order, as a free gift. But most people find Kosaraju's version easier to remember. Both are O(n + m).
+[[/deep]]
+
+## Exercises
+[[try Core | How many new one-way streets?]]
+Some parts have no arrow coming in (*sources*), and some have none going out (*sinks*). To be able to drive from everywhere to everywhere, one needs at least max(sources, sinks) additional streets (and it's always enough), or 0 if there's only one part. Given is `part`, the number of the part for each node, and the arrows. Write `missing_streets(part, arrows)`.
+[[start]]
+def missing_streets(part, arrows):
+    return 0
+[[tests]]
+missing_streets([0, 0, 0, 1, 1, 2], [(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 3), (4, 5)]) == 1
+missing_streets([0, 0], [(0, 1), (1, 0)]) == 0
+missing_streets([0, 1, 2], [(0, 1), (0, 2)]) == 2
+missing_streets([0, 1, 2], []) == 3
+[[sol]]
+def missing_streets(part, arrows):
+    parts = set(part)
+    if len(parts) == 1:
+        return 0
+    entered = {part[b] for a, b in arrows if part[a] != part[b]}
+    left = {part[a] for a, b in arrows if part[a] != part[b]}
+    return max(len(parts - entered), len(parts - left))
+---
+Only arrows between *different* parts count. A part without any arrows is a source and a sink at the same time.
+[[C]]
+Some parts have no arrow coming in (*sources*), and some have none going out (*sinks*). To be able to drive from everywhere to everywhere, one needs at least max(sources, sinks) additional streets (and it's always enough), or 0 if there's only one part. Given is `part[]`, the number of the part (from 0 to parts − 1, at most 100) for each node, and the m arrows. Write `missing_streets(part, parts, arrows, m)`.
+[[start]]
+int missing_streets(const int part[], int parts, int arrows[][2], int m) {
+    return 0;
+}
+[[tests]]
+missing_streets((int[]){0, 0, 0, 1, 1, 2}, 3, (int[][2]){{0, 1}, {1, 2}, {2, 0}, {2, 3}, {3, 4}, {4, 3}, {4, 5}}, 7) == 1
+missing_streets((int[]){0, 0}, 1, (int[][2]){{0, 1}, {1, 0}}, 2) == 0
+missing_streets((int[]){0, 1, 2}, 3, (int[][2]){{0, 1}, {0, 2}}, 2) == 2
+missing_streets((int[]){0, 1, 2}, 3, NULL, 0) == 3
+[[sol]]
+int missing_streets(const int part[], int parts, int arrows[][2], int m) {
+    int entered[100] = {0}, left[100] = {0}, sources = 0, sinks = 0;
+    if (parts == 1) return 0;
+    for (int i = 0; i < m; i++) {
+        int a = part[arrows[i][0]], b = part[arrows[i][1]];
+        if (a != b) left[a] = entered[b] = 1;
+    }
+    for (int p = 0; p < parts; p++) {
+        sources += !entered[p];
+        sinks += !left[p];
+    }
+    return sources > sinks ? sources : sinks;
+}
+---
+Only arrows between *different* parts count. A part without any arrows is a source and a sink at the same time.
+[[/try]]
+
+[[ex Challenge]]You want to start a rumour that reaches everybody in a network where a → b means "a tells b". To how many people do you have to tell it at least?[[sol]]To one person in each source of the shrunken graph, so in each part into which no arrow leads. Nobody else can reach these, so at least one in each of them is necessary. And it's enough: if you go backwards along the arrows from any part, you end at a source, since there are no cycles. So everybody can be reached from some source.[[/ex]]
+
+[[sum: In a strongly connected part, everybody can reach everybody | Shrunk to points, the parts form a graph without cycles | Kosaraju: search in depth, turn round the arrows, and search again in reverse order of finishing | All in O(n + m)]]
+=== union-find
+[[deep How fast is it really?]]
+With both improvements (small below large, and shortening the paths), m operations cost O(m · α(n)). Here α is the **inverse Ackermann function**. It grows so slowly that it's at most 4 for every n that could ever occur in the universe. So for practical purposes it's constant, but *in theory* not quite. Robert Tarjan proved in 1975 that this is the exact truth, and that no method of this kind can do better.
+
+Why isn't either improvement enough on its own? "Small below large" guarantees a height of at most log₂ n: whenever a node gets one level deeper, its group has at least doubled. And that can happen only log₂ n times. Shortening alone also gives O(log n) amortised. Only together do they become almost constant.
+
+[[run Measure the steps]]
+import random
+
+def average(by_size, shorten, n=20_000):
+    random.seed(1)
+    boss, size, steps = list(range(n)), [1] * n, 0
+    def find(a):
+        nonlocal steps
+        root = a
+        while boss[root] != root:
+            root = boss[root]
+            steps += 1
+        while shorten and boss[a] != root:
+            boss[a], a = root, boss[a]
+        return root
+    for i in range(n - 1):
+        a, b = find(0), find(i + 1)                 # a nasty order
+        if by_size and size[a] < size[b]:
+            a, b = b, a
+        if by_size:
+            boss[b] = a
+        else:
+            boss[a] = b                             # always the old group below the new one
+        size[a] += size[b]
+    for _ in range(n):
+        find(random.randrange(n))
+    return steps / (2 * n)
+
+print("small below large:", average(True, False))
+print("only shorten:     ", average(False, True))
+print("both:             ", average(True, True))
+print("nothing (n = 2000):", average(False, False, 2000))
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { N = 20000 };
+int boss[N], size[N], shorten;
+long steps;
+
+int find(int a) {
+    int root = a;
+    for (; boss[root] != root; root = boss[root]) steps++;
+    while (shorten && boss[a] != root) {
+        int next = boss[a];
+        boss[a] = root;
+        a = next;
+    }
+    return root;
+}
+
+double average(int by_size, int shorten_now, int n) {
+    srand(1);
+    shorten = shorten_now;
+    steps = 0;
+    for (int i = 0; i < n; i++) {
+        boss[i] = i;
+        size[i] = 1;
+    }
+    for (int i = 0; i + 1 < n; i++) {
+        int a = find(0), b = find(i + 1);           // a nasty order
+        if (by_size) {
+            if (size[a] < size[b]) {
+                int t = a;
+                a = b;
+                b = t;
+            }
+            boss[b] = a;
+            size[a] += size[b];
+        } else {
+            boss[a] = b;                            // always the old group below the new one
+        }
+    }
+    for (int i = 0; i < n; i++) find(rand() % n);
+    return steps / (2.0 * n);
+}
+
+int main(void) {
+    printf("small below large:  %.3f\n", average(1, 0, N));
+    printf("only shorten:       %.3f\n", average(0, 1, N));
+    printf("both:               %.3f\n", average(1, 1, N));
+    printf("nothing (n = 2000): %.1f\n", average(0, 0, 2000));
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Not only "together", but "how far apart"]]
+Each arrow to the boss can carry a number. "Ana is 3 years older than Ben", "Ben is 2 years younger than Cleo": with such statements, one can merge groups and remember the *difference* to the boss. Then "How much older is Ana than Cleo?" can be answered, and contradictions are noticed at once. When shortening a path, the differences are added up.
+
+It's the same with currencies (factors instead of differences) and with "friend or enemy" (0 or 1, added modulo 2). That's called a *weighted* union-find.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | Contradictions about ages]]
+Given are statements (a, b, d): "a is d years older than b". Write `contradictions(n, statements)`: how many of them contradict the ones before? A contradicting statement is counted and then ignored. `find(a)` must return the boss *and* the difference age(a) − age(boss).
+[[start]]
+def contradictions(n, statements):
+    return 0
+[[tests]]
+contradictions(3, [(0, 1, 3), (1, 2, -2), (0, 2, 1)]) == 0
+contradictions(3, [(0, 1, 3), (1, 2, -2), (0, 2, 2)]) == 1
+contradictions(4, [(0, 1, 5), (2, 3, 1), (0, 2, 2), (1, 3, -2), (1, 3, 0)]) == 1
+contradictions(2, [(0, 0, 1)]) == 1
+[[sol]]
+def contradictions(n, statements):
+    boss, more = list(range(n)), [0] * n           # more[a]: age(a) - age(boss[a])
+    def find(a):
+        if boss[a] == a:
+            return a, 0
+        root, d = find(boss[a])
+        boss[a], more[a] = root, more[a] + d
+        return root, more[a]
+    wrong = 0
+    for a, b, d in statements:
+        (ra, da), (rb, db) = find(a), find(b)
+        if ra == rb:
+            wrong += da - db != d
+        else:                                      # age(ra) - age(rb) = d + db - da
+            boss[ra], more[ra] = rb, d + db - da
+    return wrong
+---
+The formula comes from writing everything down: age(a) = age(ra) + da and age(b) = age(rb) + db. With age(a) − age(b) = d, the difference between the bosses follows.
+[[C]]
+Given are statements {a, b, d}: "a is d years older than b". Write `contradictions(n, s, m)`: how many of them contradict the ones before? A contradicting statement is counted and then ignored. Keep for each a the difference `more[a]` = age(a) − age(boss[a]). n is at most 1,000.
+[[start]]
+int contradictions(int n, int s[][3], int m) {
+    return 0;
+}
+[[tests]]
+contradictions(3, (int[][3]){{0, 1, 3}, {1, 2, -2}, {0, 2, 1}}, 3) == 0
+contradictions(3, (int[][3]){{0, 1, 3}, {1, 2, -2}, {0, 2, 2}}, 3) == 1
+contradictions(4, (int[][3]){{0, 1, 5}, {2, 3, 1}, {0, 2, 2}, {1, 3, -2}, {1, 3, 0}}, 5) == 1
+contradictions(2, (int[][3]){{0, 0, 1}}, 1) == 1
+[[sol]]
+static int boss[1000], more[1000];                 // more[a]: age(a) - age(boss[a])
+
+static int find(int a) {                           // afterwards, more[a] refers to the root
+    if (boss[a] == a) return a;
+    int old = boss[a], root = find(old);
+    if (old != root) more[a] += more[old];
+    boss[a] = root;
+    return root;
+}
+
+int contradictions(int n, int s[][3], int m) {
+    int wrong = 0;
+    for (int i = 0; i < n; i++) {
+        boss[i] = i;
+        more[i] = 0;
+    }
+    for (int i = 0; i < m; i++) {
+        int a = s[i][0], b = s[i][1], d = s[i][2], ra = find(a), rb = find(b);
+        if (ra == rb) {
+            wrong += more[a] - more[b] != d;
+        } else {                                   // age(ra) - age(rb) = d + more[b] - more[a]
+            more[ra] = d + more[b] - more[a];
+            boss[ra] = rb;
+        }
+    }
+    return wrong;
+}
+---
+The formula comes from writing everything down: age(a) = age(ra) + more[a] and age(b) = age(rb) + more[b]. With age(a) − age(b) = d, the difference between the bosses follows.
+[[/try]]
+[[/deep]]
+=== checkpoint-6
+In the third power of an adjacency matrix, the entry (i, j) says || the distance | *how many ways of exactly three steps lead from i to j | whether there's an edge | the degree || Each multiplication adds one step.
+In the CSR form, the neighbours of a are || to[a] | *to[start[a]] to to[start[a + 1] − 1] | start[to[a]] | scattered || And their number is start[a + 1] − start[a].
+What's a bridge in a graph? || The shortest edge | *An edge without which the graph falls into more parts | An edge between two cycles | A node with two neighbours || One depth-first search finds them all.
+A directed graph with a single cycle through all nodes has how many strongly connected parts? || None | *1 | n | 2 || Everybody can reach everybody along the cycle.
+Six degrees, 200 friends each. Why is searching from both sides so much faster? || Half the work | *Two searches of depth 3 see 2 · 200³ people instead of 200⁶ | Because of the cache | It isn't || Millions instead of trillions.
+Union-find with both improvements costs per operation || O(log n) | O(√n) | *practically constant: O(α(n)) | O(n) || α(n) is at most 4 for every realistic n.

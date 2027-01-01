@@ -1,0 +1,784 @@
+=== stacks
+[[deep Recursion is a stack, and you can take it over]]
+Each call puts its parameters and its place to return to on the call stack. So every recursive function can be rewritten with a stack of your own. Why would one do that? The call stack is small ({{often 8 MB ^ 1,000 calls in Python}}), your own can be as large as the memory. And you can pause, look at it, or store it.
+
+Hanoi, once with calls and once by hand. A task that isn't finished is put back in parts, in *reverse* order, because the last one in is the first out:
+
+[[run Hanoi without recursion]]
+def hanoi(n):
+    todo, moves = [(n, "A", "B", "C")], []
+    while todo:
+        k, a, b, c = todo.pop()
+        if k == 1:
+            moves.append(a + c)
+        elif k > 1:
+            todo.append((k - 1, b, a, c))      # third
+            todo.append((1, a, b, c))          # second
+            todo.append((k - 1, a, c, b))      # first
+    return moves
+
+print(hanoi(3))
+print(len(hanoi(12)))
+[[C]]
+#include <stdio.h>
+
+typedef struct { int n; char a, b, c; } Task;
+
+int hanoi(int n, int show) {
+    Task todo[100];
+    int top = 0, moves = 0;
+    todo[top++] = (Task){n, 'A', 'B', 'C'};
+    while (top > 0) {
+        Task t = todo[--top];
+        if (t.n == 1) {
+            moves++;
+            if (show) printf("%c%c ", t.a, t.c);
+        } else if (t.n > 1) {
+            todo[top++] = (Task){t.n - 1, t.b, t.a, t.c};      // third
+            todo[top++] = (Task){1, t.a, t.b, t.c};            // second
+            todo[top++] = (Task){t.n - 1, t.a, t.c, t.b};      // first
+        }
+    }
+    return moves;
+}
+
+int main(void) {
+    hanoi(3, 1);
+    printf("\n%d moves for 12 discs\n", hanoi(12, 0));
+    return 0;
+}
+[[/run]]
+
+It's only worth it if the depth can become large (a tree that has degenerated into a list, a search through a huge graph). Otherwise the recursive version is easier to read, and hardly slower.
+[[/deep]]
+
+[[deep The monotonic stack, and a proof that it's O(n)]]
+A stack whose values only rise from bottom to top (or only fall) solves the question "where's the next smaller one?" for all items in one pass. A famous use: the largest rectangle in a histogram.
+
+Each bar would like to be the height of a rectangle. It can extend to the left and right as long as the bars are at least as high. So for each bar, you need the next *smaller* one on both sides. When a bar is thrown off the stack, both are known: the new bar on the right, and the one below it in the stack on the left.
+
+[[run The largest rectangle]]
+def largest(heights):
+    stack, best = [], 0                      # positions with rising heights
+    for i, h in enumerate(heights + [0]):    # the 0 clears the stack at the end
+        while stack and heights[stack[-1]] >= h:
+            height = heights[stack.pop()]
+            left = stack[-1] if stack else -1
+            best = max(best, height * (i - left - 1))
+        stack.append(i)
+    return best
+
+print(largest([2, 1, 5, 6, 2, 3]))
+print(largest([4, 4, 4]))
+[[C]]
+#include <stdio.h>
+
+int largest(const int h[], int n) {
+    int stack[100], top = 0, best = 0;               // positions with rising heights
+    for (int i = 0; i <= n; i++) {
+        int now = i < n ? h[i] : 0;                  // the 0 clears the stack at the end
+        while (top > 0 && h[stack[top - 1]] >= now) {
+            int height = h[stack[--top]];
+            int left = top > 0 ? stack[top - 1] : -1;
+            if (height * (i - left - 1) > best) best = height * (i - left - 1);
+        }
+        stack[top++] = i;
+    }
+    return best;
+}
+
+int main(void) {
+    printf("%d\n", largest((int[]){2, 1, 5, 6, 2, 3}, 6));
+    printf("%d\n", largest((int[]){4, 4, 4}, 3));
+    return 0;
+}
+[[/run]]
+
+Why O(n), although there's a while inside a for? Count pushes and pops, not loops. Each position is pushed exactly once, and popped at most once. So together there are at most 2n steps. That's the amortised view again: a round that throws out many has been paid for by the rounds that put them in.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Decode a compressed text]]
+`3[ab2[c]]` means three times "ab" with two c: `abccabccabcc`. Write `expand(text)`. Brackets can be nested, and numbers can have several digits. Use a stack for what was there before the bracket.
+[[start]]
+def expand(text):
+    return text
+[[tests]]
+expand("3[ab2[c]]") == "abccabccabcc"
+expand("x2[y]z") == "xyyz"
+expand("10[a]") == "a" * 10
+expand("abc") == "abc"
+expand("2[a2[b]]3[c]") == "abbabbccc"
+[[sol]]
+def expand(text):
+    stack, now, number = [], "", 0
+    for c in text:
+        if c.isdigit():
+            number = number * 10 + int(c)
+        elif c == "[":
+            stack.append((now, number))
+            now, number = "", 0
+        elif c == "]":
+            before, times = stack.pop()
+            now = before + now * times
+        else:
+            now += c
+    return now
+---
+At "[", everything that's interrupted goes on the stack: the text so far and the number. At "]" it comes back. That's exactly what a function call does.
+[[C]]
+`3[ab2[c]]` means three times "ab" with two c: `abccabccabcc`. Write `expand(text, out)`. Brackets can be nested up to 20 deep, and numbers can have several digits. `out` has enough room. Idea: write straight into `out`, and note on a stack where each bracket began and how often it's to be repeated. At `]`, copy the section.
+[[start]]
+#include <ctype.h>
+#include <string.h>
+
+void expand(const char *text, char *out) {
+    strcpy(out, text);
+}
+[[tests]]
+do: char o[200]; expand("3[ab2[c]]", o);
+o == "abccabccabcc"
+do: expand("x2[y]z", o);
+o == "xyyz"
+do: expand("10[a]", o);
+o == "aaaaaaaaaa"
+do: expand("abc", o);
+o == "abc"
+do: expand("2[a2[b]]3[c]", o);
+o == "abbabbccc"
+[[sol]]
+#include <ctype.h>
+#include <string.h>
+
+void expand(const char *text, char *out) {
+    struct { int begin, times; } stack[20];
+    int top = 0, n = 0, number = 0;
+    for (; *text != '\0'; text++) {
+        if (isdigit((unsigned char)*text)) {
+            number = number * 10 + (*text - '0');
+        } else if (*text == '[') {
+            stack[top].begin = n;
+            stack[top++].times = number;
+            number = 0;
+        } else if (*text == ']') {
+            top--;
+            int length = n - stack[top].begin;
+            for (int i = 1; i < stack[top].times; i++) {
+                memcpy(out + n, out + stack[top].begin, length);
+                n += length;
+            }
+        } else {
+            out[n++] = *text;
+        }
+    }
+    out[n] = '\0';
+}
+---
+The inner bracket is finished, and lies complete in `out`, before the outer one is closed. So the outer one simply copies it along.
+[[/try]]
+
+[[try Challenge | Which buildings see the sea?]]
+Buildings stand in a row, and the sea is on the *right*. A building sees it if all buildings to its right are lower. They arrive one after the other from left to right, and you may not look back at all of them later. Write `sea_view(heights)`, the positions of those with a view. In O(n), with a stack.
+[[start]]
+def sea_view(heights):
+    return [i for i in range(len(heights)) if all(h < heights[i] for h in heights[i + 1:])]
+
+from time import perf_counter
+t = perf_counter()
+many = sea_view(list(range(20000, 0, -1)))
+seconds = perf_counter() - t
+[[tests]]
+sea_view([4, 2, 3, 1]) == [0, 2, 3]
+sea_view([1, 2, 3]) == [2]
+sea_view([2, 2]) == [1]
+sea_view([]) == []
+len(many) == 20000
+seconds < 0.5
+[[sol]]
+def sea_view(heights):
+    stack = []
+    for i, h in enumerate(heights):
+        while stack and heights[stack[-1]] <= h:
+            stack.pop()                 # the new one blocks their view, for good
+        stack.append(i)
+    return stack
+
+from time import perf_counter
+t = perf_counter()
+many = sea_view(list(range(20000, 0, -1)))
+seconds = perf_counter() - t
+---
+The stack always holds just those who can see the sea *so far*. At the end, it's the answer itself.
+[[C]]
+Buildings stand in a row, and the sea is on the *right*. A building sees it if all buildings to its right are lower. They arrive one after the other from left to right. Write `sea_view(h, n, out)`, which writes the positions of those with a view into `out` and returns their number. In O(n): use `out` itself as the stack.
+[[start]]
+#include "show.h"
+
+int sea_view(const int h[], int n, int out[]) {
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        int free = 1;
+        for (int j = i + 1; j < n; j++) free = free && h[j] < h[i];
+        if (free) out[count++] = i;
+    }
+    return count;
+}
+[[tests]]
+do: int o[10], n = sea_view((int[]){4, 2, 3, 1}, 4, o);
+show(o, n) == "[0, 2, 3]"
+do: n = sea_view((int[]){1, 2, 3}, 3, o);
+show(o, n) == "[2]"
+do: n = sea_view((int[]){2, 2}, 2, o);
+show(o, n) == "[1]"
+do: static int big[500000], all[500000]; for (int i = 0; i < 500000; i++) big[i] = 500000 - i;
+sea_view(big, 500000, all) == 500000
+[[sol]]
+#include "show.h"
+
+int sea_view(const int h[], int n, int out[]) {
+    int top = 0;
+    for (int i = 0; i < n; i++) {
+        while (top > 0 && h[out[top - 1]] <= h[i]) top--;   // the new one blocks their view, for good
+        out[top++] = i;
+    }
+    return top;
+}
+---
+The stack always holds just those who can see the sea *so far*. At the end, it's the answer itself.
+[[/try]]
+[[/deep]]
+=== formulas | From formula to result | Dijkstra's shunting yard | 0 | calc | after:stacks
+`3 + 4 * (2 - 1)`: how does a pocket calculator know that the multiplication comes first? You could write a recursive parser. But in 1961, Edsger Dijkstra found a method with two stacks that needs only one pass, and it reminded him of a railway yard.
+
+[[goals: Translate infix into postfix | Handle precedence, brackets and right-to-left operators | Combine both steps into a calculator]]
+
+## The railway yard
+Numbers roll straight through to the exit. Operators have to wait on a siding, the **operator stack**, until it's clear that they may go. When may `+` leave? When the next operator doesn't bind more strongly.
+
+1. **Number**: to the output.
+2. **Operator o**: as long as the top of the stack is an operator that binds *at least as strongly* as o, move it to the output. Then push o.
+3. **`(`**: push.
+4. **`)`**: move operators to the output until the `(` comes. Throw both away.
+5. **End**: move everything that's left to the output.
+
+[[run Infix to postfix]]
+POWER = {"+": 1, "-": 1, "*": 2, "/": 2}
+
+def to_postfix(text):
+    out, stack = [], []
+    for t in text.split():
+        if t in POWER:
+            while stack and stack[-1] != "(" and POWER[stack[-1]] >= POWER[t]:
+                out.append(stack.pop())
+            stack.append(t)
+        elif t == "(":
+            stack.append(t)
+        elif t == ")":
+            while stack[-1] != "(":
+                out.append(stack.pop())
+            stack.pop()
+        else:
+            out.append(t)
+        print(f"{t:<4} output: {' '.join(out):<16} stack: {' '.join(stack)}")
+    return out + stack[::-1]
+
+print(" ".join(to_postfix("3 + 4 * ( 2 - 1 )")))
+[[C]]
+#include <ctype.h>
+#include <stdio.h>
+
+int power(char op) { return op == '+' || op == '-' ? 1 : op == '*' || op == '/' ? 2 : 0; }
+
+int main(void) {
+    const char *text = "3+4*(2-1)";                  // numbers with one digit, to keep it short
+    char out[50], stack[50];
+    int n = 0, top = 0;
+    for (const char *c = text; *c != '\0'; c++) {
+        if (isdigit((unsigned char)*c)) {
+            out[n++] = *c;
+        } else if (*c == '(') {
+            stack[top++] = *c;
+        } else if (*c == ')') {
+            while (stack[top - 1] != '(') out[n++] = stack[--top];
+            top--;
+        } else {
+            while (top > 0 && power(stack[top - 1]) >= power(*c)) out[n++] = stack[--top];
+            stack[top++] = *c;
+        }
+        printf("%c  output: %-10.*s stack: %.*s\n", *c, n, out, top, stack);
+    }
+    while (top > 0) out[n++] = stack[--top];
+    printf("%.*s\n", n, out);
+    return 0;
+}
+[[/run]]
+
+Follow the table line by line. The `*` stays on the stack until the bracket is finished, because its second number isn't ready yet.
+
+[[check: Why must the comparison be "at least as strongly", and not "more strongly"? || It's faster | *So that 10 − 3 − 2 is calculated from the left | Because of the brackets || With "more strongly", the first minus would stay below the second one, and the result would be 10 − (3 − 2).]]
+
+## Calculate at once
+Instead of writing postfix, you can calculate immediately: with a second stack for the numbers. Whenever an operator leaves the siding, it takes two numbers and puts the result back:
+
+[[run A complete calculator]]
+import operator
+import re
+
+OPS = {"+": (1, operator.add), "-": (1, operator.sub), "*": (2, operator.mul), "/": (2, operator.truediv)}
+
+def calculate(text):
+    numbers, ops = [], []
+    def apply():
+        b, a = numbers.pop(), numbers.pop()
+        numbers.append(OPS[ops.pop()][1](a, b))
+    for t in re.findall(r"\d+\.?\d*|[-+*/()]", text):
+        if t in OPS:
+            while ops and ops[-1] != "(" and OPS[ops[-1]][0] >= OPS[t][0]:
+                apply()
+            ops.append(t)
+        elif t == "(":
+            ops.append(t)
+        elif t == ")":
+            while ops[-1] != "(":
+                apply()
+            ops.pop()
+        else:
+            numbers.append(float(t))
+    while ops:
+        apply()
+    return numbers[0]
+
+for f in ["3 + 4 * (2 - 1)", "10 - 3 - 2", "(1 + 2) * (3 + 4) / 7", "2 * 3.5"]:
+    print(f, "=", calculate(f))
+[[C]]
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+double numbers[50];
+char ops[50];
+int n, top;
+
+int power(char op) { return op == '+' || op == '-' ? 1 : op == '*' || op == '/' ? 2 : 0; }
+
+void apply(void) {
+    double b = numbers[--n], a = numbers[--n];
+    char op = ops[--top];
+    numbers[n++] = op == '+' ? a + b : op == '-' ? a - b : op == '*' ? a * b : a / b;
+}
+
+double calculate(const char *s) {
+    n = top = 0;
+    while (*s != '\0') {
+        if (isdigit((unsigned char)*s)) {
+            char *end;
+            numbers[n++] = strtod(s, &end);
+            s = end;
+            continue;
+        }
+        if (*s == '(') {
+            ops[top++] = *s;
+        } else if (*s == ')') {
+            while (ops[top - 1] != '(') apply();
+            top--;
+        } else if (*s != ' ') {
+            while (top > 0 && power(ops[top - 1]) >= power(*s)) apply();
+            ops[top++] = *s;
+        }
+        s++;
+    }
+    while (top > 0) apply();
+    return numbers[0];
+}
+
+int main(void) {
+    const char *f[] = {"3 + 4 * (2 - 1)", "10 - 3 - 2", "(1 + 2) * (3 + 4) / 7", "2 * 3.5"};
+    for (int i = 0; i < 4; i++) printf("%s = %g\n", f[i], calculate(f[i]));
+    return 0;
+}
+[[/run]]
+
+[[deep Right to left, and the minus with two meanings]]
+**Powers** go from right to left: 2^3^2 is 2^(3^2) = 512. So for `^`, the rule is changed: an operator on the stack leaves only if it binds *more* strongly. Each operator gets a second property, its direction (*associativity*).
+
+**The minus sign** has two jobs. In `5 - 3` it stands between two numbers. In `-3 + 5` or `2 * (-3)` it stands *before* one. How can you tell? Look at what came before: at the beginning, after an operator or after `(`, it's the sign. Treat it as an operator of its own, with one number and a high precedence. Or put a 0 in front of it in the number stack.
+[[/deep]]
+
+[[deep Two stacks or recursion?]]
+In the C course (the small language) and in Python Fundamentals (the spreadsheet), formulas are handled with recursive functions: one for each level of precedence. Both methods do the same. There, the calls wait on the call stack, here the operators wait on ours.
+
+Recursive descent is easier to extend for whole programming languages, with `if`, functions and lists. The shunting yard is unbeatable if there are many operators with different precedences: a new one is a new line in a table. Many compilers combine them: recursion for the statements, and a method with a precedence table for the expressions.
+[[/deep]]
+
+## Exercises
+[[try Core | Is the formula well formed?]]
+Write `well_formed(tokens)` for a list of tokens: numbers as texts, `+ - * /` and brackets. Numbers and operators must alternate properly, and brackets must match. `["(", ")"]` isn't allowed, nor is `["2", "3"]`. There are no signs, so `["-", "3"]` is wrong.
+[[start]]
+def well_formed(tokens):
+    return True
+[[tests]]
+well_formed("3 + 4 * ( 2 - 1 )".split()) == True
+well_formed("( ( 7 ) )".split()) == True
+well_formed("3 +".split()) == False
+well_formed("2 3".split()) == False
+well_formed("( )".split()) == False
+well_formed("( 2 + 3".split()) == False
+well_formed("2 + 3 )".split()) == False
+well_formed("2 ( 3 )".split()) == False
+well_formed([]) == False
+[[sol]]
+def well_formed(tokens):
+    open_, need = 0, True                  # need: do we expect a number (or an opening bracket)?
+    for t in tokens:
+        if t == "(":
+            if not need:
+                return False
+            open_ += 1
+        elif t == ")":
+            if need or open_ == 0:
+                return False
+            open_ -= 1
+        elif t in "+-*/":
+            if need:
+                return False
+            need = True
+        else:
+            if not need:
+                return False
+            need = False
+    return open_ == 0 and not need
+---
+At each moment there are only two states: a value is needed, or a value has just been finished. With only one kind of bracket, a counter is enough instead of a stack.
+[[C]]
+Write `well_formed(s)` for a formula with single-digit numbers, `+ - * /` and round brackets, without spaces. Numbers and operators must alternate properly, and brackets must match. `()` isn't allowed, nor is `23`. There are no signs, so `-3` is wrong, and so is an empty text.
+[[start]]
+#include <ctype.h>
+#include <stdbool.h>
+
+bool well_formed(const char *s) {
+    return true;
+}
+[[tests]]
+well_formed("3+4*(2-1)")
+well_formed("((7))")
+!well_formed("3+")
+!well_formed("23")
+!well_formed("()")
+!well_formed("(2+3")
+!well_formed("2+3)")
+!well_formed("2(3)")
+!well_formed("")
+!well_formed("-3")
+[[sol]]
+#include <ctype.h>
+#include <stdbool.h>
+
+bool well_formed(const char *s) {
+    int open = 0;
+    bool need = true;                    // do we expect a number (or an opening bracket)?
+    for (; *s != '\0'; s++) {
+        if (*s == '(') {
+            if (!need) return false;
+            open++;
+        } else if (*s == ')') {
+            if (need || open == 0) return false;
+            open--;
+        } else if (isdigit((unsigned char)*s)) {
+            if (!need) return false;
+            need = false;
+        } else {
+            if (need) return false;
+            need = true;
+        }
+    }
+    return open == 0 && !need;
+}
+---
+At each moment there are only two states: a value is needed, or a value has just been finished. With only one kind of bracket, a counter is enough instead of a stack.
+[[/try]]
+
+[[try Challenge | Postfix back to infix]]
+Write `to_infix(postfix)`, which turns a postfix text such as `"3 4 2 * +"` back into a formula, with brackets *only where they're needed*: `"3 + 4 * 2"`. Put pairs on the stack: the text, and how strongly its outermost operator binds. Be careful with − and /: `5 - (3 - 1)` needs its brackets.
+[[start]]
+POWER = {"+": 1, "-": 1, "*": 2, "/": 2}
+
+def to_infix(postfix):
+    return postfix
+[[tests]]
+to_infix("3 4 2 * +") == "3 + 4 * 2"
+to_infix("3 4 + 2 *") == "(3 + 4) * 2"
+to_infix("5 3 1 - -") == "5 - (3 - 1)"
+to_infix("5 3 - 1 -") == "5 - 3 - 1"
+to_infix("8 4 2 * /") == "8 / (4 * 2)"
+to_infix("7") == "7"
+[[sol]]
+POWER = {"+": 1, "-": 1, "*": 2, "/": 2}
+
+def to_infix(postfix):
+    stack = []
+    for t in postfix.split():
+        if t not in POWER:
+            stack.append((t, 3))
+            continue
+        p = POWER[t]
+        (b, pb), (a, pa) = stack.pop(), stack.pop()
+        if pa < p:
+            a = f"({a})"
+        if pb < p or pb == p and t in "-/":
+            b = f"({b})"
+        stack.append((f"{a} {t} {b}", p))
+    return stack[0][0]
+---
+On the left, equal precedence needs no brackets, since it's calculated from the left anyway. On the right it does, at least for − and /. Numbers get the precedence 3, so they never need brackets.
+[[C]]
+Write `to_infix(postfix, out)`, which turns a postfix text such as `"342*+"` (numbers with one digit, no spaces) back into a formula, with brackets *only where they're needed*: `"3+4*2"`. Put on the stack: the text, and how strongly its outermost operator binds. Be careful with − and /: `5-(3-1)` needs its brackets.
+[[start]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { char text[60]; int power; } Part;
+
+void to_infix(const char *postfix, char *out) {
+    strcpy(out, postfix);
+}
+[[tests]]
+do: char o[100]; to_infix("342*+", o);
+o == "3+4*2"
+do: to_infix("34+2*", o);
+o == "(3+4)*2"
+do: to_infix("531--", o);
+o == "5-(3-1)"
+do: to_infix("53-1-", o);
+o == "5-3-1"
+do: to_infix("842*/", o);
+o == "8/(4*2)"
+do: to_infix("7", o);
+o == "7"
+[[sol]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { char text[60]; int power; } Part;
+
+void to_infix(const char *postfix, char *out) {
+    Part stack[20];
+    int top = 0;
+    for (const char *c = postfix; *c != '\0'; c++) {
+        if (isdigit((unsigned char)*c)) {
+            stack[top++] = (Part){{*c}, 3};
+            continue;
+        }
+        int p = *c == '+' || *c == '-' ? 1 : 2;
+        Part b = stack[--top], a = stack[--top], r;
+        int ba = a.power < p, bb = b.power < p || (b.power == p && (*c == '-' || *c == '/'));
+        snprintf(r.text, sizeof r.text, "%s%.25s%s%c%s%.25s%s", ba ? "(" : "", a.text, ba ? ")" : "", *c, bb ? "(" : "", b.text, bb ? ")" : "");
+        r.power = p;
+        stack[top++] = r;
+    }
+    strcpy(out, stack[0].text);
+}
+---
+On the left, equal precedence needs no brackets, since it's calculated from the left anyway. On the right it does, at least for − and /. Numbers get the precedence 3, so they never need brackets.
+[[/try]]
+
+[[sum: Numbers go straight on, and operators wait on a stack | An operator leaves when the next one doesn't bind more strongly | Brackets separate a section of the stack | With a second stack for numbers, you calculate in the same pass]]
+=== queues
+[[deep How full will the queue be? A little theory]]
+At a counter, a customer arrives every 10 minutes on average, and serving takes 8 minutes on average. So the clerk is busy 80 percent of the time. How long is the queue? Most people guess "hardly any". The theory (M/M/1) says: with a load of ρ, there are on average ρ/(1 − ρ) customers in the shop. For 0.8 that's 4. For 0.95 it's 19, for 0.99 it's 99.
+
+[[run A queue that explodes]]
+import random
+
+def average_wait(load, customers=200_000):
+    random.seed(1)
+    arrival = free_at = total = 0.0
+    for _ in range(customers):
+        arrival += random.expovariate(1)
+        start = max(arrival, free_at)
+        total += start - arrival
+        free_at = start + random.expovariate(1 / load)
+    return total / customers / load             # in units of one service time
+
+for load in (0.5, 0.8, 0.9, 0.95):
+    print(f"load {load:.0%}: wait {average_wait(load):5.1f} service times, theory {load / (1 - load):.1f}")
+[[C]]
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+double chance(double mean) { return -mean * log((rand() + 1.0) / (RAND_MAX + 2.0)); }
+
+double average_wait(double load, int customers) {
+    double arrival = 0, free_at = 0, total = 0;
+    for (int i = 0; i < customers; i++) {
+        arrival += chance(1);
+        double start = arrival > free_at ? arrival : free_at;
+        total += start - arrival;
+        free_at = start + chance(load);
+    }
+    return total / customers / load;             // in units of one service time
+}
+
+int main(void) {
+    srand(1);
+    for (int i = 0; i < 4; i++) {
+        double load = (double[]){0.5, 0.8, 0.9, 0.95}[i];
+        printf("load %.0f%%: wait %5.1f service times, theory %.1f\n", 100 * load, average_wait(load, 500000), load / (1 - load));
+    }
+    return 0;
+}
+[[/run]]
+
+So near full load, a tiny increase makes the waiting time explode. That's why servers, motorways and hospitals are never planned for 100 percent. And it explains why a queue needs a *limit*: if more comes in than can be handled, a queue without a limit grows until the memory is full. It's better to say "please try again later" early (*backpressure*).
+[[/deep]]
+
+[[deep A ring for two threads, without a lock]]
+One thread puts things in, another one takes them out: sound from the program to the sound card, for example. With a ring buffer this works *without any lock*, if each thread changes only its own position. The writer alone changes `tail`, and the reader alone changes `head`. The writer compares them to see whether there's room, the reader to see whether there's anything there.
+
+Two details that professionals take care of:
+
+- **Counters that keep running.** Instead of wrapping head and tail at the end, let them count on, and use `position % capacity` only for the access. Then `tail - head` is always the number of items, and "full" and "empty" can't be mixed up. If the capacity is a power of two, `% capacity` becomes `& (capacity - 1)`, a single quick instruction.
+- **Order.** The item must be written *before* the counter is raised, and for other threads, too. {{In C that means `atomic_store_explicit(&tail, …, memory_order_release)` ^ In Python, the interpreter takes care of that}}.
+
+[[run Counters that never wrap]]
+CAP = 8                                  # a power of two
+ring, head, tail = [None] * CAP, 0, 0
+
+def put(x):
+    global tail
+    if tail - head == CAP:
+        return False
+    ring[tail & CAP - 1] = x             # first the item ...
+    tail += 1                            # ... then the counter
+    return True
+
+def take():
+    global head
+    if head == tail:
+        return None
+    x = ring[head & CAP - 1]
+    head += 1
+    return x
+
+print([put(i) for i in range(10)])
+print([take() for _ in range(5)], [put(i) for i in range(20, 26)])
+print("head", head, "tail", tail, "inside", tail - head)
+[[C]]
+#include <stdbool.h>
+#include <stdio.h>
+
+enum { CAP = 8 };                        // a power of two
+int ring[CAP];
+unsigned head, tail;                     // they may even overflow: the difference stays right
+
+bool put(int x) {
+    if (tail - head == CAP) return false;
+    ring[tail & (CAP - 1)] = x;          // first the item ...
+    tail++;                              // ... then the counter
+    return true;
+}
+
+bool take(int *x) {
+    if (head == tail) return false;
+    *x = ring[head & (CAP - 1)];
+    head++;
+    return true;
+}
+
+int main(void) {
+    head = tail = 4294967290u;           // just before the overflow, on purpose
+    int ok = 0, x;
+    for (int i = 0; i < 10; i++) ok += put(i);
+    printf("%d of 10 fit\n", ok);
+    for (int i = 0; i < 5; i++) if (take(&x)) printf("%d ", x);
+    for (int i = 20; i < 26; i++) put(i);
+    printf("\nhead %u, tail %u, inside %u\n", head, tail, tail - head);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The largest of the last k]]
+Write `peaks(a, k)`: for each position, the largest among the last k values (or fewer at the beginning). In O(n), however large k is. Keep a queue of positions whose values *fall*: whoever is smaller than a newcomer has no chance any more.
+[[start]]
+from collections import deque
+
+def peaks(a, k):
+    return [max(a[max(0, i - k + 1):i + 1]) for i in range(len(a))]
+
+from time import perf_counter
+t = perf_counter()
+big = peaks([i * 7919 % 10007 for i in range(60000)], 5000)
+seconds = perf_counter() - t
+[[tests]]
+peaks([1, 3, 2, 0, 5], 2) == [1, 3, 3, 2, 5]
+peaks([5, 4, 3], 3) == [5, 5, 5]
+peaks([], 4) == []
+max(big) == 10006
+seconds < 0.8
+[[sol]]
+from collections import deque
+
+def peaks(a, k):
+    queue, out = deque(), []
+    for i, x in enumerate(a):
+        while queue and a[queue[-1]] <= x:
+            queue.pop()
+        queue.append(i)
+        if queue[0] <= i - k:
+            queue.popleft()
+        out.append(a[queue[0]])
+    return out
+
+from time import perf_counter
+t = perf_counter()
+big = peaks([i * 7919 % 10007 for i in range(60000)], 5000)
+seconds = perf_counter() - t
+---
+Take away at the back whoever is beaten, and at the front whoever is too old. Each position comes in once and leaves once: O(n).
+[[C]]
+Write `peaks(a, n, k, out)`: for each position, the largest among the last k values (or fewer at the beginning). In O(n), however large k is (n is at most 500,000). Keep a queue of positions whose values *fall*: whoever is smaller than a newcomer has no chance any more.
+[[start]]
+#include "show.h"
+
+void peaks(const int a[], int n, int k, int out[]) {
+    for (int i = 0; i < n; i++) {
+        out[i] = a[i];
+        for (int j = i; j >= 0 && j > i - k; j--) if (a[j] > out[i]) out[i] = a[j];
+    }
+}
+[[tests]]
+do: int o[5]; peaks((int[]){1, 3, 2, 0, 5}, 5, 2, o);
+show(o, 5) == "[1, 3, 3, 2, 5]"
+do: peaks((int[]){5, 4, 3}, 3, 3, o);
+show(o, 3) == "[5, 5, 5]"
+do: static int a[500000], b[500000]; for (int i = 0; i < 500000; i++) a[i] = 500000 - i; peaks(a, 500000, 400000, b);
+b[499999] == 400000
+[[sol]]
+#include "show.h"
+
+void peaks(const int a[], int n, int k, int out[]) {
+    static int queue[500000];
+    int from = 0, to = 0;
+    for (int i = 0; i < n; i++) {
+        while (to > from && a[queue[to - 1]] <= a[i]) to--;
+        queue[to++] = i;
+        if (queue[from] <= i - k) from++;
+        out[i] = a[queue[from]];
+    }
+}
+---
+Take away at the back whoever is beaten, and at the front whoever is too old. Each position comes in once and leaves once: O(n).
+[[/try]]
+
+[[ex Challenge]]A printer has a queue for everybody. The boss wants: urgent jobs first, but nobody should wait forever. Describe two solutions, and what each of them costs.[[sol]]1. Two queues, urgent and normal. Take from the urgent one, but after every third urgent job, take a normal one. O(1) per operation, simple, and nobody waits forever. 2. A priority queue with *ageing*: priority minus waiting time. Since the waiting time grows equally for all, it's enough to sort by (priority bonus + time of arrival), which never changes: a heap, O(log n). An urgent job counts, for example, as if it had come 30 minutes earlier. So it overtakes only jobs that have been waiting for less than 30 minutes longer. The second one is fairer and easier to explain. Operating systems use both ideas.[[/ex]]
+[[/deep]]
+=== checkpoint-2
+What does a recursive function need if you rewrite it without recursion? || A queue | *A stack of your own | A heap | A second function || The call stack did the same before.
+Why is the monotonic stack O(n) in spite of the inner loop? || The inner loop is short | *Each item is pushed once and popped at most once | The values are sorted | It isn't || At most 2n steps in all.
+In the shunting yard, where do numbers go? || Onto the operator stack | *Straight to the output | Into a queue | They wait for brackets || Only operators have to wait.
+A server is at 99% load instead of 90%. The queue becomes || 10% longer | twice as long | *about ten times as long | shorter || ρ/(1 − ρ): 99 instead of 9.
+How can a ring with counters that keep running tell full from empty? || It can't | With a flag | *By the difference tail − head: capacity or 0 | By the contents || The positions alone would be equal in both cases.

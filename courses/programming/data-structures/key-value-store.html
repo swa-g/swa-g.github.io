@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project: a small database, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="It survives even a crash.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/key-value-store.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="key-value-store">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="choose-the-structure" class=""></i><i data-stop="lru-cache" class=""></i><i data-stop="text-editor" class="opt"></i><i data-stop="key-value-store" class="now opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/text-editor.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/checkpoint-7.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Choosing and combining<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Project: a small database</h1>
+<p class="lead">Your data should still be there tomorrow, even if the power fails just while it's being written. In this last project, a hash table and a file together become a small database, in the manner of Bitcask, which really is used in production.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain why one only ever appends</li><li>Keep an index in memory to positions in the file</li><li>Rebuild after a crash, and clean up</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#only-ever-append">Only ever append</a></li><li><a href="#cleaning-up">Cleaning up</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="only-ever-append">Only ever append</h2>
+<p>Changing a file in the middle is dangerous: if the power fails halfway, half is old and half is new, and both are lost. So the store never changes anything. Each <code>put</code> <i>appends</i> a line to the end of the file (the <b>log</b>): key and new value. A deletion appends a mark. The newest line for a key counts.</p>
+<p>To find something quickly, there's a hash table in memory: key → position of its newest line. So a <code>get</code> is one look into the table, and one jump into the file.</p>
+<p>At the start, the file is read once from the beginning to the end, and the index is built anew. If the last line is incomplete (no line break at the end), the power failed while it was being written. It's ignored. Everything before it is unharmed.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The whole database</h3><div class="l-c"><div class="py" data-lang="c" data-key="key-value-store-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\nenum { KEYS = 100 };\ntypedef struct { char key[20]; long at; } Entry;       // at = -1: deleted\nEntry index_[KEYS];                                    // small here; your hash table would go here\nint entries;\nFILE *file;\n\nvoid note(const char *key, long at) {\n    int i = 0;\n    while (i < entries && strcmp(index_[i].key, key) != 0) i++;\n    if (i == entries) snprintf(index_[entries++].key, 20, \"%s\", key);\n    index_[i].at = at;\n}\n\nvoid start(const char *path) {                         // rebuild the index from the file\n    char line[100], clean[2000] = \"\";\n    entries = 0;\n    file = fopen(path, \"a+\");\n    rewind(file);\n    long at = 0;\n    while (fgets(line, sizeof line, file)) {\n        if (strchr(line, '\\n') == NULL) break;         // torn off in the middle: ignore it\n        strcat(clean, line);\n        long length = strlen(line);\n        line[length - 1] = '\\0';\n        char *sign = strchr(line, '=');\n        if (sign) *sign = '\\0';\n        note(line, sign ? at : -1);                    // a line without \"=\" is a deletion\n        at += length;\n    }\n    fclose(file);\n    file = fopen(path, \"w+\");                          // without the torn line (simplified)\n    fputs(clean, file);\n    fflush(file);\n}\n\nvoid put(const char *key, const char *value) {\n    fseek(file, 0, SEEK_END);\n    long at = ftell(file);\n    fprintf(file, \"%s=%s\\n\", key, value);\n    fflush(file);\n    note(key, at);\n}\n\nvoid delete(const char *key) {\n    fseek(file, 0, SEEK_END);\n    fprintf(file, \"%s\\n\", key);\n    fflush(file);\n    note(key, -1);\n}\n\nconst char *get(const char *key) {\n    static char line[100];\n    for (int i = 0; i < entries; i++) {\n        if (strcmp(index_[i].key, key) != 0 || index_[i].at < 0) continue;\n        fseek(file, index_[i].at, SEEK_SET);\n        fgets(line, sizeof line, file);\n        line[strcspn(line, \"\\n\")] = '\\0';\n        return strchr(line, '=') + 1;\n    }\n    return \"(nothing)\";\n}\n\nint main(void) {\n    start(\"data.log\");\n    put(\"ana\", \"Ljubljana\");\n    put(\"ben\", \"Graz\");\n    put(\"ana\", \"Koper\");\n    delete(\"ben\");\n    printf(\"%s \", get(\"ana\"));\n    printf(\"%s\\n\", get(\"ben\"));\n    fseek(file, 0, SEEK_END);\n    fputs(\"cleo=Zag\", file);                           // the power fails in the middle of a line\n    fclose(file);\n\n    start(\"data.log\");\n    printf(\"%s \", get(\"ana\"));\n    printf(\"%s\\n\", get(\"cleo\"));\n    put(\"cleo\", \"Zagreb\");\n    printf(\"%s\\n\", get(\"cleo\"));\n    fclose(file);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+enum { KEYS = 100 };
+typedef struct { char key[20]; long at; } Entry;       // at = -1: deleted
+Entry index_[KEYS];                                    // small here; your hash table would go here
+int entries;
+FILE *file;
+
+void note(const char *key, long at) {
+    int i = 0;
+    while (i &lt; entries &amp;&amp; strcmp(index_[i].key, key) != 0) i++;
+    if (i == entries) snprintf(index_[entries++].key, 20, &quot;%s&quot;, key);
+    index_[i].at = at;
+}
+
+void start(const char *path) {                         // rebuild the index from the file
+    char line[100], clean[2000] = &quot;&quot;;
+    entries = 0;
+    file = fopen(path, &quot;a+&quot;);
+    rewind(file);
+    long at = 0;
+    while (fgets(line, sizeof line, file)) {
+        if (strchr(line, &#x27;\n&#x27;) == NULL) break;         // torn off in the middle: ignore it
+        strcat(clean, line);
+        long length = strlen(line);
+        line[length - 1] = &#x27;\0&#x27;;
+        char *sign = strchr(line, &#x27;=&#x27;);
+        if (sign) *sign = &#x27;\0&#x27;;
+        note(line, sign ? at : -1);                    // a line without &quot;=&quot; is a deletion
+        at += length;
+    }
+    fclose(file);
+    file = fopen(path, &quot;w+&quot;);                          // without the torn line (simplified)
+    fputs(clean, file);
+    fflush(file);
+}
+
+void put(const char *key, const char *value) {
+    fseek(file, 0, SEEK_END);
+    long at = ftell(file);
+    fprintf(file, &quot;%s=%s\n&quot;, key, value);
+    fflush(file);
+    note(key, at);
+}
+
+void delete(const char *key) {
+    fseek(file, 0, SEEK_END);
+    fprintf(file, &quot;%s\n&quot;, key);
+    fflush(file);
+    note(key, -1);
+}
+
+const char *get(const char *key) {
+    static char line[100];
+    for (int i = 0; i &lt; entries; i++) {
+        if (strcmp(index_[i].key, key) != 0 || index_[i].at &lt; 0) continue;
+        fseek(file, index_[i].at, SEEK_SET);
+        fgets(line, sizeof line, file);
+        line[strcspn(line, &quot;\n&quot;)] = &#x27;\0&#x27;;
+        return strchr(line, &#x27;=&#x27;) + 1;
+    }
+    return &quot;(nothing)&quot;;
+}
+
+int main(void) {
+    start(&quot;data.log&quot;);
+    put(&quot;ana&quot;, &quot;Ljubljana&quot;);
+    put(&quot;ben&quot;, &quot;Graz&quot;);
+    put(&quot;ana&quot;, &quot;Koper&quot;);
+    delete(&quot;ben&quot;);
+    printf(&quot;%s &quot;, get(&quot;ana&quot;));
+    printf(&quot;%s\n&quot;, get(&quot;ben&quot;));
+    fseek(file, 0, SEEK_END);
+    fputs(&quot;cleo=Zag&quot;, file);                           // the power fails in the middle of a line
+    fclose(file);
+
+    start(&quot;data.log&quot;);
+    printf(&quot;%s &quot;, get(&quot;ana&quot;));
+    printf(&quot;%s\n&quot;, get(&quot;cleo&quot;));
+    put(&quot;cleo&quot;, &quot;Zagreb&quot;);
+    printf(&quot;%s\n&quot;, get(&quot;cleo&quot;));
+    fclose(file);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="key-value-store-1"><script type="application/json">{"code": "import os\n\nclass Store:\n    def __init__(self, path):\n        self.path, self.index = path, {}\n        open(path, \"ab\").close()                       # create it if it doesn't exist\n        self.file = open(path, \"r+b\")\n        at = 0\n        for line in self.file:                         # rebuild the index\n            if not line.endswith(b\"\\n\"):\n                break                                  # torn off in the middle: ignore it\n            self.note(line, at)\n            at += len(line)\n        self.file.seek(at)\n        self.file.truncate()                           # cut off the torn line\n\n    def note(self, line, at):\n        key, sign, _ = line.decode().rstrip(\"\\n\").partition(\"=\")\n        if sign:\n            self.index[key] = at\n        else:\n            self.index.pop(key, None)                  # a line without \"=\" is a deletion\n\n    def append(self, line):\n        data = (line + \"\\n\").encode()\n        at = self.file.seek(0, os.SEEK_END)\n        self.file.write(data)\n        self.file.flush()\n        self.note(data, at)\n\n    def put(self, key, value):\n        self.append(f\"{key}={value}\")\n\n    def delete(self, key):\n        self.append(key)\n\n    def get(self, key):\n        if key not in self.index:\n            return None\n        self.file.seek(self.index[key])\n        return self.file.readline().decode().rstrip(\"\\n\").partition(\"=\")[2]\n\ns = Store(\"data.log\")\ns.put(\"ana\", \"Ljubljana\")\ns.put(\"ben\", \"Graz\")\ns.put(\"ana\", \"Koper\")\ns.delete(\"ben\")\nprint(s.get(\"ana\"), s.get(\"ben\"))\ns.file.close()\n\nwith open(\"data.log\", \"a\") as f:                       # the power fails in the middle of a line\n    f.write(\"cleo=Zag\")\nagain = Store(\"data.log\")\nprint(again.get(\"ana\"), again.get(\"cleo\"), again.index)\nprint(open(\"data.log\").read())"}</script><noscript><pre>import os
+
+class Store:
+    def __init__(self, path):
+        self.path, self.index = path, {}
+        open(path, &quot;ab&quot;).close()                       # create it if it doesn&#x27;t exist
+        self.file = open(path, &quot;r+b&quot;)
+        at = 0
+        for line in self.file:                         # rebuild the index
+            if not line.endswith(b&quot;\n&quot;):
+                break                                  # torn off in the middle: ignore it
+            self.note(line, at)
+            at += len(line)
+        self.file.seek(at)
+        self.file.truncate()                           # cut off the torn line
+
+    def note(self, line, at):
+        key, sign, _ = line.decode().rstrip(&quot;\n&quot;).partition(&quot;=&quot;)
+        if sign:
+            self.index[key] = at
+        else:
+            self.index.pop(key, None)                  # a line without &quot;=&quot; is a deletion
+
+    def append(self, line):
+        data = (line + &quot;\n&quot;).encode()
+        at = self.file.seek(0, os.SEEK_END)
+        self.file.write(data)
+        self.file.flush()
+        self.note(data, at)
+
+    def put(self, key, value):
+        self.append(f&quot;{key}={value}&quot;)
+
+    def delete(self, key):
+        self.append(key)
+
+    def get(self, key):
+        if key not in self.index:
+            return None
+        self.file.seek(self.index[key])
+        return self.file.readline().decode().rstrip(&quot;\n&quot;).partition(&quot;=&quot;)[2]
+
+s = Store(&quot;data.log&quot;)
+s.put(&quot;ana&quot;, &quot;Ljubljana&quot;)
+s.put(&quot;ben&quot;, &quot;Graz&quot;)
+s.put(&quot;ana&quot;, &quot;Koper&quot;)
+s.delete(&quot;ben&quot;)
+print(s.get(&quot;ana&quot;), s.get(&quot;ben&quot;))
+s.file.close()
+
+with open(&quot;data.log&quot;, &quot;a&quot;) as f:                       # the power fails in the middle of a line
+    f.write(&quot;cleo=Zag&quot;)
+again = Store(&quot;data.log&quot;)
+print(again.get(&quot;ana&quot;), again.get(&quot;cleo&quot;), again.index)
+print(open(&quot;data.log&quot;).read())</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> In the file there are 5 lines for the key "ana". What does <code>get("ana")</code> cost?</p><div class="opts"><button type="button">It has to read all 5</button><button type="button">One look into the index and one jump into the file</button><button type="button">It reads the file from the end</button></div><p class="why" aria-live="polite" hidden>The index knows only the position of the newest line.</p></div>
+<h2 id="cleaning-up">Cleaning up</h2>
+<p>The file grows with each change, even if there's only one key. From time to time, it's <b>compacted</b>: write a new file which contains only the newest line of each key. Then replace the old file with the new one by <i>renaming</i> it. Renaming is a single step for the operating system: after a crash, there's either the old file or the new one, and never half of each.</p>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Compaction</h3><div class="l-c"><p>Write <code>compact(lines, n, out)</code>: from the lines of a log (<code>"key=value"</code> or just <code>"key"</code> for a deletion), make the shortest log with the same meaning. The lines that remain keep their order. <code>out</code> receives the pointers, and their number is returned. O(n²) is good enough here.</p></div><div class="l-py"><p>Write <code>compact(lines)</code>: from the lines of a log (<code>"key=value"</code> or just <code>"key"</code> for a deletion), make the shortest log with the same meaning. The keys should appear in the order in which their newest lines stood in the log.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="key-value-store-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <string.h>\n\nint compact(const char *lines[], int n, const char *out[]) {\n    for (int i = 0; i < n; i++) out[i] = lines[i];\n    return n;\n}", "tests": "do: const char *o[10]; int n = compact((const char *[]){\"a=1\", \"b=2\", \"a=3\"}, 3, o);\nn == 2\no[0] == \"b=2\"\no[1] == \"a=3\"\ncompact((const char *[]){\"a=1\", \"a\"}, 2, o) == 0\ndo: n = compact((const char *[]){\"a=1\", \"a\", \"a=5\", \"b=x=y\", \"ab=1\"}, 5, o);\nn == 3\no[0] == \"a=5\"\no[1] == \"b=x=y\"\ncompact((const char *[]){\"z\"}, 1, o) == 0"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+int compact(const char *lines[], int n, const char *out[]) {
+    for (int i = 0; i &lt; n; i++) out[i] = lines[i];
+    return n;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="key-value-store-2"><script type="application/json">{"code": "def compact(lines):\n    return lines", "tests": "compact([\"a=1\", \"b=2\", \"a=3\"]) == [\"b=2\", \"a=3\"]\ncompact([\"a=1\", \"a\"]) == []\ncompact([\"a=1\", \"a\", \"a=5\", \"b=x=y\"]) == [\"a=5\", \"b=x=y\"]\ncompact([\"z\"]) == []\ncompact([]) == []"}</script><noscript><pre>def compact(lines):
+    return lines</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+static bool same_key(const char *a, const char *b) {
+    size_t n = strcspn(a, "=");
+    return n == strcspn(b, "=") &amp;&amp; strncmp(a, b, n) == 0;
+}
+
+int compact(const char *lines[], int n, const char *out[]) {
+    int count = 0;
+    for (int i = 0; i &lt; n; i++) {
+        bool newest = strchr(lines[i], '=') != NULL;            // a deletion never stays
+        for (int j = i + 1; j &lt; n; j++) if (same_key(lines[i], lines[j])) newest = false;
+        if (newest) out[count++] = lines[i];
+    }
+    return count;
+}</pre><p>A deletion mark may disappear only because the <i>whole</i> log is compacted. If a store consists of several files, and only some of them are merged, the mark must stay. Otherwise, an old value in another file would rise from the dead. With a hash table for the newest line of each key, it would be O(n).</p></div><div class="l-py"><pre class="pycode" data-lang="">def compact(lines):
+    newest = {}
+    for line in lines:
+        key, sign, _ = line.partition("=")
+        newest.pop(key, None)                # so that the key moves to the end
+        if sign:
+            newest[key] = line
+    return list(newest.values())</pre><p>A deletion mark may disappear only because the <i>whole</i> log is compacted. If a store consists of several files, and only some of them are merged, the mark must stay. Otherwise, an old value in another file would rise from the dead.</p></div></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> When is something really written?</span></summary><div><p><code>flush</code> only passes the data on to the operating system, which keeps it in memory for some seconds and writes it later. If the <i>program</i> crashes, the data is safe, but not if the <i>power</i> fails. For that there's <span class="l-c"><code>fsync(fileno(file))</code></span><span class="l-py"><code>os.fsync(file.fileno())</code></span>: it waits until the disk confirms. It takes between 0.1 and 10 milliseconds, so it allows only some hundred to some thousand writes per second.</p>
+<p>Databases therefore collect the changes of many users, and write them with a single <code>fsync</code> (<i>group commit</i>). And each record gets a checksum, so that it's noticed if a block has been only half written.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> From here to a real database</span></summary><div><p>What's still missing?</p>
+<ul><li><b>More keys than memory:</b> the index itself goes onto the disk, as a B-tree. Or you write sorted files with a sparse index: that's the LSM tree.</li><li><b>Ranges</b> ("all keys from a to c"): a hash table can't do that. A sorted structure in memory can.</li><li><b>Several changes that belong together</b> (transactions): take the money from one account <i>and</i> put it into the other, or neither. In the log, both stand between the marks "begin" and "done". Without "done", they're ignored when rebuilding.</li><li><b>Several users at once:</b> old versions are still in the file anyway! So whoever began reading earlier can simply go on with the old state. That's the basic idea of MVCC in PostgreSQL.</li></ul>
+<p>You know all the parts now. SQLite, the most widely used database of all, consists of about 150,000 lines of C: B-trees, a cache with a rule similar to LRU, a log against crashes, and a compiler for SQL.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<p><div class="ex"><small class="lvl">Core</small>A store has 1 million keys of 20 bytes, with values of 10 KB each. How large is the file after each key has been changed five times? How much memory does the index need? How long does rebuilding take with a disk that reads 500 MB/s, and how could it be made shorter?<details><summary>Show solution</summary><div>File: 6 versions (the first one plus five changes) · 10 KB · 1 million = 60 GB. Index: 20 bytes for the key, 8 for the position, plus overhead: about 50 to 100 MB. Rebuilding: 60 GB / 0.5 GB per second = 2 minutes. It gets shorter by compacting first (10 GB, 20 seconds). Or the lines also store the length of the value, so that one can jump over it without reading. Or, when compacting, one writes a second small file that contains only keys and positions (a <i>hint file</i>), 30 MB, read in a tenth of a second.</div></details></div></p>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Combine it all: put the LRU cache from this chapter in front of <code>get</code>, so that popular values don't have to be read from the file. What must happen on <code>put</code> and on <code>delete</code>? What goes wrong if you forget it?<details><summary>Show solution</summary><div>On <code>put</code>: append to the log first, and then write the new value into the cache (or remove the old one from it). On <code>delete</code>: also remove it from the cache. If you forget it, <code>get</code> returns an old value, although the file is right: a <i>stale</i> cache. The order matters as well. If the cache were changed first and then the writing failed, others would have seen a value that doesn't exist. There's a well-known joke that there are only two hard things in computer science: cache invalidation and naming things. This is the first one.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>Justin Sheehy, David Smith: <i>Bitcask: A Log-Structured Hash Table for Fast Key/Value Data</i>, 2010</li><li>Martin Kleppmann: <i>Designing Data-Intensive Applications</i>, chapter 3</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Only ever append, and never change anything in place</li><li>A hash table in memory leads to the newest line</li><li>After a crash, the index is rebuilt and a torn line is ignored</li><li>Compaction writes a new file and renames it</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/text-editor.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Project: the heart of an editor</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/checkpoint-7.html"><span>Final test</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

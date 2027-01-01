@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skip lists, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="A linked list with express lanes.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/skip-lists.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="skip-lists">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="cost-of-an-operation" class=""></i><i data-stop="memory-and-speed" class="opt"></i><i data-stop="arrays" class=""></i><i data-stop="linked-lists" class=""></i><i data-stop="skip-lists" class="now opt"></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/linked-lists.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/checkpoint-1.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 1: Arrays and linked lists<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Skip lists</h1>
+<p class="lead">A sorted linked list has one great weakness: to find something, you have to walk through half of it. An underground railway shows the way out: besides the line that stops everywhere, there's an express line that stops at every second station, and another one that stops at every fourth. William Pugh turned this into a data structure in 1989, and left the timetable to chance.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain how express lanes make a list fast</li><li>Insert with coin tosses instead of rebalancing</li><li>Estimate height and cost</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#express-lanes">Express lanes</a></li><li><a href="#how-high-how-expensive">How high, how expensive?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="express-lanes">Express lanes</h2>
+<pre class="pycode plain" data-lang="">level 3   start ------------------------&gt; 30 --------------------&gt; end
+level 2   start --------&gt; 12 -----------&gt; 30 --------------------&gt; end
+level 1   start --&gt; 7 --&gt; 12 -----------&gt; 30 --&gt; 41 -------------&gt; end
+level 0   start --&gt; 7 --&gt; 12 --&gt; 19 ----&gt; 30 --&gt; 41 --&gt; 55 ------&gt; end</pre>
+<p>To find 41: begin at the top on the left. Go right as long as the next one isn't too large. Otherwise go down one level. 30 on level 3, then down to level 1, then 41. Three stops instead of five. With perfect lanes, where each level has half the stations of the one below, a search needs about 2 · log₂ n steps.</p>
+<p>But if you insert something, perfect lanes would be ruined, and you'd have to rebuild them. Pugh's idea: <b>toss a coin</b>. Each new item joins level 0. Heads? Then also level 1. Heads again? Level 2 as well. And so on. So half of the items are on level 1, a quarter on level 2, all by itself, and no matter in which order they arrive.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>A complete skip list</h3><div class="l-c"><div class="py" data-lang="c" data-key="skip-lists-c-1"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#define LEVELS 16\ntypedef struct node {\n    int value, height;\n    struct node *next[];                     // one arrow for each level\n} Node;\n\nNode *start;\nlong steps;\n\nNode *new_node(int value, int height) {\n    Node *n = calloc(1, sizeof *n + height * sizeof n->next[0]);\n    if (n == NULL) exit(1);\n    n->value = value;\n    n->height = height;\n    return n;\n}\n\nvoid before(int value, Node *path[]) {       // on each level, the last node that's smaller\n    Node *n = start;\n    for (int level = LEVELS - 1; level >= 0; level--) {\n        while (n->next[level] != NULL && n->next[level]->value < value) {\n            n = n->next[level];\n            steps++;\n        }\n        path[level] = n;                     // from here we go down\n    }\n}\n\nvoid insert(int value) {\n    Node *path[LEVELS];\n    int height = 1;\n    while (height < LEVELS && rand() % 2) height++;\n    before(value, path);\n    Node *n = new_node(value, height);\n    for (int level = 0; level < height; level++) {     // like in an ordinary list, on each level\n        n->next[level] = path[level]->next[level];\n        path[level]->next[level] = n;\n    }\n}\n\nbool contains(int value) {\n    Node *path[LEVELS];\n    before(value, path);\n    Node *n = path[0]->next[0];\n    return n != NULL && n->value == value;\n}\n\nint main(void) {\n    srand(1);\n    start = new_node(0, LEVELS);\n    for (int x = 0; x < 10000; x++) insert(x);         // sorted input, the worst case for a simple tree\n    steps = 0;\n    int found = 0;\n    for (int x = 0; x < 10000; x += 100) found += contains(x);\n    printf(\"%d of 100 found, steps per search: %.1f\\n\", found, steps / 100.0);\n    for (Node *n = start, *next; n != NULL; n = next) {\n        next = n->next[0];\n        free(n);\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+#define LEVELS 16
+typedef struct node {
+    int value, height;
+    struct node *next[];                     // one arrow for each level
+} Node;
+
+Node *start;
+long steps;
+
+Node *new_node(int value, int height) {
+    Node *n = calloc(1, sizeof *n + height * sizeof n-&gt;next[0]);
+    if (n == NULL) exit(1);
+    n-&gt;value = value;
+    n-&gt;height = height;
+    return n;
+}
+
+void before(int value, Node *path[]) {       // on each level, the last node that&#x27;s smaller
+    Node *n = start;
+    for (int level = LEVELS - 1; level &gt;= 0; level--) {
+        while (n-&gt;next[level] != NULL &amp;&amp; n-&gt;next[level]-&gt;value &lt; value) {
+            n = n-&gt;next[level];
+            steps++;
+        }
+        path[level] = n;                     // from here we go down
+    }
+}
+
+void insert(int value) {
+    Node *path[LEVELS];
+    int height = 1;
+    while (height &lt; LEVELS &amp;&amp; rand() % 2) height++;
+    before(value, path);
+    Node *n = new_node(value, height);
+    for (int level = 0; level &lt; height; level++) {     // like in an ordinary list, on each level
+        n-&gt;next[level] = path[level]-&gt;next[level];
+        path[level]-&gt;next[level] = n;
+    }
+}
+
+bool contains(int value) {
+    Node *path[LEVELS];
+    before(value, path);
+    Node *n = path[0]-&gt;next[0];
+    return n != NULL &amp;&amp; n-&gt;value == value;
+}
+
+int main(void) {
+    srand(1);
+    start = new_node(0, LEVELS);
+    for (int x = 0; x &lt; 10000; x++) insert(x);         // sorted input, the worst case for a simple tree
+    steps = 0;
+    int found = 0;
+    for (int x = 0; x &lt; 10000; x += 100) found += contains(x);
+    printf(&quot;%d of 100 found, steps per search: %.1f\n&quot;, found, steps / 100.0);
+    for (Node *n = start, *next; n != NULL; n = next) {
+        next = n-&gt;next[0];
+        free(n);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="skip-lists-1"><script type="application/json">{"code": "import random\n\nclass Node:\n    def __init__(self, value, height):\n        self.value = value\n        self.next = [None] * height          # one arrow for each level\n\nclass SkipList:\n    def __init__(self, levels=16):\n        self.start = Node(None, levels)\n        self.steps = 0\n\n    def before(self, value):\n        \"\"\"On each level, the last node that's smaller than value.\"\"\"\n        node, path = self.start, [None] * len(self.start.next)\n        for level in range(len(path) - 1, -1, -1):\n            while node.next[level] and node.next[level].value < value:\n                node = node.next[level]\n                self.steps += 1\n            path[level] = node               # from here we go down\n        return path\n\n    def insert(self, value):\n        height = 1\n        while height < len(self.start.next) and random.random() < 0.5:\n            height += 1\n        path, new = self.before(value), Node(value, height)\n        for level in range(height):          # like in an ordinary list, on each level\n            new.next[level] = path[level].next[level]\n            path[level].next[level] = new\n\n    def contains(self, value):\n        node = self.before(value)[0].next[0]\n        return node is not None and node.value == value\n\nrandom.seed(1)\ns = SkipList()\nfor x in range(10_000):                      # sorted input, the worst case for a simple tree\n    s.insert(x)\ns.steps = 0\nprint(all(s.contains(x) for x in range(0, 10_000, 100)), s.contains(-5))\nprint(\"steps per search:\", s.steps / 101)"}</script><noscript><pre>import random
+
+class Node:
+    def __init__(self, value, height):
+        self.value = value
+        self.next = [None] * height          # one arrow for each level
+
+class SkipList:
+    def __init__(self, levels=16):
+        self.start = Node(None, levels)
+        self.steps = 0
+
+    def before(self, value):
+        &quot;&quot;&quot;On each level, the last node that&#x27;s smaller than value.&quot;&quot;&quot;
+        node, path = self.start, [None] * len(self.start.next)
+        for level in range(len(path) - 1, -1, -1):
+            while node.next[level] and node.next[level].value &lt; value:
+                node = node.next[level]
+                self.steps += 1
+            path[level] = node               # from here we go down
+        return path
+
+    def insert(self, value):
+        height = 1
+        while height &lt; len(self.start.next) and random.random() &lt; 0.5:
+            height += 1
+        path, new = self.before(value), Node(value, height)
+        for level in range(height):          # like in an ordinary list, on each level
+            new.next[level] = path[level].next[level]
+            path[level].next[level] = new
+
+    def contains(self, value):
+        node = self.before(value)[0].next[0]
+        return node is not None and node.value == value
+
+random.seed(1)
+s = SkipList()
+for x in range(10_000):                      # sorted input, the worst case for a simple tree
+    s.insert(x)
+s.steps = 0
+print(all(s.contains(x) for x in range(0, 10_000, 100)), s.contains(-5))
+print(&quot;steps per search:&quot;, s.steps / 101)</pre></noscript></div></div></div>
+<p>About 13 steps to the right instead of 5,000, plus 16 steps downwards. And there isn't a single line for rebalancing.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does a skip list not care about sorted input, in contrast to a simple search tree?</p><div class="opts"><button type="button">It sorts the input first</button><button type="button">The heights come from coin tosses, and not from the order of arrival</button><button type="button">It has more memory</button></div><p class="why" aria-live="polite" hidden>An attacker who knows all the values still can't bring about a bad shape, as he doesn't know the coin.</p></div>
+<h2 id="how-high-how-expensive">How high, how expensive?</h2>
+<ul><li><b>Memory:</b> each item has 1 + 1/2 + 1/4 + … = 2 arrows on average. That's as many as in a binary tree.</li><li><b>Height:</b> level k has about n/2ᵏ items. At k = log₂ n there's about one left. So for a million items, about 20 levels.</li><li><b>Search:</b> look at the path <i>backwards</i>. From the goal, you go up if the coin showed heads, and otherwise left. Going up happens with probability 1/2 in each step, and there are log₂ n levels to climb. So on average it's 2 · log₂ n steps.</li></ul>
+<p>That's the expected value. Could it go wrong? For 10,000 items, the probability that a search takes more than three times as long is less than one in a million.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Who uses this?</span></summary><div><p>Redis stores its sorted sets in skip lists. Its author gave three reasons: simple to implement, fast for "everything from 10 to 20" (find the beginning, then walk along level 0), and easy to extend. LevelDB and RocksDB, which many databases are built on, keep new entries in memory in a skip list.</p>
+<p>The strongest reason is called <i>concurrency</i>. If several threads change a balanced tree at the same time, a rotation can affect large parts of it, and everyone has to wait. In a skip list, an insertion changes only a few arrows, one after the other. With atomic operations it even works without any locks. Java therefore has a <code>ConcurrentSkipListMap</code>, and no concurrent balanced tree.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Delete from a skip list</h3><div class="l-c"><p>Add <code>delete(s, value)</code>: unhook the node on <i>all</i> its levels and free it. Return true if it was there.</p></div><div class="l-py"><p>Add <code>delete(value)</code>: unhook the node on <i>all</i> its levels. Return True if it was there.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="skip-lists-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n#define LEVELS 8\ntypedef struct node { int value, height; struct node *next[LEVELS]; } Node;\ntypedef struct { Node start; } SkipList;\n\nvoid before(SkipList *s, int value, Node *path[]) {\n    Node *n = &s->start;\n    for (int level = LEVELS - 1; level >= 0; level--) {\n        while (n->next[level] != NULL && n->next[level]->value < value) n = n->next[level];\n        path[level] = n;\n    }\n}\n\nvoid insert(SkipList *s, int value) {\n    Node *path[LEVELS], *n = calloc(1, sizeof *n);\n    if (n == NULL) exit(1);\n    n->value = value;\n    n->height = 1;\n    while (n->height < LEVELS && rand() % 2) n->height++;\n    before(s, value, path);\n    for (int level = 0; level < n->height; level++) {\n        n->next[level] = path[level]->next[level];\n        path[level]->next[level] = n;\n    }\n}\n\nbool delete(SkipList *s, int value) {\n    return false;\n}\n\nconst char *text(const SkipList *s, int level) {\n    static char t[300];\n    int at = 0;\n    t[0] = '\\0';\n    for (Node *n = s->start.next[level]; n != NULL; n = n->next[level]) at += sprintf(t + at, \"%d \", n->value);\n    return t;\n}", "tests": "do: static SkipList s; srand(3); for (int x = 0; x < 10; x++) insert(&s, x);\ndelete(&s, 0)\ndelete(&s, 7)\n!delete(&s, 7)\n!delete(&s, 99)\ndelete(&s, 9)\ntext(&s, 0) == \"1 2 3 4 5 6 8 \"\ndo: int gone = 0; for (int k = 0; k < LEVELS; k++) for (Node *n = s.start.next[k]; n != NULL; n = n->next[k]) gone += n->value == 0 || n->value == 7 || n->value == 9;\ngone == 0"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+#define LEVELS 8
+typedef struct node { int value, height; struct node *next[LEVELS]; } Node;
+typedef struct { Node start; } SkipList;
+
+void before(SkipList *s, int value, Node *path[]) {
+    Node *n = &amp;s-&gt;start;
+    for (int level = LEVELS - 1; level &gt;= 0; level--) {
+        while (n-&gt;next[level] != NULL &amp;&amp; n-&gt;next[level]-&gt;value &lt; value) n = n-&gt;next[level];
+        path[level] = n;
+    }
+}
+
+void insert(SkipList *s, int value) {
+    Node *path[LEVELS], *n = calloc(1, sizeof *n);
+    if (n == NULL) exit(1);
+    n-&gt;value = value;
+    n-&gt;height = 1;
+    while (n-&gt;height &lt; LEVELS &amp;&amp; rand() % 2) n-&gt;height++;
+    before(s, value, path);
+    for (int level = 0; level &lt; n-&gt;height; level++) {
+        n-&gt;next[level] = path[level]-&gt;next[level];
+        path[level]-&gt;next[level] = n;
+    }
+}
+
+bool delete(SkipList *s, int value) {
+    return false;
+}
+
+const char *text(const SkipList *s, int level) {
+    static char t[300];
+    int at = 0;
+    t[0] = &#x27;\0&#x27;;
+    for (Node *n = s-&gt;start.next[level]; n != NULL; n = n-&gt;next[level]) at += sprintf(t + at, &quot;%d &quot;, n-&gt;value);
+    return t;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="skip-lists-2"><script type="application/json">{"code": "import random\n\nclass Node:\n    def __init__(self, value, height):\n        self.value, self.next = value, [None] * height\n\nclass SkipList:\n    def __init__(self, levels=8):\n        self.start = Node(None, levels)\n\n    def before(self, value):\n        node, path = self.start, [None] * len(self.start.next)\n        for level in range(len(path) - 1, -1, -1):\n            while node.next[level] and node.next[level].value < value:\n                node = node.next[level]\n            path[level] = node\n        return path\n\n    def insert(self, value):\n        height = 1\n        while height < len(self.start.next) and random.random() < 0.5:\n            height += 1\n        path, new = self.before(value), Node(value, height)\n        for level in range(height):\n            new.next[level], path[level].next[level] = path[level].next[level], new\n\n    def delete(self, value):\n        return False\n\n    def level(self, k):\n        out, node = [], self.start.next[k]\n        while node:\n            out.append(node.value)\n            node = node.next[k]\n        return out\n\nrandom.seed(3)\ns = SkipList()\nfor x in range(30):\n    s.insert(x)\nresults = [s.delete(0), s.delete(17), s.delete(17), s.delete(99), s.delete(29)]", "tests": "results == [True, True, False, False, True]\ns.level(0) == [x for x in range(30) if x not in (0, 17, 29)]\nall(set(s.level(k + 1)) <= set(s.level(k)) for k in range(7)) == True"}</script><noscript><pre>import random
+
+class Node:
+    def __init__(self, value, height):
+        self.value, self.next = value, [None] * height
+
+class SkipList:
+    def __init__(self, levels=8):
+        self.start = Node(None, levels)
+
+    def before(self, value):
+        node, path = self.start, [None] * len(self.start.next)
+        for level in range(len(path) - 1, -1, -1):
+            while node.next[level] and node.next[level].value &lt; value:
+                node = node.next[level]
+            path[level] = node
+        return path
+
+    def insert(self, value):
+        height = 1
+        while height &lt; len(self.start.next) and random.random() &lt; 0.5:
+            height += 1
+        path, new = self.before(value), Node(value, height)
+        for level in range(height):
+            new.next[level], path[level].next[level] = path[level].next[level], new
+
+    def delete(self, value):
+        return False
+
+    def level(self, k):
+        out, node = [], self.start.next[k]
+        while node:
+            out.append(node.value)
+            node = node.next[k]
+        return out
+
+random.seed(3)
+s = SkipList()
+for x in range(30):
+    s.insert(x)
+results = [s.delete(0), s.delete(17), s.delete(17), s.delete(99), s.delete(29)]</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+#define LEVELS 8
+typedef struct node { int value, height; struct node *next[LEVELS]; } Node;
+typedef struct { Node start; } SkipList;
+
+void before(SkipList *s, int value, Node *path[]) {
+    Node *n = &amp;s-&gt;start;
+    for (int level = LEVELS - 1; level &gt;= 0; level--) {
+        while (n-&gt;next[level] != NULL &amp;&amp; n-&gt;next[level]-&gt;value &lt; value) n = n-&gt;next[level];
+        path[level] = n;
+    }
+}
+
+void insert(SkipList *s, int value) {
+    Node *path[LEVELS], *n = calloc(1, sizeof *n);
+    if (n == NULL) exit(1);
+    n-&gt;value = value;
+    n-&gt;height = 1;
+    while (n-&gt;height &lt; LEVELS &amp;&amp; rand() % 2) n-&gt;height++;
+    before(s, value, path);
+    for (int level = 0; level &lt; n-&gt;height; level++) {
+        n-&gt;next[level] = path[level]-&gt;next[level];
+        path[level]-&gt;next[level] = n;
+    }
+}
+
+bool delete(SkipList *s, int value) {
+    Node *path[LEVELS];
+    before(s, value, path);
+    Node *gone = path[0]-&gt;next[0];
+    if (gone == NULL || gone-&gt;value != value) return false;
+    for (int level = 0; level &lt; gone-&gt;height; level++) path[level]-&gt;next[level] = gone-&gt;next[level];
+    free(gone);
+    return true;
+}
+
+const char *text(const SkipList *s, int level) {
+    static char t[300];
+    int at = 0;
+    t[0] = '\0';
+    for (Node *n = s-&gt;start.next[level]; n != NULL; n = n-&gt;next[level]) at += sprintf(t + at, "%d ", n-&gt;value);
+    return t;
+}</pre><p><code>before</code> already finds the predecessor on each level, so deleting is a handful of lines. Compare it with deleting from a balanced tree.</p></div><div class="l-py"><pre class="pycode" data-lang="">import random
+
+class Node:
+    def __init__(self, value, height):
+        self.value, self.next = value, [None] * height
+
+class SkipList:
+    def __init__(self, levels=8):
+        self.start = Node(None, levels)
+
+    def before(self, value):
+        node, path = self.start, [None] * len(self.start.next)
+        for level in range(len(path) - 1, -1, -1):
+            while node.next[level] and node.next[level].value &lt; value:
+                node = node.next[level]
+            path[level] = node
+        return path
+
+    def insert(self, value):
+        height = 1
+        while height &lt; len(self.start.next) and random.random() &lt; 0.5:
+            height += 1
+        path, new = self.before(value), Node(value, height)
+        for level in range(height):
+            new.next[level], path[level].next[level] = path[level].next[level], new
+
+    def delete(self, value):
+        path = self.before(value)
+        gone = path[0].next[0]
+        if gone is None or gone.value != value:
+            return False
+        for level in range(len(gone.next)):
+            path[level].next[level] = gone.next[level]
+        return True
+
+    def level(self, k):
+        out, node = [], self.start.next[k]
+        while node:
+            out.append(node.value)
+            node = node.next[k]
+        return out
+
+random.seed(3)
+s = SkipList()
+for x in range(30):
+    s.insert(x)
+results = [s.delete(0), s.delete(17), s.delete(17), s.delete(99), s.delete(29)]</pre><p><code>before</code> already finds the predecessor on each level, so deleting is four lines. Compare it with deleting from a balanced tree.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Instead of a fair coin, one could go up with probability 1/4. What does this change for memory and for speed? (Redis does it.)<details><summary>Show solution</summary><div>Memory: 1 + 1/4 + 1/16 + … = 1.33 arrows per item instead of 2. Height: log₄ n, so only half as many levels. But on each level you now go 1/(1/4) − 1 = 3 steps to the right on average instead of 1. Backwards: each level costs 4 steps on average (until the coin with 1/4 comes), times log₄ n = half of log₂ n: 2 · log₂ n in all, exactly as many as before. So it saves a third of the memory and costs nothing on average. Only the variation is somewhat larger.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>William Pugh: <i>Skip Lists: A Probabilistic Alternative to Balanced Trees</i>, 1990</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Express lanes turn a linked list into something like binary search</li><li>Coin tosses decide the height, and nothing ever has to be rebalanced</li><li>Search, insert and delete cost O(log n) on average</li><li>Ranges are easy: walk along the lowest level</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/linked-lists.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Linked lists</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/checkpoint-1.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

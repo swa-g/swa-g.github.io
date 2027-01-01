@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What memory really does, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Why neighbours are fast.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/memory-and-speed.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="memory-and-speed">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="cost-of-an-operation" class=""></i><i data-stop="memory-and-speed" class="now opt"></i><i data-stop="arrays" class=""></i><i data-stop="linked-lists" class=""></i><i data-stop="skip-lists" class="opt"></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/cost-of-an-operation.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/arrays.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 1: Arrays and linked lists<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>What memory really does</h1>
+<p class="lead">In theory, each access to memory costs the same. In reality, one can cost 200 times as much as another. That decides which data structure is fast in practice. This lesson gives you a small model with which you can predict it.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain the levels of memory</li><li>Predict how many cache lines a loop loads</li><li>Choose a layout that suits the access</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-desk-a-shelf-a-library">A desk, a shelf, a library</a></li><li><a href="#a-model-that-you-can-run">A model that you can run</a></li><li><a href="#what-it-means-for-data-structures">What it means for data structures</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-desk-a-shelf-a-library">A desk, a shelf, a library</h2>
+<div class="scroll"><table><thead><tr><th>Level</th><th>Size</th><th>One access takes</th><th>If 1 ns were a second</th></tr></thead><tbody><tr><td>registers</td><td>100 bytes</td><td>0.3 ns</td><td>a third of a second</td></tr><tr><td>L1 cache</td><td>48 KB</td><td>1 ns</td><td>1 second</td></tr><tr><td>L2 cache</td><td>1–2 MB</td><td>4 ns</td><td>4 seconds</td></tr><tr><td>L3 cache</td><td>30 MB</td><td>20 ns</td><td>20 seconds</td></tr><tr><td>main memory</td><td>16 GB</td><td>100 ns</td><td>nearly 2 minutes</td></tr><tr><td>SSD</td><td>1 TB</td><td>100,000 ns</td><td>a whole day</td></tr></tbody></table></div>
+<p>The processor never fetches a single number. It loads a <b>cache line</b>, 64 bytes at once. That's 16 ints. If you need the neighbours next, they're already there. If you jump around, each step costs the full price, and 60 of the 64 bytes were loaded for nothing.</p>
+<h2 id="a-model-that-you-can-run">A model that you can run</h2>
+<p>Let's build a small cache of 16 KB and count how often it has to fetch a line from memory:</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Two ways through a table</h3><div class="l-c"><div class="py" data-lang="c" data-key="memory-and-speed-c-1"><script type="application/json">{"code": "#include <stdio.h>\n\n#define LINES 256                      // 256 lines of 64 bytes: 16 KB\n#define N 600                          // a table of 600 x 600 ints, row after row\nstatic long tag[LINES], missed;\n\nvoid touch(long address) {\n    long line = address / 64 + 1;      // + 1, so that 0 means \"empty\"\n    if (tag[line % LINES] != line) {\n        tag[line % LINES] = line;\n        missed++;\n    }\n}\n\nint main(void) {\n    for (int r = 0; r < N; r++) for (int c = 0; c < N; c++) touch(4L * (r * N + c));\n    printf(\"row by row:       %ld lines loaded\\n\", missed);\n    missed = 0;\n    for (int i = 0; i < LINES; i++) tag[i] = 0;\n    for (int c = 0; c < N; c++) for (int r = 0; r < N; r++) touch(4L * (r * N + c));\n    printf(\"column by column: %ld lines loaded\\n\", missed);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+#define LINES 256                      // 256 lines of 64 bytes: 16 KB
+#define N 600                          // a table of 600 x 600 ints, row after row
+static long tag[LINES], missed;
+
+void touch(long address) {
+    long line = address / 64 + 1;      // + 1, so that 0 means &quot;empty&quot;
+    if (tag[line % LINES] != line) {
+        tag[line % LINES] = line;
+        missed++;
+    }
+}
+
+int main(void) {
+    for (int r = 0; r &lt; N; r++) for (int c = 0; c &lt; N; c++) touch(4L * (r * N + c));
+    printf(&quot;row by row:       %ld lines loaded\n&quot;, missed);
+    missed = 0;
+    for (int i = 0; i &lt; LINES; i++) tag[i] = 0;
+    for (int c = 0; c &lt; N; c++) for (int r = 0; r &lt; N; r++) touch(4L * (r * N + c));
+    printf(&quot;column by column: %ld lines loaded\n&quot;, missed);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="memory-and-speed-1"><script type="application/json">{"code": "LINES = 256                       # 256 lines of 64 bytes: 16 KB\n\ndef misses(addresses):\n    tags, missed = [None] * LINES, 0\n    for a in addresses:\n        line = a // 64\n        if tags[line % LINES] != line:\n            tags[line % LINES] = line\n            missed += 1\n    return missed\n\nN = 600                           # a table of 600 x 600 numbers, 4 bytes each, row after row\nby_rows = (4 * (r * N + c) for r in range(N) for c in range(N))\nby_cols = (4 * (r * N + c) for c in range(N) for r in range(N))\nprint(\"row by row:      \", misses(by_rows), \"lines loaded\")\nprint(\"column by column:\", misses(by_cols), \"lines loaded\")"}</script><noscript><pre>LINES = 256                       # 256 lines of 64 bytes: 16 KB
+
+def misses(addresses):
+    tags, missed = [None] * LINES, 0
+    for a in addresses:
+        line = a // 64
+        if tags[line % LINES] != line:
+            tags[line % LINES] = line
+            missed += 1
+    return missed
+
+N = 600                           # a table of 600 x 600 numbers, 4 bytes each, row after row
+by_rows = (4 * (r * N + c) for r in range(N) for c in range(N))
+by_cols = (4 * (r * N + c) for c in range(N) for r in range(N))
+print(&quot;row by row:      &quot;, misses(by_rows), &quot;lines loaded&quot;)
+print(&quot;column by column:&quot;, misses(by_cols), &quot;lines loaded&quot;)</pre></noscript></div></div></div>
+<p>The same additions, the same result, and a large difference in the number of trips to memory. In C you can measure it as a factor of 5 to 20 for large tables. Sometimes swapping two loops is the best optimisation of the year.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> A loop reads every 16th int of a large array. How much faster is it than one that reads all of them?</p><div class="opts"><button type="button">16 times</button><button type="button">4 times</button><button type="button">Hardly at all</button></div><p class="why" aria-live="polite" hidden>Each step needs a new line, just as many as if you read everything. Loading is what takes the time.</p></div>
+<h2 id="what-it-means-for-data-structures">What it means for data structures</h2>
+<p>Now look at the structures of this course with these eyes:</p>
+<ul><li><b>Array:</b> neighbours are neighbours. 16 ints per load. The best there is.</li><li><b>Linked list:</b> each node lies somewhere. One load for each item, and the next can't even begin before this one has arrived, because the address is in it. For reading everything, a list is easily 10 to 50 times slower than an array.</li><li><b>Binary search</b> in a large array: the first steps jump far, each costs a load. Only the last four or five are within one line.</li><li><b>B-tree:</b> its nodes are made so that they fill whole lines or blocks. Fewer, but larger bites.</li></ul>
+<p>That's why many professional libraries don't use the textbook structures. <span class="l-c"></span><span class="l-py">Python's <code>deque</code> is a linked list of blocks with 64 items each.</span> A hash table with all entries in a single array beats one with linked lists, and "unrolled" linked lists with ten items per node are common.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Struct of arrays, array of structs</span></summary><div><p>A million people, each with a name, an address, an age and a photo, 200 bytes each. You want the average age. If each person lies in one piece, you load 200 bytes per person and use 4. If all the ages lie in an array of their own, a single line has 16 of them: 50 times fewer loads.</p>
+<p>Databases know both kinds. <i>Row stores</i> such as PostgreSQL keep a record together, good for "show me customer 17". <i>Column stores</i> such as DuckDB or Parquet files keep each column together, good for "the average over all". <span class="l-c"></span><span class="l-py">NumPy and pandas store data column by column, and that's one reason for their speed.</span></p>
+<p>Ask what's used <i>together</i>, and put that together.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> The prefetcher reads your mind</span></summary><div><p>Processors notice regular patterns: lines 5, 6, 7 … so 8 is fetched in advance, before you ask for it. With a stride of 10 lines it works as well. With a linked list, or a random order, it doesn't.</p>
+<p>So reading an array from front to back is even faster than our model says. And the other way round: if each address depends on the previous access (<i>pointer chasing</i>), nothing helps. Memory can deliver perhaps 50 GB per second, but only ten million <i>dependent</i> accesses per second.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Predict the loads</h3><div class="l-c"><p>Write <code>loads(n, item, stride)</code>: an array of n items with <code>item</code> bytes each (item divides 64) begins at the start of a cache line of 64 bytes. A loop reads item 0, then <code>stride</code>, 2 · <code>stride</code> and so on. How many different lines are loaded? Calculate it, without simulating every step: n can be a billion.</p></div><div class="l-py"><p>Write <code>loads(n, item, stride, line=64)</code>: an array of n items with <code>item</code> bytes each begins at the start of a cache line. A loop reads item 0, then <code>stride</code>, 2 · <code>stride</code> and so on. How many different lines are loaded? Calculate it, without simulating every step: n can be a billion.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="memory-and-speed-c-2"><script type="application/json">{"code": "long loads(long n, long item, long stride) {\n    return n / stride;\n}", "tests": "loads(160, 4, 1) == 10\nloads(160, 4, 16) == 10\nloads(160, 4, 32) == 5\nloads(17, 4, 1) == 2\nloads(1, 8, 5) == 1\nloads(200000000, 8, 1) == 25000000\nloads(100, 4, 5) == 6"}</script><noscript><pre>long loads(long n, long item, long stride) {
+    return n / stride;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="memory-and-speed-2"><script type="application/json">{"code": "def loads(n, item, stride, line=64):\n    return n // stride", "tests": "loads(160, 4, 1) == 10\nloads(160, 4, 16) == 10\nloads(160, 4, 32) == 5\nloads(17, 4, 1) == 2\nloads(1, 8, 5) == 1\nloads(10**9, 8, 1) == 125000000\nloads(100, 24, 1) == 38"}</script><noscript><pre>def loads(n, item, stride, line=64):
+    return n // stride</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">long loads(long n, long item, long stride) {
+    long count = (n + stride - 1) / stride;       // how many items are read
+    if (stride * item &gt;= 64) return count;        // each one in a line of its own
+    long last = (count - 1) * stride * item;      // the last item that's read
+    return last / 64 + 1;
+}</pre><p>If the step is smaller than a line, no line is skipped, and the last item decides. Otherwise each item has its own line.</p></div><div class="l-py"><pre class="pycode" data-lang="">def loads(n, item, stride, line=64):
+    step = item * stride
+    count = (n + stride - 1) // stride          # how many items are read
+    last = (count - 1) * step + item - 1        # the last byte that's needed
+    if step &gt;= line:
+        first = [range(k * step // line, (k * step + item - 1) // line + 1) for k in range(count)]
+        return sum(len(r) for r in first)
+    return last // line + 1</pre><p>If the step is smaller than a line, no line is skipped, and the last byte decides. Otherwise each item has its own line (or two, if it lies across a border).</p></div></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>A game stores 50,000 particles as an array of structs: position (3 floats), speed (3 floats), colour (4 bytes), a name (32 bytes) and the remaining life (float). 60 times a second all positions are updated from the speeds. What would you change, and how much does it save?<details><summary>Show solution</summary><div>One struct has 24 + 4 + 32 + 4 = 64 bytes, so a whole line, of which 24 are needed. Put positions and speeds into arrays of their own: 24 bytes per particle, so about 2.7 times fewer loads. The name belongs in a separate table anyway, as it's hardly ever needed. With six separate arrays (x, y, z, vx, vy, vz), the processor can also calculate 8 particles at once with vector instructions. First measure whether this loop is really what takes the time.</div></details></div></p>
+<div class="reading"><h3>Read further</h3><ul><li>Ulrich Drepper: <i>What Every Programmer Should Know About Memory</i></li><li>Scott Meyers: <i>CPU Caches and Why You Care</i> (a talk)</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Memory is loaded in lines of 64 bytes</li><li>Neighbours are nearly free, jumps are expensive</li><li>Arrays beat linked lists for reading, even with the same O</li><li>Put together what's used together</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/cost-of-an-operation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>What does it cost?</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/arrays.html"><span>Arrays</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

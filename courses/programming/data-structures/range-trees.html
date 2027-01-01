@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sums over ranges, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Fenwick trees and segment trees.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/range-trees.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="range-trees">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="trees-and-traversal" class=""></i><i data-stop="search-trees" class=""></i><i data-stop="balanced-trees" class="opt"></i><i data-stop="avl-trees" class="opt"></i><i data-stop="b-trees" class="opt"></i><i data-stop="tries" class=""></i><i data-stop="range-trees" class="now opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/tries.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/checkpoint-4.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 4: Trees<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Sums over ranges</h1>
+<p class="lead">"How much was sold between day 17 and day 243?" An array answers in O(n). Prefix sums answer in O(1), but when a value changes, all of them have to be calculated again. Is there something that can do both, query <i>and</i> change, quickly? There are two beautiful answers, and one of them has only eight lines.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Build a Fenwick tree and explain its bit trick</li><li>Use a segment tree for sums and maxima</li><li>Choose between array, prefix sums and tree</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#each-place-looks-after-a-stretch">Each place looks after a stretch</a></li><li><a href="#the-segment-tree-for-more-than-sums">The segment tree: for more than sums</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="each-place-looks-after-a-stretch">Each place looks after a stretch</h2>
+<p>Imagine the positions 1, 2, 3 … in binary. In a <b>Fenwick tree</b> (Peter Fenwick, 1994), position i stores the sum of a stretch that <i>ends</i> at i. Its length is the lowest 1 in the binary number i:</p>
+<div class="scroll"><table><thead><tr><th>i</th><th>binary</th><th>length</th><th>holds the sum of</th></tr></thead><tbody><tr><td>1</td><td>0001</td><td>1</td><td>1</td></tr><tr><td>2</td><td>0010</td><td>2</td><td>1–2</td></tr><tr><td>3</td><td>0011</td><td>1</td><td>3</td></tr><tr><td>4</td><td>0100</td><td>4</td><td>1–4</td></tr><tr><td>6</td><td>0110</td><td>2</td><td>5–6</td></tr><tr><td>7</td><td>0111</td><td>1</td><td>7</td></tr><tr><td>8</td><td>1000</td><td>8</td><td>1–8</td></tr></tbody></table></div>
+<p>The sum of the first 7: position 7 (only 7), then 7 − 1 = 6 (5–6), then 6 − 2 = 4 (1–4), then 0. Three additions. Each step removes the lowest 1, so there are at most log₂ n steps. The lowest 1 of i is <code>i &amp; -i</code>.</p>
+<p>To change a value at place i, all the stretches that contain i must be corrected: i, then i + (i & −i), and so on.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Eight lines</h3><div class="l-c"><div class="py" data-lang="c" data-key="range-trees-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include \"show.h\"\n\nenum { N = 8 };\nint tree[N + 1];\n\nvoid add(int i, int x) {                  // i from 1 to N\n    for (; i <= N; i += i & -i) tree[i] += x;\n}\n\nint first(int i) {                        // the sum of the first i values\n    int total = 0;\n    for (; i > 0; i -= i & -i) total += tree[i];\n    return total;\n}\n\nint main(void) {\n    int amounts[] = {5, 3, 7, 1, 4, 6, 2, 8};\n    for (int day = 1; day <= N; day++) add(day, amounts[day - 1]);\n    printf(\"%s\\n\", show(tree + 1, N));\n    printf(\"first 7 days: %d   days 3 to 6: %d\\n\", first(7), first(6) - first(2));\n    add(4, 10);                           // 10 more on day 4\n    printf(\"days 3 to 6 now: %d\\n\", first(6) - first(2));\n    return 0;\n}", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}, "steps": "ac899ccb6bbb4afe"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &quot;show.h&quot;
+
+enum { N = 8 };
+int tree[N + 1];
+
+void add(int i, int x) {                  // i from 1 to N
+    for (; i &lt;= N; i += i &amp; -i) tree[i] += x;
+}
+
+int first(int i) {                        // the sum of the first i values
+    int total = 0;
+    for (; i &gt; 0; i -= i &amp; -i) total += tree[i];
+    return total;
+}
+
+int main(void) {
+    int amounts[] = {5, 3, 7, 1, 4, 6, 2, 8};
+    for (int day = 1; day &lt;= N; day++) add(day, amounts[day - 1]);
+    printf(&quot;%s\n&quot;, show(tree + 1, N));
+    printf(&quot;first 7 days: %d   days 3 to 6: %d\n&quot;, first(7), first(6) - first(2));
+    add(4, 10);                           // 10 more on day 4
+    printf(&quot;days 3 to 6 now: %d\n&quot;, first(6) - first(2));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="range-trees-1"><script type="application/json">{"code": "class Fenwick:\n    def __init__(self, n):\n        self.tree = [0] * (n + 1)\n\n    def add(self, i, x):                  # i from 1 to n\n        while i < len(self.tree):\n            self.tree[i] += x\n            i += i & -i\n\n    def first(self, i):                   # the sum of the first i values\n        total = 0\n        while i > 0:\n            total += self.tree[i]\n            i -= i & -i\n        return total\n\nsales = Fenwick(8)\nfor day, amount in enumerate([5, 3, 7, 1, 4, 6, 2, 8], 1):\n    sales.add(day, amount)\nprint(sales.tree[1:])\nprint(\"first 7 days:\", sales.first(7), \"  days 3 to 6:\", sales.first(6) - sales.first(2))\nsales.add(4, 10)                          # 10 more on day 4\nprint(\"days 3 to 6 now:\", sales.first(6) - sales.first(2))"}</script><noscript><pre>class Fenwick:
+    def __init__(self, n):
+        self.tree = [0] * (n + 1)
+
+    def add(self, i, x):                  # i from 1 to n
+        while i &lt; len(self.tree):
+            self.tree[i] += x
+            i += i &amp; -i
+
+    def first(self, i):                   # the sum of the first i values
+        total = 0
+        while i &gt; 0:
+            total += self.tree[i]
+            i -= i &amp; -i
+        return total
+
+sales = Fenwick(8)
+for day, amount in enumerate([5, 3, 7, 1, 4, 6, 2, 8], 1):
+    sales.add(day, amount)
+print(sales.tree[1:])
+print(&quot;first 7 days:&quot;, sales.first(7), &quot;  days 3 to 6:&quot;, sales.first(6) - sales.first(2))
+sales.add(4, 10)                          # 10 more on day 4
+print(&quot;days 3 to 6 now:&quot;, sales.first(6) - sales.first(2))</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> Which positions does <code>add(5, x)</code> change in a tree with 16 places?</p><div class="opts"><button type="button">5, 4, 0</button><button type="button">5, 6, 8, 16</button><button type="button">5, 10, 15</button></div><p class="why" aria-live="polite" hidden>5 + 1 = 6, 6 + 2 = 8, 8 + 8 = 16. These are exactly the stretches that contain 5.</p></div>
+<h2 id="the-segment-tree-for-more-than-sums">The segment tree: for more than sums</h2>
+<p>A Fenwick tree calculates "3 to 6" as the difference of two beginnings. With sums it works, but not with the largest value: you can't subtract a maximum. The <b>segment tree</b> stores the result for the whole, for both halves, for the quarters, and so on. A query takes the pieces that fit exactly, at most two per level.</p>
+<p>With an array as in a heap, it's astonishingly short: the n values are in the places n to 2n − 1, and place i is the combination of 2i and 2i + 1.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The largest value in a range, with changes</h3><div class="l-c"><div class="py" data-lang="c" data-key="range-trees-c-2"><script type="application/json">{"code": "#include <limits.h>\n#include <stdio.h>\n\nenum { N = 8 };\nint t[2 * N];\n\nint max(int a, int b) { return a > b ? a : b; }\n\nvoid build(const int a[]) {\n    for (int i = 0; i < N; i++) t[N + i] = a[i];\n    for (int i = N - 1; i > 0; i--) t[i] = max(t[2 * i], t[2 * i + 1]);\n}\n\nvoid set(int i, int x) {\n    for (t[i += N] = x; i > 1; i /= 2) t[i / 2] = max(t[i], t[i ^ 1]);      // i ^ 1 is the sibling\n}\n\nint query(int i, int j) {                      // the range i to j - 1\n    int best = INT_MIN;\n    for (i += N, j += N; i < j; i /= 2, j /= 2) {\n        if (i % 2) best = max(best, t[i++]);   // a right child: take it, go on to the right\n        if (j % 2) best = max(best, t[--j]);   // the piece before j is a left child\n    }\n    return best;\n}\n\nint main(void) {\n    int temperatures[N] = {12, 15, 11, 19, 14, 17, 13, 10};\n    build(temperatures);\n    printf(\"%d %d %d\\n\", query(0, 8), query(0, 3), query(4, 7));\n    set(6, 25);\n    printf(\"%d\\n\", query(4, 7));\n    return 0;\n}", "steps": "84f984039e88098b"}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &lt;stdio.h&gt;
+
+enum { N = 8 };
+int t[2 * N];
+
+int max(int a, int b) { return a &gt; b ? a : b; }
+
+void build(const int a[]) {
+    for (int i = 0; i &lt; N; i++) t[N + i] = a[i];
+    for (int i = N - 1; i &gt; 0; i--) t[i] = max(t[2 * i], t[2 * i + 1]);
+}
+
+void set(int i, int x) {
+    for (t[i += N] = x; i &gt; 1; i /= 2) t[i / 2] = max(t[i], t[i ^ 1]);      // i ^ 1 is the sibling
+}
+
+int query(int i, int j) {                      // the range i to j - 1
+    int best = INT_MIN;
+    for (i += N, j += N; i &lt; j; i /= 2, j /= 2) {
+        if (i % 2) best = max(best, t[i++]);   // a right child: take it, go on to the right
+        if (j % 2) best = max(best, t[--j]);   // the piece before j is a left child
+    }
+    return best;
+}
+
+int main(void) {
+    int temperatures[N] = {12, 15, 11, 19, 14, 17, 13, 10};
+    build(temperatures);
+    printf(&quot;%d %d %d\n&quot;, query(0, 8), query(0, 3), query(4, 7));
+    set(6, 25);
+    printf(&quot;%d\n&quot;, query(4, 7));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="range-trees-2"><script type="application/json">{"code": "class Segments:\n    def __init__(self, values, combine, nothing):\n        self.n, self.combine, self.nothing = len(values), combine, nothing\n        self.t = [nothing] * self.n + list(values)\n        for i in range(self.n - 1, 0, -1):\n            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])\n\n    def set(self, i, x):\n        i += self.n\n        self.t[i] = x\n        while i > 1:\n            i //= 2\n            self.t[i] = self.combine(self.t[2 * i], self.t[2 * i + 1])\n\n    def query(self, i, j):                     # the range i to j - 1\n        i, j, left, right = i + self.n, j + self.n, self.nothing, self.nothing\n        while i < j:\n            if i % 2:                          # a right child: take it, go on to the right\n                left = self.combine(left, self.t[i])\n                i += 1\n            if j % 2:                          # the piece before j is a left child\n                j -= 1\n                right = self.combine(self.t[j], right)\n            i, j = i // 2, j // 2\n        return self.combine(left, right)\n\ntemperatures = [12, 15, 11, 19, 14, 17, 13, 10]\nmost = Segments(temperatures, max, float(\"-inf\"))\nprint(most.query(0, 8), most.query(0, 3), most.query(4, 7))\nmost.set(6, 25)\nprint(most.query(4, 7))\n\nwords = Segments(list(\"segment\"), lambda a, b: a + b, \"\")\nprint(words.query(1, 5))                       # the order is kept"}</script><noscript><pre>class Segments:
+    def __init__(self, values, combine, nothing):
+        self.n, self.combine, self.nothing = len(values), combine, nothing
+        self.t = [nothing] * self.n + list(values)
+        for i in range(self.n - 1, 0, -1):
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+
+    def set(self, i, x):
+        i += self.n
+        self.t[i] = x
+        while i &gt; 1:
+            i //= 2
+            self.t[i] = self.combine(self.t[2 * i], self.t[2 * i + 1])
+
+    def query(self, i, j):                     # the range i to j - 1
+        i, j, left, right = i + self.n, j + self.n, self.nothing, self.nothing
+        while i &lt; j:
+            if i % 2:                          # a right child: take it, go on to the right
+                left = self.combine(left, self.t[i])
+                i += 1
+            if j % 2:                          # the piece before j is a left child
+                j -= 1
+                right = self.combine(self.t[j], right)
+            i, j = i // 2, j // 2
+        return self.combine(left, right)
+
+temperatures = [12, 15, 11, 19, 14, 17, 13, 10]
+most = Segments(temperatures, max, float(&quot;-inf&quot;))
+print(most.query(0, 8), most.query(0, 3), most.query(4, 7))
+most.set(6, 25)
+print(most.query(4, 7))
+
+words = Segments(list(&quot;segment&quot;), lambda a, b: a + b, &quot;&quot;)
+print(words.query(1, 5))                       # the order is kept</pre></noscript></div></div></div>
+<p>It works with every combination that's <i>associative</i>, where brackets don't matter: sum, maximum, minimum, greatest common divisor, "put texts together", even matrix multiplication.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Change a value</th><th>Query a range</th><th>Good for</th></tr></thead><tbody><tr><td>Array</td><td>O(1)</td><td>O(n)</td><td>many changes, few queries</td></tr><tr><td>Prefix sums</td><td>O(n)</td><td>O(1)</td><td>data that never changes</td></tr><tr><td>Fenwick tree</td><td>O(log n)</td><td>O(log n)</td><td>sums, very little code and memory</td></tr><tr><td>Segment tree</td><td>O(log n)</td><td>O(log n)</td><td>maxima and everything associative</td></tr></tbody></table></div>
+<details class="deep"><summary><span><em>Go deeper</em> Change a whole range: lazy propagation</span></summary><div><p>"All prices from 100 to 5,000 go up by 3." Changing each one would be O(n). The trick: write a note at the large pieces, "everything below me + 3", and don't go further down. Only when a later query has to enter this piece is the note passed on to the two children. So both operations remain O(log n).</p>
+<p>For sums, there's an even simpler way: store the <i>differences</i> between neighbours in a Fenwick tree. Raising a range changes only two differences: +3 at the beginning, −3 after the end. And the value at place i is the sum of the first i differences.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Raise a range with two changes</h3><div class="l-c"><div class="py" data-lang="c" data-key="range-trees-c-3"><script type="application/json">{"code": "#include <stdio.h>\n\nenum { N = 10 };\nint tree[N + 2];\n\nvoid add(int i, int x) {\n    for (; i <= N + 1; i += i & -i) tree[i] += x;\n}\n\nint value(int i) {\n    int total = 0;\n    for (; i > 0; i -= i & -i) total += tree[i];\n    return total;\n}\n\nvoid raise_range(int i, int j, int x) {\n    add(i, x);\n    add(j + 1, -x);\n}\n\nint main(void) {\n    raise_range(3, 7, 5);\n    raise_range(5, 10, 2);\n    for (int i = 1; i <= N; i++) printf(\"%d \", value(i));\n    printf(\"\\n\");\n    return 0;\n}", "steps": "d157cdfcebeffcf0"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+enum { N = 10 };
+int tree[N + 2];
+
+void add(int i, int x) {
+    for (; i &lt;= N + 1; i += i &amp; -i) tree[i] += x;
+}
+
+int value(int i) {
+    int total = 0;
+    for (; i &gt; 0; i -= i &amp; -i) total += tree[i];
+    return total;
+}
+
+void raise_range(int i, int j, int x) {
+    add(i, x);
+    add(j + 1, -x);
+}
+
+int main(void) {
+    raise_range(3, 7, 5);
+    raise_range(5, 10, 2);
+    for (int i = 1; i &lt;= N; i++) printf(&quot;%d &quot;, value(i));
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="range-trees-3"><script type="application/json">{"code": "N = 10\ntree = [0] * (N + 2)\n\ndef add(i, x):\n    while i <= N + 1:\n        tree[i] += x\n        i += i & -i\n\ndef value(i):\n    total = 0\n    while i > 0:\n        total += tree[i]\n        i -= i & -i\n    return total\n\ndef raise_range(i, j, x):\n    add(i, x)\n    add(j + 1, -x)\n\nraise_range(3, 7, 5)\nraise_range(5, 10, 2)\nprint([value(i) for i in range(1, N + 1)])"}</script><noscript><pre>N = 10
+tree = [0] * (N + 2)
+
+def add(i, x):
+    while i &lt;= N + 1:
+        tree[i] += x
+        i += i &amp; -i
+
+def value(i):
+    total = 0
+    while i &gt; 0:
+        total += tree[i]
+        i -= i &amp; -i
+    return total
+
+def raise_range(i, j, x):
+    add(i, x)
+    add(j + 1, -x)
+
+raise_range(3, 7, 5)
+raise_range(5, 10, 2)
+print([value(i) for i in range(1, N + 1)])</pre></noscript></div></div></div></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Count the inversions</h3><div class="l-c"><p>An <i>inversion</i> is a pair in the wrong order: a larger value before a smaller one. {3, 1, 2} has two. Count them in O(n log n) with a Fenwick tree: go from right to left, and ask how many smaller values you've already seen. The values lie between 1 and 100,000.</p></div><div class="l-py"><p>An <i>inversion</i> is a pair in the wrong order: a larger value before a smaller one. <code>[3, 1, 2]</code> has two. Count them in O(n log n) with a Fenwick tree: go from right to left, and ask how many smaller values you've already seen. The values lie between 1 and 100,000.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="range-trees-c-4"><script type="application/json">{"code": "#include <string.h>\n\nenum { TOP = 100000 };\n\nlong long inversions(const int a[], int n) {\n    long long total = 0;\n    for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) total += a[i] > a[j];\n    return total;\n}", "tests": "inversions((int[]){3, 1, 2}, 3) == 2\ninversions((int[]){1, 2, 2, 3}, 4) == 0\ninversions((int[]){5, 4, 3, 2, 1}, 5) == 10\ndo: static int big[100000]; for (int i = 0; i < 100000; i++) big[i] = 100000 - i;\ninversions(big, 100000) == 4999950000"}</script><noscript><pre>#include &lt;string.h&gt;
+
+enum { TOP = 100000 };
+
+long long inversions(const int a[], int n) {
+    long long total = 0;
+    for (int i = 0; i &lt; n; i++) for (int j = i + 1; j &lt; n; j++) total += a[i] &gt; a[j];
+    return total;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="range-trees-4"><script type="application/json">{"code": "def inversions(a):\n    return sum(a[i] > a[j] for i in range(len(a)) for j in range(i + 1, len(a)))\n\nfrom time import perf_counter\nt = perf_counter()\nmany = inversions(list(range(20000, 0, -1)))\nseconds = perf_counter() - t", "tests": "inversions([3, 1, 2]) == 2\ninversions([1, 2, 2, 3]) == 0\ninversions([5, 4, 3, 2, 1]) == 10\ninversions([]) == 0\nmany == 199990000\nseconds < 2"}</script><noscript><pre>def inversions(a):
+    return sum(a[i] &gt; a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
+
+from time import perf_counter
+t = perf_counter()
+many = inversions(list(range(20000, 0, -1)))
+seconds = perf_counter() - t</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;string.h&gt;
+
+enum { TOP = 100000 };
+
+long long inversions(const int a[], int n) {
+    static int tree[TOP + 1];
+    memset(tree, 0, sizeof tree);
+    long long total = 0;
+    for (int k = n - 1; k &gt;= 0; k--) {
+        for (int i = a[k] - 1; i &gt; 0; i -= i &amp; -i) total += tree[i];      // how many of those seen are smaller?
+        for (int i = a[k]; i &lt;= TOP; i += i &amp; -i) tree[i]++;              // now a[k] has been seen as well
+    }
+    return total;
+}</pre><p>The tree is indexed by <i>value</i>, not by position. This number measures how unsorted an array is, and it's exactly the number of swaps that bubble sort or insertion sort needs.</p></div><div class="l-py"><pre class="pycode" data-lang="">def inversions(a):
+    top = max(a, default=0)
+    tree, total = [0] * (top + 1), 0
+    for x in reversed(a):
+        i = x - 1                          # how many of those seen are smaller?
+        while i &gt; 0:
+            total += tree[i]
+            i -= i &amp; -i
+        i = x                              # now x has been seen as well
+        while i &lt;= top:
+            tree[i] += 1
+            i += i &amp; -i
+    return total
+
+from time import perf_counter
+t = perf_counter()
+many = inversions(list(range(20000, 0, -1)))
+seconds = perf_counter() - t</pre><p>The tree is indexed by <i>value</i>, not by position. This number measures how unsorted a list is, and it's exactly the number of swaps that bubble sort or insertion sort needs.</p></div></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: The best stretch of days</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The best stretch of days</h3><div class="l-c"><p>Each day has a gain or a loss. We want the largest sum of a connected, non-empty stretch within a range, for many queries with changes in between. For this, a segment tree stores four numbers per piece: sum, best beginning (head), best end (tail), best stretch. Write the function <code>combine(a, b)</code> for two neighbouring pieces. The rest is finished.</p></div><div class="l-py"><p>Each day has a gain or a loss. Write <code>best(values, i, j)</code>: the largest sum of a connected, non-empty stretch within days i to j − 1, for many queries with changes in between. For this, a segment tree stores four numbers per piece: (sum, best beginning, best end, best stretch). Write the function <code>combine(a, b)</code> for two neighbouring pieces. The rest is finished.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="range-trees-c-5"><script type="application/json">{"code": "#include <stdbool.h>\n\ntypedef struct { int sum, head, tail, best; bool used; } Piece;\n\nint max(int a, int b) { return a > b ? a : b; }\nPiece piece(int x) { return (Piece){x, x, x, x, true}; }\n\nPiece combine(Piece a, Piece b) {\n    if (!a.used) return b;\n    if (!b.used) return a;\n    return a;\n}\n\nenum { N = 8 };\nPiece t[2 * N];\n\nvoid build(const int v[]) {\n    for (int i = 0; i < N; i++) t[N + i] = piece(v[i]);\n    for (int i = N - 1; i > 0; i--) t[i] = combine(t[2 * i], t[2 * i + 1]);\n}\nvoid set(int i, int x) {\n    t[i += N] = piece(x);\n    while (i /= 2) t[i] = combine(t[2 * i], t[2 * i + 1]);\n}\nint best(int i, int j) {                       // days i to j - 1\n    Piece left = {0}, right = {0};\n    for (i += N, j += N; i < j; i /= 2, j /= 2) {\n        if (i % 2) left = combine(left, t[i++]);\n        if (j % 2) right = combine(t[--j], right);\n    }\n    return combine(left, right).best;\n}", "tests": "do: build((int[]){2, -5, 4, -1, 3, -7, 6, 1});\nbest(0, 8) == 7\nbest(0, 2) == 2\nbest(1, 2) == -5\nbest(3, 7) == 6\ndo: set(5, 1);\nbest(0, 8) == 14"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+
+typedef struct { int sum, head, tail, best; bool used; } Piece;
+
+int max(int a, int b) { return a &gt; b ? a : b; }
+Piece piece(int x) { return (Piece){x, x, x, x, true}; }
+
+Piece combine(Piece a, Piece b) {
+    if (!a.used) return b;
+    if (!b.used) return a;
+    return a;
+}
+
+enum { N = 8 };
+Piece t[2 * N];
+
+void build(const int v[]) {
+    for (int i = 0; i &lt; N; i++) t[N + i] = piece(v[i]);
+    for (int i = N - 1; i &gt; 0; i--) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+void set(int i, int x) {
+    t[i += N] = piece(x);
+    while (i /= 2) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+int best(int i, int j) {                       // days i to j - 1
+    Piece left = {0}, right = {0};
+    for (i += N, j += N; i &lt; j; i /= 2, j /= 2) {
+        if (i % 2) left = combine(left, t[i++]);
+        if (j % 2) right = combine(t[--j], right);
+    }
+    return combine(left, right).best;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="range-trees-5"><script type="application/json">{"code": "def piece(x):\n    return (x, x, x, x)\n\ndef combine(a, b):\n    if a is None or b is None:\n        return a or b\n    return a\n\nclass Segments:\n    def __init__(self, values):\n        self.n = len(values)\n        self.t = [None] * self.n + [piece(v) for v in values]\n        for i in range(self.n - 1, 0, -1):\n            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])\n    def set(self, i, x):\n        i += self.n\n        self.t[i] = piece(x)\n        while i > 1:\n            i //= 2\n            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])\n    def best(self, i, j):\n        i, j, left, right = i + self.n, j + self.n, None, None\n        while i < j:\n            if i % 2:\n                left, i = combine(left, self.t[i]), i + 1\n            if j % 2:\n                j -= 1\n                right = combine(self.t[j], right)\n            i, j = i // 2, j // 2\n        return combine(left, right)[3]\n\ns = Segments([2, -5, 4, -1, 3, -7, 6, 1])\nfirst = [s.best(0, 8), s.best(0, 2), s.best(1, 2), s.best(3, 7)]\ns.set(5, 1)\nsecond = s.best(0, 8)", "tests": "combine(piece(3), piece(-2)) == (1, 3, 1, 3)\nfirst == [7, 2, -5, 6]\nsecond == 14"}</script><noscript><pre>def piece(x):
+    return (x, x, x, x)
+
+def combine(a, b):
+    if a is None or b is None:
+        return a or b
+    return a
+
+class Segments:
+    def __init__(self, values):
+        self.n = len(values)
+        self.t = [None] * self.n + [piece(v) for v in values]
+        for i in range(self.n - 1, 0, -1):
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def set(self, i, x):
+        i += self.n
+        self.t[i] = piece(x)
+        while i &gt; 1:
+            i //= 2
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def best(self, i, j):
+        i, j, left, right = i + self.n, j + self.n, None, None
+        while i &lt; j:
+            if i % 2:
+                left, i = combine(left, self.t[i]), i + 1
+            if j % 2:
+                j -= 1
+                right = combine(self.t[j], right)
+            i, j = i // 2, j // 2
+        return combine(left, right)[3]
+
+s = Segments([2, -5, 4, -1, 3, -7, 6, 1])
+first = [s.best(0, 8), s.best(0, 2), s.best(1, 2), s.best(3, 7)]
+s.set(5, 1)
+second = s.best(0, 8)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+
+typedef struct { int sum, head, tail, best; bool used; } Piece;
+
+int max(int a, int b) { return a &gt; b ? a : b; }
+Piece piece(int x) { return (Piece){x, x, x, x, true}; }
+
+Piece combine(Piece a, Piece b) {
+    if (!a.used) return b;
+    if (!b.used) return a;
+    return (Piece){
+        a.sum + b.sum,
+        max(a.head, a.sum + b.head),                    // the beginning may reach into the right piece
+        max(b.tail, a.tail + b.sum),                    // the end may reach into the left one
+        max(max(a.best, b.best), a.tail + b.head),      // left, right, or across the border
+        true
+    };
+}
+
+enum { N = 8 };
+Piece t[2 * N];
+
+void build(const int v[]) {
+    for (int i = 0; i &lt; N; i++) t[N + i] = piece(v[i]);
+    for (int i = N - 1; i &gt; 0; i--) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+void set(int i, int x) {
+    t[i += N] = piece(x);
+    while (i /= 2) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+int best(int i, int j) {                       // days i to j - 1
+    Piece left = {0}, right = {0};
+    for (i += N, j += N; i &lt; j; i /= 2, j /= 2) {
+        if (i % 2) left = combine(left, t[i++]);
+        if (j % 2) right = combine(t[--j], right);
+    }
+    return combine(left, right).best;
+}</pre><p>The art lies in the question: what does a piece have to know about itself, so that two pieces can be combined? If you find the answer, the segment tree does the rest.</p></div><div class="l-py"><pre class="pycode" data-lang="">def piece(x):
+    return (x, x, x, x)
+
+def combine(a, b):
+    if a is None or b is None:
+        return a or b
+    return (a[0] + b[0],
+            max(a[1], a[0] + b[1]),            # the beginning may reach into the right piece
+            max(b[2], a[2] + b[0]),            # the end may reach into the left one
+            max(a[3], b[3], a[2] + b[1]))      # left, right, or across the border
+
+class Segments:
+    def __init__(self, values):
+        self.n = len(values)
+        self.t = [None] * self.n + [piece(v) for v in values]
+        for i in range(self.n - 1, 0, -1):
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def set(self, i, x):
+        i += self.n
+        self.t[i] = piece(x)
+        while i &gt; 1:
+            i //= 2
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def best(self, i, j):
+        i, j, left, right = i + self.n, j + self.n, None, None
+        while i &lt; j:
+            if i % 2:
+                left, i = combine(left, self.t[i]), i + 1
+            if j % 2:
+                j -= 1
+                right = combine(self.t[j], right)
+            i, j = i // 2, j // 2
+        return combine(left, right)[3]
+
+s = Segments([2, -5, 4, -1, 3, -7, 6, 1])
+first = [s.best(0, 8), s.best(0, 2), s.best(1, 2), s.best(3, 7)]
+s.set(5, 1)
+second = s.best(0, 8)</pre><p>The art lies in the question: what does a piece have to know about itself, so that two pieces can be combined? If you find the answer, the segment tree does the rest.</p></div></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A Fenwick tree stores sums of stretches, and i & −i tells their length</li><li>Query and change both cost O(log n)</li><li>A segment tree works for every associative combination, such as the maximum</li><li>Without changes, prefix sums are enough</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/tries.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Tries</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/checkpoint-4.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

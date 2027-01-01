@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graphs with a billion edges, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Packed tightly.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/storing-graphs.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="storing-graphs">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="graphs" class=""></i><i data-stop="storing-graphs" class="now opt"></i><i data-stop="bfs-and-dfs" class=""></i><i data-stop="strong-parts" class="opt"></i><i data-stop="union-find" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/graphs.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/bfs-and-dfs.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Graphs<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Graphs with a billion edges</h1>
+<p class="lead">A friendship network with 100 million people and 5 billion connections: with a list per person, the overhead alone fills the memory. This lesson shows the form that's used for really large graphs, and what it gains.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Build the compact form CSR in two passes</li><li>Compare memory use</li><li>Store a dense graph in bits</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-arrays-are-enough">Two arrays are enough</a></li><li><a href="#what-it-saves">What it saves</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="two-arrays-are-enough">Two arrays are enough</h2>
+<p>Write all neighbour lists one after the other into <i>one</i> array, <code>to</code>. A second array, <code>start</code>, tells where each list begins. The neighbours of node a are <code>to[start[a]]</code> to <code>to[start[a + 1] - 1]</code>. This is called <b>CSR</b> (<i>compressed sparse row</i>).</p>
+<pre class="pycode plain" data-lang="">edges: 0→1  0→2  1→2  3→0  3→1  3→2
+
+start:  0  2  3  3  6          node 2 has the range 3 to 3: no neighbours
+to:     1  2  2  0  1  2
+        └ 0 ┘ └1┘ └── 3 ──┘</pre>
+<p>Building it takes two passes, and it's counting sort: first count how many edges leave each node. The prefix sums of these numbers are <code>start</code>. In the second pass, put each edge into its place.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Build it in two passes</h3><div class="l-c"><div class="py" data-lang="c" data-key="storing-graphs-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include \"show.h\"\n\nvoid csr(int n, int m, int edges[][2], int start[], int to[]) {\n    for (int i = 0; i <= n; i++) start[i] = 0;\n    for (int e = 0; e < m; e++) start[edges[e][0] + 1]++;          // count\n    for (int i = 0; i < n; i++) start[i + 1] += start[i];          // prefix sums\n    for (int e = 0; e < m; e++) to[start[edges[e][0]]++] = edges[e][1];     // start serves as \"next free place\"\n    for (int i = n; i > 0; i--) start[i] = start[i - 1];           // now each is one list too far: move back\n    start[0] = 0;\n}\n\nint main(void) {\n    int edges[][2] = {{3, 0}, {0, 1}, {1, 2}, {3, 1}, {0, 2}, {3, 2}}, start[5], to[6];\n    csr(4, 6, edges, start, to);\n    printf(\"start %s\\n\", show(start, 5));\n    printf(\"to    %s\\n\", show(to, 6));\n    for (int a = 0; a < 4; a++) printf(\"%d -> %s\\n\", a, show(to + start[a], start[a + 1] - start[a]));\n    return 0;\n}", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}, "steps": "694a25fe446a6cba"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &quot;show.h&quot;
+
+void csr(int n, int m, int edges[][2], int start[], int to[]) {
+    for (int i = 0; i &lt;= n; i++) start[i] = 0;
+    for (int e = 0; e &lt; m; e++) start[edges[e][0] + 1]++;          // count
+    for (int i = 0; i &lt; n; i++) start[i + 1] += start[i];          // prefix sums
+    for (int e = 0; e &lt; m; e++) to[start[edges[e][0]]++] = edges[e][1];     // start serves as &quot;next free place&quot;
+    for (int i = n; i &gt; 0; i--) start[i] = start[i - 1];           // now each is one list too far: move back
+    start[0] = 0;
+}
+
+int main(void) {
+    int edges[][2] = {{3, 0}, {0, 1}, {1, 2}, {3, 1}, {0, 2}, {3, 2}}, start[5], to[6];
+    csr(4, 6, edges, start, to);
+    printf(&quot;start %s\n&quot;, show(start, 5));
+    printf(&quot;to    %s\n&quot;, show(to, 6));
+    for (int a = 0; a &lt; 4; a++) printf(&quot;%d -&gt; %s\n&quot;, a, show(to + start[a], start[a + 1] - start[a]));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="storing-graphs-1"><script type="application/json">{"code": "def csr(n, edges):\n    start = [0] * (n + 1)\n    for a, _ in edges:\n        start[a + 1] += 1                    # count\n    for i in range(n):\n        start[i + 1] += start[i]             # prefix sums\n    to, free = [0] * len(edges), start[:]\n    for a, b in edges:\n        to[free[a]] = b                      # into the next free place of a\n        free[a] += 1\n    return start, to\n\nstart, to = csr(4, [(3, 0), (0, 1), (1, 2), (3, 1), (0, 2), (3, 2)])\nprint(\"start\", start)\nprint(\"to   \", to)\nfor a in range(4):\n    print(a, \"->\", to[start[a]:start[a + 1]])"}</script><noscript><pre>def csr(n, edges):
+    start = [0] * (n + 1)
+    for a, _ in edges:
+        start[a + 1] += 1                    # count
+    for i in range(n):
+        start[i + 1] += start[i]             # prefix sums
+    to, free = [0] * len(edges), start[:]
+    for a, b in edges:
+        to[free[a]] = b                      # into the next free place of a
+        free[a] += 1
+    return start, to
+
+start, to = csr(4, [(3, 0), (0, 1), (1, 2), (3, 1), (0, 2), (3, 2)])
+print(&quot;start&quot;, start)
+print(&quot;to   &quot;, to)
+for a in range(4):
+    print(a, &quot;-&gt;&quot;, to[start[a]:start[a + 1]])</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> How do you get the number of neighbours of node a from the CSR form?</p><div class="opts"><button type="button">By counting</button><button type="button"><code>start[a + 1] - start[a]</code></button><button type="button"><code>to[a]</code></button></div><p class="why" aria-live="polite" hidden>The last place, start[n], exists just so that this also works for the last node.</p></div>
+<h2 id="what-it-saves">What it saves</h2>
+<p>For 100 million nodes and 5 billion arrows, with 4 bytes per number:</p>
+<div class="scroll"><table><thead><tr><th>Form</th><th>Memory</th><th>Insert an edge</th><th>Neighbours</th></tr></thead><tbody><tr><td>Matrix, 1 bit per pair</td><td>1.25 million GB</td><td>O(1)</td><td>O(n)</td></tr><tr><td>A separate list per node<span class="l-c"> (a vector each)</span><span class="l-py">(Python lists)</span></td><td><span class="l-c">about 25 GB</span><span class="l-py">over 200 GB</span></td><td>O(1)</td><td>fast</td></tr><tr><td>CSR</td><td>20.8 GB</td><td>O(n + m)</td><td>fastest</td></tr></tbody></table></div>
+<p>The price: it's rigid. For a new edge, everything behind it would have to move. So CSR is for graphs that are built once and then read a lot. For changes, one keeps a small extra list, and rebuilds the whole thing at night.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Dense graphs: 64 friends at once</span></summary><div><p>If nearly everybody is connected with everybody, a matrix of <i>bits</i> is unbeatable: 1,000 nodes need 125 KB. And questions about sets become single instructions. "How many friends do a and b have in common?" means: AND of two rows, and count the ones, 64 nodes at a time.</p>
+<p>With this, one can count all the triangles of a graph:</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Count triangles with bits</h3><div class="l-c"><div class="py" data-lang="c" data-key="storing-graphs-c-2"><script type="application/json">{"code": "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nenum { N = 200, WORDS = (N + 63) / 64 };\nuint64_t row[N][WORDS];\n\nvoid connect(int a, int b) { row[a][b / 64] |= 1ull << b % 64; }\nint linked(int a, int b) { return row[a][b / 64] >> b % 64 & 1; }\n\nint main(void) {\n    srand(4);\n    for (int a = 0; a < N; a++) {\n        for (int b = a + 1; b < N; b++) {\n            if (rand() % 10 >= 3) continue;\n            connect(a, b);\n            connect(b, a);\n        }\n    }\n    long triangles = 0;\n    for (int a = 0; a < N; a++) {\n        for (int b = 0; b < a; b++) {\n            if (!linked(a, b)) continue;\n            for (int w = 0; w < WORDS; w++) triangles += __builtin_popcountll(row[a][w] & row[b][w]);\n        }\n    }\n    printf(\"%ld triangles, expected about %.0f\\n\", triangles / 3, N * (N - 1.0) * (N - 2) / 6 * 0.027);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+enum { N = 200, WORDS = (N + 63) / 64 };
+uint64_t row[N][WORDS];
+
+void connect(int a, int b) { row[a][b / 64] |= 1ull &lt;&lt; b % 64; }
+int linked(int a, int b) { return row[a][b / 64] &gt;&gt; b % 64 &amp; 1; }
+
+int main(void) {
+    srand(4);
+    for (int a = 0; a &lt; N; a++) {
+        for (int b = a + 1; b &lt; N; b++) {
+            if (rand() % 10 &gt;= 3) continue;
+            connect(a, b);
+            connect(b, a);
+        }
+    }
+    long triangles = 0;
+    for (int a = 0; a &lt; N; a++) {
+        for (int b = 0; b &lt; a; b++) {
+            if (!linked(a, b)) continue;
+            for (int w = 0; w &lt; WORDS; w++) triangles += __builtin_popcountll(row[a][w] &amp; row[b][w]);
+        }
+    }
+    printf(&quot;%ld triangles, expected about %.0f\n&quot;, triangles / 3, N * (N - 1.0) * (N - 2) / 6 * 0.027);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="storing-graphs-2"><script type="application/json">{"code": "import random\n\nrandom.seed(4)\nn = 200\nrow = [0] * n                                # a whole number as a row of bits\nfor a in range(n):\n    for b in range(a + 1, n):\n        if random.random() < 0.3:\n            row[a] |= 1 << b\n            row[b] |= 1 << a\n\ntriangles = sum((row[a] & row[b]).bit_count() for a in range(n) for b in range(a) if row[a] >> b & 1) // 3\nprint(triangles, \"triangles, expected about\", round(n * (n - 1) * (n - 2) / 6 * 0.3 ** 3))"}</script><noscript><pre>import random
+
+random.seed(4)
+n = 200
+row = [0] * n                                # a whole number as a row of bits
+for a in range(n):
+    for b in range(a + 1, n):
+        if random.random() &lt; 0.3:
+            row[a] |= 1 &lt;&lt; b
+            row[b] |= 1 &lt;&lt; a
+
+triangles = sum((row[a] &amp; row[b]).bit_count() for a in range(n) for b in range(a) if row[a] &gt;&gt; b &amp; 1) // 3
+print(triangles, &quot;triangles, expected about&quot;, round(n * (n - 1) * (n - 2) / 6 * 0.3 ** 3))</pre></noscript></div></div></div>
+<p>Each triangle is found three times, once for each of its edges, hence the division by 3.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> The numbering decides</span></summary><div><p>In CSR, a search through the graph jumps from node to node. If neighbours have similar numbers, they're close together in memory, and the cache helps. With random numbers, each step is a trip to main memory.</p>
+<p>So it's worth renumbering a graph before use, for example in the order of a breadth-first search. For road maps, people sort the crossings along a space-filling curve, so that places that are close on the map are also close in memory. This makes route planners two to four times faster, without changing a single line of the algorithm.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Turn a CSR graph round</h3><div class="l-c"><p>Write <code>reverse(n, start, to, new_start, new_to)</code>, which builds the CSR form of the graph with all arrows turned round. In O(n + m), without a list of edges. n is at most 1,000.</p></div><div class="l-py"><p>Write <code>reverse(start, to)</code>, which returns the CSR form of the graph with all arrows turned round. In O(n + m), without a list of edges.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="storing-graphs-c-3"><script type="application/json">{"code": "#include \"show.h\"\n\nvoid reverse(int n, const int start[], const int to[], int new_start[], int new_to[]) {\n    for (int i = 0; i <= n; i++) new_start[i] = 0;\n}", "tests": "do: int s[5], t[6]; reverse(4, (int[]){0, 2, 3, 3, 6}, (int[]){1, 2, 2, 0, 1, 2}, s, t);\nshow(s, 5) == \"[0, 1, 3, 6, 6]\"\nshow(t, 6) == \"[3, 0, 3, 0, 1, 3]\"\ndo: reverse(2, (int[]){0, 1, 2}, (int[]){1, 0}, s, t);\nshow(s, 3) == \"[0, 1, 2]\"\nshow(t, 2) == \"[1, 0]\"", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}}</script><noscript><pre>#include &quot;show.h&quot;
+
+void reverse(int n, const int start[], const int to[], int new_start[], int new_to[]) {
+    for (int i = 0; i &lt;= n; i++) new_start[i] = 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="storing-graphs-3"><script type="application/json">{"code": "def reverse(start, to):\n    return start, to", "tests": "reverse([0, 2, 3, 3, 6], [1, 2, 2, 0, 1, 2]) == ([0, 1, 3, 6, 6], [3, 0, 3, 0, 1, 3])\nreverse([0, 0, 0], []) == ([0, 0, 0], [])\nreverse([0, 1, 2], [1, 0]) == ([0, 1, 2], [1, 0])"}</script><noscript><pre>def reverse(start, to):
+    return start, to</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include "show.h"
+
+void reverse(int n, const int start[], const int to[], int new_start[], int new_to[]) {
+    int free[1000];
+    for (int i = 0; i &lt;= n; i++) new_start[i] = 0;
+    for (int e = 0; e &lt; start[n]; e++) new_start[to[e] + 1]++;
+    for (int i = 0; i &lt; n; i++) new_start[i + 1] += new_start[i];
+    for (int i = 0; i &lt; n; i++) free[i] = new_start[i];
+    for (int a = 0; a &lt; n; a++) {
+        for (int e = start[a]; e &lt; start[a + 1]; e++) new_to[free[to[e]]++] = a;
+    }
+}</pre><p>The same two passes, only counting the goals instead of the starts. By the way, the new lists come out sorted, because a runs upwards. So turning it round twice sorts all the neighbour lists in O(n + m).</p></div><div class="l-py"><pre class="pycode" data-lang="">def reverse(start, to):
+    n = len(start) - 1
+    new_start = [0] * (n + 1)
+    for b in to:
+        new_start[b + 1] += 1
+    for i in range(n):
+        new_start[i + 1] += new_start[i]
+    new_to, free = [0] * len(to), new_start[:]
+    for a in range(n):
+        for b in to[start[a]:start[a + 1]]:
+            new_to[free[b]] = a
+            free[b] += 1
+    return new_start, new_to</pre><p>The same two passes, only counting the goals instead of the starts. By the way, the new lists come out sorted, because a runs upwards. So turning it round twice sorts all the neighbour lists in O(n + m).</p></div></div></details></div>
+<p><div class="ex"><small class="lvl">Core</small>A metro network has 300 stations and 340 connections, a class has 30 pupils with 200 friendships, and the web has 50 billion pages with 2 trillion links. Which form do you choose for each?<details><summary>Show solution</summary><div>Metro: a list per station. It's tiny, everything would do, and lists are the simplest. Class: 30 · 29 / 2 = 435 possible pairs, and 200 exist, so nearly half: a matrix, perhaps with one 32-bit number per pupil. The web: CSR, and even that takes 8 terabytes with 4 bytes per link (and for 50 billion pages, 4 bytes aren't enough for a number). So it's split up over many computers, and compressed: most links lead to pages of the same site, and if the pages are numbered alphabetically, one stores only the small <i>differences</i>. That brings it down to 2 to 3 bits per link.</div></details></div></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>CSR stores all neighbours in one array, and a second one says where each list begins</li><li>It's built in two passes, by counting and prefix sums</li><li>It's the smallest and fastest form, but rigid</li><li>Dense graphs belong into bits, 64 at a time</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/graphs.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Everything is connected</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/bfs-and-dfs.html"><span>Walk through a graph</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

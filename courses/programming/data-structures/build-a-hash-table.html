@@ -25,7 +25,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=18">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
 </head>
 <body data-course="data-structures" data-stop="build-a-hash-table">
   <a class="skip" href="#main">Skip to content</a>
@@ -40,11 +40,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="hashing" class=""></i><i data-stop="build-a-hash-table" class="now "></i><i data-stop="using-hash-tables" class=""></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/hashing.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/using-hash-tables.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="hashing" class=""></i><i data-stop="build-a-hash-table" class="now "></i><i data-stop="open-addressing" class="opt"></i><i data-stop="using-hash-tables" class=""></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/hashing.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/open-addressing.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 3: Hash tables</small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
       <h1>Build a hash table</h1>
 <p class="lead">Enough theory. In this lesson you build a hash table that can really be used. <span class="l-c"></span><span class="l-py">It does what Python's <code>dict</code> does.</span></p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write get, set and delete with chaining</li><li>Let the table grow in time</li><li>Understand why keys mustn't change</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-plan">The plan</a></li><li><a href="#growing">Growing</a></li><li><a href="#keys-must-not-change">Keys must not change</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write get, set and delete with chaining</li><li>Let the table grow in time</li><li>Understand why keys mustn't change</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-plan">The plan</a></li><li><a href="#growing">Growing</a></li><li><a href="#keys-must-not-change">Keys must not change</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">How long do the chains become? The mathematics</a></li><li><a href="#deep-2">Growing without a pause</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="the-plan">The plan</h2>
 <p>Each bucket holds a list of pairs (key, value). We must store the key as well, since several keys can land in the same bucket.</p>
 <div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>get and set</h3><div class="l-c"><p>Complete the table. <code>set(t, key, value)</code> stores a value and replaces an old one. <code>get(t, key, otherwise)</code> finds it, or returns <code>otherwise</code>. The keys are texts that live as long as the table, so it's enough to store the pointer.</p></div><div class="l-py"><p>Complete <code>HashTable</code>. <code>set(key, value)</code> stores a value and replaces an old one. <code>get(key, default=None)</code> finds it. <code>len(table)</code> gives the number of keys. Don't use dictionaries or sets, of course.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="build-a-hash-table-c-1"><script type="application/json">{"code": "#include <stdlib.h>\n#include <string.h>\n\ntypedef struct entry {\n    const char *key;\n    int value;\n    struct entry *next;\n} Entry;\n\ntypedef struct {\n    Entry *bucket[4];\n    int size;\n} Table;\n\nstatic unsigned hash(const char *s) {\n    unsigned h = 5381;\n    for (; *s != '\\0'; s++) h = h * 33 + (unsigned char)*s;\n    return h;\n}\n\nvoid set(Table *t, const char *key, int value) {\n\n}\n\nint get(const Table *t, const char *key, int otherwise) {\n    return otherwise;\n}", "tests": "do: Table t = {0}; const char *w[] = {\"fig\", \"kiwi\", \"plum\", \"melon\", \"pear\", \"fig\"}; for (int i = 0; i < 6; i++) set(&t, w[i], i);\nget(&t, \"fig\", -1) == 5\nget(&t, \"plum\", -1) == 2\nget(&t, \"lemon\", -1) == -1\nt.size == 5\ndo: char copy[] = \"kiwi\";\nget(&t, copy, -1) == 1"}</script><noscript><pre>#include &lt;stdlib.h&gt;
@@ -448,15 +448,174 @@ def try_it():                    # a helper for the tests
         return d.get(Position(1, 2))
     except TypeError as e:
         return str(e)</pre><p>Python takes away the standard hash as soon as you write <code>__eq__</code>, so that you don't forget it. Run the start version to see the message.</p></div></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> How long do the chains become? The mathematics</span></summary><div><p>n keys are thrown into m places at random, with the load a = n/m. The number of keys in one place then follows the <b>Poisson distribution</b>: the probability of exactly k keys is aᵏ · e⁻ᵃ / k!.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Theory against a real table</h3><div class="l-c"><div class="py" data-lang="c" data-key="build-a-hash-table-c-6"><script type="application/json">{"code": "#include <math.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nenum { M = 10000 };\n\nint main(void) {\n    srand(1);\n    for (int load = 1; load <= 2; load++) {\n        static int place[M];\n        int chains[30] = {0};\n        for (int i = 0; i < M; i++) place[i] = 0;\n        for (int i = 0; i < load * M; i++) {\n            place[rand() % M]++;\n        }\n        for (int i = 0; i < M; i++) chains[place[i]]++;\n        printf(\"load %d\\n\", load);\n        double theory = exp(-load);\n        for (int k = 0; k < 7; k++) {\n            printf(\"  %d keys: %6.2f%%   theory %6.2f%%\\n\", k, 100.0 * chains[k] / M, 100 * theory);\n            theory = theory * load / (k + 1);\n        }\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+enum { M = 10000 };
+
+int main(void) {
+    srand(1);
+    for (int load = 1; load &lt;= 2; load++) {
+        static int place[M];
+        int chains[30] = {0};
+        for (int i = 0; i &lt; M; i++) place[i] = 0;
+        for (int i = 0; i &lt; load * M; i++) {
+            place[rand() % M]++;
+        }
+        for (int i = 0; i &lt; M; i++) chains[place[i]]++;
+        printf(&quot;load %d\n&quot;, load);
+        double theory = exp(-load);
+        for (int k = 0; k &lt; 7; k++) {
+            printf(&quot;  %d keys: %6.2f%%   theory %6.2f%%\n&quot;, k, 100.0 * chains[k] / M, 100 * theory);
+            theory = theory * load / (k + 1);
+        }
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="build-a-hash-table-6"><script type="application/json">{"code": "import random\nfrom collections import Counter\nfrom math import exp, factorial\n\nrandom.seed(1)\nm = 10_000\nfor load in (1, 2):\n    chains = Counter(Counter(random.randrange(m) for _ in range(load * m)).values())\n    chains[0] = m - sum(chains.values())\n    print(\"load\", load)\n    for k in range(7):\n        print(f\"  {k} keys: {chains[k] / m:7.2%}   theory {load ** k * exp(-load) / factorial(k):7.2%}\")"}</script><noscript><pre>import random
+from collections import Counter
+from math import exp, factorial
+
+random.seed(1)
+m = 10_000
+for load in (1, 2):
+    chains = Counter(Counter(random.randrange(m) for _ in range(load * m)).values())
+    chains[0] = m - sum(chains.values())
+    print(&quot;load&quot;, load)
+    for k in range(7):
+        print(f&quot;  {k} keys: {chains[k] / m:7.2%}   theory {load ** k * exp(-load) / factorial(k):7.2%}&quot;)</pre></noscript></div></div></div>
+<p>At load 1, 37 percent of the places are <i>empty</i>, although there are as many keys as places. That's normal, and not a sign of a bad function. The longest chain among m places has a length of about ln m / ln ln m: for a million, that's around 8 to 9. So an access to a hash table is fast on average, and still good in the worst place.</p>
+<p>And a surprise: if you look at <i>two</i> places for each key and put it into the shorter chain, the longest chain falls to about 4. This "power of two choices" is used everywhere to distribute work among servers.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Growing without a pause</span></summary><div><p>Doubling a table means moving all the entries. With ten million entries, that takes perhaps a second, and during this time nothing else happens. For a database or a game, that's unacceptable.</p>
+<p>The way out is to spread the move. When the table is full, a second one with twice the size is created. Both live side by side for a while. Each operation that follows also moves a few places from the old table to the new one. Whoever searches looks in both. When the old one is empty, it's deleted. Redis works like this, and Go's maps did for a long time.</p>
+<p>It's the bank account from the lesson on cost, this time actually paid in instalments: not only the average, but <i>each single</i> operation is now O(1).</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Delete with chains</h3><div class="l-c"><p>Here's a table with chains for whole numbers. Add <code>table_remove(t, key)</code>, which unhooks and frees the node and returns true if the key was there, and <code>longest(t)</code>, the length of the longest chain.</p></div><div class="l-py"><p>Here's a table with chains for whole numbers. Add <code>remove(key)</code>, which returns True if the key was there, and <code>stats()</code>, the pair (number of empty places, length of the longest chain).</p></div><div class="l-c"><div class="py" data-lang="c" data-key="build-a-hash-table-c-7"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdlib.h>\n\nenum { SIZE = 5 };\ntypedef struct node { int key, value; struct node *next; } Node;\ntypedef struct { Node *places[SIZE]; } Table;\n\nvoid table_put(Table *t, int key, int value) {\n    Node **p = &t->places[key % SIZE];\n    for (; *p != NULL; p = &(*p)->next) {\n        if ((*p)->key == key) {\n            (*p)->value = value;\n            return;\n        }\n    }\n    *p = malloc(sizeof **p);\n    if (*p != NULL) **p = (Node){key, value, NULL};\n}\n\nbool table_remove(Table *t, int key) {\n    return false;\n}\n\nint longest(const Table *t) {\n    return 0;\n}", "tests": "do: Table t = {0}; for (int i = 0; i < 5; i++) table_put(&t, (int[]){1, 6, 11, 3, 8}[i], i);\nlongest(&t) == 3\ntable_remove(&t, 6)\n!table_remove(&t, 6)\n!table_remove(&t, 4)\nlongest(&t) == 2\nt.places[1]->next->key == 11\ndo: table_remove(&t, 1); table_remove(&t, 11); table_remove(&t, 3); table_remove(&t, 8);\nlongest(&t) == 0"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+enum { SIZE = 5 };
+typedef struct node { int key, value; struct node *next; } Node;
+typedef struct { Node *places[SIZE]; } Table;
+
+void table_put(Table *t, int key, int value) {
+    Node **p = &amp;t-&gt;places[key % SIZE];
+    for (; *p != NULL; p = &amp;(*p)-&gt;next) {
+        if ((*p)-&gt;key == key) {
+            (*p)-&gt;value = value;
+            return;
+        }
+    }
+    *p = malloc(sizeof **p);
+    if (*p != NULL) **p = (Node){key, value, NULL};
+}
+
+bool table_remove(Table *t, int key) {
+    return false;
+}
+
+int longest(const Table *t) {
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="build-a-hash-table-7"><script type="application/json">{"code": "class Table:\n    def __init__(self, size):\n        self.places = [[] for _ in range(size)]\n\n    def put(self, key, value):\n        chain = self.places[key % len(self.places)]\n        for i, (k, _) in enumerate(chain):\n            if k == key:\n                chain[i] = (key, value)\n                return\n        chain.append((key, value))\n\n    def remove(self, key):\n        return False\n\n    def stats(self):\n        return (0, 0)\n\nt = Table(5)\nfor k in (1, 6, 11, 3, 8):\n    t.put(k, str(k))\nbefore = t.stats()\nresults = [t.remove(6), t.remove(6), t.remove(4)]", "tests": "before == (3, 3)\nresults == [True, False, False]\nt.stats() == (3, 2)\nsorted(t.places[1]) == [(1, \"1\"), (11, \"11\")]"}</script><noscript><pre>class Table:
+    def __init__(self, size):
+        self.places = [[] for _ in range(size)]
+
+    def put(self, key, value):
+        chain = self.places[key % len(self.places)]
+        for i, (k, _) in enumerate(chain):
+            if k == key:
+                chain[i] = (key, value)
+                return
+        chain.append((key, value))
+
+    def remove(self, key):
+        return False
+
+    def stats(self):
+        return (0, 0)
+
+t = Table(5)
+for k in (1, 6, 11, 3, 8):
+    t.put(k, str(k))
+before = t.stats()
+results = [t.remove(6), t.remove(6), t.remove(4)]</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+enum { SIZE = 5 };
+typedef struct node { int key, value; struct node *next; } Node;
+typedef struct { Node *places[SIZE]; } Table;
+
+void table_put(Table *t, int key, int value) {
+    Node **p = &amp;t-&gt;places[key % SIZE];
+    for (; *p != NULL; p = &amp;(*p)-&gt;next) {
+        if ((*p)-&gt;key == key) {
+            (*p)-&gt;value = value;
+            return;
+        }
+    }
+    *p = malloc(sizeof **p);
+    if (*p != NULL) **p = (Node){key, value, NULL};
+}
+
+bool table_remove(Table *t, int key) {
+    for (Node **p = &amp;t-&gt;places[key % SIZE]; *p != NULL; p = &amp;(*p)-&gt;next) {
+        if ((*p)-&gt;key == key) {
+            Node *gone = *p;
+            *p = gone-&gt;next;
+            free(gone);
+            return true;
+        }
+    }
+    return false;
+}
+
+int longest(const Table *t) {
+    int best = 0;
+    for (int i = 0; i &lt; SIZE; i++) {
+        int length = 0;
+        for (Node *n = t-&gt;places[i]; n != NULL; n = n-&gt;next) length++;
+        if (length &gt; best) best = length;
+    }
+    return best;
+}</pre><p><code>p</code> points to the <i>arrow</i> that leads to the node, be it the one in the table or the one in the node before. So the first node of a chain isn't a special case.</p></div><div class="l-py"><pre class="pycode" data-lang="">class Table:
+    def __init__(self, size):
+        self.places = [[] for _ in range(size)]
+
+    def put(self, key, value):
+        chain = self.places[key % len(self.places)]
+        for i, (k, _) in enumerate(chain):
+            if k == key:
+                chain[i] = (key, value)
+                return
+        chain.append((key, value))
+
+    def remove(self, key):
+        chain = self.places[key % len(self.places)]
+        for i, (k, _) in enumerate(chain):
+            if k == key:
+                chain[i] = chain[-1]        # the last one fills the gap
+                chain.pop()
+                return True
+        return False
+
+    def stats(self):
+        lengths = [len(c) for c in self.places]
+        return (lengths.count(0), max(lengths))
+
+t = Table(5)
+for k in (1, 6, 11, 3, 8):
+    t.put(k, str(k))
+before = t.stats()
+results = [t.remove(6), t.remove(6), t.remove(4)]</pre><p>The order within a chain doesn't matter. So the last one may fill the gap, and nothing has to move up.</p></div></div></details></div></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Each bucket holds pairs of key and value</li><li>When the load factor passes 0.75, double the buckets and distribute anew</li><li>Keys must not change, and equal keys need equal hashes</li><li>O(1) on average, O(n) in the worst case</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/hashing.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The idea of hashing</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/using-hash-tables.html"><span>Problems that hashing solves</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/hashing.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The idea of hashing</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/open-addressing.html"><span>A table without chains</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/data-structures/outline.js?v=18"></script>
-  <script src="/assets/course-widgets.js?v=18"></script>
-  <script src="/assets/courses.js?v=18"></script>
-  <script src="/assets/course-python.js?v=18"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
 </body>
 </html>

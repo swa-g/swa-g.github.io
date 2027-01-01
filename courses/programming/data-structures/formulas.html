@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From formula to result, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Dijkstra&#x27;s shunting yard.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/formulas.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="formulas">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="stacks" class=""></i><i data-stop="formulas" class="now opt"></i><i data-stop="queues" class=""></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/stacks.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/queues.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: Stacks and queues<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>From formula to result</h1>
+<p class="lead"><code>3 + 4 &#42; (2 - 1)</code>: how does a pocket calculator know that the multiplication comes first? You could write a recursive parser. But in 1961, Edsger Dijkstra found a method with two stacks that needs only one pass, and it reminded him of a railway yard.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Translate infix into postfix</li><li>Handle precedence, brackets and right-to-left operators</li><li>Combine both steps into a calculator</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-railway-yard">The railway yard</a></li><li><a href="#calculate-at-once">Calculate at once</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-railway-yard">The railway yard</h2>
+<p>Numbers roll straight through to the exit. Operators have to wait on a siding, the <b>operator stack</b>, until it's clear that they may go. When may <code>+</code> leave? When the next operator doesn't bind more strongly.</p>
+<ol class="steps"><li><b>Number</b>: to the output.</li><li><b>Operator o</b>: as long as the top of the stack is an operator that binds <i>at least as strongly</i> as o, move it to the output. Then push o.</li><li><b><code>(</code></b>: push.</li><li><b><code>)</code></b>: move operators to the output until the <code>(</code> comes. Throw both away.</li><li><b>End</b>: move everything that's left to the output.</li></ol>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Infix to postfix</h3><div class="l-c"><div class="py" data-lang="c" data-key="formulas-c-1"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdio.h>\n\nint power(char op) { return op == '+' || op == '-' ? 1 : op == '*' || op == '/' ? 2 : 0; }\n\nint main(void) {\n    const char *text = \"3+4*(2-1)\";                  // numbers with one digit, to keep it short\n    char out[50], stack[50];\n    int n = 0, top = 0;\n    for (const char *c = text; *c != '\\0'; c++) {\n        if (isdigit((unsigned char)*c)) {\n            out[n++] = *c;\n        } else if (*c == '(') {\n            stack[top++] = *c;\n        } else if (*c == ')') {\n            while (stack[top - 1] != '(') out[n++] = stack[--top];\n            top--;\n        } else {\n            while (top > 0 && power(stack[top - 1]) >= power(*c)) out[n++] = stack[--top];\n            stack[top++] = *c;\n        }\n        printf(\"%c  output: %-10.*s stack: %.*s\\n\", *c, n, out, top, stack);\n    }\n    while (top > 0) out[n++] = stack[--top];\n    printf(\"%.*s\\n\", n, out);\n    return 0;\n}", "steps": "f5d69bc565fa0a34"}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+
+int power(char op) { return op == &#x27;+&#x27; || op == &#x27;-&#x27; ? 1 : op == &#x27;*&#x27; || op == &#x27;/&#x27; ? 2 : 0; }
+
+int main(void) {
+    const char *text = &quot;3+4*(2-1)&quot;;                  // numbers with one digit, to keep it short
+    char out[50], stack[50];
+    int n = 0, top = 0;
+    for (const char *c = text; *c != &#x27;\0&#x27;; c++) {
+        if (isdigit((unsigned char)*c)) {
+            out[n++] = *c;
+        } else if (*c == &#x27;(&#x27;) {
+            stack[top++] = *c;
+        } else if (*c == &#x27;)&#x27;) {
+            while (stack[top - 1] != &#x27;(&#x27;) out[n++] = stack[--top];
+            top--;
+        } else {
+            while (top &gt; 0 &amp;&amp; power(stack[top - 1]) &gt;= power(*c)) out[n++] = stack[--top];
+            stack[top++] = *c;
+        }
+        printf(&quot;%c  output: %-10.*s stack: %.*s\n&quot;, *c, n, out, top, stack);
+    }
+    while (top &gt; 0) out[n++] = stack[--top];
+    printf(&quot;%.*s\n&quot;, n, out);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="formulas-1"><script type="application/json">{"code": "POWER = {\"+\": 1, \"-\": 1, \"*\": 2, \"/\": 2}\n\ndef to_postfix(text):\n    out, stack = [], []\n    for t in text.split():\n        if t in POWER:\n            while stack and stack[-1] != \"(\" and POWER[stack[-1]] >= POWER[t]:\n                out.append(stack.pop())\n            stack.append(t)\n        elif t == \"(\":\n            stack.append(t)\n        elif t == \")\":\n            while stack[-1] != \"(\":\n                out.append(stack.pop())\n            stack.pop()\n        else:\n            out.append(t)\n        print(f\"{t:<4} output: {' '.join(out):<16} stack: {' '.join(stack)}\")\n    return out + stack[::-1]\n\nprint(\" \".join(to_postfix(\"3 + 4 * ( 2 - 1 )\")))"}</script><noscript><pre>POWER = {&quot;+&quot;: 1, &quot;-&quot;: 1, &quot;*&quot;: 2, &quot;/&quot;: 2}
+
+def to_postfix(text):
+    out, stack = [], []
+    for t in text.split():
+        if t in POWER:
+            while stack and stack[-1] != &quot;(&quot; and POWER[stack[-1]] &gt;= POWER[t]:
+                out.append(stack.pop())
+            stack.append(t)
+        elif t == &quot;(&quot;:
+            stack.append(t)
+        elif t == &quot;)&quot;:
+            while stack[-1] != &quot;(&quot;:
+                out.append(stack.pop())
+            stack.pop()
+        else:
+            out.append(t)
+        print(f&quot;{t:&lt;4} output: {&#x27; &#x27;.join(out):&lt;16} stack: {&#x27; &#x27;.join(stack)}&quot;)
+    return out + stack[::-1]
+
+print(&quot; &quot;.join(to_postfix(&quot;3 + 4 * ( 2 - 1 )&quot;)))</pre></noscript></div></div></div>
+<p>Follow the table line by line. The <code>&#42;</code> stays on the stack until the bracket is finished, because its second number isn't ready yet.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why must the comparison be "at least as strongly", and not "more strongly"?</p><div class="opts"><button type="button">It's faster</button><button type="button">So that 10 − 3 − 2 is calculated from the left</button><button type="button">Because of the brackets</button></div><p class="why" aria-live="polite" hidden>With "more strongly", the first minus would stay below the second one, and the result would be 10 − (3 − 2).</p></div>
+<h2 id="calculate-at-once">Calculate at once</h2>
+<p>Instead of writing postfix, you can calculate immediately: with a second stack for the numbers. Whenever an operator leaves the siding, it takes two numbers and puts the result back:</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>A complete calculator</h3><div class="l-c"><div class="py" data-lang="c" data-key="formulas-c-2"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdio.h>\n#include <stdlib.h>\n\ndouble numbers[50];\nchar ops[50];\nint n, top;\n\nint power(char op) { return op == '+' || op == '-' ? 1 : op == '*' || op == '/' ? 2 : 0; }\n\nvoid apply(void) {\n    double b = numbers[--n], a = numbers[--n];\n    char op = ops[--top];\n    numbers[n++] = op == '+' ? a + b : op == '-' ? a - b : op == '*' ? a * b : a / b;\n}\n\ndouble calculate(const char *s) {\n    n = top = 0;\n    while (*s != '\\0') {\n        if (isdigit((unsigned char)*s)) {\n            char *end;\n            numbers[n++] = strtod(s, &end);\n            s = end;\n            continue;\n        }\n        if (*s == '(') {\n            ops[top++] = *s;\n        } else if (*s == ')') {\n            while (ops[top - 1] != '(') apply();\n            top--;\n        } else if (*s != ' ') {\n            while (top > 0 && power(ops[top - 1]) >= power(*s)) apply();\n            ops[top++] = *s;\n        }\n        s++;\n    }\n    while (top > 0) apply();\n    return numbers[0];\n}\n\nint main(void) {\n    const char *f[] = {\"3 + 4 * (2 - 1)\", \"10 - 3 - 2\", \"(1 + 2) * (3 + 4) / 7\", \"2 * 3.5\"};\n    for (int i = 0; i < 4; i++) printf(\"%s = %g\\n\", f[i], calculate(f[i]));\n    return 0;\n}"}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+double numbers[50];
+char ops[50];
+int n, top;
+
+int power(char op) { return op == &#x27;+&#x27; || op == &#x27;-&#x27; ? 1 : op == &#x27;*&#x27; || op == &#x27;/&#x27; ? 2 : 0; }
+
+void apply(void) {
+    double b = numbers[--n], a = numbers[--n];
+    char op = ops[--top];
+    numbers[n++] = op == &#x27;+&#x27; ? a + b : op == &#x27;-&#x27; ? a - b : op == &#x27;*&#x27; ? a * b : a / b;
+}
+
+double calculate(const char *s) {
+    n = top = 0;
+    while (*s != &#x27;\0&#x27;) {
+        if (isdigit((unsigned char)*s)) {
+            char *end;
+            numbers[n++] = strtod(s, &amp;end);
+            s = end;
+            continue;
+        }
+        if (*s == &#x27;(&#x27;) {
+            ops[top++] = *s;
+        } else if (*s == &#x27;)&#x27;) {
+            while (ops[top - 1] != &#x27;(&#x27;) apply();
+            top--;
+        } else if (*s != &#x27; &#x27;) {
+            while (top &gt; 0 &amp;&amp; power(ops[top - 1]) &gt;= power(*s)) apply();
+            ops[top++] = *s;
+        }
+        s++;
+    }
+    while (top &gt; 0) apply();
+    return numbers[0];
+}
+
+int main(void) {
+    const char *f[] = {&quot;3 + 4 * (2 - 1)&quot;, &quot;10 - 3 - 2&quot;, &quot;(1 + 2) * (3 + 4) / 7&quot;, &quot;2 * 3.5&quot;};
+    for (int i = 0; i &lt; 4; i++) printf(&quot;%s = %g\n&quot;, f[i], calculate(f[i]));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="formulas-2"><script type="application/json">{"code": "import operator\nimport re\n\nOPS = {\"+\": (1, operator.add), \"-\": (1, operator.sub), \"*\": (2, operator.mul), \"/\": (2, operator.truediv)}\n\ndef calculate(text):\n    numbers, ops = [], []\n    def apply():\n        b, a = numbers.pop(), numbers.pop()\n        numbers.append(OPS[ops.pop()][1](a, b))\n    for t in re.findall(r\"\\d+\\.?\\d*|[-+*/()]\", text):\n        if t in OPS:\n            while ops and ops[-1] != \"(\" and OPS[ops[-1]][0] >= OPS[t][0]:\n                apply()\n            ops.append(t)\n        elif t == \"(\":\n            ops.append(t)\n        elif t == \")\":\n            while ops[-1] != \"(\":\n                apply()\n            ops.pop()\n        else:\n            numbers.append(float(t))\n    while ops:\n        apply()\n    return numbers[0]\n\nfor f in [\"3 + 4 * (2 - 1)\", \"10 - 3 - 2\", \"(1 + 2) * (3 + 4) / 7\", \"2 * 3.5\"]:\n    print(f, \"=\", calculate(f))"}</script><noscript><pre>import operator
+import re
+
+OPS = {&quot;+&quot;: (1, operator.add), &quot;-&quot;: (1, operator.sub), &quot;*&quot;: (2, operator.mul), &quot;/&quot;: (2, operator.truediv)}
+
+def calculate(text):
+    numbers, ops = [], []
+    def apply():
+        b, a = numbers.pop(), numbers.pop()
+        numbers.append(OPS[ops.pop()][1](a, b))
+    for t in re.findall(r&quot;\d+\.?\d*|[-+*/()]&quot;, text):
+        if t in OPS:
+            while ops and ops[-1] != &quot;(&quot; and OPS[ops[-1]][0] &gt;= OPS[t][0]:
+                apply()
+            ops.append(t)
+        elif t == &quot;(&quot;:
+            ops.append(t)
+        elif t == &quot;)&quot;:
+            while ops[-1] != &quot;(&quot;:
+                apply()
+            ops.pop()
+        else:
+            numbers.append(float(t))
+    while ops:
+        apply()
+    return numbers[0]
+
+for f in [&quot;3 + 4 * (2 - 1)&quot;, &quot;10 - 3 - 2&quot;, &quot;(1 + 2) * (3 + 4) / 7&quot;, &quot;2 * 3.5&quot;]:
+    print(f, &quot;=&quot;, calculate(f))</pre></noscript></div></div></div>
+<details class="deep"><summary><span><em>Go deeper</em> Right to left, and the minus with two meanings</span></summary><div><p><b>Powers</b> go from right to left: 2^3^2 is 2^(3^2) = 512. So for <code>^</code>, the rule is changed: an operator on the stack leaves only if it binds <i>more</i> strongly. Each operator gets a second property, its direction (<i>associativity</i>).</p>
+<p><b>The minus sign</b> has two jobs. In <code>5 - 3</code> it stands between two numbers. In <code>-3 + 5</code> or <code>2 &#42; (-3)</code> it stands <i>before</i> one. How can you tell? Look at what came before: at the beginning, after an operator or after <code>(</code>, it's the sign. Treat it as an operator of its own, with one number and a high precedence. Or put a 0 in front of it in the number stack.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Two stacks or recursion?</span></summary><div><p>In the C course (the small language) and in Python Fundamentals (the spreadsheet), formulas are handled with recursive functions: one for each level of precedence. Both methods do the same. There, the calls wait on the call stack, here the operators wait on ours.</p>
+<p>Recursive descent is easier to extend for whole programming languages, with <code>if</code>, functions and lists. The shunting yard is unbeatable if there are many operators with different precedences: a new one is a new line in a table. Many compilers combine them: recursion for the statements, and a method with a precedence table for the expressions.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Is the formula well formed?</h3><div class="l-c"><p>Write <code>well_formed(s)</code> for a formula with single-digit numbers, <code>+ - &#42; /</code> and round brackets, without spaces. Numbers and operators must alternate properly, and brackets must match. <code>()</code> isn't allowed, nor is <code>23</code>. There are no signs, so <code>-3</code> is wrong, and so is an empty text.</p></div><div class="l-py"><p>Write <code>well_formed(tokens)</code> for a list of tokens: numbers as texts, <code>+ - &#42; /</code> and brackets. Numbers and operators must alternate properly, and brackets must match. <code>["(", ")"]</code> isn't allowed, nor is <code>["2", "3"]</code>. There are no signs, so <code>["-", "3"]</code> is wrong.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="formulas-c-3"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdbool.h>\n\nbool well_formed(const char *s) {\n    return true;\n}", "tests": "well_formed(\"3+4*(2-1)\")\nwell_formed(\"((7))\")\n!well_formed(\"3+\")\n!well_formed(\"23\")\n!well_formed(\"()\")\n!well_formed(\"(2+3\")\n!well_formed(\"2+3)\")\n!well_formed(\"2(3)\")\n!well_formed(\"\")\n!well_formed(\"-3\")"}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdbool.h&gt;
+
+bool well_formed(const char *s) {
+    return true;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="formulas-3"><script type="application/json">{"code": "def well_formed(tokens):\n    return True", "tests": "well_formed(\"3 + 4 * ( 2 - 1 )\".split()) == True\nwell_formed(\"( ( 7 ) )\".split()) == True\nwell_formed(\"3 +\".split()) == False\nwell_formed(\"2 3\".split()) == False\nwell_formed(\"( )\".split()) == False\nwell_formed(\"( 2 + 3\".split()) == False\nwell_formed(\"2 + 3 )\".split()) == False\nwell_formed(\"2 ( 3 )\".split()) == False\nwell_formed([]) == False"}</script><noscript><pre>def well_formed(tokens):
+    return True</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;ctype.h&gt;
+#include &lt;stdbool.h&gt;
+
+bool well_formed(const char *s) {
+    int open = 0;
+    bool need = true;                    // do we expect a number (or an opening bracket)?
+    for (; *s != '\0'; s++) {
+        if (*s == '(') {
+            if (!need) return false;
+            open++;
+        } else if (*s == ')') {
+            if (need || open == 0) return false;
+            open--;
+        } else if (isdigit((unsigned char)*s)) {
+            if (!need) return false;
+            need = false;
+        } else {
+            if (need) return false;
+            need = true;
+        }
+    }
+    return open == 0 &amp;&amp; !need;
+}</pre><p>At each moment there are only two states: a value is needed, or a value has just been finished. With only one kind of bracket, a counter is enough instead of a stack.</p></div><div class="l-py"><pre class="pycode" data-lang="">def well_formed(tokens):
+    open_, need = 0, True                  # need: do we expect a number (or an opening bracket)?
+    for t in tokens:
+        if t == "(":
+            if not need:
+                return False
+            open_ += 1
+        elif t == ")":
+            if need or open_ == 0:
+                return False
+            open_ -= 1
+        elif t in "+-*/":
+            if need:
+                return False
+            need = True
+        else:
+            if not need:
+                return False
+            need = False
+    return open_ == 0 and not need</pre><p>At each moment there are only two states: a value is needed, or a value has just been finished. With only one kind of bracket, a counter is enough instead of a stack.</p></div></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Postfix back to infix</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Postfix back to infix</h3><div class="l-c"><p>Write <code>to_infix(postfix, out)</code>, which turns a postfix text such as <code>"342&#42;+"</code> (numbers with one digit, no spaces) back into a formula, with brackets <i>only where they're needed</i>: <code>"3+4&#42;2"</code>. Put on the stack: the text, and how strongly its outermost operator binds. Be careful with − and /: <code>5-(3-1)</code> needs its brackets.</p></div><div class="l-py"><p>Write <code>to_infix(postfix)</code>, which turns a postfix text such as <code>"3 4 2 &#42; +"</code> back into a formula, with brackets <i>only where they're needed</i>: <code>"3 + 4 &#42; 2"</code>. Put pairs on the stack: the text, and how strongly its outermost operator binds. Be careful with − and /: <code>5 - (3 - 1)</code> needs its brackets.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="formulas-c-4"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdio.h>\n#include <string.h>\n\ntypedef struct { char text[60]; int power; } Part;\n\nvoid to_infix(const char *postfix, char *out) {\n    strcpy(out, postfix);\n}", "tests": "do: char o[100]; to_infix(\"342*+\", o);\no == \"3+4*2\"\ndo: to_infix(\"34+2*\", o);\no == \"(3+4)*2\"\ndo: to_infix(\"531--\", o);\no == \"5-(3-1)\"\ndo: to_infix(\"53-1-\", o);\no == \"5-3-1\"\ndo: to_infix(\"842*/\", o);\no == \"8/(4*2)\"\ndo: to_infix(\"7\", o);\no == \"7\""}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { char text[60]; int power; } Part;
+
+void to_infix(const char *postfix, char *out) {
+    strcpy(out, postfix);
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="formulas-4"><script type="application/json">{"code": "POWER = {\"+\": 1, \"-\": 1, \"*\": 2, \"/\": 2}\n\ndef to_infix(postfix):\n    return postfix", "tests": "to_infix(\"3 4 2 * +\") == \"3 + 4 * 2\"\nto_infix(\"3 4 + 2 *\") == \"(3 + 4) * 2\"\nto_infix(\"5 3 1 - -\") == \"5 - (3 - 1)\"\nto_infix(\"5 3 - 1 -\") == \"5 - 3 - 1\"\nto_infix(\"8 4 2 * /\") == \"8 / (4 * 2)\"\nto_infix(\"7\") == \"7\""}</script><noscript><pre>POWER = {&quot;+&quot;: 1, &quot;-&quot;: 1, &quot;*&quot;: 2, &quot;/&quot;: 2}
+
+def to_infix(postfix):
+    return postfix</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { char text[60]; int power; } Part;
+
+void to_infix(const char *postfix, char *out) {
+    Part stack[20];
+    int top = 0;
+    for (const char *c = postfix; *c != '\0'; c++) {
+        if (isdigit((unsigned char)*c)) {
+            stack[top++] = (Part){{*c}, 3};
+            continue;
+        }
+        int p = *c == '+' || *c == '-' ? 1 : 2;
+        Part b = stack[--top], a = stack[--top], r;
+        int ba = a.power &lt; p, bb = b.power &lt; p || (b.power == p &amp;&amp; (*c == '-' || *c == '/'));
+        snprintf(r.text, sizeof r.text, "%s%.25s%s%c%s%.25s%s", ba ? "(" : "", a.text, ba ? ")" : "", *c, bb ? "(" : "", b.text, bb ? ")" : "");
+        r.power = p;
+        stack[top++] = r;
+    }
+    strcpy(out, stack[0].text);
+}</pre><p>On the left, equal precedence needs no brackets, since it's calculated from the left anyway. On the right it does, at least for − and /. Numbers get the precedence 3, so they never need brackets.</p></div><div class="l-py"><pre class="pycode" data-lang="">POWER = {"+": 1, "-": 1, "*": 2, "/": 2}
+
+def to_infix(postfix):
+    stack = []
+    for t in postfix.split():
+        if t not in POWER:
+            stack.append((t, 3))
+            continue
+        p = POWER[t]
+        (b, pb), (a, pa) = stack.pop(), stack.pop()
+        if pa &lt; p:
+            a = f"({a})"
+        if pb &lt; p or pb == p and t in "-/":
+            b = f"({b})"
+        stack.append((f"{a} {t} {b}", p))
+    return stack[0][0]</pre><p>On the left, equal precedence needs no brackets, since it's calculated from the left anyway. On the right it does, at least for − and /. Numbers get the precedence 3, so they never need brackets.</p></div></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Numbers go straight on, and operators wait on a stack</li><li>An operator leaves when the next one doesn't bind more strongly</li><li>Brackets separate a section of the stack</li><li>With a second stack for numbers, you calculate in the same pass</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/stacks.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Stacks</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/queues.html"><span>Queues</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

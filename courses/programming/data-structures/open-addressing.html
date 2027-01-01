@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A table without chains, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Open addressing, built completely.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/open-addressing.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="open-addressing">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="hashing" class=""></i><i data-stop="build-a-hash-table" class=""></i><i data-stop="open-addressing" class="now opt"></i><i data-stop="using-hash-tables" class=""></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/build-a-hash-table.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/using-hash-tables.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 3: Hash tables<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>A table without chains</h1>
+<p class="lead">Chains scatter the entries all over the memory. The fastest hash tables therefore do without them: everything lies in a single array. If a place is taken, one goes on to the next. That sounds simple, and has two traps: deleting, and long queues.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Insert, find and delete with linear probing</li><li>Explain why gaps must not simply be emptied</li><li>Predict the cost from the load</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#linear-probing">Linear probing</a></li><li><a href="#deleting-properly">Deleting, properly</a></li><li><a href="#how-full-may-it-be">How full may it be?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="linear-probing">Linear probing</h2>
+<p>To insert a key, begin at place h(key). Taken? Then the next one, and so on, in a circle. To search, go the same way, until you find the key or an <i>empty</i> place. Empty means: it can't be further on, as it would have been put here.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Insert and find</h3><div class="l-c"><div class="py" data-lang="c" data-key="open-addressing-c-1"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n#include \"show.h\"\n\nenum { SIZE = 8, EMPTY = 0 };            // the key 0 isn't allowed here\nint table[SIZE];\n\nvoid insert(int key) {\n    int i = key % SIZE;\n    while (table[i] != EMPTY && table[i] != key) i = (i + 1) % SIZE;\n    table[i] = key;\n}\n\nbool find(int key, int *looks) {\n    int i = key % SIZE;\n    for (*looks = 1; table[i] != EMPTY && table[i] != key; ++*looks) i = (i + 1) % SIZE;\n    return table[i] != EMPTY;\n}\n\nint main(void) {\n    for (int k = 0; k < 5; k++) {\n        int key = (int[]){10, 18, 3, 26, 7}[k];\n        insert(key);\n        printf(\"%3d %s\\n\", key, show(table, SIZE));\n    }\n    for (int k = 0; k < 5; k++) {\n        int looks, key = (int[]){10, 26, 3, 34, 5}[k];\n        bool there = find(key, &looks);\n        printf(\"%d %s, looked at %d\\n\", key, there ? \"found\" : \"missing\", looks);\n    }\n    return 0;\n}", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}, "steps": "7355752d88138167"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &quot;show.h&quot;
+
+enum { SIZE = 8, EMPTY = 0 };            // the key 0 isn&#x27;t allowed here
+int table[SIZE];
+
+void insert(int key) {
+    int i = key % SIZE;
+    while (table[i] != EMPTY &amp;&amp; table[i] != key) i = (i + 1) % SIZE;
+    table[i] = key;
+}
+
+bool find(int key, int *looks) {
+    int i = key % SIZE;
+    for (*looks = 1; table[i] != EMPTY &amp;&amp; table[i] != key; ++*looks) i = (i + 1) % SIZE;
+    return table[i] != EMPTY;
+}
+
+int main(void) {
+    for (int k = 0; k &lt; 5; k++) {
+        int key = (int[]){10, 18, 3, 26, 7}[k];
+        insert(key);
+        printf(&quot;%3d %s\n&quot;, key, show(table, SIZE));
+    }
+    for (int k = 0; k &lt; 5; k++) {
+        int looks, key = (int[]){10, 26, 3, 34, 5}[k];
+        bool there = find(key, &amp;looks);
+        printf(&quot;%d %s, looked at %d\n&quot;, key, there ? &quot;found&quot; : &quot;missing&quot;, looks);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="open-addressing-1"><script type="application/json">{"code": "SIZE = 8\ntable = [None] * SIZE\n\ndef insert(key):\n    i = key % SIZE\n    while table[i] is not None and table[i] != key:\n        i = (i + 1) % SIZE\n    table[i] = key\n\ndef find(key):\n    i, looks = key % SIZE, 1\n    while table[i] is not None and table[i] != key:\n        i, looks = (i + 1) % SIZE, looks + 1\n    return table[i] is not None, looks\n\nfor key in (10, 18, 3, 26, 7):\n    insert(key)\n    print(f\"{key:>3}\", table)\nfor key in (10, 26, 3, 34, 5):\n    print(key, \"found, looked at\" if find(key)[0] else \"missing, looked at\", find(key)[1])"}</script><noscript><pre>SIZE = 8
+table = [None] * SIZE
+
+def insert(key):
+    i = key % SIZE
+    while table[i] is not None and table[i] != key:
+        i = (i + 1) % SIZE
+    table[i] = key
+
+def find(key):
+    i, looks = key % SIZE, 1
+    while table[i] is not None and table[i] != key:
+        i, looks = (i + 1) % SIZE, looks + 1
+    return table[i] is not None, looks
+
+for key in (10, 18, 3, 26, 7):
+    insert(key)
+    print(f&quot;{key:&gt;3}&quot;, table)
+for key in (10, 26, 3, 34, 5):
+    print(key, &quot;found, looked at&quot; if find(key)[0] else &quot;missing, looked at&quot;, find(key)[1])</pre></noscript></div></div></div>
+<p>10, 18 and 26 all want place 2. 3 wants place 3, but 18 is there already. So keys with <i>different</i> hash values get in each other's way, too. Such a block is called a <b>cluster</b>, and it grows: the longer it is, the more often a new key hits it.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Key 18 is removed by writing "empty" at its place. What goes wrong?</p><div class="opts"><button type="button">Nothing</button><button type="button">26 can't be found any more, as the search stops at the gap</button><button type="button">10 disappears</button></div><p class="why" aria-live="polite" hidden>The way from place 2 to 26 leads over the gap. "Empty" promises that nothing follows.</p></div>
+<h2 id="deleting-properly">Deleting, properly</h2>
+<p>There are two solutions.</p>
+<p><b>Tombstones.</b> Write a special mark, "deleted". Searches walk on over it, and insertions may reuse it. But graves pile up: a table through which many keys have passed consists of graves alone, and each search becomes long. So they have to be counted, and the table has to be rebuilt from time to time.</p>
+<p><b>Moving back.</b> After deleting, close the gap: go on through the cluster, and move each key back into the gap if it <i>may</i> lie there. It may if its own place h(key) doesn't lie between the gap and its present place. Then the gap moves on to where it came from.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Delete and close the gap</h3><div class="l-c"><div class="py" data-lang="c" data-key="open-addressing-c-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n#include \"show.h\"\n\nenum { SIZE = 8, EMPTY = 0 };\nint table[SIZE] = {0, 0, 10, 18, 3, 26, 0, 7};\n\nint away(int from, int to) { return (to - from + SIZE) % SIZE; }\n\nbool delete(int key) {\n    int i = key % SIZE;\n    for (; table[i] != key; i = (i + 1) % SIZE) if (table[i] == EMPTY) return false;\n    int gap = i;\n    table[gap] = EMPTY;\n    for (i = (i + 1) % SIZE; table[i] != EMPTY; i = (i + 1) % SIZE) {\n        int home = table[i] % SIZE;\n        if (away(home, i) >= away(gap, i)) {           // its home is at the gap or before\n            table[gap] = table[i];\n            table[i] = EMPTY;\n            gap = i;\n        }\n    }\n    return true;\n}\n\nint main(void) {\n    delete(18);\n    printf(\"%s\\n\", show(table, SIZE));\n    delete(10);\n    printf(\"%s\\n\", show(table, SIZE));\n    return 0;\n}", "files": {"show.h": "/* show.h belongs to this course. It turns an array into a text, for printing and for the tests. */\n#pragma once\n#include <stdio.h>\n\n/* show(a, 3) gives a text such as \"[4, 8, 15]\" */\nstatic inline const char *show(const int *a, int n) {\n    static char texts[8][3000];\n    static int which;\n    char *text = texts[which = (which + 1) % 8];\n    int at = sprintf(text, \"[\");\n    for (int i = 0; i < n && at < 2900; i++) at += sprintf(text + at, i ? \", %d\" : \"%d\", a[i]);\n    sprintf(text + at, \"]\");\n    return text;\n}\n"}, "steps": "9e07e3124e376e78"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+#include &quot;show.h&quot;
+
+enum { SIZE = 8, EMPTY = 0 };
+int table[SIZE] = {0, 0, 10, 18, 3, 26, 0, 7};
+
+int away(int from, int to) { return (to - from + SIZE) % SIZE; }
+
+bool delete(int key) {
+    int i = key % SIZE;
+    for (; table[i] != key; i = (i + 1) % SIZE) if (table[i] == EMPTY) return false;
+    int gap = i;
+    table[gap] = EMPTY;
+    for (i = (i + 1) % SIZE; table[i] != EMPTY; i = (i + 1) % SIZE) {
+        int home = table[i] % SIZE;
+        if (away(home, i) &gt;= away(gap, i)) {           // its home is at the gap or before
+            table[gap] = table[i];
+            table[i] = EMPTY;
+            gap = i;
+        }
+    }
+    return true;
+}
+
+int main(void) {
+    delete(18);
+    printf(&quot;%s\n&quot;, show(table, SIZE));
+    delete(10);
+    printf(&quot;%s\n&quot;, show(table, SIZE));
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="open-addressing-2"><script type="application/json">{"code": "SIZE = 8\ntable = [None, None, 10, 18, 3, 26, None, 7]\n\ndef delete(key):\n    i = key % SIZE\n    while table[i] != key:\n        if table[i] is None:\n            return False\n        i = (i + 1) % SIZE\n    gap = i\n    table[gap] = None\n    while True:\n        i = (i + 1) % SIZE\n        if table[i] is None:\n            return True\n        home = table[i] % SIZE\n        if (i - home) % SIZE >= (i - gap) % SIZE:      # its home is at the gap or before\n            table[gap], table[i] = table[i], None\n            gap = i\n\ndelete(18)\nprint(table)\ndelete(10)\nprint(table)"}</script><noscript><pre>SIZE = 8
+table = [None, None, 10, 18, 3, 26, None, 7]
+
+def delete(key):
+    i = key % SIZE
+    while table[i] != key:
+        if table[i] is None:
+            return False
+        i = (i + 1) % SIZE
+    gap = i
+    table[gap] = None
+    while True:
+        i = (i + 1) % SIZE
+        if table[i] is None:
+            return True
+        home = table[i] % SIZE
+        if (i - home) % SIZE &gt;= (i - gap) % SIZE:      # its home is at the gap or before
+            table[gap], table[i] = table[i], None
+            gap = i
+
+delete(18)
+print(table)
+delete(10)
+print(table)</pre></noscript></div></div></div>
+<p>The distance <code>(i - home) % SIZE</code> tells how far a key has been pushed away from home, and it also works across the end of the array.</p>
+<h2 id="how-full-may-it-be">How full may it be?</h2>
+<p>In 1962, Donald Knuth calculated the cost of linear probing. He called it his first real analysis of an algorithm, and it made him write his famous books. With the load a: a successful search looks at ½(1 + 1/(1 − a)) places, an unsuccessful one at ½(1 + 1/(1 − a)²).</p>
+<div class="scroll"><table><thead><tr><th>Load</th><th>Found</th><th>Not found</th></tr></thead><tbody><tr><td>50%</td><td>1.5</td><td>2.5</td></tr><tr><td>75%</td><td>2.5</td><td>8.5</td></tr><tr><td>90%</td><td>5.5</td><td>50.5</td></tr><tr><td>99%</td><td>50.5</td><td>5,000</td></tr></tbody></table></div>
+<p>So these tables are enlarged at 50 to 87 percent, depending on the details. Chains are less sensitive. But the eight places behind the first one usually lie in the same cache line, so the additional looks are almost free.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Robin Hood: take from the rich</span></summary><div><p>When a key walks along a cluster, it's "poor" if it's far from home. The idea of Robin Hood hashing: if the newcomer is poorer than the key that sits here, they swap. The rich one has to go on and look for a new place.</p>
+<p>The average way stays the same, but it's shared out fairly: nobody is extremely far from home. And there's a gift: a search may stop as soon as it meets a key that's <i>richer</i> than itself. If the key we're looking for existed, it would have taken that place. So unsuccessful searches become as fast as successful ones. Rust's first hash map worked like this.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Robin Hood at work</h3><div class="l-c"><div class="py" data-lang="c" data-key="open-addressing-c-3"><script type="application/json">{"code": "#include <stdio.h>\n\nenum { SIZE = 16 };\n\nint away(int from, int to) { return (to - from + SIZE) % SIZE; }\n\nint main(void) {\n    for (int robin = 0; robin < 2; robin++) {\n        int table[SIZE] = {0}, longest = 0, sum = 0;\n        for (int k = 1; k < 14; k++) {\n            int key = 16 * k + k % 5, i = key % SIZE, far = 0;\n            while (table[i] != 0) {\n                int other = away(table[i] % SIZE, i);\n                if (robin && other < far) {            // he's richer: swap\n                    int t = table[i];\n                    table[i] = key;\n                    key = t;\n                    far = other;\n                }\n                i = (i + 1) % SIZE;\n                far++;\n            }\n            table[i] = key;\n        }\n        printf(\"%s:\", robin ? \"robin\" : \"plain\");\n        for (int i = 0; i < SIZE; i++) {\n            if (table[i] == 0) continue;\n            int far = away(table[i] % SIZE, i);\n            printf(\" %d\", far);\n            sum += far;\n            if (far > longest) longest = far;\n        }\n        printf(\"  longest %d, sum %d\\n\", longest, sum);\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+enum { SIZE = 16 };
+
+int away(int from, int to) { return (to - from + SIZE) % SIZE; }
+
+int main(void) {
+    for (int robin = 0; robin &lt; 2; robin++) {
+        int table[SIZE] = {0}, longest = 0, sum = 0;
+        for (int k = 1; k &lt; 14; k++) {
+            int key = 16 * k + k % 5, i = key % SIZE, far = 0;
+            while (table[i] != 0) {
+                int other = away(table[i] % SIZE, i);
+                if (robin &amp;&amp; other &lt; far) {            // he&#x27;s richer: swap
+                    int t = table[i];
+                    table[i] = key;
+                    key = t;
+                    far = other;
+                }
+                i = (i + 1) % SIZE;
+                far++;
+            }
+            table[i] = key;
+        }
+        printf(&quot;%s:&quot;, robin ? &quot;robin&quot; : &quot;plain&quot;);
+        for (int i = 0; i &lt; SIZE; i++) {
+            if (table[i] == 0) continue;
+            int far = away(table[i] % SIZE, i);
+            printf(&quot; %d&quot;, far);
+            sum += far;
+            if (far &gt; longest) longest = far;
+        }
+        printf(&quot;  longest %d, sum %d\n&quot;, longest, sum);
+    }
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="open-addressing-3"><script type="application/json">{"code": "SIZE = 16\n\ndef build(keys, robin):\n    table = [None] * SIZE\n    for key in keys:\n        i, far = key % SIZE, 0\n        while table[i] is not None:\n            other = (i - table[i]) % SIZE\n            if robin and other < far:                 # he's richer: swap\n                table[i], key, far = key, table[i], other\n            i, far = (i + 1) % SIZE, far + 1\n        table[i] = key\n    return [(i - k) % SIZE for i, k in enumerate(table) if k is not None]\n\nkeys = [16 * k + k % 5 for k in range(1, 14)]\nfor robin in (False, True):\n    ways = build(keys, robin)\n    print(\"robin\" if robin else \"plain\", sorted(ways), \"longest\", max(ways), \"sum\", sum(ways))"}</script><noscript><pre>SIZE = 16
+
+def build(keys, robin):
+    table = [None] * SIZE
+    for key in keys:
+        i, far = key % SIZE, 0
+        while table[i] is not None:
+            other = (i - table[i]) % SIZE
+            if robin and other &lt; far:                 # he&#x27;s richer: swap
+                table[i], key, far = key, table[i], other
+            i, far = (i + 1) % SIZE, far + 1
+        table[i] = key
+    return [(i - k) % SIZE for i, k in enumerate(table) if k is not None]
+
+keys = [16 * k + k % 5 for k in range(1, 14)]
+for robin in (False, True):
+    ways = build(keys, robin)
+    print(&quot;robin&quot; if robin else &quot;plain&quot;, sorted(ways), &quot;longest&quot;, max(ways), &quot;sum&quot;, sum(ways))</pre></noscript></div></div></div></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> What the fastest tables do today</span></summary><div><p>Google's "Swiss table" (2017), which Rust and Go now use as well, keeps a second, small array beside the entries: one byte per place. It contains 7 bits of the hash value, or a mark for "empty" or "deleted". With one vector instruction the processor compares 16 of these bytes at once. Only if the 7 bits fit does it look at the real entry, and in 127 of 128 cases it's then the right one. So a search usually needs a single access to the entries, even at a load of 87 percent.</p>
+<p><span class="l-c"></span><span class="l-py">Python's <code>dict</code> goes a different way: the table itself contains only small numbers, the positions in a second, compact array with the entries in the order of their arrival. That's why dicts keep their order since 3.6, and take less memory. For collisions it doesn't go to the neighbour, but jumps with a formula that includes the upper bits of the hash value.</span></p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>A set with open addressing</h3><div class="l-c"><p>Complete the set: <code>set_add</code> doubles the table when it would be more than half full, and <code>set_has</code> searches. The capacity must always be a power of two. All keys are > 0, and 0 means empty.</p></div><div class="l-py"><p>Complete the class <code>IntSet</code>: <code>add</code> doubles the table when it would be more than half full, and <code>__contains__</code> searches. <code>places</code> must always be a power of two. All keys are whole numbers ≥ 0.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="open-addressing-c-4"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdlib.h>\n\ntypedef struct { unsigned *table; unsigned cap, count; } Set;\n\nunsigned place(const Set *s, unsigned key) {     // where key is, or the free place where it belongs\n    unsigned i = (key * 2654435769u) % s->cap;\n    return i;\n}\n\nvoid set_start(Set *s) { *s = (Set){calloc(4, sizeof(unsigned)), 4, 0}; }\n\nvoid set_add(Set *s, unsigned key) {\n    s->table[place(s, key)] = key;\n}\n\nbool set_has(const Set *s, unsigned key) {\n    return s->table[place(s, key)] == key;\n}", "tests": "do: Set s; set_start(&s); for (unsigned k = 3; k <= 3000; k += 3) { set_add(&s, k); set_add(&s, k); }\ns.count == 1000\ndo: int there = 0, wrong = 0; for (unsigned k = 1; k <= 3000; k++) { if (k % 3 == 0) there += set_has(&s, k); else wrong += set_has(&s, k); }\nthere == 1000\nwrong == 0\ns.cap == 2048\ndo: free(s.table);"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct { unsigned *table; unsigned cap, count; } Set;
+
+unsigned place(const Set *s, unsigned key) {     // where key is, or the free place where it belongs
+    unsigned i = (key * 2654435769u) % s-&gt;cap;
+    return i;
+}
+
+void set_start(Set *s) { *s = (Set){calloc(4, sizeof(unsigned)), 4, 0}; }
+
+void set_add(Set *s, unsigned key) {
+    s-&gt;table[place(s, key)] = key;
+}
+
+bool set_has(const Set *s, unsigned key) {
+    return s-&gt;table[place(s, key)] == key;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="open-addressing-4"><script type="application/json">{"code": "class IntSet:\n    def __init__(self):\n        self.table, self.count = [None] * 4, 0\n\n    def place(self, key):\n        \"\"\"The index where key is, or the free one where it belongs.\"\"\"\n        i = key * 2654435769 % 2**32 % len(self.table)\n        return i\n\n    def add(self, key):\n        self.table[self.place(key)] = key\n\n    def __contains__(self, key):\n        return self.table[self.place(key)] == key\n\ns = IntSet()\nfor k in range(0, 3000, 3):\n    s.add(k)\n    s.add(k)", "tests": "s.count == 1000\nall(k in s for k in range(0, 3000, 3)) == True\nany(k in s for k in range(1, 3000, 3)) == False\nlen(s.table) == 2048"}</script><noscript><pre>class IntSet:
+    def __init__(self):
+        self.table, self.count = [None] * 4, 0
+
+    def place(self, key):
+        &quot;&quot;&quot;The index where key is, or the free one where it belongs.&quot;&quot;&quot;
+        i = key * 2654435769 % 2**32 % len(self.table)
+        return i
+
+    def add(self, key):
+        self.table[self.place(key)] = key
+
+    def __contains__(self, key):
+        return self.table[self.place(key)] == key
+
+s = IntSet()
+for k in range(0, 3000, 3):
+    s.add(k)
+    s.add(k)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct { unsigned *table; unsigned cap, count; } Set;
+
+unsigned place(const Set *s, unsigned key) {     // where key is, or the free place where it belongs
+    unsigned i = (key * 2654435769u) % s-&gt;cap;
+    while (s-&gt;table[i] != 0 &amp;&amp; s-&gt;table[i] != key) i = (i + 1) % s-&gt;cap;
+    return i;
+}
+
+void set_start(Set *s) { *s = (Set){calloc(4, sizeof(unsigned)), 4, 0}; }
+
+bool set_has(const Set *s, unsigned key) {
+    return s-&gt;table[place(s, key)] == key;
+}
+
+void set_add(Set *s, unsigned key) {
+    if (set_has(s, key)) return;
+    if (2 * (s-&gt;count + 1) &gt; s-&gt;cap) {
+        Set bigger = {calloc(2 * s-&gt;cap, sizeof(unsigned)), 2 * s-&gt;cap, s-&gt;count};
+        if (bigger.table == NULL) exit(1);
+        for (unsigned i = 0; i &lt; s-&gt;cap; i++) {
+            if (s-&gt;table[i] != 0) bigger.table[place(&amp;bigger, s-&gt;table[i])] = s-&gt;table[i];
+        }
+        free(s-&gt;table);
+        *s = bigger;
+    }
+    s-&gt;table[place(s, key)] = key;
+    s-&gt;count++;
+}</pre><p>The one function <code>place</code> does all the work, for searching, inserting and moving. It can't run forever, because at least half of the places are always free.</p></div><div class="l-py"><pre class="pycode" data-lang="">class IntSet:
+    def __init__(self):
+        self.table, self.count = [None] * 4, 0
+
+    def place(self, key):
+        """The index where key is, or the free one where it belongs."""
+        i = key * 2654435769 % 2**32 % len(self.table)
+        while self.table[i] is not None and self.table[i] != key:
+            i = (i + 1) % len(self.table)
+        return i
+
+    def add(self, key):
+        if key in self:
+            return
+        if 2 * (self.count + 1) &gt; len(self.table):
+            old = self.table
+            self.table = [None] * (2 * len(old))
+            for k in old:
+                if k is not None:
+                    self.table[self.place(k)] = k
+        self.table[self.place(key)] = key
+        self.count += 1
+
+    def __contains__(self, key):
+        return self.table[self.place(key)] == key
+
+s = IntSet()
+for k in range(0, 3000, 3):
+    s.add(k)
+    s.add(k)</pre><p>The one function <code>place</code> does all the work, for searching, inserting and moving. It can't run forever, because at least half of the places are always free.</p></div></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Cuckoo hashing uses two hash functions, and each key lies in one of its <i>two</i> places, nowhere else. What does a search cost in the worst case? What has to happen when both places are taken? What could go wrong?<details><summary>Show solution</summary><div>A search looks at two places at most, so it's O(1) even in the worst case. When inserting, the newcomer takes one of the two places. The key that was there is thrown out and moves to <i>its</i> other place. If somebody sits there, that one has to go as well, and so on, like the young cuckoo in the nest. This usually ends after a few steps as long as the table is less than half full. But there can be a circle in which they throw each other out forever. So after, say, 50 steps one gives up, chooses two new hash functions and builds the table anew. On average, inserting is still O(1).</div></details></div></div></details></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>All entries lie in one array, and if a place is taken, the next one is tried</li><li>A search ends at an empty place, so gaps must be closed or marked</li><li>The cost explodes near 100% load, so grow in time</li><li>Modern tables compare 16 places at once</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/build-a-hash-table.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Build a hash table</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/using-hash-tables.html"><span>Problems that hashing solves</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

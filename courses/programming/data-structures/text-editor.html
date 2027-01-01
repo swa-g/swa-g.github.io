@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project: the heart of an editor, Data Structures | Swarnendu Ghosh</title>
+  <meta name="description" content="Gap buffer and undo.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/data-structures/text-editor.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=19">
+</head>
+<body data-course="data-structures" data-stop="text-editor">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/data-structures/">Data Structures</a></nav><div class="segs" aria-hidden="true"><i data-stop="choose-the-structure" class=""></i><i data-stop="lru-cache" class=""></i><i data-stop="text-editor" class="now opt"></i><i data-stop="key-value-store" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/data-structures/lru-cache.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/data-structures/key-value-store.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Choosing and combining<span class="optl"> · optional</span></small><div class="modes"><div class="mode lang" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div></div>
+      <h1>Project: the heart of an editor</h1>
+<p class="lead">Every time you type a letter, a data structure decides whether it's instant or whether the cursor stutters. In this project you build the core of a text editor: a text with a cursor, inserting, deleting, moving, and unlimited undo.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Build a gap buffer</li><li>Describe every change so that it can be undone</li><li>Test it against a simple version</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-gap-buffer">The gap buffer</a></li><li><a href="#undo-and-redo">Undo and redo</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-gap-buffer">The gap buffer</h2>
+<p>The text lies in an array with a gap at the cursor. <code>left</code> is the beginning of the gap (so also the position of the cursor), and <code>right</code> its end.</p>
+<pre class="pycode plain" data-lang=""> H e l l o [ . . . . ]   w o r l d
+           ^left       ^right</pre>
+<ul><li><b>Insert</b>: write to <code>left</code>, then left + 1. If the gap is used up, double the array.</li><li><b>Delete</b> (backspace): left − 1. Nothing has to be moved or cleared.</li><li><b>Move the cursor to the left</b>: the letter before the gap hops to its other side.</li></ul>
+<div class="ex"><small class="lvl">Core</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>The buffer</h3><div class="l-c"><p>Complete <code>insert</code>, <code>backspace</code> and <code>move</code>. <code>move(b, k)</code> moves the cursor by k places (negative: to the left) and stops at the ends. <code>backspace</code> returns the deleted letter, or <code>'\0'</code> at the beginning.</p></div><div class="l-py"><p>Complete <code>insert</code>, <code>backspace</code> and <code>move</code>. <code>move(k)</code> moves the cursor by k places (negative: to the left) and stops at the ends. <code>backspace</code> returns the deleted letter, or <code>""</code> at the beginning.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="text-editor-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct { char *a; int left, right, cap; } Buffer;\n\nBuffer new_buffer(void) { return (Buffer){malloc(4), 0, 4, 4}; }\n\nvoid insert(Buffer *b, char c) {\n    if (b->left == b->right) {                     // no gap any more: double the array\n        char *a = malloc(2 * b->cap);\n        if (a == NULL) exit(1);\n        memcpy(a, b->a, b->left);\n        memcpy(a + b->right + b->cap, b->a + b->right, b->cap - b->right);\n        free(b->a);\n        b->a = a;\n        b->right += b->cap;\n        b->cap *= 2;\n    }\n    // your code: put c into the gap\n}\n\nchar backspace(Buffer *b) {\n    return '\\0';\n}\n\nvoid move(Buffer *b, int k) {\n}\n\nconst char *text(const Buffer *b) {\n    static char s[1000];\n    snprintf(s, sizeof s, \"%.*s%.*s\", b->left, b->a, b->cap - b->right, b->a + b->right);\n    return s;\n}", "tests": "do: Buffer b = new_buffer(); for (const char *c = \"Helo world\"; *c; c++) insert(&b, *c); move(&b, -7); insert(&b, 'l');\ntext(&b) == \"Hello world\"\ndo: move(&b, -100);\nbackspace(&b) == 0\ndo: move(&b, 3);\nbackspace(&b) == 'l'\nbackspace(&b) == 'e'\ntext(&b) == \"Hlo world\"\nb.left == 1\ndo: move(&b, 100); insert(&b, '!');\ntext(&b) == \"Hlo world!\"\ndo: free(b.a);"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { char *a; int left, right, cap; } Buffer;
+
+Buffer new_buffer(void) { return (Buffer){malloc(4), 0, 4, 4}; }
+
+void insert(Buffer *b, char c) {
+    if (b-&gt;left == b-&gt;right) {                     // no gap any more: double the array
+        char *a = malloc(2 * b-&gt;cap);
+        if (a == NULL) exit(1);
+        memcpy(a, b-&gt;a, b-&gt;left);
+        memcpy(a + b-&gt;right + b-&gt;cap, b-&gt;a + b-&gt;right, b-&gt;cap - b-&gt;right);
+        free(b-&gt;a);
+        b-&gt;a = a;
+        b-&gt;right += b-&gt;cap;
+        b-&gt;cap *= 2;
+    }
+    // your code: put c into the gap
+}
+
+char backspace(Buffer *b) {
+    return &#x27;\0&#x27;;
+}
+
+void move(Buffer *b, int k) {
+}
+
+const char *text(const Buffer *b) {
+    static char s[1000];
+    snprintf(s, sizeof s, &quot;%.*s%.*s&quot;, b-&gt;left, b-&gt;a, b-&gt;cap - b-&gt;right, b-&gt;a + b-&gt;right);
+    return s;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="text-editor-1"><script type="application/json">{"code": "class Buffer:\n    def __init__(self):\n        self.a, self.left, self.right = [\"\"] * 4, 0, 4\n\n    def insert(self, c):\n        if self.left == self.right:                # no gap any more: a new one, as large as the text\n            n = len(self.a)\n            self.a[self.left:self.left] = [\"\"] * n\n            self.right += n\n        # your code: put c into the gap\n\n    def backspace(self):\n        return \"\"\n\n    def move(self, k):\n        pass\n\n    def text(self):\n        return \"\".join(self.a[:self.left]) + \"\".join(self.a[self.right:])\n\nb = Buffer()\nfor c in \"Helo world\":\n    b.insert(c)\nb.move(-7)\nb.insert(\"l\")\nfirst = b.text()\nb.move(-100)\ngone = b.backspace()\nb.move(3)\ndeleted = b.backspace() + b.backspace()\nsecond, cursor = b.text(), b.left\nb.move(100)\nb.insert(\"!\")", "tests": "first == \"Hello world\"\ngone == \"\"\ndeleted == \"le\"\nsecond == \"Hlo world\"\ncursor == 1\nb.text() == \"Hlo world!\""}</script><noscript><pre>class Buffer:
+    def __init__(self):
+        self.a, self.left, self.right = [&quot;&quot;] * 4, 0, 4
+
+    def insert(self, c):
+        if self.left == self.right:                # no gap any more: a new one, as large as the text
+            n = len(self.a)
+            self.a[self.left:self.left] = [&quot;&quot;] * n
+            self.right += n
+        # your code: put c into the gap
+
+    def backspace(self):
+        return &quot;&quot;
+
+    def move(self, k):
+        pass
+
+    def text(self):
+        return &quot;&quot;.join(self.a[:self.left]) + &quot;&quot;.join(self.a[self.right:])
+
+b = Buffer()
+for c in &quot;Helo world&quot;:
+    b.insert(c)
+b.move(-7)
+b.insert(&quot;l&quot;)
+first = b.text()
+b.move(-100)
+gone = b.backspace()
+b.move(3)
+deleted = b.backspace() + b.backspace()
+second, cursor = b.text(), b.left
+b.move(100)
+b.insert(&quot;!&quot;)</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { char *a; int left, right, cap; } Buffer;
+
+Buffer new_buffer(void) { return (Buffer){malloc(4), 0, 4, 4}; }
+
+void insert(Buffer *b, char c) {
+    if (b-&gt;left == b-&gt;right) {                     // no gap any more: double the array
+        char *a = malloc(2 * b-&gt;cap);
+        if (a == NULL) exit(1);
+        memcpy(a, b-&gt;a, b-&gt;left);
+        memcpy(a + b-&gt;right + b-&gt;cap, b-&gt;a + b-&gt;right, b-&gt;cap - b-&gt;right);
+        free(b-&gt;a);
+        b-&gt;a = a;
+        b-&gt;right += b-&gt;cap;
+        b-&gt;cap *= 2;
+    }
+    b-&gt;a[b-&gt;left++] = c;
+}
+
+char backspace(Buffer *b) {
+    return b-&gt;left == 0 ? '\0' : b-&gt;a[--b-&gt;left];
+}
+
+void move(Buffer *b, int k) {
+    for (; k &lt; 0 &amp;&amp; b-&gt;left &gt; 0; k++) b-&gt;a[--b-&gt;right] = b-&gt;a[--b-&gt;left];
+    for (; k &gt; 0 &amp;&amp; b-&gt;right &lt; b-&gt;cap; k--) b-&gt;a[b-&gt;left++] = b-&gt;a[b-&gt;right++];
+}
+
+const char *text(const Buffer *b) {
+    static char s[1000];
+    snprintf(s, sizeof s, "%.*s%.*s", b-&gt;left, b-&gt;a, b-&gt;cap - b-&gt;right, b-&gt;a + b-&gt;right);
+    return s;
+}</pre><p>Nothing is ever cleared: what lies in the gap is simply invisible. Moving by k costs O(k), and typing O(1) amortised.</p></div><div class="l-py"><pre class="pycode" data-lang="">class Buffer:
+    def __init__(self):
+        self.a, self.left, self.right = [""] * 4, 0, 4
+
+    def insert(self, c):
+        if self.left == self.right:                # no gap any more: a new one, as large as the text
+            n = len(self.a)
+            self.a[self.left:self.left] = [""] * n
+            self.right += n
+        self.a[self.left] = c
+        self.left += 1
+
+    def backspace(self):
+        if self.left == 0:
+            return ""
+        self.left -= 1
+        return self.a[self.left]
+
+    def move(self, k):
+        while k &lt; 0 and self.left &gt; 0:
+            self.left, self.right, k = self.left - 1, self.right - 1, k + 1
+            self.a[self.right] = self.a[self.left]
+        while k &gt; 0 and self.right &lt; len(self.a):
+            self.a[self.left] = self.a[self.right]
+            self.left, self.right, k = self.left + 1, self.right + 1, k - 1
+
+    def text(self):
+        return "".join(self.a[:self.left]) + "".join(self.a[self.right:])
+
+b = Buffer()
+for c in "Helo world":
+    b.insert(c)
+b.move(-7)
+b.insert("l")
+first = b.text()
+b.move(-100)
+gone = b.backspace()
+b.move(3)
+deleted = b.backspace() + b.backspace()
+second, cursor = b.text(), b.left
+b.move(100)
+b.insert("!")</pre><p>Nothing is ever cleared: what lies in the gap is simply invisible. Moving by k costs O(k), and typing O(1) amortised.</p></div></div></details></div>
+<h2 id="undo-and-redo">Undo and redo</h2>
+<p>Storing the whole text after each letter would be terribly wasteful. Instead, each change is described so that one can <i>turn it round</i>: "a letter c was inserted at position p" or "a letter c was deleted before position p".</p>
+<p>Two stacks are enough. Undo: take the last change from the stack <i>done</i>, carry out the opposite, and put it onto <i>undone</i>. Redo is the other way round. And an important rule: a <b>new</b> change clears the stack <i>undone</i>. Otherwise, one would redo something that doesn't fit any more.</p>
+<div class="widget"><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Undo and redo</h3><div class="l-c"><div class="py" data-lang="c" data-key="text-editor-c-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct { char kind; int at; char c; } Step;\nchar text[100];\nint length, cursor, done_n, undone_n;\nStep done[200], undone[200];\n\nvoid change(char kind, int at, char c) {           // a simple array here; the buffer would go here\n    if (kind == '+') {\n        memmove(text + at + 1, text + at, ++length - at);\n        text[at] = c;\n        cursor = at + 1;\n    } else {\n        memmove(text + at, text + at + 1, length-- - at);\n        cursor = at;\n    }\n}\n\nvoid make(char kind, int at, char c) {\n    change(kind, at, c);\n    done[done_n++] = (Step){kind, at, c};\n    undone_n = 0;                                  // from here on, the old future is invalid\n}\n\nvoid type(const char *s) { for (; *s; s++) make('+', cursor, *s); }\nvoid backspace(void) { if (cursor > 0) make('-', cursor - 1, text[cursor - 1]); }\n\nvoid undo(void) {\n    if (done_n == 0) return;\n    Step s = done[--done_n];\n    change(s.kind == '+' ? '-' : '+', s.at, s.c);\n    undone[undone_n++] = s;\n}\n\nvoid redo(void) {\n    if (undone_n == 0) return;\n    Step s = undone[--undone_n];\n    change(s.kind, s.at, s.c);\n    done[done_n++] = s;\n}\n\nint main(void) {\n    type(\"cat\");\n    backspace();\n    type(\"r\");\n    printf(\"%s\", text);\n    void (*actions[])(void) = {undo, undo, undo, redo, redo};\n    for (int i = 0; i < 5; i++) {\n        actions[i]();\n        printf(\" | %s\", text);\n    }\n    type(\"p\");\n    redo();                                        // nothing happens: a new future has begun\n    printf(\" | %s\\n\", text);\n    return 0;\n}", "steps": "91879536dd046f10"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { char kind; int at; char c; } Step;
+char text[100];
+int length, cursor, done_n, undone_n;
+Step done[200], undone[200];
+
+void change(char kind, int at, char c) {           // a simple array here; the buffer would go here
+    if (kind == &#x27;+&#x27;) {
+        memmove(text + at + 1, text + at, ++length - at);
+        text[at] = c;
+        cursor = at + 1;
+    } else {
+        memmove(text + at, text + at + 1, length-- - at);
+        cursor = at;
+    }
+}
+
+void make(char kind, int at, char c) {
+    change(kind, at, c);
+    done[done_n++] = (Step){kind, at, c};
+    undone_n = 0;                                  // from here on, the old future is invalid
+}
+
+void type(const char *s) { for (; *s; s++) make(&#x27;+&#x27;, cursor, *s); }
+void backspace(void) { if (cursor &gt; 0) make(&#x27;-&#x27;, cursor - 1, text[cursor - 1]); }
+
+void undo(void) {
+    if (done_n == 0) return;
+    Step s = done[--done_n];
+    change(s.kind == &#x27;+&#x27; ? &#x27;-&#x27; : &#x27;+&#x27;, s.at, s.c);
+    undone[undone_n++] = s;
+}
+
+void redo(void) {
+    if (undone_n == 0) return;
+    Step s = undone[--undone_n];
+    change(s.kind, s.at, s.c);
+    done[done_n++] = s;
+}
+
+int main(void) {
+    type(&quot;cat&quot;);
+    backspace();
+    type(&quot;r&quot;);
+    printf(&quot;%s&quot;, text);
+    void (*actions[])(void) = {undo, undo, undo, redo, redo};
+    for (int i = 0; i &lt; 5; i++) {
+        actions[i]();
+        printf(&quot; | %s&quot;, text);
+    }
+    type(&quot;p&quot;);
+    redo();                                        // nothing happens: a new future has begun
+    printf(&quot; | %s\n&quot;, text);
+    return 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="text-editor-2"><script type="application/json">{"code": "class Editor:\n    def __init__(self):\n        self.text, self.cursor = [], 0             # a simple list here; the buffer would go here\n        self.done, self.undone = [], []\n\n    def change(self, kind, at, c):\n        if kind == \"+\":\n            self.text.insert(at, c)\n            self.cursor = at + 1\n        else:\n            self.text.pop(at)\n            self.cursor = at\n\n    def do(self, kind, at, c):\n        self.change(kind, at, c)\n        self.done.append((kind, at, c))\n        self.undone.clear()                        # from here on, the old future is invalid\n\n    def type(self, s):\n        for c in s:\n            self.do(\"+\", self.cursor, c)\n\n    def backspace(self):\n        if self.cursor:\n            self.do(\"-\", self.cursor - 1, self.text[self.cursor - 1])\n\n    def undo(self):\n        if self.done:\n            kind, at, c = step = self.done.pop()\n            self.change(\"-\" if kind == \"+\" else \"+\", at, c)\n            self.undone.append(step)\n\n    def redo(self):\n        if self.undone:\n            step = self.undone.pop()\n            self.change(*step)\n            self.done.append(step)\n\ne = Editor()\ne.type(\"cat\")\ne.backspace()\ne.type(\"r\")\nlog = [\"\".join(e.text)]\nfor action in (e.undo, e.undo, e.undo, e.redo, e.redo):\n    action()\n    log.append(\"\".join(e.text))\ne.type(\"p\")\ne.redo()                                           # nothing happens: a new future has begun\nprint(log, \"\".join(e.text))"}</script><noscript><pre>class Editor:
+    def __init__(self):
+        self.text, self.cursor = [], 0             # a simple list here; the buffer would go here
+        self.done, self.undone = [], []
+
+    def change(self, kind, at, c):
+        if kind == &quot;+&quot;:
+            self.text.insert(at, c)
+            self.cursor = at + 1
+        else:
+            self.text.pop(at)
+            self.cursor = at
+
+    def do(self, kind, at, c):
+        self.change(kind, at, c)
+        self.done.append((kind, at, c))
+        self.undone.clear()                        # from here on, the old future is invalid
+
+    def type(self, s):
+        for c in s:
+            self.do(&quot;+&quot;, self.cursor, c)
+
+    def backspace(self):
+        if self.cursor:
+            self.do(&quot;-&quot;, self.cursor - 1, self.text[self.cursor - 1])
+
+    def undo(self):
+        if self.done:
+            kind, at, c = step = self.done.pop()
+            self.change(&quot;-&quot; if kind == &quot;+&quot; else &quot;+&quot;, at, c)
+            self.undone.append(step)
+
+    def redo(self):
+        if self.undone:
+            step = self.undone.pop()
+            self.change(*step)
+            self.done.append(step)
+
+e = Editor()
+e.type(&quot;cat&quot;)
+e.backspace()
+e.type(&quot;r&quot;)
+log = [&quot;&quot;.join(e.text)]
+for action in (e.undo, e.undo, e.undo, e.redo, e.redo):
+    action()
+    log.append(&quot;&quot;.join(e.text))
+e.type(&quot;p&quot;)
+e.redo()                                           # nothing happens: a new future has begun
+print(log, &quot;&quot;.join(e.text))</pre></noscript></div></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why must each step store the letter c, even for insertions?</p><div class="opts"><button type="button">For statistics</button><button type="button">So that redo can insert it again, and for deletions undo needs it</button><button type="button">It isn't necessary</button></div><p class="why" aria-live="polite" hidden>A step must contain everything that's needed for both directions.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> How real editors do it</span></summary><div><p>A gap buffer is slow if somebody jumps back and forth a lot in a file of 500 MB, or writes in 20 places at once (multiple cursors). Modern editors use trees:</p>
+<ul><li><b>Rope</b>: a balanced tree with pieces of text in its leaves. Each node knows the length of its left part, so position 1,234,567 is found in O(log n). That's the augmented tree from chapter 4.</li><li><b>Piece table</b>: the original file is never changed. Everything that's typed is appended to a second array. The text is a list of pieces: "characters 0 to 999 from the original, 0 to 5 from the additions, from 1,000 on the original again". Microsoft Word and VS Code are built on this idea. VS Code keeps the pieces in a red-black tree, which also counts the line breaks, so it quickly finds line 40,000.</li></ul>
+<p>Undo in a piece table is almost free: nothing was ever overwritten. One only has to put back the old list of pieces.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Undo whole words</span></summary><div><div class="ex"><small class="lvl">Challenge</small><div class="lsw" role="group" aria-label="Language of the code"><button type="button" data-code-set="c">C</button><button type="button" data-code-set="py">Python</button></div><h3>Undo whole words</h3><div class="l-c"><p>Nobody wants to undo letter by letter. Write <code>groups(steps, n)</code>, which counts the groups of steps that are undone together: a new group begins if the kind changes, if the position doesn't follow on directly from the step before, or if the previous letter was a space and the new one isn't (so at the beginning of a word). For insertions ('+'), "follows on" means position + 1, and for deletions with backspace ('-'), position − 1.</p></div><div class="l-py"><p>Nobody wants to undo letter by letter. Write <code>group(steps)</code>, which combines the steps ("+", position, letter) into groups that are undone together: a new group begins if the kind changes, if the position doesn't follow on directly from the step before, or if the previous letter was a space and the new one isn't (so at the beginning of a word). Return the texts of the groups. All the steps are insertions or deletions. For insertions, "follows on" means position + 1, and for deletions with backspace, position − 1.</p></div><div class="l-c"><div class="py" data-lang="c" data-key="text-editor-c-3"><script type="application/json">{"code": "#include <stdbool.h>\n\ntypedef struct { char kind; int at; char c; } Step;\n\nint groups(const Step s[], int n) {\n    return n > 0;\n}", "tests": "do: Step s[20]; const char *t = \"the cat\"; for (int i = 0; i < 7; i++) s[i] = (Step){'+', i, t[i]};\ngroups(s, 7) == 2\ndo: s[7] = (Step){'-', 6, 't'}; s[8] = (Step){'-', 5, 'a'}; s[9] = (Step){'+', 5, 'u'};\ngroups(s, 9) == 3\ngroups(s, 10) == 4\ngroups((Step[]){{'+', 0, 'a'}, {'+', 5, 'b'}, {'+', 6, 'c'}}, 3) == 2\ngroups(s, 0) == 0"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+
+typedef struct { char kind; int at; char c; } Step;
+
+int groups(const Step s[], int n) {
+    return n &gt; 0;
+}</pre></noscript></div></div><div class="l-py"><div class="py" data-lang="" data-key="text-editor-3"><script type="application/json">{"code": "def group(steps):\n    return [\"\".join(c for _, _, c in steps)]\n\ntyped = [(\"+\", i, c) for i, c in enumerate(\"the cat\")]", "tests": "group(typed) == [\"the \", \"cat\"]\ngroup(typed + [(\"-\", 6, \"t\"), (\"-\", 5, \"a\"), (\"+\", 5, \"u\")]) == [\"the \", \"cat\", \"ta\", \"u\"]\ngroup([(\"+\", 0, \"a\"), (\"+\", 5, \"b\"), (\"+\", 6, \"c\")]) == [\"a\", \"bc\"]\ngroup([]) == []"}</script><noscript><pre>def group(steps):
+    return [&quot;&quot;.join(c for _, _, c in steps)]
+
+typed = [(&quot;+&quot;, i, c) for i, c in enumerate(&quot;the cat&quot;)]</pre></noscript></div></div><details><summary>Show solution</summary><div><div class="l-c"><pre class="pycode" data-lang="c">#include &lt;stdbool.h&gt;
+
+typedef struct { char kind; int at; char c; } Step;
+
+int groups(const Step s[], int n) {
+    int count = n &gt; 0;
+    for (int i = 1; i &lt; n; i++) {
+        Step a = s[i - 1], b = s[i];
+        bool follows = a.kind == b.kind &amp;&amp; b.at == a.at + (b.kind == '+' ? 1 : -1);
+        if (!follows || (a.c == ' ' &amp;&amp; b.c != ' ')) count++;
+    }
+    return count;
+}</pre><p>Real editors also look at the clock: a pause of a second begins a new group, too.</p></div><div class="l-py"><pre class="pycode" data-lang="">def group(steps):
+    groups, before = [], None
+    for kind, at, c in steps:
+        follows = before and kind == before[0] and at == before[1] + (1 if kind == "+" else -1)
+        if follows and not (before[2] == " " and c != " "):
+            groups[-1] += c
+        else:
+            groups.append(c)
+        before = (kind, at, c)
+    return groups
+
+typed = [("+", i, c) for i, c in enumerate("the cat")]</pre><p>Real editors also look at the clock: a pause of a second begins a new group, too.</p></div></div></details></div></div></details>
+<p><div class="ex"><small class="lvl">Core</small>Test your buffer against a simple version: a thousand random operations on both, and compare after each one. What should be among the operations so that all the special cases occur?<details><summary>Show solution</summary><div>Insert, backspace, and move by random distances, also by 0 and far beyond both ends. Insert more often than delete, so that the text grows and the array has to be doubled several times, also when the gap is at the beginning, in the middle and at the end. Backspace at the beginning. And now and then a phase with a lot of deleting, until the text is empty. The simple version is <span class="l-c">an array with memmove</span><span class="l-py">a plain string and a number for the cursor</span>. Compare the text <i>and</i> the position of the cursor.</div></details></div></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>The gap lies at the cursor, so typing costs O(1)</li><li>A change is stored so that it can be carried out in both directions</li><li>Two stacks give undo and redo, and a new change clears redo</li><li>Large editors use ropes or piece tables</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/data-structures/lru-cache.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Project: a cache</span></a><a class="btn primary" data-finish href="/courses/programming/data-structures/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/data-structures/key-value-store.html"><span>Project: a small database</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/data-structures/outline.js?v=19"></script>
+  <script src="/assets/course-widgets.js?v=19"></script>
+  <script src="/assets/courses.js?v=19"></script>
+  <script src="/assets/course-python.js?v=19"></script>
+</body>
+</html>

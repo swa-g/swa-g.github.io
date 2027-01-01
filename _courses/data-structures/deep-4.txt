@@ -1,0 +1,1996 @@
+=== trees-and-traversal
+[[deep How many trees are there?]]
+With n nodes, in how many *different shapes* can a binary tree be built? One node is the root. Of the remaining n − 1, i go to the left and the rest to the right, and both sides can be combined at will:
+
+C(n) = C(0)·C(n−1) + C(1)·C(n−2) + … + C(n−1)·C(0)
+
+These are the **Catalan numbers**: 1, 1, 2, 5, 14, 42, 132 … They also count the ways to match n pairs of brackets, to cut a polygon into triangles, or to put brackets into a product. This isn't by chance: each of these things *is* a binary tree in disguise.
+
+[[run Catalan numbers, counted and calculated]]
+from math import comb
+
+c = [1]
+for n in range(1, 16):
+    c.append(sum(c[i] * c[n - 1 - i] for i in range(n)))
+print(c)
+print([comb(2 * n, n) // (n + 1) for n in range(16)] == c)
+[[C]]
+#include <stdio.h>
+
+int main(void) {
+    long long c[16] = {1}, formula = 1;
+    for (int n = 1; n < 16; n++) {
+        for (int i = 0; i < n; i++) c[n] += c[i] * c[n - 1 - i];
+        formula = formula * 2 * (2 * n - 1) / (n + 1);
+        printf("%lld%s ", c[n], c[n] == formula ? "" : "?!");
+    }
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+They grow almost like 4ⁿ. So the *shape* of a tree with n nodes contains just under 2n bits of information. Really, there are ways to store a tree with 2 bits per node, and still walk through it quickly: "succinct" data structures, used for searching in genomes.
+[[/deep]]
+
+[[deep Rebuild a tree from its traversals]]
+Given the pre-order and the in-order of a tree (without duplicates), the tree is determined. The first item of the pre-order is the root. In the in-order, everything to the left of it belongs to the left subtree, and everything to the right to the right one. And so on, recursively.
+
+[[run From two lists back to the tree]]
+def build(pre, inorder):
+    if not pre:
+        return None
+    k = inorder.index(pre[0])
+    return (pre[0], build(pre[1:k + 1], inorder[:k]), build(pre[k + 1:], inorder[k + 1:]))
+
+def show(t, depth=0):
+    if t:
+        show(t[2], depth + 1)
+        print("    " * depth + t[0])
+        show(t[1], depth + 1)
+
+show(build("FBADCEGIH", "ABCDEFGHI"))
+[[C]]
+#include <stdio.h>
+#include <string.h>
+
+void rebuild(const char *pre, const char *in, int n, int depth) {
+    if (n == 0) return;
+    int k = strchr(in, pre[0]) - in;                         // the root splits the in-order
+    rebuild(pre + k + 1, in + k + 1, n - k - 1, depth + 1);  // the right part, printed first
+    printf("%*s%c\n", 4 * depth, "", pre[0]);
+    rebuild(pre + 1, in, k, depth + 1);                      // the left part
+}
+
+int main(void) {
+    rebuild("FBADCEGIH", "ABCDEFGHI", 9, 0);                 // the tree lies on its side: root on the left
+    return 0;
+}
+[[/run]]
+
+Pre-order and post-order together are *not* enough: a root with only one child gives the same lists, whether the child is on the left or on the right. To store a tree in a file, pre-order alone suffices if the empty places are written as well: `F B A . . D C . . E . . G . I H . . .`
+[[/deep]]
+
+[[deep Walking through a tree without any stack: Morris]]
+Recursion needs memory for the depth of the tree. Joseph Morris found a way in 1979 that needs none at all. In a tree with n nodes, n + 1 arrows are empty. Use them as *threads*: before going down to the left, hang an arrow at the rightmost node of the left part which leads back to the present one. When you come there, you find your way up again, and remove the thread.
+
+[[run In-order without recursion and without a stack]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def morris(node):
+    while node:
+        if node.left is None:
+            yield node.value
+            node = node.right
+            continue
+        last = node.left                        # the predecessor in the in-order
+        while last.right and last.right is not node:
+            last = last.right
+        if last.right is None:
+            last.right = node                   # lay the thread, go down
+            node = node.left
+        else:
+            last.right = None                   # we come back along it: remove it
+            yield node.value
+            node = node.right
+
+t = Node(4, Node(2, Node(1), Node(3)), Node(6, Node(5), Node(7)))
+print(list(morris(t)), list(morris(t)))
+[[C]]
+#include <stdio.h>
+
+typedef struct node { int value; struct node *left, *right; } Node;
+
+void morris(Node *n) {
+    while (n != NULL) {
+        if (n->left == NULL) {
+            printf("%d ", n->value);
+            n = n->right;
+            continue;
+        }
+        Node *last = n->left;                   // the predecessor in the in-order
+        while (last->right != NULL && last->right != n) last = last->right;
+        if (last->right == NULL) {
+            last->right = n;                    // lay the thread, go down
+            n = n->left;
+        } else {
+            last->right = NULL;                 // we come back along it: remove it
+            printf("%d ", n->value);
+            n = n->right;
+        }
+    }
+    printf("\n");
+}
+
+int main(void) {
+    Node n1 = {1}, n3 = {3}, n5 = {5}, n7 = {7};
+    Node n2 = {2, &n1, &n3}, n6 = {6, &n5, &n7}, n4 = {4, &n2, &n6};
+    morris(&n4);
+    morris(&n4);                                // the tree is unchanged
+    return 0;
+}
+[[/run]]
+
+It's still O(n), because each edge is walked at most three times. Garbage collectors use related tricks: they must walk through all objects at just the moment when no memory is left.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The diameter]]
+The *diameter* of a tree is the number of edges on the longest path between any two nodes. It needn't go through the root. Write `diameter(node)` in O(n). Hint: a helper returns the height, and on the way notes the best sum of left height + right height.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def diameter(node):
+    return 0
+
+deep = Node(1, Node(2, Node(3, Node(4))), Node(0))
+off = Node(1, Node(2, Node(3, Node(4, Node(5))), Node(6, None, Node(7, None, Node(8)))))
+[[tests]]
+diameter(None) == 0
+diameter(Node(1)) == 0
+diameter(deep) == 4
+diameter(off) == 6
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def diameter(node):
+    best = 0
+    def height(n):                       # the number of levels
+        nonlocal best
+        if n is None:
+            return 0
+        a, b = height(n.left), height(n.right)
+        best = max(best, a + b)
+        return 1 + max(a, b)
+    height(node)
+    return best
+
+deep = Node(1, Node(2, Node(3, Node(4))), Node(0))
+off = Node(1, Node(2, Node(3, Node(4, Node(5))), Node(6, None, Node(7, None, Node(8)))))
+---
+The pattern "return one thing, and note another along the way" solves many problems on trees. The direct way, calling height anew for each node, would be O(n²) in the worst case.
+[[C]]
+The *diameter* of a tree is the number of edges on the longest path between any two nodes. It needn't go through the root. Write `diameter(node)` in O(n). Hint: a helper returns the height, and on the way notes the best sum of left height + right height.
+[[start]]
+#include "tree.h"
+
+int diameter(const Node *n) {
+    return 0;
+}
+[[tests]]
+diameter(NULL) == 0
+do: Node *t = node(1, node(2, node(3, leaf(4), NULL), NULL), leaf(0));
+diameter(t) == 4
+do: free_tree(t); t = node(1, node(2, node(3, node(4, leaf(5), NULL), NULL), node(6, NULL, node(7, NULL, leaf(8)))), NULL);
+diameter(t) == 6
+do: free_tree(t); t = leaf(1);
+diameter(t) == 0
+do: free_tree(t);
+[[sol]]
+#include "tree.h"
+
+static int height(const Node *n, int *best) {       // the number of levels
+    if (n == NULL) return 0;
+    int a = height(n->left, best), b = height(n->right, best);
+    if (a + b > *best) *best = a + b;
+    return 1 + (a > b ? a : b);
+}
+
+int diameter(const Node *n) {
+    int best = 0;
+    height(n, &best);
+    return best;
+}
+---
+The pattern "return one thing, and note another along the way" solves many problems on trees. The direct way, calling height anew for each node, would be O(n²) in the worst case.
+[[/try]]
+
+[[try Challenge | The lowest common ancestor]]
+Write `common(root, a, b)`: the value of the deepest node that has both a and b below it (a node counts as being below itself). All values are different, and both exist. This is *any* binary tree, and not a sorted one. Do it in a single pass.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def common(root, a, b):
+    return root.value
+
+t = Node("A", Node("B", Node("D"), Node("E", Node("G"))), Node("C", None, Node("F")))
+[[tests]]
+common(t, "D", "G") == "B"
+common(t, "G", "F") == "A"
+common(t, "E", "G") == "E"
+common(t, "C", "F") == "C"
+common(t, "D", "D") == "D"
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def common(root, a, b):
+    def look(n):                     # the meeting point, or whichever of the two is below n
+        if n is None or n.value in (a, b):
+            return n
+        left, right = look(n.left), look(n.right)
+        return n if left and right else left or right
+    return look(root).value
+
+t = Node("A", Node("B", Node("D"), Node("E", Node("G"))), Node("C", None, Node("F")))
+---
+If something comes back from both sides, this is the meeting point. If from one side only, pass it on. And if a is above b, the search stops at a, and that's the right answer.
+[[C]]
+Write `common(root, a, b)`: the deepest node that has both values a and b below it (a node counts as being below itself). All values are different, and both exist. This is *any* binary tree, and not a sorted one. Do it in a single pass.
+[[start]]
+#include "tree.h"
+
+const Node *common(const Node *root, int a, int b) {
+    return root;
+}
+[[tests]]
+do: Node *t = node(1, node(2, leaf(4), node(5, leaf(7), NULL)), node(3, NULL, leaf(6)));
+common(t, 4, 7)->value == 2
+common(t, 7, 6)->value == 1
+common(t, 5, 7)->value == 5
+common(t, 3, 6)->value == 3
+common(t, 4, 4)->value == 4
+do: free_tree(t);
+[[sol]]
+#include "tree.h"
+
+const Node *common(const Node *root, int a, int b) {
+    if (root == NULL || root->value == a || root->value == b) return root;
+    const Node *left = common(root->left, a, b), *right = common(root->right, a, b);
+    if (left != NULL && right != NULL) return root;
+    return left != NULL ? left : right;
+}
+---
+If something comes back from both sides, this is the meeting point. If from one side only, pass it on. And if a is above b, the search stops at a, and that's the right answer.
+[[/try]]
+[[/deep]]
+=== search-trees
+[[deep How deep does a random tree become?]]
+Insert the numbers 1 to n in random order. How deep are the nodes on average? The root splits the rest at a random point, exactly like the pivot in quicksort. So building a search tree makes the *same comparisons* as quicksort, only in a different order! The average is about 2 · n · ln n comparisons in all. So a node lies at a depth of about 2 · ln n ≈ 1.39 · log₂ n: only 39 percent worse than perfect.
+
+The height, the deepest node of all, is about 4.31 · ln n. For a million nodes, that's around 50 in place of 20.
+
+But that's only true if they're inserted at random and never deleted. Real data is often *nearly sorted* (dates, serial numbers), and then the tree becomes a list. A tree for real use therefore needs balancing: see the next lesson.
+[[/deep]]
+
+[[deep Order statistics: a tree that can count]]
+"How many values are smaller than x?" "What's the 500th largest?" With an additional number in each node, the size of its subtree, both are answered in O(height). When inserting, raise the size of all the nodes on the way by 1.
+
+[[run Rank and selection]]
+class Node:
+    def __init__(self, value):
+        self.value, self.left, self.right, self.size = value, None, None, 1
+
+def size(n):
+    return n.size if n else 0
+
+def insert(n, value):
+    if n is None:
+        return Node(value)
+    if value < n.value:
+        n.left = insert(n.left, value)
+    else:
+        n.right = insert(n.right, value)
+    n.size += 1
+    return n
+
+def rank(n, x):                           # how many are smaller than x?
+    if n is None:
+        return 0
+    if x <= n.value:
+        return rank(n.left, x)
+    return size(n.left) + 1 + rank(n.right, x)
+
+def select(n, k):                         # number k, counted from 0
+    before = size(n.left)
+    if k == before:
+        return n.value
+    return select(n.left, k) if k < before else select(n.right, k - before - 1)
+
+root = None
+for x in [50, 20, 80, 10, 30, 70, 90, 60]:
+    root = insert(root, x)
+print("smaller than 65:", rank(root, 65))
+print("in order:", [select(root, k) for k in range(8)])
+print("median:", (select(root, 3) + select(root, 4)) / 2)
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { int value, size; struct node *left, *right; } Node;
+
+int size(const Node *n) { return n ? n->size : 0; }
+
+Node *insert(Node *n, int value) {
+    if (n == NULL) {
+        n = malloc(sizeof *n);
+        if (n == NULL) exit(1);
+        *n = (Node){value, 1, NULL, NULL};
+        return n;
+    }
+    if (value < n->value) n->left = insert(n->left, value);
+    else n->right = insert(n->right, value);
+    n->size++;
+    return n;
+}
+
+int rank(const Node *n, int x) {              // how many are smaller than x?
+    if (n == NULL) return 0;
+    if (x <= n->value) return rank(n->left, x);
+    return size(n->left) + 1 + rank(n->right, x);
+}
+
+int select(const Node *n, int k) {            // number k, counted from 0
+    int before = size(n->left);
+    if (k == before) return n->value;
+    return k < before ? select(n->left, k) : select(n->right, k - before - 1);
+}
+
+void free_all(Node *n) {
+    if (n == NULL) return;
+    free_all(n->left);
+    free_all(n->right);
+    free(n);
+}
+
+int main(void) {
+    int v[] = {50, 20, 80, 10, 30, 70, 90, 60};
+    Node *root = NULL;
+    for (int i = 0; i < 8; i++) root = insert(root, v[i]);
+    printf("smaller than 65: %d\nin order:", rank(root, 65));
+    for (int k = 0; k < 8; k++) printf(" %d", select(root, k));
+    printf("\nmedian: %.1f\n", (select(root, 3) + select(root, 4)) / 2.0);
+    free_all(root);
+    return 0;
+}
+[[/run]]
+
+The principle is called **augmentation**: store in each node a summary of its subtree that can be calculated from the two children. Size, sum, largest value, largest gap: everything of this kind works.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | From a sorted list to a balanced tree]]
+Write `balanced(a)`, which builds a search tree of the smallest possible height from a *sorted* list. For an even number, take the left one of the two middle values (index (n − 1) // 2) as the root.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def balanced(a):
+    return None
+
+def height(n):
+    return 1 + max(height(n.left), height(n.right)) if n else 0
+def inorder(n):
+    return inorder(n.left) + [n.value] + inorder(n.right) if n else []
+t = balanced(list(range(1, 11)))
+[[tests]]
+inorder(t) == list(range(1, 11))
+t.value == 5
+height(t) == 4
+height(balanced(list(range(1000)))) == 10
+balanced([]) is None
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def balanced(a):
+    def build(i, j):                       # a[i:j]
+        if i == j:
+            return None
+        m = (i + j - 1) // 2
+        return Node(a[m], build(i, m), build(m + 1, j))
+    return build(0, len(a))
+
+def height(n):
+    return 1 + max(height(n.left), height(n.right)) if n else 0
+def inorder(n):
+    return inorder(n.left) + [n.value] + inorder(n.right) if n else []
+t = balanced(list(range(1, 11)))
+---
+With limits instead of slices, it's O(n). A "scapegoat tree" uses just this function: it lets the tree grow crooked, and as soon as a subtree is too deep, it's written into a list and rebuilt.
+[[C]]
+Write `balanced(a, n)`, which builds a search tree of the smallest possible height from a *sorted* array. For an even number, take the left one of the two middle values (index (n − 1) / 2) as the root.
+[[start]]
+#include "tree.h"
+
+Node *balanced(const int a[], int n) {
+    return NULL;
+}
+
+int height(const Node *n) {
+    if (n == NULL) return 0;
+    int a = height(n->left), b = height(n->right);
+    return 1 + (a > b ? a : b);
+}
+[[tests]]
+do: int a[1000]; for (int i = 0; i < 1000; i++) a[i] = i + 1;
+do: Node *t = balanced(a, 10);
+t->value == 5
+height(t) == 4
+t->left->value == 2
+t->right->right->value == 9
+do: free_tree(t); t = balanced(a, 1000);
+height(t) == 10
+do: free_tree(t);
+balanced(a, 0) == NULL
+[[sol]]
+#include "tree.h"
+
+Node *balanced(const int a[], int n) {
+    if (n == 0) return NULL;
+    int m = (n - 1) / 2;
+    return node(a[m], balanced(a, m), balanced(a + m + 1, n - m - 1));
+}
+
+int height(const Node *n) {
+    if (n == NULL) return 0;
+    int a = height(n->left), b = height(n->right);
+    return 1 + (a > b ? a : b);
+}
+---
+A part of an array is simply a pointer and a length, so nothing is copied: O(n). A "scapegoat tree" uses just this function: it lets the tree grow crooked, and as soon as a subtree is too deep, it's written into an array and rebuilt.
+[[/try]]
+
+[[try Challenge | Two nodes have been swapped]]
+In a search tree, the values of exactly two nodes have been swapped by mistake. Write `repair(root)`, which finds them and swaps them back, without rebuilding the tree. Think about how the in-order looks then: where does it fall?
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def repair(root):
+    pass
+
+def inorder(n):
+    return inorder(n.left) + [n.value] + inorder(n.right) if n else []
+a = Node(4, Node(6, Node(1), Node(3)), Node(2, Node(5), Node(7)))      # 2 and 6
+b = Node(4, Node(3, Node(1), Node(2)), Node(6, Node(5), Node(7)))      # 2 and 3, neighbours
+repair(a)
+repair(b)
+[[tests]]
+inorder(a) == [1, 2, 3, 4, 5, 6, 7]
+inorder(b) == [1, 2, 3, 4, 5, 6, 7]
+a.left.value == 2
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def repair(root):
+    first = second = before = None
+    def walk(n):
+        nonlocal first, second, before
+        if n is None:
+            return
+        walk(n.left)
+        if before and before.value > n.value:
+            first = first or before          # the larger one of the first fall
+            second = n                       # the smaller one of the last fall
+        before = n
+        walk(n.right)
+    walk(root)
+    first.value, second.value = second.value, first.value
+
+def inorder(n):
+    return inorder(n.left) + [n.value] + inorder(n.right) if n else []
+a = Node(4, Node(6, Node(1), Node(3)), Node(2, Node(5), Node(7)))      # 2 and 6
+b = Node(4, Node(3, Node(1), Node(2)), Node(6, Node(5), Node(7)))      # 2 and 3, neighbours
+repair(a)
+repair(b)
+---
+In the in-order 1 6 3 4 5 2 7 there are two falls: 6 > 3 and 5 > 2. The culprits are the first one of the first fall, and the second one of the last. If they're neighbours, there's only one fall, and the same rule is right.
+[[C]]
+In a search tree, the values of exactly two nodes have been swapped by mistake. Write `repair(root)`, which finds them and swaps them back, without rebuilding the tree. Think about how the in-order looks then: where does it fall?
+[[start]]
+#include "tree.h"
+
+void repair(Node *root) {
+}
+[[tests]]
+do: Node *a = node(4, node(6, leaf(1), leaf(3)), node(2, leaf(5), leaf(7))); repair(a);
+a->left->value == 2
+a->right->value == 6
+do: free_tree(a); a = node(4, node(3, leaf(1), leaf(2)), node(6, leaf(5), leaf(7))); repair(a);
+a->left->value == 2
+a->left->right->value == 3
+do: free_tree(a);
+[[sol]]
+#include "tree.h"
+
+static Node *first, *second, *before;
+
+static void walk(Node *n) {
+    if (n == NULL) return;
+    walk(n->left);
+    if (before != NULL && before->value > n->value) {
+        if (first == NULL) first = before;      // the larger one of the first fall
+        second = n;                             // the smaller one of the last fall
+    }
+    before = n;
+    walk(n->right);
+}
+
+void repair(Node *root) {
+    first = second = before = NULL;
+    walk(root);
+    if (first == NULL) return;
+    int t = first->value;
+    first->value = second->value;
+    second->value = t;
+}
+---
+In the in-order 1 6 3 4 5 2 7 there are two falls: 6 > 3 and 5 > 2. The culprits are the first one of the first fall, and the second one of the last. If they're neighbours, there's only one fall, and the same rule is right.
+[[/try]]
+[[/deep]]
+=== avl-trees | An AVL tree, line by line | Balance that repairs itself | 0 | tree | after:balanced-trees
+You've seen rotations in the lesson on balanced trees. Now you build the oldest self-balancing tree completely: the AVL tree, by Georgy Adelson-Velsky and Evgenii Landis, 1962. It's only 30 lines more than a simple search tree, and each of them can be understood.
+
+[[goals: Keep heights up to date and calculate the balance | Recognise and repair the four cases | Prove that the height stays logarithmic]]
+
+## The rule
+In every node, the heights of the two subtrees differ by *at most 1*. The difference left − right is called the **balance**, and may be −1, 0 or 1. After inserting, it can become 2 or −2 on the way back up. Then there are four cases:
+
+| Balance | Child | Case | Repair
+| 2 | left child ≥ 0 | left-left | rotate right
+| 2 | left child < 0 | left-right | rotate the child left, then rotate right
+| −2 | right child ≤ 0 | right-right | rotate left
+| −2 | right child > 0 | right-left | rotate the child right, then rotate left
+
+[[run The complete tree]]
+class Node:
+    def __init__(self, value):
+        self.value, self.left, self.right, self.height = value, None, None, 1
+
+def height(n):
+    return n.height if n else 0
+
+def update(n):
+    n.height = 1 + max(height(n.left), height(n.right))
+
+def rotate_right(n):
+    top = n.left
+    n.left, top.right = top.right, n
+    update(n)                            # first the lower one ...
+    update(top)                          # ... then the upper one
+    return top
+
+def rotate_left(n):
+    top = n.right
+    n.right, top.left = top.left, n
+    update(n)
+    update(top)
+    return top
+
+def balance(n):
+    update(n)
+    difference = height(n.left) - height(n.right)
+    if difference == 2:
+        if height(n.left.left) < height(n.left.right):
+            n.left = rotate_left(n.left)
+        return rotate_right(n)
+    if difference == -2:
+        if height(n.right.right) < height(n.right.left):
+            n.right = rotate_right(n.right)
+        return rotate_left(n)
+    return n
+
+def insert(n, value):
+    if n is None:
+        return Node(value)
+    if value < n.value:
+        n.left = insert(n.left, value)
+    elif value > n.value:
+        n.right = insert(n.right, value)
+    return balance(n)                    # the only new line
+
+def show(n, depth=0):
+    if n:
+        show(n.right, depth + 1)
+        print("    " * depth + str(n.value))
+        show(n.left, depth + 1)
+
+root = None
+for x in range(1, 11):                   # sorted: the worst case for a simple tree
+    root = insert(root, x)
+show(root)
+for x in range(11, 1001):
+    root = insert(root, x)
+print("1000 values, height", root.height)
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { int value, height; struct node *left, *right; } Node;
+
+int height(const Node *n) { return n ? n->height : 0; }
+
+void update(Node *n) {
+    int a = height(n->left), b = height(n->right);
+    n->height = 1 + (a > b ? a : b);
+}
+
+Node *rotate_right(Node *n) {
+    Node *top = n->left;
+    n->left = top->right;
+    top->right = n;
+    update(n);                           // first the lower one ...
+    update(top);                         // ... then the upper one
+    return top;
+}
+
+Node *rotate_left(Node *n) {
+    Node *top = n->right;
+    n->right = top->left;
+    top->left = n;
+    update(n);
+    update(top);
+    return top;
+}
+
+Node *balance(Node *n) {
+    update(n);
+    int difference = height(n->left) - height(n->right);
+    if (difference == 2) {
+        if (height(n->left->left) < height(n->left->right)) n->left = rotate_left(n->left);
+        return rotate_right(n);
+    }
+    if (difference == -2) {
+        if (height(n->right->right) < height(n->right->left)) n->right = rotate_right(n->right);
+        return rotate_left(n);
+    }
+    return n;
+}
+
+Node *insert(Node *n, int value) {
+    if (n == NULL) {
+        n = calloc(1, sizeof *n);
+        if (n == NULL) exit(1);
+        n->value = value;
+        n->height = 1;
+        return n;
+    }
+    if (value < n->value) n->left = insert(n->left, value);
+    else if (value > n->value) n->right = insert(n->right, value);
+    return balance(n);                   // the only new line
+}
+
+void show(const Node *n, int depth) {
+    if (n == NULL) return;
+    show(n->right, depth + 1);
+    printf("%*s%d\n", 4 * depth, "", n->value);
+    show(n->left, depth + 1);
+}
+
+void free_all(Node *n) {
+    if (n == NULL) return;
+    free_all(n->left);
+    free_all(n->right);
+    free(n);
+}
+
+int main(void) {
+    Node *root = NULL;
+    for (int x = 1; x <= 10; x++) root = insert(root, x);      // sorted: the worst case for a simple tree
+    show(root, 0);
+    for (int x = 11; x <= 1000; x++) root = insert(root, x);
+    printf("1000 values, height %d\n", height(root));
+    free_all(root);
+    return 0;
+}
+[[/run]]
+
+The functions return the *new root* of their subtree, and the caller hangs it up. That's why nobody needs a pointer to the parent.
+
+[[check: An AVL tree receives 3, then 1, then 2. Which value is at the root afterwards? || 1 | *2 | 3 || 3 has the balance 2, and its left child 1 leans to the other side: the case left-right. First rotate 1 to the left (3 – 2 – 1 in a line), then 3 to the right. 2 comes to the top.]]
+
+## Why is the height logarithmic?
+Ask the other way round: how *few* nodes can an AVL tree of height h have? One subtree has the height h − 1, and the other at least h − 2. So:
+
+N(h) = 1 + N(h − 1) + N(h − 2), with N(1) = 1 and N(2) = 2
+
+1, 2, 4, 7, 12, 20, 33 … These are the Fibonacci numbers minus 1. They grow like 1.618ʰ. So h ≤ 1.44 · log₂ n. In the worst case, the tree is 44 percent higher than a perfect one; in practice, only a few percent.
+
+[[check: How many rotations does inserting one value need at most? || one per level | *two | as many as the tree is high || After the repair, the subtree has the same height as before the insertion. So nothing changes further up. A double rotation counts as two.]]
+
+[[deep Delete]]
+Deleting works as in a simple search tree: a node with two children receives the smallest value of its right subtree, and that one is deleted there. On the way back up, each node is balanced. In contrast to inserting, a repaired subtree can be *lower* than before. So further nodes above may need a repair, up to log n of them.
+
+[[run Delete with balancing]]
+class Node:
+    def __init__(self, value):
+        self.value, self.left, self.right, self.height = value, None, None, 1
+
+def height(n):
+    return n.height if n else 0
+
+def rotate(n, a, b):                       # a: the side that rises
+    top = getattr(n, a)
+    setattr(n, a, getattr(top, b))
+    setattr(top, b, n)
+    for x in (n, top):
+        x.height = 1 + max(height(x.left), height(x.right))
+    return top
+
+def balance(n):
+    n.height = 1 + max(height(n.left), height(n.right))
+    for a, b in (("left", "right"), ("right", "left")):
+        child = getattr(n, a)
+        if height(child) - height(getattr(n, b)) == 2:
+            if height(getattr(child, a)) < height(getattr(child, b)):
+                setattr(n, a, rotate(child, b, a))
+            return rotate(n, a, b)
+    return n
+
+def insert(n, v):
+    if n is None:
+        return Node(v)
+    if v < n.value:
+        n.left = insert(n.left, v)
+    else:
+        n.right = insert(n.right, v)
+    return balance(n)
+
+def delete(n, v):
+    if n is None:
+        return None
+    if v < n.value:
+        n.left = delete(n.left, v)
+    elif v > n.value:
+        n.right = delete(n.right, v)
+    elif n.left is None or n.right is None:
+        return n.left or n.right
+    else:
+        least = n.right
+        while least.left:
+            least = least.left
+        n.value = least.value
+        n.right = delete(n.right, least.value)
+    return balance(n)
+
+def check(n):                              # returns the number of nodes, or complains
+    if n is None:
+        return 0
+    assert abs(height(n.left) - height(n.right)) <= 1
+    return 1 + check(n.left) + check(n.right)
+
+root = None
+for x in range(1000):
+    root = insert(root, x)
+for x in range(0, 900):
+    root = delete(root, x)
+print(check(root), "nodes left, height", root.height)
+[[C]]
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { int value, height; struct node *kid[2]; } Node;     // kid[0] left, kid[1] right
+
+int height(const Node *n) { return n ? n->height : 0; }
+
+void update(Node *n) {
+    int a = height(n->kid[0]), b = height(n->kid[1]);
+    n->height = 1 + (a > b ? a : b);
+}
+
+Node *rotate(Node *n, int s) {             // the child on side s rises
+    Node *top = n->kid[s];
+    n->kid[s] = top->kid[!s];
+    top->kid[!s] = n;
+    update(n);
+    update(top);
+    return top;
+}
+
+Node *balance(Node *n) {
+    update(n);
+    for (int s = 0; s < 2; s++) {          // both sides with the same code
+        Node *child = n->kid[s];
+        if (height(child) - height(n->kid[!s]) == 2) {
+            if (height(child->kid[s]) < height(child->kid[!s])) n->kid[s] = rotate(child, !s);
+            return rotate(n, s);
+        }
+    }
+    return n;
+}
+
+Node *insert(Node *n, int v) {
+    if (n == NULL) {
+        n = calloc(1, sizeof *n);
+        if (n == NULL) exit(1);
+        n->value = v;
+        n->height = 1;
+        return n;
+    }
+    int s = v > n->value;
+    n->kid[s] = insert(n->kid[s], v);
+    return balance(n);
+}
+
+Node *delete(Node *n, int v) {
+    if (n == NULL) return NULL;
+    if (v != n->value) {
+        int s = v > n->value;
+        n->kid[s] = delete(n->kid[s], v);
+    } else if (n->kid[0] == NULL || n->kid[1] == NULL) {
+        Node *rest = n->kid[0] ? n->kid[0] : n->kid[1];
+        free(n);
+        return rest;
+    } else {
+        Node *least = n->kid[1];
+        while (least->kid[0] != NULL) least = least->kid[0];
+        n->value = least->value;
+        n->kid[1] = delete(n->kid[1], least->value);
+    }
+    return balance(n);
+}
+
+int check(const Node *n) {                 // returns the number of nodes, or stops
+    if (n == NULL) return 0;
+    assert(abs(height(n->kid[0]) - height(n->kid[1])) <= 1);
+    return 1 + check(n->kid[0]) + check(n->kid[1]);
+}
+
+int main(void) {
+    Node *root = NULL;
+    for (int x = 0; x < 1000; x++) root = insert(root, x);
+    for (int x = 0; x < 900; x++) root = delete(root, x);
+    printf("%d nodes left, height %d\n", check(root), height(root));
+    while (root != NULL) root = delete(root, root->value);
+    return 0;
+}
+[[/run]]
+
+Here, left and right are treated by the same code. That halves the number of lines, and the number of possible mistakes.
+[[/deep]]
+
+[[deep AVL or red-black?]]
+Red-black trees allow more: height up to 2 · log₂ n. So they need fewer rotations for deleting (at most three), and only one additional bit per node. AVL trees are flatter, and therefore a little faster for searching. Standard libraries (C++ `std::map`, Java `TreeMap`) chose red-black. In measurements, the difference is usually below 20 percent, in both directions.
+
+A third family, the **treap**, saves itself all the cases: each node gets a random priority, and the tree is a search tree by value and a heap by priority at the same time. So it has the shape of a tree with random insertion, whatever the order was. Like the skip list, chance replaces the bookkeeping.
+[[/deep]]
+
+## Exercises
+[[try Core | Is it an AVL tree?]]
+Write `is_avl(node)`: True if the tree is sorted *and* every node is balanced. In O(n): don't call height for each node again.
+[[start]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def is_avl(node):
+    return True
+
+good = Node(5, Node(3, Node(2)), Node(8, Node(7), Node(9, None, Node(10))))
+leans = Node(5, Node(3, Node(2, Node(1))), Node(8))
+unsorted = Node(5, Node(3, None, Node(6)), Node(8))
+hidden = Node(9, Node(5, Node(2, Node(1))), Node(12, Node(11), Node(14, None, Node(15))))
+[[tests]]
+is_avl(None) == True
+is_avl(good) == True
+is_avl(leans) == False
+is_avl(unsorted) == False
+is_avl(hidden) == False
+[[sol]]
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+def is_avl(node):
+    def height(n, low, high):              # the height, or -1 if something is wrong
+        if n is None:
+            return 0
+        if not low < n.value < high:
+            return -1
+        a, b = height(n.left, low, n.value), height(n.right, n.value, high)
+        return -1 if a < 0 or b < 0 or abs(a - b) > 1 else 1 + max(a, b)
+    return height(node, float("-inf"), float("inf")) >= 0
+
+good = Node(5, Node(3, Node(2)), Node(8, Node(7), Node(9, None, Node(10))))
+leans = Node(5, Node(3, Node(2, Node(1))), Node(8))
+unsorted = Node(5, Node(3, None, Node(6)), Node(8))
+hidden = Node(9, Node(5, Node(2, Node(1))), Node(12, Node(11), Node(14, None, Node(15))))
+---
+One function returns two pieces of information: the height, or a special value for "broken". And the limits low and high find the 6 that's larger than its grandparent.
+[[C]]
+Write `is_avl(node)`: true if the tree is sorted *and* every node is balanced. In O(n): don't call height for each node again.
+[[start]]
+#include <limits.h>
+#include <stdbool.h>
+#include "tree.h"
+
+bool is_avl(const Node *n) {
+    return true;
+}
+[[tests]]
+is_avl(NULL)
+do: Node *t = node(5, node(3, leaf(2), NULL), node(8, leaf(7), node(9, NULL, leaf(10))));
+is_avl(t)
+do: free_tree(t); t = node(5, node(3, node(2, leaf(1), NULL), NULL), leaf(8));
+!is_avl(t)
+do: free_tree(t); t = node(5, node(3, NULL, leaf(6)), leaf(8));
+!is_avl(t)
+do: free_tree(t); t = node(9, node(5, node(2, leaf(1), NULL), NULL), node(12, leaf(11), node(14, NULL, leaf(15))));
+!is_avl(t)
+do: free_tree(t);
+[[sol]]
+#include <limits.h>
+#include <stdbool.h>
+#include "tree.h"
+
+static int height(const Node *n, long low, long high) {      // the height, or -1 if something is wrong
+    if (n == NULL) return 0;
+    if (n->value <= low || n->value >= high) return -1;
+    int a = height(n->left, low, n->value), b = height(n->right, n->value, high);
+    if (a < 0 || b < 0 || abs(a - b) > 1) return -1;
+    return 1 + (a > b ? a : b);
+}
+
+bool is_avl(const Node *n) {
+    return height(n, LONG_MIN, LONG_MAX) >= 0;
+}
+---
+One function returns two pieces of information: the height, or a special value for "broken". And the limits low and high find the 6 that's larger than its grandparent.
+[[/try]]
+
+[[ex Core]]Insert 5, 3, 8, 7, 9, 10 into an empty AVL tree. Where's the first rotation needed, which case is it, and what does the tree look like afterwards?[[sol]]Until 9, everything's in balance: 5 with 3 and 8, and 7 and 9 below 8. 10 comes below 9. On the way back: 9 has the balance −1, 8 also −1, and 5 has left height 1 and right height 3, so −2. The right child 8 leans to the right as well: right-right, one rotation to the left. 8 becomes the root, 5 its left child. The 7, formerly left of 8, moves to the right of 5. Result: 8 (5 (3, 7), 9 (–, 10)).[[/ex]]
+
+[[sum: In each node, the heights of both sides differ by at most 1 | Insert, then balance on the way back: four cases, at most two rotations | The fewest nodes for a height are Fibonacci numbers, so the height is at most 1.44 · log₂ n | The functions return the new root of their subtree]]
+=== b-trees | B-trees | The structure behind every database | 0 | disk | after:avl-trees
+A table with a billion rows lies on a disk. A binary tree would be 30 levels deep, and each level costs an access. But a disk always reads a whole block of 4 or 8 KB anyway. So make the nodes *as large as a block*, with hundreds of keys. Then three or four levels are enough. That's the B-tree, by Rudolf Bayer and Edward McCreight, 1970. Every relational database and most file systems use it.
+
+[[goals: Describe the rules of a B-tree | Insert with splitting | Calculate the height for real sizes]]
+
+## The rules
+For a B-tree with at most m children per node:
+
+- A node has up to m − 1 sorted keys, and between them are the arrows to the children: one more than keys.
+- Every node except the root is at least half full.
+- *All leaves are on the same level.* Always. Without rotations.
+
+[[code plain]]
+                 [ 20 | 50 ]
+        /             |              \
+ [ 5 | 9 | 14 ]   [ 28 | 33 ]   [ 61 | 70 | 88 ]
+[[/code]]
+
+To search for 33: between 20 and 50, so to the middle child, and there it is. Within a node, binary search is used.
+
+How is it possible that all leaves remain on the same level? The tree doesn't grow at the bottom, but **at the top**. If a leaf is too full, it's split in the middle, and its middle key moves *up* to the parent. If the parent is now too full, it's split as well. If it reaches the root, the root is split, and a new root with a single key is created. Only then does the height grow by one, for all leaves at once.
+
+[[run A B-tree with splitting]]
+from bisect import bisect_left, insort
+
+MOST = 4                                    # keys per node
+
+class Node:
+    def __init__(self, keys, kids=()):
+        self.keys, self.kids = list(keys), list(kids)
+
+def split(node):
+    """Too full: returns the middle key and a new right half."""
+    m = len(node.keys) // 2
+    middle, right = node.keys[m], Node(node.keys[m + 1:], node.kids[m + 1:])
+    node.keys, node.kids = node.keys[:m], node.kids[:m + 1]
+    return middle, right
+
+def add(node, key):
+    """Insert below node. Returns (middle, right) if node had to be split."""
+    if not node.kids:
+        insort(node.keys, key)
+    else:
+        i = bisect_left(node.keys, key)
+        result = add(node.kids[i], key)
+        if result:                          # the child was split: take in its middle key
+            node.keys.insert(i, result[0])
+            node.kids.insert(i + 1, result[1])
+    if len(node.keys) > MOST:
+        return split(node)
+
+def insert(root, key):
+    result = add(root, key)
+    return Node([result[0]], [root, result[1]]) if result else root
+
+def show(root):
+    level = [root]
+    while level:
+        print("   ".join(str(n.keys) for n in level))
+        level = [k for n in level for k in n.kids]
+
+root = Node([])
+for i, key in enumerate([50, 20, 70, 10, 30, 60, 80, 90, 25, 27, 28, 65, 67, 68, 5, 7, 12], 1):
+    root = insert(root, key)
+    if i in (4, 5, 11, 17):
+        print(f"after {i} keys:")
+        show(root)
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+
+enum { MOST = 4 };                          // keys per node
+typedef struct node { int n, keys[MOST + 1]; struct node *kids[MOST + 2]; } Node;    // one place more, for a moment
+
+Node *new_node(void) {
+    Node *p = calloc(1, sizeof *p);
+    if (p == NULL) exit(1);
+    return p;
+}
+
+void put(Node *p, int i, int key, Node *right) {     // key at position i, right is the child behind it
+    for (int k = p->n; k > i; k--) {
+        p->keys[k] = p->keys[k - 1];
+        p->kids[k + 1] = p->kids[k];
+    }
+    p->keys[i] = key;
+    p->kids[i + 1] = right;
+    p->n++;
+}
+
+Node *add(Node *p, int key, int *middle) {           // returns the new right half if p had to be split
+    int i = 0;
+    while (i < p->n && p->keys[i] < key) i++;
+    if (p->kids[0] == NULL) {
+        put(p, i, key, NULL);
+    } else {
+        int up;
+        Node *right = add(p->kids[i], key, &up);
+        if (right != NULL) put(p, i, up, right);     // the child was split: take in its middle key
+    }
+    if (p->n <= MOST) return NULL;
+    Node *right = new_node();
+    int m = p->n / 2;
+    *middle = p->keys[m];
+    for (int k = m + 1; k < p->n; k++) right->keys[right->n++] = p->keys[k];
+    for (int k = m + 1; k <= p->n; k++) {
+        right->kids[k - m - 1] = p->kids[k];
+        p->kids[k] = NULL;
+    }
+    p->n = m;
+    return right;
+}
+
+Node *insert(Node *root, int key) {
+    int middle;
+    Node *right = add(root, key, &middle);
+    if (right == NULL) return root;
+    Node *top = new_node();                          // the tree grows at the top
+    top->n = 1;
+    top->keys[0] = middle;
+    top->kids[0] = root;
+    top->kids[1] = right;
+    return top;
+}
+
+void show(const Node *p, int depth) {
+    printf("%*s[", 4 * depth, "");
+    for (int i = 0; i < p->n; i++) printf(i ? " %d" : "%d", p->keys[i]);
+    printf("]\n");
+    for (int i = 0; i <= p->n && p->kids[i] != NULL; i++) show(p->kids[i], depth + 1);
+}
+
+void free_all(Node *p) {
+    if (p == NULL) return;
+    for (int i = 0; i <= p->n; i++) free_all(p->kids[i]);
+    free(p);
+}
+
+int main(void) {
+    int keys[] = {50, 20, 70, 10, 30, 60, 80, 90, 25, 27, 28, 65, 67, 68, 5, 7, 12};
+    Node *root = new_node();
+    for (int i = 1; i <= 17; i++) {
+        root = insert(root, keys[i - 1]);
+        if (i == 4 || i == 5 || i == 11 || i == 17) {
+            printf("after %d keys:\n", i);
+            show(root, 0);
+        }
+    }
+    free_all(root);
+    return 0;
+}
+[[/run]]
+
+[[check: What happens to the height when a leaf is split? || It always grows by 1 | *Nothing, unless the splitting goes all the way up to the root | The leaf lies one level deeper || The two halves are neighbours on the same level. Only a new root makes the tree higher.]]
+
+## The numbers
+A block of 8 KB, 8 bytes per key and 8 per arrow: about 500 children. Since the nodes are at least half full, and usually two thirds, let's say 300.
+
+| Levels | Keys
+| 1 | 300
+| 2 | 90,000
+| 3 | 27 million
+| 4 | 8 billion
+
+The upper two levels together take about 2.5 MB, so they're always in main memory. So one of 8 billion keys is found with *two* accesses to the disk.
+
+[[deep B+ trees: what databases really use]]
+In a **B+ tree**, the inner nodes contain only signposts. All real entries are in the leaves, and the leaves are linked to one another from left to right. Two advantages: without data, more signposts fit into an inner node, so the tree is flatter. And "all orders between 1 and 31 March" means: find the first one, then walk along the leaves, which often even lie next to each other on the disk.
+
+`CREATE INDEX` in SQL builds just such a tree. An index over (country, city) is sorted like a telephone book: it helps with "Slovenia" and with "Slovenia, Ljubljana", but not with "any country, city Ljubljana". You now know why.
+[[/deep]]
+
+[[deep The competitor: LSM trees]]
+In a B-tree, each new entry changes a block somewhere on the disk. With millions of writes per second, that's too slow. The **log-structured merge tree** (LSM) collects new entries in memory (often in a skip list). When there are enough, they're written to the disk as one sorted file, in one go. From time to time, small files are merged into larger ones, as in merge sort.
+
+Writing becomes extremely fast. Reading has to look in several files, and a Bloom filter per file spares it most of them. Cassandra, RocksDB and many others work like this. The rule of thumb: many writes, LSM; many reads, B-tree.
+[[/deep]]
+
+## Exercises
+[[try Core | Search in a B-tree]]
+Write `find(node, key)`, which returns the pair (found, number of nodes visited). A node has `keys` (sorted) and `kids` (empty for a leaf).
+[[start]]
+from bisect import bisect_left
+
+class Node:
+    def __init__(self, keys, kids=()):
+        self.keys, self.kids = list(keys), list(kids)
+
+def find(node, key):
+    return False, 1
+
+t = Node([20, 50], [Node([5, 9, 14]), Node([28, 33]), Node([61, 70, 88])])
+[[tests]]
+find(t, 33) == (True, 2)
+find(t, 50) == (True, 1)
+find(t, 5) == (True, 2)
+find(t, 99) == (False, 2)
+find(t, 21) == (False, 2)
+find(Node([]), 1) == (False, 1)
+[[sol]]
+from bisect import bisect_left
+
+class Node:
+    def __init__(self, keys, kids=()):
+        self.keys, self.kids = list(keys), list(kids)
+
+def find(node, key):
+    visited = 1
+    while True:
+        i = bisect_left(node.keys, key)
+        if i < len(node.keys) and node.keys[i] == key:
+            return True, visited
+        if not node.kids:
+            return False, visited
+        node, visited = node.kids[i], visited + 1
+
+t = Node([20, 50], [Node([5, 9, 14]), Node([28, 33]), Node([61, 70, 88])])
+---
+`bisect_left` returns the number of smaller keys, and that's also the number of the right child. A lovely coincidence that isn't one.
+[[C]]
+Write `find(node, key, visited)`, which returns true if the key is there and counts the visited nodes in `*visited`. A leaf has `kids[0] == NULL`.
+[[start]]
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct node { int n, keys[4]; struct node *kids[5]; } Node;
+
+bool find(const Node *p, int key, int *visited) {
+    *visited = 1;
+    return false;
+}
+[[tests]]
+do: Node a = {3, {5, 9, 14}}, b = {2, {28, 33}}, c = {3, {61, 70, 88}}, t = {2, {20, 50}, {&a, &b, &c}}; int v;
+find(&t, 33, &v)
+v == 2
+find(&t, 50, &v)
+v == 1
+find(&t, 5, &v)
+!find(&t, 99, &v)
+v == 2
+!find(&t, 21, &v)
+[[sol]]
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct node { int n, keys[4]; struct node *kids[5]; } Node;
+
+bool find(const Node *p, int key, int *visited) {
+    *visited = 0;
+    while (p != NULL) {
+        ++*visited;
+        int i = 0;
+        while (i < p->n && p->keys[i] < key) i++;
+        if (i < p->n && p->keys[i] == key) return true;
+        p = p->kids[i];
+    }
+    return false;
+}
+---
+i is the number of smaller keys, and that's also the number of the right child. A lovely coincidence that isn't one. With hundreds of keys per node, one would use binary search here.
+[[/try]]
+
+[[ex Challenge]]Deleting can leave a node less than half full. Which two repairs are possible, and when does the tree become lower?[[sol]]1. Borrow: if a neighbour has more than the minimum, one key moves over through the parent. The separating key of the parent goes down into the poor node, and the outermost key of the neighbour goes up in its place. 2. Merge: if both are poor, they're put together, with the separating key from the parent between them. That gives just one full node. The parent loses a key, and may now be too poor itself, and so on upwards. If the root loses its last key, it's deleted, and its only child becomes the new root. The tree becomes lower at the top, just as it grew.[[/ex]]
+
+[[read: Rudolf Bayer, Edward McCreight: *Organization and Maintenance of Large Ordered Indexes*, 1970 | Use The Index, Luke (use-the-index-luke.com), a free book on indexes in databases]]
+
+[[sum: Nodes as large as a block, with hundreds of children, make the tree very flat | Too full? Split, and the middle key moves up | The tree grows at the root, so all leaves stay on one level | Databases use B+ trees, with all the data in linked leaves]]
+=== balanced-trees
+[[deep The left-leaning trick, and 2-3-4 trees]]
+Red-black trees look arbitrary until you see what they really are: **B-trees with small nodes, drawn as binary trees**. Take a B-tree with at most 3 keys per node (a "2-3-4 tree"). Draw a node with several keys as a small group: the middle one black, the others below it as red children.
+
+With this picture, all the rules explain themselves:
+
+- "A red node has no red child": a group has at most 3 keys.
+- "Every path has the same number of black nodes": all leaves of the B-tree are on the same level.
+- "Recolouring": a group that's too full is split, and its middle key moves up into the group above.
+- "Rotation": a group of three that hangs in a line is rearranged, so that the middle key comes to the top.
+
+And the height: if each path has b black nodes, there can be at most as many red ones between them. So the longest path is at most twice as long as the shortest, and h ≤ 2 · log₂(n + 1).
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | How much can it tilt?]]
+Write `fewest(h)`: how many nodes does an AVL tree of height h have at least? And `highest(n)`: how high can an AVL tree with n nodes be at most?
+[[start]]
+def fewest(h):
+    return h
+
+def highest(n):
+    return n
+[[tests]]
+[fewest(h) for h in range(8)] == [0, 1, 2, 4, 7, 12, 20, 33]
+highest(1) == 1
+highest(12) == 5
+highest(11) == 4
+highest(1_000_000) == 28
+[[sol]]
+def fewest(h):
+    a, b = 0, 1                       # for the heights 0 and 1
+    for _ in range(h):
+        a, b = b, 1 + a + b
+    return a
+
+def highest(n):
+    h = 0
+    while fewest(h + 1) <= n:
+        h += 1
+    return h
+---
+A million nodes: at most 28 levels, while a perfect tree has 20. A simple search tree could have a million.
+[[C]]
+Write `fewest(h)`: how many nodes does an AVL tree of height h have at least? And `highest(n)`: how high can an AVL tree with n nodes be at most?
+[[start]]
+long fewest(int h) {
+    return h;
+}
+
+int highest(long n) {
+    return n;
+}
+[[tests]]
+fewest(0) == 0
+fewest(1) == 1
+fewest(4) == 7
+fewest(7) == 33
+highest(1) == 1
+highest(12) == 5
+highest(11) == 4
+highest(1000000) == 28
+[[sol]]
+long fewest(int h) {
+    long a = 0, b = 1;                // for the heights 0 and 1
+    while (h-- > 0) {
+        long c = 1 + a + b;
+        a = b;
+        b = c;
+    }
+    return a;
+}
+
+int highest(long n) {
+    int h = 0;
+    while (fewest(h + 1) <= n) h++;
+    return h;
+}
+---
+A million nodes: at most 28 levels, while a perfect tree has 20. A simple search tree could have a million.
+[[/try]]
+[[/deep]]
+=== tries
+[[deep A trie for numbers: the largest XOR]]
+Tries work for every kind of "spelling", also for the bits of a number. A classical problem: among n numbers, find the two with the largest XOR. All pairs: O(n²). With a trie of bits, for each number you go down from the highest bit, and take the *opposite* bit whenever it exists: O(n · 32).
+
+[[run The largest XOR]]
+BITS = 10
+
+def insert(root, x):
+    for b in range(BITS - 1, -1, -1):
+        root = root.setdefault(x >> b & 1, {})
+
+def best_partner(root, x):
+    result = 0
+    for b in range(BITS - 1, -1, -1):
+        bit = x >> b & 1
+        if 1 - bit in root:              # the opposite bit: this place becomes 1
+            result |= 1 << b
+            bit = 1 - bit
+        root = root[bit]
+    return result                        # x XOR partner
+
+numbers = [3, 10, 5, 25, 2, 8, 700, 300]
+root = {}
+for x in numbers:
+    insert(root, x)
+print(max(best_partner(root, x) for x in numbers))
+print(max(x ^ y for x in numbers for y in numbers))
+[[C]]
+#include <stdio.h>
+
+enum { BITS = 10, NODES = 200 };
+int kid[NODES][2], used = 1;             // node 0 is the root, and 0 also means "no child"
+
+void insert(int x) {
+    int at = 0;
+    for (int b = BITS - 1; b >= 0; b--) {
+        int bit = x >> b & 1;
+        if (kid[at][bit] == 0) kid[at][bit] = used++;
+        at = kid[at][bit];
+    }
+}
+
+int best_partner(int x) {
+    int at = 0, result = 0;
+    for (int b = BITS - 1; b >= 0; b--) {
+        int bit = x >> b & 1;
+        if (kid[at][!bit] != 0) {        // the opposite bit: this place becomes 1
+            result |= 1 << b;
+            bit = !bit;
+        }
+        at = kid[at][bit];
+    }
+    return result;                       // x XOR partner
+}
+
+int main(void) {
+    int a[] = {3, 10, 5, 25, 2, 8, 700, 300}, best = 0, check = 0;
+    for (int i = 0; i < 8; i++) insert(a[i]);
+    for (int i = 0; i < 8; i++) {
+        if (best_partner(a[i]) > best) best = best_partner(a[i]);
+        for (int j = 0; j < 8; j++) if ((a[i] ^ a[j]) > check) check = a[i] ^ a[j];
+    }
+    printf("%d %d, %d nodes\n", best, check, used);
+    return 0;
+}
+[[/run]]
+
+Here, the nodes lie in one array, with positions instead of pointers: no `malloc`, and everything close together. Routers on the internet find the way for each packet with a trie of bits: the *longest* entry in the table that matches the beginning of the address.
+[[/deep]]
+
+[[deep All suffixes of a text]]
+Put *all suffixes* of a text into a trie: "banana", "anana", "nana" … Then each piece of the text is the beginning of a suffix. So whether a pattern of length m occurs is answered in O(m), however long the text is.
+
+A plain trie would have O(n²) nodes. If chains are combined (a **suffix tree**), it's O(n), and it can even be built in O(n). In practice the **suffix array** is more common: only the starting positions of the suffixes, sorted alphabetically.
+
+[[run A suffix array]]
+text = "banana"
+order = sorted(range(len(text)), key=lambda i: text[i:])
+for i in order:
+    print(i, text[i:])
+
+def occurs(pattern):
+    low, high = 0, len(order)
+    while low < high:                     # binary search for the first suffix >= pattern
+        mid = (low + high) // 2
+        if text[order[mid]:] < pattern:
+            low = mid + 1
+        else:
+            high = mid
+    return low < len(order) and text[order[low]:].startswith(pattern)
+
+print([occurs(p) for p in ("nan", "ana", "nab", "a", "x")])
+[[C]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+const char *text = "banana";
+
+int compare(const void *a, const void *b) {
+    return strcmp(text + *(const int *)a, text + *(const int *)b);
+}
+
+int occurs(const int order[], int n, const char *pattern) {
+    int low = 0, high = n;
+    while (low < high) {                  // binary search for the first suffix >= pattern
+        int mid = (low + high) / 2;
+        if (strcmp(text + order[mid], pattern) < 0) low = mid + 1;
+        else high = mid;
+    }
+    return low < n && strncmp(text + order[low], pattern, strlen(pattern)) == 0;
+}
+
+int main(void) {
+    int order[6], n = 6;
+    for (int i = 0; i < n; i++) order[i] = i;
+    qsort(order, n, sizeof order[0], compare);
+    for (int i = 0; i < n; i++) printf("%d %s\n", order[i], text + order[i]);
+    printf("nan %d, ana %d, nab %d, a %d, x %d\n", occurs(order, n, "nan"), occurs(order, n, "ana"),
+           occurs(order, n, "nab"), occurs(order, n, "a"), occurs(order, n, "x"));
+    return 0;
+}
+[[/run]]
+
+Genetic research looks for short pieces in the three billion letters of a genome this way, millions of times. And the longest repeated section of a text is found between two *neighbours* in this order.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Search with a joker]]
+Write `matches(root, pattern)` for a trie out of dicts, in which `"$"` marks the end of a word. In the pattern, `.` stands for any one letter. Return True if at least one word matches.
+[[start]]
+def insert(root, word):
+    for c in word:
+        root = root.setdefault(c, {})
+    root["$"] = True
+
+def matches(node, pattern):
+    return False
+
+root = {}
+for w in ("cat", "car", "dog", "do"):
+    insert(root, w)
+[[tests]]
+matches(root, "cat") == True
+matches(root, "ca.") == True
+matches(root, ".o.") == True
+matches(root, "..") == True
+matches(root, ".") == False
+matches(root, "c..t") == False
+matches(root, "do.") == True
+matches(root, "cat.") == False
+[[sol]]
+def insert(root, word):
+    for c in word:
+        root = root.setdefault(c, {})
+    root["$"] = True
+
+def matches(node, pattern):
+    if not pattern:
+        return "$" in node
+    first, rest = pattern[0], pattern[1:]
+    if first != ".":
+        return first in node and matches(node[first], rest)
+    return any(matches(kid, rest) for c, kid in node.items() if c != "$")
+
+root = {}
+for w in ("cat", "car", "dog", "do"):
+    insert(root, w)
+---
+For a letter, there's one way, and for the joker, all of them. With jokers at the end it's fast; with many at the beginning, large parts of the trie have to be walked through.
+[[C]]
+Write `matches(root, pattern)` for the trie from `trie.h`. In the pattern, `.` stands for any one letter. Return true if at least one word matches.
+[[start]]
+#include <stdbool.h>
+#include "trie.h"
+
+bool matches(const Node *n, const char *pattern) {
+    return false;
+}
+[[tests]]
+do: Node *root = new_node(); insert(root, "cat"); insert(root, "car"); insert(root, "dog"); insert(root, "do");
+matches(root, "cat")
+matches(root, "ca.")
+matches(root, ".o.")
+matches(root, "..")
+!matches(root, ".")
+!matches(root, "c..t")
+matches(root, "do.")
+!matches(root, "cat.")
+[[sol]]
+#include <stdbool.h>
+#include "trie.h"
+
+bool matches(const Node *n, const char *pattern) {
+    if (n == NULL) return false;
+    if (*pattern == '\0') return n->word;
+    if (*pattern != '.') return matches(n->next[*pattern - 'a'], pattern + 1);
+    for (int i = 0; i < 26; i++) if (matches(n->next[i], pattern + 1)) return true;
+    return false;
+}
+---
+For a letter, there's one way, and for the joker, all of them. With jokers at the end it's fast; with many at the beginning, large parts of the trie have to be walked through.
+[[/try]]
+
+[[ex Challenge]]A keyboard should suggest the five most *frequent* words for the letters typed so far, in a few milliseconds, with 200,000 words. Walking through the whole subtree would be too slow for short beginnings. What do you store in the nodes?[[sol]]In each node, the five most frequent words below it (as numbers of the words). Then a suggestion costs only the way down: as many steps as letters. Memory: 5 numbers for each node. To save it, store the list only in nodes with more than, say, 50 words below them; for the others, walking is quick enough. Building: when inserting a word, update the list in each node on the way, in the order of falling frequency; then each list is simply the first five that come by. It's augmentation again: a summary of the subtree in each node.[[/ex]]
+[[/deep]]
+=== range-trees | Sums over ranges | Fenwick trees and segment trees | 0 | sum | after:tries
+"How much was sold between day 17 and day 243?" An array answers in O(n). Prefix sums answer in O(1), but when a value changes, all of them have to be calculated again. Is there something that can do both, query *and* change, quickly? There are two beautiful answers, and one of them has only eight lines.
+
+[[goals: Build a Fenwick tree and explain its bit trick | Use a segment tree for sums and maxima | Choose between array, prefix sums and tree]]
+
+## Each place looks after a stretch
+Imagine the positions 1, 2, 3 … in binary. In a **Fenwick tree** (Peter Fenwick, 1994), position i stores the sum of a stretch that *ends* at i. Its length is the lowest 1 in the binary number i:
+
+| i | binary | length | holds the sum of
+| 1 | 0001 | 1 | 1
+| 2 | 0010 | 2 | 1–2
+| 3 | 0011 | 1 | 3
+| 4 | 0100 | 4 | 1–4
+| 6 | 0110 | 2 | 5–6
+| 7 | 0111 | 1 | 7
+| 8 | 1000 | 8 | 1–8
+
+The sum of the first 7: position 7 (only 7), then 7 − 1 = 6 (5–6), then 6 − 2 = 4 (1–4), then 0. Three additions. Each step removes the lowest 1, so there are at most log₂ n steps. The lowest 1 of i is `i & -i`.
+
+To change a value at place i, all the stretches that contain i must be corrected: i, then i + (i & −i), and so on.
+
+[[run Eight lines]]
+class Fenwick:
+    def __init__(self, n):
+        self.tree = [0] * (n + 1)
+
+    def add(self, i, x):                  # i from 1 to n
+        while i < len(self.tree):
+            self.tree[i] += x
+            i += i & -i
+
+    def first(self, i):                   # the sum of the first i values
+        total = 0
+        while i > 0:
+            total += self.tree[i]
+            i -= i & -i
+        return total
+
+sales = Fenwick(8)
+for day, amount in enumerate([5, 3, 7, 1, 4, 6, 2, 8], 1):
+    sales.add(day, amount)
+print(sales.tree[1:])
+print("first 7 days:", sales.first(7), "  days 3 to 6:", sales.first(6) - sales.first(2))
+sales.add(4, 10)                          # 10 more on day 4
+print("days 3 to 6 now:", sales.first(6) - sales.first(2))
+[[C]]
+#include <stdio.h>
+#include "show.h"
+
+enum { N = 8 };
+int tree[N + 1];
+
+void add(int i, int x) {                  // i from 1 to N
+    for (; i <= N; i += i & -i) tree[i] += x;
+}
+
+int first(int i) {                        // the sum of the first i values
+    int total = 0;
+    for (; i > 0; i -= i & -i) total += tree[i];
+    return total;
+}
+
+int main(void) {
+    int amounts[] = {5, 3, 7, 1, 4, 6, 2, 8};
+    for (int day = 1; day <= N; day++) add(day, amounts[day - 1]);
+    printf("%s\n", show(tree + 1, N));
+    printf("first 7 days: %d   days 3 to 6: %d\n", first(7), first(6) - first(2));
+    add(4, 10);                           // 10 more on day 4
+    printf("days 3 to 6 now: %d\n", first(6) - first(2));
+    return 0;
+}
+[[/run]]
+
+[[check: Which positions does `add(5, x)` change in a tree with 16 places? || 5, 4, 0 | *5, 6, 8, 16 | 5, 10, 15 || 5 + 1 = 6, 6 + 2 = 8, 8 + 8 = 16. These are exactly the stretches that contain 5.]]
+
+## The segment tree: for more than sums
+A Fenwick tree calculates "3 to 6" as the difference of two beginnings. With sums it works, but not with the largest value: you can't subtract a maximum. The **segment tree** stores the result for the whole, for both halves, for the quarters, and so on. A query takes the pieces that fit exactly, at most two per level.
+
+With an array as in a heap, it's astonishingly short: the n values are in the places n to 2n − 1, and place i is the combination of 2i and 2i + 1.
+
+[[run The largest value in a range, with changes]]
+class Segments:
+    def __init__(self, values, combine, nothing):
+        self.n, self.combine, self.nothing = len(values), combine, nothing
+        self.t = [nothing] * self.n + list(values)
+        for i in range(self.n - 1, 0, -1):
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+
+    def set(self, i, x):
+        i += self.n
+        self.t[i] = x
+        while i > 1:
+            i //= 2
+            self.t[i] = self.combine(self.t[2 * i], self.t[2 * i + 1])
+
+    def query(self, i, j):                     # the range i to j - 1
+        i, j, left, right = i + self.n, j + self.n, self.nothing, self.nothing
+        while i < j:
+            if i % 2:                          # a right child: take it, go on to the right
+                left = self.combine(left, self.t[i])
+                i += 1
+            if j % 2:                          # the piece before j is a left child
+                j -= 1
+                right = self.combine(self.t[j], right)
+            i, j = i // 2, j // 2
+        return self.combine(left, right)
+
+temperatures = [12, 15, 11, 19, 14, 17, 13, 10]
+most = Segments(temperatures, max, float("-inf"))
+print(most.query(0, 8), most.query(0, 3), most.query(4, 7))
+most.set(6, 25)
+print(most.query(4, 7))
+
+words = Segments(list("segment"), lambda a, b: a + b, "")
+print(words.query(1, 5))                       # the order is kept
+[[C]]
+#include <limits.h>
+#include <stdio.h>
+
+enum { N = 8 };
+int t[2 * N];
+
+int max(int a, int b) { return a > b ? a : b; }
+
+void build(const int a[]) {
+    for (int i = 0; i < N; i++) t[N + i] = a[i];
+    for (int i = N - 1; i > 0; i--) t[i] = max(t[2 * i], t[2 * i + 1]);
+}
+
+void set(int i, int x) {
+    for (t[i += N] = x; i > 1; i /= 2) t[i / 2] = max(t[i], t[i ^ 1]);      // i ^ 1 is the sibling
+}
+
+int query(int i, int j) {                      // the range i to j - 1
+    int best = INT_MIN;
+    for (i += N, j += N; i < j; i /= 2, j /= 2) {
+        if (i % 2) best = max(best, t[i++]);   // a right child: take it, go on to the right
+        if (j % 2) best = max(best, t[--j]);   // the piece before j is a left child
+    }
+    return best;
+}
+
+int main(void) {
+    int temperatures[N] = {12, 15, 11, 19, 14, 17, 13, 10};
+    build(temperatures);
+    printf("%d %d %d\n", query(0, 8), query(0, 3), query(4, 7));
+    set(6, 25);
+    printf("%d\n", query(4, 7));
+    return 0;
+}
+[[/run]]
+
+It works with every combination that's *associative*, where brackets don't matter: sum, maximum, minimum, greatest common divisor, "put texts together", even matrix multiplication.
+
+| | Change a value | Query a range | Good for
+| Array | O(1) | O(n) | many changes, few queries
+| Prefix sums | O(n) | O(1) | data that never changes
+| Fenwick tree | O(log n) | O(log n) | sums, very little code and memory
+| Segment tree | O(log n) | O(log n) | maxima and everything associative
+
+[[deep Change a whole range: lazy propagation]]
+"All prices from 100 to 5,000 go up by 3." Changing each one would be O(n). The trick: write a note at the large pieces, "everything below me + 3", and don't go further down. Only when a later query has to enter this piece is the note passed on to the two children. So both operations remain O(log n).
+
+For sums, there's an even simpler way: store the *differences* between neighbours in a Fenwick tree. Raising a range changes only two differences: +3 at the beginning, −3 after the end. And the value at place i is the sum of the first i differences.
+
+[[run Raise a range with two changes]]
+N = 10
+tree = [0] * (N + 2)
+
+def add(i, x):
+    while i <= N + 1:
+        tree[i] += x
+        i += i & -i
+
+def value(i):
+    total = 0
+    while i > 0:
+        total += tree[i]
+        i -= i & -i
+    return total
+
+def raise_range(i, j, x):
+    add(i, x)
+    add(j + 1, -x)
+
+raise_range(3, 7, 5)
+raise_range(5, 10, 2)
+print([value(i) for i in range(1, N + 1)])
+[[C]]
+#include <stdio.h>
+
+enum { N = 10 };
+int tree[N + 2];
+
+void add(int i, int x) {
+    for (; i <= N + 1; i += i & -i) tree[i] += x;
+}
+
+int value(int i) {
+    int total = 0;
+    for (; i > 0; i -= i & -i) total += tree[i];
+    return total;
+}
+
+void raise_range(int i, int j, int x) {
+    add(i, x);
+    add(j + 1, -x);
+}
+
+int main(void) {
+    raise_range(3, 7, 5);
+    raise_range(5, 10, 2);
+    for (int i = 1; i <= N; i++) printf("%d ", value(i));
+    printf("\n");
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Core | Count the inversions]]
+An *inversion* is a pair in the wrong order: a larger value before a smaller one. `[3, 1, 2]` has two. Count them in O(n log n) with a Fenwick tree: go from right to left, and ask how many smaller values you've already seen. The values lie between 1 and 100,000.
+[[start]]
+def inversions(a):
+    return sum(a[i] > a[j] for i in range(len(a)) for j in range(i + 1, len(a)))
+
+from time import perf_counter
+t = perf_counter()
+many = inversions(list(range(20000, 0, -1)))
+seconds = perf_counter() - t
+[[tests]]
+inversions([3, 1, 2]) == 2
+inversions([1, 2, 2, 3]) == 0
+inversions([5, 4, 3, 2, 1]) == 10
+inversions([]) == 0
+many == 199990000
+seconds < 2
+[[sol]]
+def inversions(a):
+    top = max(a, default=0)
+    tree, total = [0] * (top + 1), 0
+    for x in reversed(a):
+        i = x - 1                          # how many of those seen are smaller?
+        while i > 0:
+            total += tree[i]
+            i -= i & -i
+        i = x                              # now x has been seen as well
+        while i <= top:
+            tree[i] += 1
+            i += i & -i
+    return total
+
+from time import perf_counter
+t = perf_counter()
+many = inversions(list(range(20000, 0, -1)))
+seconds = perf_counter() - t
+---
+The tree is indexed by *value*, not by position. This number measures how unsorted a list is, and it's exactly the number of swaps that bubble sort or insertion sort needs.
+[[C]]
+An *inversion* is a pair in the wrong order: a larger value before a smaller one. {3, 1, 2} has two. Count them in O(n log n) with a Fenwick tree: go from right to left, and ask how many smaller values you've already seen. The values lie between 1 and 100,000.
+[[start]]
+#include <string.h>
+
+enum { TOP = 100000 };
+
+long long inversions(const int a[], int n) {
+    long long total = 0;
+    for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) total += a[i] > a[j];
+    return total;
+}
+[[tests]]
+inversions((int[]){3, 1, 2}, 3) == 2
+inversions((int[]){1, 2, 2, 3}, 4) == 0
+inversions((int[]){5, 4, 3, 2, 1}, 5) == 10
+do: static int big[100000]; for (int i = 0; i < 100000; i++) big[i] = 100000 - i;
+inversions(big, 100000) == 4999950000
+[[sol]]
+#include <string.h>
+
+enum { TOP = 100000 };
+
+long long inversions(const int a[], int n) {
+    static int tree[TOP + 1];
+    memset(tree, 0, sizeof tree);
+    long long total = 0;
+    for (int k = n - 1; k >= 0; k--) {
+        for (int i = a[k] - 1; i > 0; i -= i & -i) total += tree[i];      // how many of those seen are smaller?
+        for (int i = a[k]; i <= TOP; i += i & -i) tree[i]++;              // now a[k] has been seen as well
+    }
+    return total;
+}
+---
+The tree is indexed by *value*, not by position. This number measures how unsorted an array is, and it's exactly the number of swaps that bubble sort or insertion sort needs.
+[[/try]]
+
+[[try Challenge | The best stretch of days]]
+Each day has a gain or a loss. Write `best(values, i, j)`: the largest sum of a connected, non-empty stretch within days i to j − 1, for many queries with changes in between. For this, a segment tree stores four numbers per piece: (sum, best beginning, best end, best stretch). Write the function `combine(a, b)` for two neighbouring pieces. The rest is finished.
+[[start]]
+def piece(x):
+    return (x, x, x, x)
+
+def combine(a, b):
+    if a is None or b is None:
+        return a or b
+    return a
+
+class Segments:
+    def __init__(self, values):
+        self.n = len(values)
+        self.t = [None] * self.n + [piece(v) for v in values]
+        for i in range(self.n - 1, 0, -1):
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def set(self, i, x):
+        i += self.n
+        self.t[i] = piece(x)
+        while i > 1:
+            i //= 2
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def best(self, i, j):
+        i, j, left, right = i + self.n, j + self.n, None, None
+        while i < j:
+            if i % 2:
+                left, i = combine(left, self.t[i]), i + 1
+            if j % 2:
+                j -= 1
+                right = combine(self.t[j], right)
+            i, j = i // 2, j // 2
+        return combine(left, right)[3]
+
+s = Segments([2, -5, 4, -1, 3, -7, 6, 1])
+first = [s.best(0, 8), s.best(0, 2), s.best(1, 2), s.best(3, 7)]
+s.set(5, 1)
+second = s.best(0, 8)
+[[tests]]
+combine(piece(3), piece(-2)) == (1, 3, 1, 3)
+first == [7, 2, -5, 6]
+second == 14
+[[sol]]
+def piece(x):
+    return (x, x, x, x)
+
+def combine(a, b):
+    if a is None or b is None:
+        return a or b
+    return (a[0] + b[0],
+            max(a[1], a[0] + b[1]),            # the beginning may reach into the right piece
+            max(b[2], a[2] + b[0]),            # the end may reach into the left one
+            max(a[3], b[3], a[2] + b[1]))      # left, right, or across the border
+
+class Segments:
+    def __init__(self, values):
+        self.n = len(values)
+        self.t = [None] * self.n + [piece(v) for v in values]
+        for i in range(self.n - 1, 0, -1):
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def set(self, i, x):
+        i += self.n
+        self.t[i] = piece(x)
+        while i > 1:
+            i //= 2
+            self.t[i] = combine(self.t[2 * i], self.t[2 * i + 1])
+    def best(self, i, j):
+        i, j, left, right = i + self.n, j + self.n, None, None
+        while i < j:
+            if i % 2:
+                left, i = combine(left, self.t[i]), i + 1
+            if j % 2:
+                j -= 1
+                right = combine(self.t[j], right)
+            i, j = i // 2, j // 2
+        return combine(left, right)[3]
+
+s = Segments([2, -5, 4, -1, 3, -7, 6, 1])
+first = [s.best(0, 8), s.best(0, 2), s.best(1, 2), s.best(3, 7)]
+s.set(5, 1)
+second = s.best(0, 8)
+---
+The art lies in the question: what does a piece have to know about itself, so that two pieces can be combined? If you find the answer, the segment tree does the rest.
+[[C]]
+Each day has a gain or a loss. We want the largest sum of a connected, non-empty stretch within a range, for many queries with changes in between. For this, a segment tree stores four numbers per piece: sum, best beginning (head), best end (tail), best stretch. Write the function `combine(a, b)` for two neighbouring pieces. The rest is finished.
+[[start]]
+#include <stdbool.h>
+
+typedef struct { int sum, head, tail, best; bool used; } Piece;
+
+int max(int a, int b) { return a > b ? a : b; }
+Piece piece(int x) { return (Piece){x, x, x, x, true}; }
+
+Piece combine(Piece a, Piece b) {
+    if (!a.used) return b;
+    if (!b.used) return a;
+    return a;
+}
+
+enum { N = 8 };
+Piece t[2 * N];
+
+void build(const int v[]) {
+    for (int i = 0; i < N; i++) t[N + i] = piece(v[i]);
+    for (int i = N - 1; i > 0; i--) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+void set(int i, int x) {
+    t[i += N] = piece(x);
+    while (i /= 2) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+int best(int i, int j) {                       // days i to j - 1
+    Piece left = {0}, right = {0};
+    for (i += N, j += N; i < j; i /= 2, j /= 2) {
+        if (i % 2) left = combine(left, t[i++]);
+        if (j % 2) right = combine(t[--j], right);
+    }
+    return combine(left, right).best;
+}
+[[tests]]
+do: build((int[]){2, -5, 4, -1, 3, -7, 6, 1});
+best(0, 8) == 7
+best(0, 2) == 2
+best(1, 2) == -5
+best(3, 7) == 6
+do: set(5, 1);
+best(0, 8) == 14
+[[sol]]
+#include <stdbool.h>
+
+typedef struct { int sum, head, tail, best; bool used; } Piece;
+
+int max(int a, int b) { return a > b ? a : b; }
+Piece piece(int x) { return (Piece){x, x, x, x, true}; }
+
+Piece combine(Piece a, Piece b) {
+    if (!a.used) return b;
+    if (!b.used) return a;
+    return (Piece){
+        a.sum + b.sum,
+        max(a.head, a.sum + b.head),                    // the beginning may reach into the right piece
+        max(b.tail, a.tail + b.sum),                    // the end may reach into the left one
+        max(max(a.best, b.best), a.tail + b.head),      // left, right, or across the border
+        true
+    };
+}
+
+enum { N = 8 };
+Piece t[2 * N];
+
+void build(const int v[]) {
+    for (int i = 0; i < N; i++) t[N + i] = piece(v[i]);
+    for (int i = N - 1; i > 0; i--) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+void set(int i, int x) {
+    t[i += N] = piece(x);
+    while (i /= 2) t[i] = combine(t[2 * i], t[2 * i + 1]);
+}
+int best(int i, int j) {                       // days i to j - 1
+    Piece left = {0}, right = {0};
+    for (i += N, j += N; i < j; i /= 2, j /= 2) {
+        if (i % 2) left = combine(left, t[i++]);
+        if (j % 2) right = combine(t[--j], right);
+    }
+    return combine(left, right).best;
+}
+---
+The art lies in the question: what does a piece have to know about itself, so that two pieces can be combined? If you find the answer, the segment tree does the rest.
+[[/try]]
+
+[[sum: A Fenwick tree stores sums of stretches, and i & −i tells their length | Query and change both cost O(log n) | A segment tree works for every associative combination, such as the maximum | Without changes, prefix sums are enough]]
+=== checkpoint-4
+A tree with n nodes has how many empty arrows? || n | *n + 1 | 2n | log n || There are 2n arrows, and n − 1 of them are used.
+Building a search tree from random values costs as many comparisons as || merge sort | *quicksort | binary search | counting sort || The root plays the part of the pivot.
+In an AVL tree, the balance of a node becomes 2 and its left child leans to the right. What's to be done? || One rotation to the right | *Rotate the child to the left, then the node to the right | Rotate to the left twice | Nothing || It's the case left-right.
+Where does a B-tree grow? || At the leaves | *At the root | In the middle | It has a fixed height || A root that's too full is split, and a new one arises above it.
+Why are B-trees better than binary trees on a disk? || Fewer comparisons | *One block contains hundreds of keys, so only three or four accesses are needed | They need no balancing | They're simpler || The number of accesses counts there, not that of comparisons.
+What's `12 & -12`? || 12 | 8 | *4 | 1 || 12 is 1100 in binary, and the lowest 1 has the value 4.
+Maximum over a range, with many changes. What do you take? || Prefix sums | A Fenwick tree with differences | *A segment tree | A hash table || A maximum can't be subtracted.
