@@ -1,0 +1,833 @@
+=== exceptions
+[[deep The family tree]]
+Exceptions are classes, and they're related. `except X` catches X *and all its descendants*:
+
+[[code plain]]
+BaseException
+├── KeyboardInterrupt          Ctrl + C
+├── SystemExit                 sys.exit()
+└── Exception                  everything that one may catch
+    ├── ArithmeticError  ── ZeroDivisionError, OverflowError
+    ├── LookupError      ── IndexError, KeyError
+    ├── OSError          ── FileNotFoundError, PermissionError, ConnectionError, TimeoutError
+    ├── ValueError       ── UnicodeError, json.JSONDecodeError
+    ├── TypeError, AttributeError, NameError, RuntimeError …
+[[/code]]
+
+So `except OSError` catches everything that can go wrong with files and networks. And several `except` blocks are checked from top to bottom, and the first one that fits wins. The special one therefore belongs before the general one:
+
+[[predict]]
+try:
+    {}["x"]
+except LookupError:
+    print("lookup")
+except KeyError:
+    print("key")
+[[opts]]
+*lookup | key | lookup then key || A KeyError is a LookupError, and that block comes first. The second one can never be reached.
+[[/predict]]
+
+Now it's also clear why `except:` and `except BaseException:` are so harmful: they even catch Ctrl + C. The program can't be stopped any more. If you do need something for "everything", use `except Exception`, at the outermost place of the program, and always write the error down.
+[[/deep]]
+
+[[deep What happens inside: the stack is unwound]]
+Each call puts a **frame** on the stack, with the local variables and the place where to go on. When an exception is raised, Python looks: is there a fitting `except` around this line? If not, the frame is removed and the search goes on in the caller. On the way, every `finally` and every `with` is executed. That's why files get closed even if the error happens ten levels deeper.
+
+[[run Watch the unwinding]]
+def level(n):
+    print("  " * n + f"into {n}")
+    try:
+        if n == 3:
+            raise RuntimeError("deep down")
+        level(n + 1)
+    finally:
+        print("  " * n + f"out of {n}")
+
+try:
+    level(1)
+except RuntimeError as e:
+    tb = e.__traceback__
+    depth = 0
+    while tb:
+        depth, tb = depth + 1, tb.tb_next
+    print("caught:", e, "- it came through", depth, "frames")
+[[/run]]
+
+The traceback is the list of these frames, collected on the way up. `e.__traceback__` holds it, with all local variables.
+[[/deep]]
+
+[[deep How expensive is it?]]
+Since Python 3.11, entering a `try` block costs *nothing at all*. The translator writes a table: "in lines 3 to 7, go to line 9 on a ValueError". Only when something happens does Python look it up. An exception that's actually raised costs about half a microsecond to a microsecond, roughly ten times as much as an `if`.
+
+So it's a question of frequency. If one in ten thousand keys is missing, `try` is quicker. If half are missing, `if key in d` or `d.get` is. For a program that reads a file, neither matters: reading takes a thousand times as long.
+[[/deep]]
+
+[[deep Keep the try block small, seriously]]
+Here's a mistake from practice. What's wrong?
+
+[[code]]
+try:
+    price = prices[item]
+    total = calculate(price, tax_table)
+except KeyError:
+    print("unknown item")
+[[/code]]
+
+If `calculate` has a mistake and raises a KeyError of its own (because a tax rate is missing, for example), the program says "unknown item", and you'll search in the wrong place. Only the line that's *meant* belongs in the `try`, and the rest goes into the `else`:
+
+[[code]]
+try:
+    price = prices[item]
+except KeyError:
+    print("unknown item")
+else:
+    total = calculate(price, tax_table)
+[[/code]]
+
+Ask about every `try`: which line can raise this, and what would I do about it here? If you don't know an answer to the second question, don't catch it here. Somebody further up probably knows more.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A calculator that explains itself]]
+Write `evaluate(text)` for texts such as `"6 / 3"` with `+ - * /`. Return the result as a float, or one of these texts: `"format"` (not three parts), `"number"` (a part isn't a number), `"operator"` (unknown sign), `"zero"` (division by zero).
+[[start]]
+def evaluate(text):
+    a, op, b = text.split()
+    return float(a) / float(b)
+[[tests]]
+evaluate("6 / 3") == 2
+evaluate("2 * 2.5") == 5
+evaluate("6 / 0") == "zero"
+evaluate("6 /") == "format"
+evaluate("six / 2") == "number"
+evaluate("6 % 4") == "operator"
+[[sol]]
+def evaluate(text):
+    parts = text.split()
+    if len(parts) != 3:
+        return "format"
+    left, op, right = parts
+    try:
+        a, b = float(left), float(right)
+    except ValueError:
+        return "number"
+    operations = {"+": lambda: a + b, "-": lambda: a - b, "*": lambda: a * b, "/": lambda: a / b}
+    if op not in operations:
+        return "operator"
+    try:
+        return operations[op]()
+    except ZeroDivisionError:
+        return "zero"
+---
+Splitting into too few parts and a wrong number both raise a ValueError. To tell them apart, one of them is checked with an `if`, or there are two separate `try` blocks.
+[[/try]]
+
+[[try Challenge | Count by kind]]
+Write `survey(function, inputs)`. It calls the function with each input and returns a dictionary: under `"ok"` the number of successes, and for each type of exception (by its name) the number of its occurrences.
+[[start]]
+def survey(function, inputs):
+    return {}
+
+def risky(x):
+    return 10 / len(x) + int(x)
+[[tests]]
+survey(risky, ["5", "", "a", None, "b", "7"]) == {"ok": 2, "ZeroDivisionError": 1, "ValueError": 2, "TypeError": 1}
+survey(risky, []) == {"ok": 0}
+[[sol]]
+def survey(function, inputs):
+    counts = {"ok": 0}
+    for x in inputs:
+        try:
+            function(x)
+        except Exception as e:
+            name = type(e).__name__
+            counts[name] = counts.get(name, 0) + 1
+        else:
+            counts["ok"] += 1
+    return counts
+
+def risky(x):
+    return 10 / len(x) + int(x)
+---
+This is one of the few places where `except Exception` is right: the purpose of the function is to collect *all* kinds. Throwing random inputs at a function and watching what comes out is called **fuzzing**, and it has found thousands of security holes.
+[[/try]]
+[[/deep]]
+=== debugging | Debugging | A method instead of luck | 0 | bug | after:exceptions
+You'll spend more time searching for mistakes than writing code. Everyone does. Yet hardly anybody learns it as a skill. The good news: it's a method, and you can practise it.
+
+[[goals: Read a traceback quickly | Narrow a mistake down by halves | Use print, assert, breakpoint and the right questions | Recognise the ten most common causes]]
+
+## Read the traceback like a pro
+[[run Three seconds | error]]
+def price(row):
+    return float(row["price"]) * int(row["amount"])
+
+def total(rows):
+    return sum(price(r) for r in rows)
+
+basket = [{"price": "2.5", "amount": "2"}, {"price": "4", "amuont": "1"}]
+print(total(basket))
+[[/run]]
+
+1. **Last line:** `KeyError: 'amount'`. What happened.
+2. **The lowest place in your own code:** in `price`, line 2. Where it happened. If library code stands below it, skip it. The mistake is almost never in there.
+3. **Go upwards:** who passed that in? `total`, from `basket`. And there it is: `amuont`.
+
+The place where it crashes and the place of the mistake are two different things. The first is in the traceback. You have to find the second.
+
+## The scientific method
+Changing something here and there until it works is called *shotgun debugging*. It takes long, and you don't know afterwards whether it's really repaired. This works better:
+
+1. **Reproduce.** Find the smallest input that reliably shows the mistake. Half of all mistakes reveal themselves while doing this.
+2. **Form a hypothesis**, as a full sentence: "The total is wrong *because* the last row is counted twice."
+3. **Predict:** "Then `len(rows)` must be 4 here."
+4. **Measure**, with one print or one look.
+5. **True or false?** Both take you forward. Write down what you've ruled out.
+6. **Repair the cause, not the symptom**, and keep the small input as a test.
+
+## Cut the search in half
+A program has 1,000 steps, and at the end the result is wrong. Look in the middle: is it still right *there*? If so, the mistake is in the second half. After ten looks, you've found it. That's binary search, applied to your own program.
+
+[[run Where does it go wrong?]]
+def clean(rows):
+    return [r.strip().lower() for r in rows if r]
+
+def count(words):
+    result = {}
+    for w in words:
+        result[w] = result.get(w, 1) + 1
+    return result
+
+def best(counts):
+    return max(counts, key=counts.get), max(counts.values())
+
+rows = ["Tea", "milk ", "", "tea", "TEA"]
+words = clean(rows)
+print(f"{words=}")                 # right?
+counts = count(words)
+print(f"{counts=}")                # still right?
+print(best(counts))
+[[/run]]
+
+Expected: tea 3 times. The first print is right, the second isn't. So the mistake must lie in `count`, and there it is: `get(w, 1)` instead of 0. `f"{words=}"` prints name and value, and is made for this purpose.
+
+The same trick works in time. If it worked last week, `git bisect` finds the change that broke it, among 1,000 changes in ten steps.
+
+[[check: The result is wrong, and the program has four functions in a row. Where do you look first? || At the first one | At the one written last | *At the value between the second and the third | At the longest one || This look rules out half of the program, whatever the answer.]]
+
+## Stop and look around
+`breakpoint()` anywhere in your program stops it there and opens the debugger `pdb` in the terminal. In an editor, a click beside the line number does the same:
+
+| Command | Does
+| `p x`, `pp x` | show x
+| `n` | the next line
+| `s` | step into the function
+| `c` | go on to the next breakpoint
+| `u`, `d` | up to the caller, and down again
+| `w` | where am I?
+| `q` | quit
+
+And if it crashed already: `python3 -m pdb -c continue program.py` keeps the program open at the place of the crash, with all its variables.
+
+On this page, "Step through" is your debugger.
+
+[[deep The ten usual suspects]]
+| Symptom | Often the cause
+| `'NoneType' object has no attribute …` | a function without `return`, or `x = x.sort()`, or a search that found nothing
+| the result is off by one | `range(n)` instead of `range(n + 1)`, `<` instead of `<=`
+| `"5" + 1` or `"5" * 2` is strange | input and CSV give you texts
+| a list changes "by itself" | two names for one object, or a mutable default
+| `UnboundLocalError` | an assignment in the function makes the name local
+| changes have no effect | you're editing another file than the one that runs, or haven't saved
+| `has no attribute` for a standard module | your own file has the same name
+| `if x == "a" or "b"` is always true | `"b"` counts as true. Write `x in ("a", "b")`
+| 0.1 + 0.2 != 0.3 | floats. Use `math.isclose`
+| it works here and not there | another version, folder, encoding, or a missing file
+[[/deep]]
+
+[[deep Explain it to the duck]]
+In a famous book for programmers, someone carries a rubber duck around and explains his code to it, line by line. It sounds silly, and it works astonishingly often. While explaining, you have to say what each line *does*, and not what you *intended*. At "and then it takes the last … no, the first!" you've found it.
+
+If you ask a person (or an AI) instead, prepare three sentences: what I did, what I expected, what happened instead, with the exact message. Add the smallest program that shows it. Often enough, writing this is the solution.
+
+And if nothing helps: go for a walk. That's no joke. Tiredness narrows your view, and the brain goes on searching in the background.
+[[/deep]]
+
+## Exercises
+Each of these programs has exactly one mistake. Before you change anything, write down your hypothesis as a sentence.
+
+[[try Core | The missing maximum]]
+`largest` should return the largest number. It works for most lists.
+[[start]]
+def largest(numbers):
+    best = 0
+    for n in numbers:
+        if n > best:
+            best = n
+    return best
+[[tests]]
+largest([3, 9, 2]) == 9
+largest([-5, -2, -9]) == -2
+largest([0]) == 0
+[[sol]]
+def largest(numbers):
+    best = numbers[0]
+    for n in numbers[1:]:
+        if n > best:
+            best = n
+    return best
+---
+The starting value 0 is a hidden assumption: "there's always something positive". Start with a value *from the data*.
+[[/try]]
+
+[[try Core | Every second game]]
+`remove_lost(games)` should delete all lost games from the list itself. But some of them survive.
+[[start]]
+def remove_lost(games):
+    for i, g in enumerate(games):
+        if g["result"] == "lost":
+            del games[i]
+
+season = [{"id": i, "result": r} for i, r in enumerate(["won", "lost", "lost", "lost", "won", "lost"])]
+remove_lost(season)
+[[tests]]
+[g["id"] for g in season] == [0, 4]
+[[sol]]
+def remove_lost(games):
+    games[:] = [g for g in games if g["result"] != "lost"]
+
+season = [{"id": i, "result": r} for i, r in enumerate(["won", "lost", "lost", "lost", "won", "lost"])]
+remove_lost(season)
+---
+Deleting while walking skips the neighbour. `games[:] = …` replaces the *content* of the same list, so the caller sees the change. `games = …` would only move the local name.
+[[/try]]
+
+[[try Challenge | The moody average]]
+`monthly(data)` should return the average per month. The first call is right, the second isn't.
+[[start]]
+def group(data, groups={}):
+    for day, value in data:
+        groups.setdefault(day[:7], []).append(value)
+    return groups
+
+def monthly(data):
+    return {m: sum(v) / len(v) for m, v in group(data).items()}
+
+first = monthly([("2027-01-04", 10), ("2027-01-05", 20)])
+second = monthly([("2027-01-09", 100), ("2027-02-01", 1)])
+[[tests]]
+first == {"2027-01": 15}
+second == {"2027-01": 100, "2027-02": 1}
+[[sol]]
+def group(data):
+    groups = {}
+    for day, value in data:
+        groups.setdefault(day[:7], []).append(value)
+    return groups
+
+def monthly(data):
+    return {m: sum(v) / len(v) for m, v in group(data).items()}
+
+first = monthly([("2027-01-04", 10), ("2027-01-05", 20)])
+second = monthly([("2027-01-09", 100), ("2027-02-01", 1)])
+---
+"It works the first time and not the second" nearly always means that something *remembers*: a mutable default, a global variable, a file, a cache.
+[[/try]]
+
+[[read: David Agans: *Debugging: The 9 Indispensable Rules* | Andreas Zeller: *The Debugging Book*, free on the web]]
+
+[[sum: Last line first, then the lowest place in your own code | Reproduce, suspect, predict, measure | Look in the middle and throw half away | Repair the cause, and keep the input as a test]]
+=== raising
+[[deep Errors or values? A design question]]
+There are three ways of telling the caller that something went wrong:
+
+| Way | Good if | Danger
+| raise an exception | it shouldn't happen, or the caller can't just go on | forgotten ones end the program (which is honest)
+| return None | "nothing found" is an ordinary answer | the caller forgets to check, and it crashes three functions later
+| return a pair (value, problems) | partial results are useful, as when reading files | more to write
+
+The library itself offers both for many tasks: `d[key]` raises, `d.get(key)` gives None. `text.index(x)` raises, `text.find(x)` returns −1. In your own code, choose *one*, and let the name say it: `find_user` may return None, `get_user` raises.
+
+Worst of all is a value that looks like a real result: −1 for an age, 0 for a missing price, "" for a name. It will be averaged, added and printed, and nobody notices. In the 1999 accident of the Mars Climate Orbiter, one program delivered numbers in a different unit than the other expected. Nothing crashed. The probe was lost, 327 million dollars. An error message would have been cheap.
+[[/deep]]
+
+[[deep Fail early]]
+Compare these two messages for the same mistake:
+
+[[code plain]]
+TypeError: unsupported operand type(s) for +=: 'int' and 'NoneType'
+    in report.py, line 212
+
+ValueError: row 17: price is missing
+    in reading.py, line 8
+[[/code]]
+
+The first appears somewhere, long after the wrong value came in. The second appears at the door. So check at the **borders**: where data comes in from files, users and networks, and at the entrance of public functions. Inside, you can then trust the values, and need not check them again at every step.
+
+`assert` is a tool for the *inside*. It states what must be true if your own thinking is right:
+
+[[run | error]]
+def split_evenly(total, people):
+    shares = [total // people] * people
+    if total % people:
+        shares[0] += 1               # is that enough?
+    assert sum(shares) == total, "nothing may get lost"
+    return shares
+
+print(split_evenly(100, 3))
+print(split_evenly(101, 3))
+[[/run]]
+
+The mistake is in the thinking, and the assert finds it: the rest can be larger than 1.
+
+Never use `assert` for checking input: with `python3 -O` all asserts are removed. So: a user's mistake → `raise`, my own mistake → `assert`.
+[[/deep]]
+
+[[deep A family of your own exceptions]]
+For a larger program or a library, give all exceptions a common parent. Then users can choose how finely they want to distinguish. And an exception can carry data, and not only a text:
+
+[[run Exceptions with data]]
+class ShopError(Exception):
+    """Everything that can go wrong in this shop."""
+
+class OutOfStock(ShopError):
+    def __init__(self, item, wanted, available):
+        self.item, self.wanted, self.available = item, wanted, available
+        super().__init__(f"{item}: {wanted} wanted, only {available} there")
+
+def sell(stock, item, n):
+    if stock[item] < n:
+        raise OutOfStock(item, n, stock[item])
+    stock[item] -= n
+
+stock = {"tea": 3}
+try:
+    sell(stock, "tea", 5)
+except OutOfStock as e:
+    print(e)
+    sell(stock, e.item, e.available)      # sell what's there
+    print("sold", e.available)
+except ShopError as e:
+    print("something else:", e)
+[[/run]]
+
+Programs that need details should read `e.available`, and never pick the number out of the text. Messages are for people, and they get rephrased.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | All or nothing]]
+Write `transfer(accounts, source, target, amount)`. It moves money between two entries of a dictionary. An unknown account raises a KeyError, a negative amount or 0 a ValueError, too little money `NotEnoughMoney`. If an exception is raised, *nothing* may have changed.
+[[start]]
+class NotEnoughMoney(Exception):
+    pass
+
+def transfer(accounts, source, target, amount):
+    accounts[source] -= amount
+    accounts[target] += amount
+
+def attempt(*args):
+    accounts = {"ana": 100, "luka": 0}
+    try:
+        transfer(accounts, *args)
+        name = "ok"
+    except Exception as e:
+        name = type(e).__name__
+    return name, accounts["ana"], accounts["luka"]
+[[tests]]
+attempt("ana", "luka", 30) == ("ok", 70, 30)
+attempt("ana", "maja", 30) == ("KeyError", 100, 0)
+attempt("ana", "luka", 130) == ("NotEnoughMoney", 100, 0)
+attempt("ana", "luka", -5) == ("ValueError", 100, 0)
+attempt("ana", "ana", 30) == ("ok", 100, 0)
+[[sol]]
+class NotEnoughMoney(Exception):
+    pass
+
+def transfer(accounts, source, target, amount):
+    if amount <= 0:
+        raise ValueError(f"amount must be positive, not {amount}")
+    for name in (source, target):
+        if name not in accounts:
+            raise KeyError(name)
+    if accounts[source] < amount:
+        raise NotEnoughMoney(f"{amount - accounts[source]} missing")
+    accounts[source] -= amount
+    accounts[target] += amount
+
+def attempt(*args):
+    accounts = {"ana": 100, "luka": 0}
+    try:
+        transfer(accounts, *args)
+        name = "ok"
+    except Exception as e:
+        name = type(e).__name__
+    return name, accounts["ana"], accounts["luka"]
+---
+First check everything, then change everything. In the start version Luka's friend Maja never gets the money, but Ana has lost it. Databases guarantee this property even in a power cut, and call it a **transaction**.
+[[/try]]
+
+[[ex Core]]For each case: exception, None, or a pair? a) Look up a person by email in a contact list. b) The square root of a negative number. c) Read 10,000 rows, 3 of them damaged. d) The settings file of the program is missing. e) A function gets a text instead of a list.[[sol]]a) None: "not there" is a normal answer. b) Exception (ValueError), as `math.sqrt` does. c) A pair: the good rows and the problems. d) Neither: use defaults, and maybe log a note. If the program can't work without it, an exception. e) An exception (TypeError), and mostly you need not write it yourself: the first wrong operation raises it. Only if the mistake would otherwise show up much later, check it at the entrance.[[/ex]]
+[[/deep]]
+=== robust-programs
+[[deep Design a reader for real data]]
+A reader for messy files always has the same five parts. If you separate them, you can test each of them alone:
+
+[[code plain]]
+open        →  which encoding, which separator, is it there at all?
+split       →  raw rows with their line numbers
+parse       →  one row to one object, or an exception with a reason
+check       →  are the values plausible? are there duplicates?
+report      →  how many good, how many bad, and why
+[[/code]]
+
+**Parse** asks: is it a number? **Check** asks: can this number be right? −300 degrees, an age of 240 or a delivery before the order are perfectly valid numbers and certainly wrong.
+
+And decide on a limit: three bad rows in 10,000 are normal. If 30 percent are bad, you've probably misunderstood the format. Then the program should stop, and not go on with the other 70 percent.
+
+[[run A limit for mistakes | error]]
+def load(rows, parse, max_bad=0.1):
+    good, bad = [], []
+    for number, row in enumerate(rows, start=1):
+        try:
+            good.append(parse(row))
+        except ValueError as e:
+            bad.append((number, str(e)))
+    if rows and len(bad) / len(rows) > max_bad:
+        raise ValueError(f"{len(bad)} of {len(rows)} rows are unreadable. Is this the right format?")
+    return good, bad
+
+print(load(["1", "2"] * 10 + ["x"], int))
+print(load(["1,5", "2,7", "3"], float))
+[[/run]]
+[[/deep]]
+
+[[deep Idempotent: harmless to repeat]]
+A program that imports orders breaks off in the middle. May you simply start it again? If it adds all orders once more, you get duplicates. A step that you can repeat without changing anything further is called **idempotent**:
+
+| Not idempotent | Idempotent
+| append a line | write "order 17: 20 €" under the key 17
+| balance += 10 | balance = 110
+| send a mail | send it only if it isn't in the list of sent ones
+| mkdir | `mkdir(exist_ok=True)`
+
+Programs on the web can't do without it. If no answer comes, you never know whether the request was lost or only the answer. So one has to be able to ask again. Payment services therefore demand a unique number for each payment (*idempotency key*). If the same number arrives twice, money only flows once.
+[[/deep]]
+
+[[deep Waiting wisely]]
+A server is overloaded, and 10,000 programs ask again immediately. Now it's really overloaded. So wait, longer each time, and with a bit of chance, so that not everybody comes back at the same moment. That's **exponential backoff with jitter**:
+
+[[run The waiting times]]
+import random
+random.seed(1)
+
+def delays(attempts, first=0.5, limit=30):
+    for n in range(attempts):
+        yield random.uniform(0, min(limit, first * 2 ** n))
+
+print([f"{d:.2f}" for d in delays(8)])
+[[/run]]
+
+Ask again only if it can help. "No connection" and "503 overloaded" are temporary. "404 not found" and "401 wrong password" will give the same answer the hundredth time. And limit the number: at some point, giving up with a clear message is right.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Plausible?]]
+Write `check(reading)` for a dictionary with `temp` (°C), `humidity` (%) and `station`. Return a list of *all* problems, in this order, and not only the first: `"station missing"` (missing or empty), `"temp"` if it isn't a number between −90 and 60, `"humidity"` if it isn't a number between 0 and 100. `True` isn't a number.
+[[start]]
+def check(reading):
+    return []
+[[tests]]
+check({"station": "Bled", "temp": 21.5, "humidity": 60}) == []
+check({"station": "", "temp": 210, "humidity": 60}) == ["station missing", "temp"]
+check({}) == ["station missing", "temp", "humidity"]
+check({"station": "Bled", "temp": "21", "humidity": True}) == ["temp", "humidity"]
+check({"station": "Bled", "temp": float("nan"), "humidity": 0}) == ["temp"]
+[[sol]]
+def between(x, low, high):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and low <= x <= high
+
+def check(reading):
+    problems = []
+    if not reading.get("station"):
+        problems.append("station missing")
+    if not between(reading.get("temp"), -90, 60):
+        problems.append("temp")
+    if not between(reading.get("humidity"), 0, 100):
+        problems.append("humidity")
+    return problems
+---
+Collecting everything is kinder than reporting one mistake after the other. Every form on the web that does it otherwise annoys you. And NaN ("not a number") is rejected by itself, since each comparison with it is false. With the turned-round condition `x < low or x > high` it would slip through.
+[[/try]]
+
+[[try Challenge | An import that can be repeated]]
+Write `import_orders(store, lines)`. `store` is a dictionary from order number to amount. Each line is `"number;amount"`. Known numbers with the same amount are skipped, known numbers with a *different* amount are a conflict and change nothing, bad lines too. Return a dictionary with the counts `new`, `same`, `conflict` and `bad`.
+[[start]]
+def import_orders(store, lines):
+    return {"new": 0, "same": 0, "conflict": 0, "bad": 0}
+
+store = {}
+lines = ["1;20.5", "2;7", "x", "3;", "1;20.5", "2;8"]
+first = import_orders(store, lines)
+after = dict(store)
+second = import_orders(store, lines)
+[[tests]]
+first == {"new": 2, "same": 1, "conflict": 1, "bad": 2}
+after == {1: 20.5, 2: 7.0}
+second == {"new": 0, "same": 3, "conflict": 1, "bad": 2}
+store == after
+[[sol]]
+def import_orders(store, lines):
+    counts = {"new": 0, "same": 0, "conflict": 0, "bad": 0}
+    for line in lines:
+        try:
+            number, amount = line.split(";")
+            number, amount = int(number), float(amount)
+        except ValueError:
+            counts["bad"] += 1
+            continue
+        if number not in store:
+            store[number] = amount
+            counts["new"] += 1
+        elif store[number] == amount:
+            counts["same"] += 1
+        else:
+            counts["conflict"] += 1
+    return counts
+
+store = {}
+lines = ["1;20.5", "2;7", "x", "3;", "1;20.5", "2;8"]
+first = import_orders(store, lines)
+after = dict(store)
+second = import_orders(store, lines)
+---
+The last test is the definition of idempotent: run it twice, and the store is the same. The counts add up to the number of lines, and that's worth a check in real life, too.
+[[/try]]
+[[/deep]]
+=== testing-first-steps | Tests: prove that it works | assert, doctest, test first | 0 | check | after:robust-programs
+On this page, every exercise has tests. They tell you at once whether your solution is right. You can give your own programs the same comfort. It needs no new tools, just a habit. (Python Intermediate goes on with `pytest`.)
+
+[[goals: Write tests for your own functions | Choose cases that find mistakes | Write the test before the code]]
+
+## The simplest test
+`assert condition` does nothing if the condition is true, and raises an AssertionError otherwise:
+
+[[run Test in the same file]]
+def leap(year):
+    return year % 4 == 0 and year % 100 != 0 or year % 400 == 0
+
+def test_leap():
+    assert leap(2024)
+    assert not leap(2023)
+    assert not leap(1900), "centuries aren't leap years"
+    assert leap(2000), "but every fourth one is"
+
+test_leap()
+print("all good")
+[[/run]]
+
+Change the function so that it's wrong (take away the last part, for instance) and run it again. Now you have a guard that warns you whenever somebody breaks it, including yourself in half a year.
+
+## Which cases?
+You can't test everything. Two numbers of 64 bits give 2¹²⁸ pairs. So choose the ones where mistakes like to hide:
+
+| Kind | For "average of a list"
+| a normal case | `[1, 2, 6]`
+| the smallest one | `[5]`
+| empty | `[]`, what *should* happen?
+| borders | negative, 0, very large
+| equal ones | `[3, 3]`
+| wrong input | `["a"]`, None
+
+Mistakes live at the borders: the first, the last, none, one too many. For a rule such as "free from 65", test 64, 65 and 66.
+
+[[check: A discount applies from 10 pieces. Which three values test that best? || 1, 10, 100 | *9, 10, 11 | 5, 15, 20 | 0, 10, 20 || If somebody wrote > instead of >=, only 10 shows it. If 9 and 11 are right as well, the border is exactly where it should be.]]
+
+## Examples that test themselves
+A docstring with an example is good documentation. `doctest` runs it and compares:
+
+[[run doctest]]
+import doctest
+
+def initials(name):
+    """Return the first letters of a name.
+
+    >>> initials("Ana Maria Novak")
+    'AMN'
+    >>> initials("")
+    ''
+    """
+    return "".join(word[0].upper() for word in name.split())
+
+print(doctest.run_docstring_examples(initials, globals()) or "the examples are right")
+[[/run]]
+
+So the documentation can never become wrong without anybody noticing. In your own file, `python3 -m doctest file.py` does it.
+
+## Test first
+Try it the other way round: first the test, then the code. This is called **test-driven development**, and it goes round in small circles:
+
+1. **Red.** Write a test for the next small step. It must fail, or it tests nothing.
+2. **Green.** Write the simplest code that passes.
+3. **Tidy up.** Improve the code while all tests stay green.
+
+What's good about it isn't primarily the testing. You have to decide what the function should do *before* you get lost in how.
+
+[[run One circle, half finished | error]]
+def test():
+    assert fizz(1) == "1"
+    assert fizz(3) == "Fizz"
+    assert fizz(5) == "Buzz"
+    assert fizz(15) == "FizzBuzz"
+    print("green")
+
+def fizz(n):
+    if n % 3 == 0:
+        return "Fizz"
+    if n % 5 == 0:
+        return "Buzz"
+    return str(n)
+
+test()
+[[/run]]
+
+The fourth test is red. Repair it before you go on.
+
+[[deep Properties instead of examples]]
+For some functions you can state something that's true for *every* input. Then let chance pick the cases:
+
+[[run A thousand random tests]]
+import random
+
+def merge(a, b):
+    result = []
+    a, b = list(a), list(b)
+    while a and b:
+        result.append(a.pop(0) if a[0] <= b[0] else b.pop(0))
+    return result + a + b
+
+random.seed(0)
+for _ in range(1000):
+    a = sorted(random.choices(range(20), k=random.randrange(8)))
+    b = sorted(random.choices(range(20), k=random.randrange(8)))
+    assert merge(a, b) == sorted(a + b), (a, b)
+print("1000 cases are right")
+[[/run]]
+
+Typical properties:
+
+- **There and back:** `decode(encode(x)) == x`
+- **Compare with something slow and simple**, which is obviously right, as here
+- **An invariant:** sorting doesn't change the length, a transfer doesn't change the sum
+- **Twice is like once:** `tidy(tidy(x)) == tidy(x)`
+
+The package `hypothesis` does this professionally, and even shrinks a failing case to the smallest one.
+[[/deep]]
+
+[[deep Code that can be tested]]
+Hard to test: a function that asks with `input`, reads the clock, throws dice and prints. Easy to test: one that gets values and returns a value. The trick is to pass in what's uncertain:
+
+[[code]]
+def greeting():                                # depends on when you test it
+    return "Good morning" if datetime.now().hour < 12 else "Hello"
+
+def greeting(hour):                            # testable
+    return "Good morning" if hour < 12 else "Hello"
+[[/code]]
+
+In the program you call `greeting(datetime.now().hour)`. If something is hard to test, that's usually a hint about the *design*: the function does too much, or depends on things that one can't see from outside.
+[[/deep]]
+
+## Exercises
+[[try Core | Find the mistake with a test]]
+Here are three versions of "the middle value of three numbers". Only one is right. Write `broken(f)`, which returns True if the function makes a mistake in any of your cases. Your cases have to expose both wrong versions.
+[[start]]
+def a(x, y, z):
+    return sorted([x, y, z])[1]
+
+def b(x, y, z):
+    if x <= y <= z or z <= y <= x:
+        return y
+    if y <= x <= z:
+        return x
+    return z
+
+def c(x, y, z):
+    return x + y + z - max(x, y, z) - min(x, x, z)
+
+def broken(f):
+    return f(1, 2, 3) != 2
+[[tests]]
+broken(a) == False
+broken(b) == True
+broken(c) == True
+[[sol]]
+from itertools import product
+
+def a(x, y, z):
+    return sorted([x, y, z])[1]
+
+def b(x, y, z):
+    if x <= y <= z or z <= y <= x:
+        return y
+    if y <= x <= z:
+        return x
+    return z
+
+def c(x, y, z):
+    return x + y + z - max(x, y, z) - min(x, x, z)
+
+def broken(f):
+    return any(f(*t) != sorted(t)[1] for t in product([1, 2, 3], repeat=3))
+---
+Three numbers can lie in only a few orders, so 27 cases cover them *all*, including equal ones. Mistakes in b show up only for z ≤ x ≤ y, such as (2, 3, 1), and in c only if y is the smallest.
+[[/try]]
+
+[[try Core | Test first]]
+The tests are there, the function isn't. Write `split_bill(cents, people)` so that they pass. What does the function have to do? The tests are the description.
+[[start]]
+def split_bill(cents, people):
+    pass
+
+def raises(f, *args):
+    try:
+        f(*args)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+split_bill(1000, 4) == [250, 250, 250, 250]
+split_bill(1000, 3) == [334, 333, 333]
+split_bill(5, 3) == [2, 2, 1]
+split_bill(0, 2) == [0, 0]
+raises(split_bill, 100, 0) == True
+raises(split_bill, -1, 2) == True
+all(sum(split_bill(c, p)) == c for c in range(50) for p in range(1, 8)) == True
+[[sol]]
+def split_bill(cents, people):
+    if people < 1 or cents < 0:
+        raise ValueError(f"can't split {cents} cents between {people}")
+    share, rest = divmod(cents, people)
+    return [share + 1] * rest + [share] * (people - rest)
+
+def raises(f, *args):
+    try:
+        f(*args)
+    except ValueError:
+        return True
+    return False
+---
+The last test is a property: no cent may appear or vanish. It checks 350 cases in one line.
+[[/try]]
+
+[[ex Challenge]]You take over a program of 2,000 lines without tests, and you have to change something in the calculation of prices. How do you proceed, in order not to break anything?[[sol]]1. Don't touch anything yet. Run the program with several typical inputs and store the outputs. That's a *characterisation test*: it records what the program does today, right or wrong. 2. Pull the calculation out into a function, in the smallest steps, and compare the outputs after each. 3. Now write ordinary tests for this function, with the borders. If you find a mistake, ask whether somebody relies on it. 4. Only now change the calculation, with the new test first. 5. Commit after each step. It sounds slow, and is faster than searching for a mistake that you put in without noticing.[[/ex]]
+
+[[sum: assert turns an expectation into a guard | Test the borders: none, one, exactly on the limit, one more | Red, green, tidy up | Pass in what's uncertain, and everything becomes testable]]
+=== checkpoint-3
+In which order do several except blocks belong? || Alphabetically | General ones first | *Special ones first | It doesn't matter || The first one that fits wins, and a parent fits for all its children.
+Why should you not write `except:`? || It's slow | *It even catches Ctrl + C and your own typos | It needs a name | It only works once || At most `except Exception`, at the outermost place, and with a log entry.
+Where does the error in the code usually lie, seen from the traceback? || In the library at the bottom | *At the lowest place in your own code, or above it | In the first line | In Python || The place of the crash and the cause needn't be the same.
+A program has 64 steps and the end is wrong. How many looks does halving need? || 64 | 32 | *6 | 1 || 2⁶ = 64. Each look rules out one half.
+When `raise`, when `assert`? || No difference | *raise for wrong input, assert for my own mistakes in thinking | assert for input | raise only in classes || Asserts are switched off with -O.
+What's idempotent? || balance += 10 | Sending a mail | *Setting order 17 to 20 € | Appending a line || Doing it twice has the same effect as doing it once.
+A ticket is free under 6. Which ages test the border? || 1 and 50 | *5 and 6 | 3 and 9 | 0 and 100 || Mistakes such as <= instead of < show only there.
+What does a test that has never failed prove? || That the code is right | *Possibly nothing, so see it fail once | That it's fast | That it's complete || Red first: then you know that the test can find something.

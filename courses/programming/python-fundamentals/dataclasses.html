@@ -24,7 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=15">
+  <link rel="stylesheet" href="/assets/courses.css?v=16">
 </head>
 <body data-course="python-fundamentals" data-stop="dataclasses">
   <a class="skip" href="#main">Skip to content</a>
@@ -39,11 +39,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-fundamentals/">Python Fundamentals</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-class" class=""></i><i data-stop="special-methods" class=""></i><i data-stop="dataclasses" class="now "></i><i data-stop="inheritance" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-fundamentals/special-methods.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-fundamentals/inheritance.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-fundamentals/">Python Fundamentals</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-class" class=""></i><i data-stop="special-methods" class=""></i><i data-stop="object-internals" class="opt"></i><i data-stop="dataclasses" class="now "></i><i data-stop="inheritance" class=""></i><i data-stop="design-with-classes" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-fundamentals/object-internals.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-fundamentals/inheritance.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 5: Classes and objects</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Data classes</h1>
 <p class="lead">Most classes start with the same boring lines: <code>self.x = x</code>, <code>self.y = y</code>, a <code>__repr__</code>, an <code>__eq__</code>. Python can write them for you.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Define a data class</li><li>Give default values, lists included</li><li>Make objects that can't be changed</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#all-in-four-lines">All in four lines</a></li><li><a href="#lists-as-default-values">Lists as default values</a></li><li><a href="#frozen">Frozen</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Define a data class</li><li>Give default values, lists included</li><li>Make objects that can't be changed</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#all-in-four-lines">All in four lines</a></li><li><a href="#lists-as-default-values">Lists as default values</a></li><li><a href="#frozen">Frozen</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">What's really generated</a></li><li><a href="#deep-2">The fine settings</a></li><li><a href="#deep-3">Immutable data: a way of thinking</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="all-in-four-lines">All in four lines</h2>
 <div class="widget"><h3>A data class</h3><div class="py" data-key="dataclasses-1"><script type="application/json">{"code": "from dataclasses import dataclass\n\n@dataclass\nclass Book:\n    title: str\n    year: int\n    price: float = 10.0\n\na = Book(\"Emma\", 1815)\nb = Book(\"Emma\", 1815)\nprint(a)\nprint(a == b)\na.price = 12.5\nprint(a.price)"}</script><noscript><pre>from dataclasses import dataclass
 
@@ -121,15 +121,160 @@ def load(name):
     with open(name, newline="") as file:
         people = [Person(row["name"], int(row["age"])) for row in csv.DictReader(file)]
     return sorted(people, key=lambda p: p.age)</pre><p>From here on, a typing mistake such as <code>p.aeg</code> leads to a clear error, and <code>row["aeg"]</code> can only happen in one place.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> What's really generated</span></summary><div><p><code>@dataclass</code> is a function that gets the finished class, reads its annotations, writes source code for the methods as text, runs it, and attaches them to the class. There's no more to it than that:</p>
+<div class="widget"><h3>Look at what it made</h3><div class="py" data-key="dataclasses-6"><script type="application/json">{"code": "from dataclasses import dataclass, fields, asdict, astuple\nimport inspect\n\n@dataclass(order=True)\nclass Book:\n    title: str\n    year: int = 2000\n\nprint(inspect.signature(Book.__init__))\nprint([(f.name, f.type) for f in fields(Book)])\nb = Book(\"Emma\", 1815)\nprint(asdict(b), astuple(b))\nprint(Book(\"A\", 1) < Book(\"B\", 0))"}</script><noscript><pre>from dataclasses import dataclass, fields, asdict, astuple
+import inspect
+
+@dataclass(order=True)
+class Book:
+    title: str
+    year: int = 2000
+
+print(inspect.signature(Book.__init__))
+print([(f.name, f.type) for f in fields(Book)])
+b = Book(&quot;Emma&quot;, 1815)
+print(asdict(b), astuple(b))
+print(Book(&quot;A&quot;, 1) &lt; Book(&quot;B&quot;, 0))</pre></noscript></div></div>
+<p><code>asdict</code> goes into the depths, and turns nested data classes into nested dictionaries. Together with <code>json.dumps</code>, that's the shortest way to store them.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> The fine settings</span></summary><div><div class="widget"><div class="py" data-key="dataclasses-7"><script type="application/json">{"code": "from dataclasses import dataclass, field\n\n@dataclass(kw_only=True, slots=True)\nclass Player:\n    name: str\n    score: int = field(default=0, compare=False)      # doesn't count for ==\n    password: str = field(default=\"\", repr=False)     # doesn't appear in print\n    level: int = field(init=False, compare=False)     # calculated, not passed in\n\n    def __post_init__(self):\n        self.level = 1 + self.score // 100\n\na = Player(name=\"Ana\", score=250, password=\"secret\")\nprint(a)\nprint(a == Player(name=\"Ana\", password=\"secret\"))"}</script><noscript><pre>from dataclasses import dataclass, field
+
+@dataclass(kw_only=True, slots=True)
+class Player:
+    name: str
+    score: int = field(default=0, compare=False)      # doesn&#x27;t count for ==
+    password: str = field(default=&quot;&quot;, repr=False)     # doesn&#x27;t appear in print
+    level: int = field(init=False, compare=False)     # calculated, not passed in
+
+    def __post_init__(self):
+        self.level = 1 + self.score // 100
+
+a = Player(name=&quot;Ana&quot;, score=250, password=&quot;secret&quot;)
+print(a)
+print(a == Player(name=&quot;Ana&quot;, password=&quot;secret&quot;))</pre></noscript></div></div>
+<ul><li><code>kw_only=True</code>: fields only by name. From four fields on, that's worth it.</li><li><code>repr=False</code> keeps secrets out of log files.</li><li><code>init=False</code> for fields that follow from others. If they have to stay up to date, <code>@property</code> is better.</li></ul></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Immutable data: a way of thinking</span></summary><div><p>With <code>frozen=True</code> you can't change an object, only make a new one with <code>replace</code>. At first this seems inconvenient. But there are advantages that grow with the program:</p>
+<ul><li>Nobody can change it <i>behind your back</i>. To understand a function, it's enough to read it.</li><li>Old and new state exist side by side. Undo costs nothing: just keep the old one.</li><li>It can be a key in a dictionary, and used in several threads without locks.</li></ul>
+<div class="widget"><h3>States of a game</h3><div class="py" data-key="dataclasses-8"><script type="application/json">{"code": "from dataclasses import dataclass, replace\n\n@dataclass(frozen=True)\nclass State:\n    position: int = 0\n    lives: int = 3\n\ndef step(s, move):\n    new = replace(s, position=s.position + move)\n    return replace(new, lives=s.lives - 1) if new.position % 5 == 0 else new\n\nhistory = [State()]\nfor move in [2, 3, 1]:\n    history.append(step(history[-1], move))\nfor s in history:\n    print(s)"}</script><noscript><pre>from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class State:
+    position: int = 0
+    lives: int = 3
+
+def step(s, move):
+    new = replace(s, position=s.position + move)
+    return replace(new, lives=s.lives - 1) if new.position % 5 == 0 else new
+
+history = [State()]
+for move in [2, 3, 1]:
+    history.append(step(history[-1], move))
+for s in history:
+    print(s)</pre></noscript></div></div>
+<p><code>step</code> is a pure function: from a state and a move follows a new state. So you can test each rule of the game with one line. Many modern user interfaces (React, Redux, Elm) are built on exactly this idea.</p>
+<p>But careful: frozen only goes one level deep. A list <i>in</i> a frozen object can still be changed. Use a tuple for it.</p></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Cards</h3><p>Write a frozen data class <code>Card(rank, suit)</code> with the rank as a text ("2" to "10", "J", "Q", "K", "A") and the suit as one of <code>♣♦♥♠</code>. <code>str(card)</code> gives <code>"Q♥"</code>. Cards can be compared with <code>&lt;</code>: first by rank, then by suit in the order above. An invalid card raises a ValueError. Then write <code>deck()</code>, which returns all 52 sorted.</p><div class="py" data-key="dataclasses-9"><script type="application/json">{"code": "from dataclasses import dataclass\n\nRANKS = \"2 3 4 5 6 7 8 9 10 J Q K A\".split()\nSUITS = \"♣♦♥♠\"\n\ndef deck():\n    return []\n\ndef refuses(*args):\n    try:\n        Card(*args)\n    except ValueError:\n        return True\n    return False", "tests": "str(Card(\"Q\", \"♥\")) == \"Q♥\"\n(Card(\"10\", \"♠\") < Card(\"J\", \"♣\")) == True\n(Card(\"7\", \"♣\") < Card(\"7\", \"♦\")) == True\nrefuses(\"1\", \"♥\") == True\nrefuses(\"2\", \"x\") == True\nlen(set(deck())) == 52\nstr(max(deck())) == \"A♠\"\ndeck() == sorted(deck(), reverse=True)[::-1]"}</script><noscript><pre>from dataclasses import dataclass
+
+RANKS = &quot;2 3 4 5 6 7 8 9 10 J Q K A&quot;.split()
+SUITS = &quot;♣♦♥♠&quot;
+
+def deck():
+    return []
+
+def refuses(*args):
+    try:
+        Card(*args)
+    except ValueError:
+        return True
+    return False</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from dataclasses import dataclass
+
+RANKS = "2 3 4 5 6 7 8 9 10 J Q K A".split()
+SUITS = "♣♦♥♠"
+
+@dataclass(frozen=True)
+class Card:
+    rank: str
+    suit: str
+
+    def __post_init__(self):
+        if self.rank not in RANKS or len(self.suit) != 1 or self.suit not in SUITS:
+            raise ValueError(f"no such card: {self.rank}{self.suit}")
+
+    def __str__(self):
+        return self.rank + self.suit
+
+    def _key(self):
+        return RANKS.index(self.rank), SUITS.index(self.suit)
+
+    def __lt__(self, other):
+        return self._key() &lt; other._key()
+
+def deck():
+    return [Card(r, s) for r in RANKS for s in SUITS]
+
+def refuses(*args):
+    try:
+        Card(*args)
+    except ValueError:
+        return True
+    return False</pre><p><code>order=True</code> would compare the texts, and "10" would be smaller than "2". <code>__lt__</code> alone is enough for <code>sorted</code>, <code>max</code> and <code>min</code>.</p></div></details></div>
+<details class="deep" id="deep-5"><summary><span><em>Go deeper</em> A challenge: There and back</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>There and back</h3><p>Write <code>from_dict(cls, data)</code>, the reverse of <code>asdict</code>: it builds a data class from a dictionary, nested data classes included (recognisable by the fact that the type of the field is itself a data class). Unknown keys raise a TypeError. Missing ones with a default value are fine.</p><div class="py" data-key="dataclasses-10"><script type="application/json">{"code": "from dataclasses import dataclass, asdict, fields, is_dataclass\n\n@dataclass\nclass City:\n    name: str\n    code: int = 0\n\n@dataclass\nclass Person:\n    name: str\n    city: City\n\ndef from_dict(cls, data):\n    return cls(**data)\n\ndef refuses():\n    try:\n        from_dict(City, {\"name\": \"Bled\", \"zip\": 4260})\n    except TypeError:\n        return True\n    return False\nana = Person(\"Ana\", City(\"Bled\", 4260))", "tests": "from_dict(Person, asdict(ana)) == ana\nfrom_dict(City, {\"name\": \"Koper\"}) == City(\"Koper\", 0)\nrefuses() == True"}</script><noscript><pre>from dataclasses import dataclass, asdict, fields, is_dataclass
+
+@dataclass
+class City:
+    name: str
+    code: int = 0
+
+@dataclass
+class Person:
+    name: str
+    city: City
+
+def from_dict(cls, data):
+    return cls(**data)
+
+def refuses():
+    try:
+        from_dict(City, {&quot;name&quot;: &quot;Bled&quot;, &quot;zip&quot;: 4260})
+    except TypeError:
+        return True
+    return False
+ana = Person(&quot;Ana&quot;, City(&quot;Bled&quot;, 4260))</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from dataclasses import dataclass, asdict, fields, is_dataclass
+
+@dataclass
+class City:
+    name: str
+    code: int = 0
+
+@dataclass
+class Person:
+    name: str
+    city: City
+
+def from_dict(cls, data):
+    types = {f.name: f.type for f in fields(cls)}
+    values = {}
+    for key, value in data.items():
+        kind = types.get(key)
+        values[key] = from_dict(kind, value) if is_dataclass(kind) else value
+    return cls(**values)
+
+def refuses():
+    try:
+        from_dict(City, {"name": "Bled", "zip": 4260})
+    except TypeError:
+        return True
+    return False
+ana = Person("Ana", City("Bled", 4260))</pre><p>The constructor itself complains about unknown keys, and we need no check of our own. Libraries such as <i>pydantic</i> do this with all types, and also check and convert the values.</p></div></details></div></div></details></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>@dataclass writes __init__, __repr__ and __eq__ from the field list</li><li>Use field(default_factory=list) for lists</li><li>frozen=True makes unchangeable objects, which can be keys</li><li>Type hints are notes, not checks</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-fundamentals/special-methods.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Special methods</span></a><a class="btn primary" data-finish href="/courses/programming/python-fundamentals/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-fundamentals/inheritance.html"><span>Inheritance and composition</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-fundamentals/object-internals.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Inside classes</span></a><a class="btn primary" data-finish href="/courses/programming/python-fundamentals/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-fundamentals/inheritance.html"><span>Inheritance and composition</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-fundamentals/outline.js?v=15"></script>
-  <script src="/assets/course-widgets.js?v=15"></script>
-  <script src="/assets/courses.js?v=15"></script>
-  <script src="/assets/course-python.js?v=15"></script>
+  <script src="/courses/programming/python-fundamentals/outline.js?v=16"></script>
+  <script src="/assets/course-widgets.js?v=16"></script>
+  <script src="/assets/courses.js?v=16"></script>
+  <script src="/assets/course-python.js?v=16"></script>
 </body>
 </html>

@@ -1,0 +1,808 @@
+=== plan-the-tracker
+[[deep From a wish to a specification]]
+"See my expenses of a month" contains a dozen decisions. Experienced developers write them down *before* the code, as examples. An example can't be misunderstood:
+
+| Question | Example
+| How do I type the amount? | `12.50`, `12,50` and `12` are fine, `12.505` isn't
+| May an expense be in the future? | no, it's probably a typing mistake
+| Are "Food" and "food " the same? | yes: small letters, no spaces at the ends
+| What about a refund? | not in version 1. Write it on the list
+| Two equal expenses on one day? | allowed: two coffees are possible
+
+Each line becomes a test later. And with each line that you can't answer, you've found something you have to ask the user. That's *you* here, but in a job it's somebody else, and the question is worth more than any line of code.
+
+An agile rule for choosing the order: first the smallest version that goes **once from front to back**, even if it's ugly. Add one expense, save, load, show. After that, each improvement can be seen working at once.
+[[/deep]]
+
+[[deep Which format for the file? A decision in writing]]
+| | CSV | JSON | SQLite
+| read by people | yes, in a spreadsheet, too | yes | only with a tool
+| append one entry | one line at the end | rewrite everything | one command
+| nested data | no | yes | with several tables
+| types | only text | numbers, bools, lists | numbers, text, binary
+| 1 million entries | slow, but possible | slow, and everything in memory | fast, thanks to an index
+| several programs at once | no | no | yes
+
+For us: flat entries, a few thousand of them, and a spreadsheet should be able to open them. So CSV. If one day we search in millions of entries or two people write at once, it's SQLite.
+
+Write such decisions down with the reason, in two sentences ("we take CSV *because* …"). In a year, you'll want to know whether the reason still holds. Teams call this an *architecture decision record*.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Read the amount strictly]]
+Write `to_cents(text)`, this time without any float. Allowed: digits, then maybe a point or comma with one or two digits. Everything else raises a ValueError: signs, three digits after the point, letters, an empty text. Spaces around it are fine.
+[[start]]
+import re
+
+def to_cents(text):
+    return round(float(text) * 100)
+
+def refused(*texts):
+    result = []
+    for t in texts:
+        try:
+            to_cents(t)
+        except ValueError:
+            result.append(t)
+    return result
+[[tests]]
+[to_cents(t) for t in ["12.50", "12,5", " 7 ", "0.05", "1.1"]] == [1250, 1250, 700, 5, 110]
+to_cents("99999999999999999.99") == 9999999999999999999
+refused("-5", "1.005", "", "abc", "1.", ".5", "1e3", "1 000", "nan") == ["-5", "1.005", "", "abc", "1.", ".5", "1e3", "1 000", "nan"]
+avoid: float
+[[sol]]
+import re
+
+def to_cents(text):
+    m = re.fullmatch(r"\s*([0-9]+)(?:[.,]([0-9]{1,2}))?\s*", text)
+    if m is None:
+        raise ValueError(f"not an amount: {text!r}")
+    euros, cents = m[1], m[2] or "0"
+    return int(euros) * 100 + int(cents.ljust(2, "0"))
+
+def refused(*texts):
+    result = []
+    for t in texts:
+        try:
+            to_cents(t)
+        except ValueError:
+            result.append(t)
+    return result
+---
+`"5".ljust(2, "0")` makes "50", because 12.5 means 50 cents and not 5. With `float`, "nan" and "1e3" would have been accepted without a word.
+[[/try]]
+[[/deep]]
+=== build-the-core
+[[deep Parse, don't validate]]
+Two ways of handling input:
+
+- **Validate:** check whether the text is fine, and hand it on as a text. Each later function has to hope that somebody has checked.
+- **Parse:** check it *and turn it into a type that can only be valid*. An `Expense` exists only if all its rules are satisfied. Whoever has one needn't check anything any more.
+
+Alexis King coined the phrase "parse, don't validate" for it in 2019. The same idea is in `date`: a `date` object for the 31st of February doesn't exist. So no function that gets a `date` ever has to ask about it.
+
+Draw the border of your program in your mind: outside it there are texts, inside it there are only objects. All conversions are at the border, and nowhere else.
+[[/deep]]
+
+[[deep One function for all questions]]
+"By category" is one question. "By month", "by weekday", "by shop" follow. Instead of writing a method for each, pass the question in:
+
+[[run A flexible summary]]
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass(frozen=True)
+class Expense:
+    day: date
+    category: str
+    cents: int
+
+data = [Expense(date(2027, 1, 4), "rent", 60000), Expense(date(2027, 1, 9), "food", 1250),
+        Expense(date(2027, 2, 6), "food", 900), Expense(date(2027, 2, 7), "fun", 2400)]
+
+def totals(expenses, key):
+    result = defaultdict(int)
+    for e in expenses:
+        result[key(e)] += e.cents
+    return dict(result)
+
+print(totals(data, lambda e: e.category))
+print(totals(data, lambda e: e.day.month))
+print(totals(data, lambda e: "weekend" if e.day.weekday() >= 5 else "weekday"))
+print(totals(data, lambda e: (e.day.month, e.category)))
+[[/run]]
+
+Four reports from one function. The last one has pairs as keys, and so it's a table with two dimensions. If you recognise the same form in several functions, put the difference into a parameter.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The running total]]
+Write `over_time(expenses, budget)`. It gets a list of (day, cents) in any order, and a budget. Return the day on which the sum (in order of the days) goes *over* the budget for the first time, or None.
+[[start]]
+from datetime import date
+
+def over_time(expenses, budget):
+    return None
+
+data = [(date(2027, 1, 9), 500), (date(2027, 1, 2), 300), (date(2027, 1, 20), 400)]
+[[tests]]
+over_time(data, 799) == date(2027, 1, 9)
+over_time(data, 800) == date(2027, 1, 20)
+over_time(data, 1200) is None
+over_time([], 0) is None
+[[sol]]
+from datetime import date
+
+def over_time(expenses, budget):
+    total = 0
+    for day, cents in sorted(expenses):
+        total += cents
+        if total > budget:
+            return day
+    return None
+
+data = [(date(2027, 1, 9), 500), (date(2027, 1, 2), 300), (date(2027, 1, 20), 400)]
+[[/try]]
+
+[[try Challenge | Who owes whom?]]
+After a holiday, four friends look at who paid what. Write `settle(paid)` for a dictionary of names and cents. Everyone should bear the same share (cents that are left over are borne by the first ones in alphabetical order). Return a list of transfers (from, to, cents), so that everything is balanced. It should be at most one fewer than the number of people.
+[[start]]
+def settle(paid):
+    return []
+
+def check(paid):
+    """Apply the transfers and return (differences of at most 1 cent?, few transfers?)."""
+    left, moves = dict(paid), settle(paid)
+    for a, b, cents in moves:
+        left[a] += cents
+        left[b] -= cents
+    return max(left.values()) - min(left.values()) <= 1, len(moves) < len(paid), all(c > 0 for *_, c in moves)
+[[tests]]
+settle({"Ana": 300, "Luka": 0, "Maja": 0}) == [("Luka", "Ana", 100), ("Maja", "Ana", 100)]
+settle({"Ana": 50, "Luka": 50}) == []
+check({"A": 1000, "B": 1, "C": 499, "D": 77, "E": 0}) == (True, True, True)
+check({"A": 100, "B": 0, "C": 0}) == (True, True, True)
+[[sol]]
+def settle(paid):
+    share, rest = divmod(sum(paid.values()), len(paid))
+    balance = {name: paid[name] - share - (i < rest) for i, name in enumerate(sorted(paid))}
+    debtors = [[name, -b] for name, b in balance.items() if b < 0]
+    creditors = [[name, b] for name, b in balance.items() if b > 0]
+    moves = []
+    while debtors and creditors:
+        debtor, creditor = debtors[0], creditors[0]
+        cents = min(debtor[1], creditor[1])
+        moves.append((debtor[0], creditor[0], cents))
+        debtor[1] -= cents
+        creditor[1] -= cents
+        if debtor[1] == 0:
+            debtors.pop(0)
+        if creditor[1] == 0:
+            creditors.pop(0)
+    return moves
+
+def check(paid):
+    """Apply the transfers and return (differences of at most 1 cent?, few transfers?)."""
+    left, moves = dict(paid), settle(paid)
+    for a, b, cents in moves:
+        left[a] += cents
+        left[b] -= cents
+    return max(left.values()) - min(left.values()) <= 1, len(moves) < len(paid), all(c > 0 for *_, c in moves)
+---
+Each transfer settles at least one person completely, and the last one settles two. So n − 1 are always enough. Finding the truly *smallest* number is a hard problem, by the way (it's NP-hard).
+[[/try]]
+[[/deep]]
+=== save-and-load
+[[deep When the format changes]]
+In version 2 each expense gets a currency. What happens to the old files? If you don't think of it beforehand, all users lose their data. Write a **version number** into the file from the beginning, and lift old data step by step:
+
+[[run Migrations]]
+def v1_to_v2(data):
+    return {"version": 2, "expenses": [{**e, "currency": "EUR"} for e in data["expenses"]]}
+
+def v2_to_v3(data):
+    return {"version": 3, "expenses": [{k: v for k, v in e.items() if k != "amount"} | {"cents": round(e["amount"] * 100)}
+                                       for e in data["expenses"]]}
+
+STEPS = {1: v1_to_v2, 2: v2_to_v3}
+NEWEST = 3
+
+def upgrade(data):
+    while data["version"] < NEWEST:
+        data = STEPS[data["version"]](data)
+    if data["version"] > NEWEST:
+        raise ValueError("this file comes from a newer program")
+    return data
+
+print(upgrade({"version": 1, "expenses": [{"note": "tea", "amount": 2.4}]}))
+[[/run]]
+
+Each step is small and is never changed again. The rest of the program only knows the newest form. Databases do the same, and call it *migration*.
+[[/deep]]
+
+[[deep The journal: append instead of overwriting]]
+There's a completely different idea: never store the *state*, only what *happened*:
+
+[[run The state is calculated]]
+import io, json
+
+journal = io.StringIO('''{"do": "add", "id": 1, "category": "food", "cents": 1250}
+{"do": "add", "id": 2, "category": "fun", "cents": 900}
+{"do": "change", "id": 1, "cents": 1350}
+{"do": "delete", "id": 2}
+''')
+
+def replay(lines):
+    state = {}
+    for line in lines:
+        event = json.loads(line)
+        kind, number = event.pop("do"), event.pop("id")
+        if kind == "delete":
+            del state[number]
+        else:
+            state.setdefault(number, {}).update(event)
+    return state
+
+print(replay(journal))
+[[/run]]
+
+The advantages: a new entry is only *appended*, so a crash can damage at most the last line. The whole history is there, along with an answer to "who changed this, and when?". Undo means: play everything back except the last line. The disadvantage: the file keeps growing. So now and then one stores a snapshot of the state, and begins a new journal.
+
+Accountants have worked in this way for 500 years: in a ledger, nothing is ever erased, only corrected by a new entry. Databases call it a *write-ahead log*, and Git is built on it, too.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A backup that tidies up]]
+Write `backup(name, keep)`. Before overwriting, it copies the file to `name.1`, and the older copies each move up by one (`.1` → `.2` and so on). At most `keep` copies remain. If the file doesn't exist, nothing happens.
+[[start]]
+from pathlib import Path
+
+def backup(name, keep):
+    pass
+
+log = []
+for n in range(1, 6):
+    backup("data.csv", 3)
+    Path("data.csv").write_text(f"v{n}")
+backup("nothing.csv", 3)
+[[tests]]
+Path("data.csv").read_text() == "v5"
+[Path(f"data.csv.{i}").read_text() for i in (1, 2, 3)] == ["v4", "v3", "v2"]
+Path("data.csv.4").exists() == False
+Path("nothing.csv.1").exists() == False
+[[sol]]
+from pathlib import Path
+import shutil
+
+def backup(name, keep):
+    path = Path(name)
+    if not path.exists():
+        return
+    for i in range(keep - 1, 0, -1):
+        old = Path(f"{name}.{i}")
+        if old.exists():
+            old.replace(f"{name}.{i + 1}")
+    shutil.copy2(path, f"{name}.1")
+
+log = []
+for n in range(1, 6):
+    backup("data.csv", 3)
+    Path("data.csv").write_text(f"v{n}")
+backup("nothing.csv", 3)
+---
+Go from the back to the front: first 2 → 3, then 1 → 2. The other way round, everything would be overwritten with the same copy. It's the same question as when moving items in an array.
+[[/try]]
+[[/deep]]
+=== finish-the-tracker
+[[deep Commands in a table]]
+With ten commands, the chain of `elif` in `main` gets long. Put the functions into a dictionary, and a decorator such as `@command("add")` can even fill it by itself. You'll understand in detail how a decorator works in Python Intermediate, but you can use the pattern already:
+
+[[run A menu that grows by itself]]
+COMMANDS = {}
+
+def command(name):
+    def register(function):
+        COMMANDS[name] = function
+        return function
+    return register
+
+@command("add")
+def add(state, category, cents):
+    """add CATEGORY CENTS: a new expense"""
+    state.append((category, int(cents)))
+    return "saved"
+
+@command("sum")
+def total(state):
+    """sum: everything together"""
+    return sum(cents for _, cents in state)
+
+@command("help")
+def show_help(state):
+    """help: this list"""
+    return "\n".join("  " + f.__doc__ for f in COMMANDS.values())
+
+def execute(state, line):
+    name, *args = line.split()
+    try:
+        return COMMANDS[name](state, *args)
+    except KeyError:
+        return f"unknown command {name!r}, try help"
+    except (TypeError, ValueError):
+        return "usage: " + COMMANDS[name].__doc__
+
+state = []
+for line in ["add food 1250", "add fun", "add fun 900", "sum", "delete", "help"]:
+    print(">", line)
+    print(execute(state, line))
+[[/run]]
+
+A new command is now *one* function. Nobody has to touch `execute` again, and even `help` is always complete. One small criticism: the `try` is too large. A TypeError from *inside* a command would be reported as "usage". For a tool of your own that's acceptable, and `inspect.signature(f).bind(...)` would do it cleanly.
+[[/deep]]
+
+[[deep Review your own program]]
+Before you call something finished, go through this list. It comes from real code reviews:
+
+1. **Does it do what it should?** Go through the list of the first lesson, and try each point.
+2. **What happens with strange input?** Empty, very long, `č`, a minus sign, Ctrl + D.
+3. **Can data get lost?** When crashing, when started twice, with a full disk.
+4. **Would a stranger understand it?** Read the names aloud. `process_data2` fails.
+5. **Is something in there twice?** Two similar blocks are fine, and with the third, make a function.
+6. **Can something be removed?** Unused functions, old comments, options nobody needs. Deleting is progress, too.
+7. **Are there tests for the parts that calculate?**
+8. **Does the README say how to start it?**
+
+Let somebody else look at it, and do it for others. Nothing teaches you more quickly. Talk about the code, not the person: "this function does two things", and not "you always write such long functions".
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | Recurring expenses]]
+Rent is due every month. Write `expand(rules, start, end)`. Each rule is a tuple (day of the month, category, cents). Return the sorted list of (date, category, cents) for all months, where the date lies from `start` up to and including `end`. If the day doesn't exist in a month, take the last day.
+[[start]]
+import calendar
+from datetime import date
+
+def expand(rules, start, end):
+    return []
+[[tests]]
+expand([(1, "rent", 60000)], date(2027, 1, 1), date(2027, 3, 1)) == [(date(2027, 1, 1), "rent", 60000), (date(2027, 2, 1), "rent", 60000), (date(2027, 3, 1), "rent", 60000)]
+[d.day for d, *_ in expand([(31, "gym", 1)], date(2027, 1, 15), date(2027, 4, 30))] == [31, 28, 31, 30]
+expand([(5, "b", 1), (5, "a", 2)], date(2026, 12, 6), date(2027, 1, 5)) == [(date(2027, 1, 5), "a", 2), (date(2027, 1, 5), "b", 1)]
+expand([], date(2027, 1, 1), date(2027, 2, 1)) == []
+[[sol]]
+import calendar
+from datetime import date
+
+def expand(rules, start, end):
+    result = []
+    for m in range(start.year * 12 + start.month - 1, end.year * 12 + end.month):
+        year, month = divmod(m, 12)
+        last = calendar.monthrange(year, month + 1)[1]
+        for day, category, cents in rules:
+            when = date(year, month + 1, min(day, last))
+            if start <= when <= end:
+                result.append((when, category, cents))
+    return sorted(result)
+---
+The months are numbered consecutively, so that the turn of the year isn't a special case. Generate generously and then filter: often that's simpler than calculating the borders exactly.
+[[/try]]
+[[/deep]]
+=== mini-spreadsheet | A spreadsheet of your own | Second project, part 1: cells and formulas | 0 | grid | after:finish-the-tracker
+The last project is more ambitious: a small spreadsheet, with formulas such as `=A1 + B2 * 2` and `=SUM(A1:A3)`. You need nearly everything from this course for it: texts, patterns, dictionaries, recursion, exceptions, classes. It will have about 100 lines.
+
+[[goals: Divide a formula into tokens and a tree | Evaluate it recursively | Report errors in the cell, as a real spreadsheet does]]
+
+## Think first
+A sheet is a dictionary: the name of the cell → what the user typed. Only filled cells are in there. What's *displayed* is calculated from it. So again: store each fact once, and calculate everything else.
+
+[[code plain]]
+typed                     shown
+A1   5                    5
+A2   7                    7
+A3   =A1 + A2 * 2         19
+B1   Total                Total
+B2   =SUM(A1:A3)          31
+B3   =A1 / 0              #DIV/0!
+[[/code]]
+
+Could we simply use `eval`? `eval("A1 + A2 * 2", values)` really works, and it's tempting. But a formula could then also contain `__import__("os").system("rm -rf ~")`. A spreadsheet from a stranger would have your computer in its hands. **Never use `eval` with text that doesn't come from you.** And by writing it yourself you learn how languages work.
+
+## Step 1: tokens
+[[run Divide the formula]]
+import re
+
+TOKEN = re.compile(r"\s*(?:(\d+\.?\d*)|([A-Z]+\d+)|([A-Z]+)|(.))")
+
+def tokenize(text):
+    tokens = []
+    for number, cell, name, sign in TOKEN.findall(text.strip()):
+        if number:
+            tokens.append(("number", float(number)))
+        elif cell:
+            tokens.append(("cell", cell))
+        elif name:
+            tokens.append(("name", name))
+        else:
+            tokens.append(("sign", sign))
+    return tokens
+
+print(tokenize("A1 + B12*2.5"))
+print(tokenize("SUM(A1:A3)"))
+[[/run]]
+
+The order of the alternatives matters: `A1` has to be tried before the plain name `A`.
+
+## Step 2: from tokens to a value
+The precedence lies in the structure of the functions. A **sum** consists of **products**, a product of **factors**, and a factor is a number, a cell, a function or something in brackets:
+
+[[code plain]]
+sum      =  product { ("+" | "-") product }
+product  =  factor { ("*" | "/") factor }
+factor   =  number | cell | name "(" cell ":" cell ")" | "(" sum ")" | "-" factor
+[[/code]]
+
+Each rule becomes a method. This is called **recursive descent**:
+
+[[run The whole spreadsheet, first version]]
+import re
+
+TOKEN = re.compile(r"\s*(?:(\d+\.?\d*)|([A-Z]+\d+)|([A-Z]+)|(.))")
+FUNCTIONS = {"SUM": sum, "MAX": max, "MIN": min, "AVG": lambda v: sum(v) / len(v), "COUNT": len}
+
+class FormulaError(Exception):
+    pass
+
+class Formula:
+    def __init__(self, text, get):
+        self.tokens = [(("number", "cell", "name", "sign")[i], t) for m in TOKEN.findall(text.strip())
+                       for i, t in enumerate(m) if t]
+        self.pos = 0
+        self.get = get                       # a function: name of a cell -> value
+
+    def take(self, kind, text=None):
+        """The next token, if it fits. Otherwise None, and nothing moves."""
+        if self.pos < len(self.tokens):
+            k, t = self.tokens[self.pos]
+            if k == kind and (text is None or t == text):
+                self.pos += 1
+                return t
+
+    def need(self, kind, text=None):
+        t = self.take(kind, text)
+        if t is None:
+            raise FormulaError("#SYNTAX!")
+        return t
+
+    def evaluate(self):
+        value = self.sum()
+        if self.pos < len(self.tokens):
+            raise FormulaError("#SYNTAX!")
+        return value
+
+    def sum(self):
+        value = self.product()
+        while True:
+            if self.take("sign", "+"):
+                value += self.product()
+            elif self.take("sign", "-"):
+                value -= self.product()
+            else:
+                return value
+
+    def product(self):
+        value = self.factor()
+        while True:
+            if self.take("sign", "*"):
+                value *= self.factor()
+            elif self.take("sign", "/"):
+                divisor = self.factor()
+                if divisor == 0:
+                    raise FormulaError("#DIV/0!")
+                value /= divisor
+            else:
+                return value
+
+    def factor(self):
+        if number := self.take("number"):
+            return float(number)
+        if cell := self.take("cell"):
+            return self.number(cell)
+        if self.take("sign", "-"):
+            return -self.factor()
+        if name := self.take("name"):
+            return self.function(name)
+        self.need("sign", "(")
+        value = self.sum()
+        self.need("sign", ")")
+        return value
+
+    def number(self, cell):
+        value = self.get(cell)
+        if value == "":
+            return 0                          # an empty cell counts as 0
+        if isinstance(value, str):
+            raise FormulaError(value if value.startswith("#") else "#VALUE!")
+        return value
+
+    def function(self, name):
+        if name not in FUNCTIONS:
+            raise FormulaError("#NAME?")
+        self.need("sign", "(")
+        first = self.need("cell")
+        self.need("sign", ":")
+        last = self.need("cell")
+        self.need("sign", ")")
+        values = [v for v in map(self.get, cells(first, last)) if not isinstance(v, str)]
+        return FUNCTIONS[name](values) if values else 0
+
+def cells(first, last):
+    (c1, r1), (c2, r2) = (re.fullmatch(r"([A-Z]+)(\d+)", c).groups() for c in (first, last))
+    return [f"{chr(c)}{r}" for c in range(ord(c1), ord(c2) + 1) for r in range(int(r1), int(r2) + 1)]
+
+class Sheet:
+    def __init__(self):
+        self.typed = {}
+
+    def __setitem__(self, cell, text):
+        self.typed[cell] = str(text)
+
+    def __getitem__(self, cell):
+        text = self.typed.get(cell, "")
+        if text.startswith("="):
+            try:
+                return Formula(text[1:], self.__getitem__).evaluate()
+            except FormulaError as e:
+                return str(e)
+        try:
+            return float(text)
+        except ValueError:
+            return text
+
+s = Sheet()
+s["A1"], s["A2"], s["A3"] = 5, 7, "=A1 + A2 * 2"
+s["B1"], s["B2"] = "Total", "=SUM(A1:A3)"
+s["B3"], s["B4"], s["B5"] = "=A1 / 0", "=-(A1 - 2) * 3", "=B3 + 1"
+for cell in sorted(s.typed):
+    print(f"{cell}  {s.typed[cell]:<15}{s[cell]}")
+s["A1"] = 10
+print("after the change:", s["B2"])
+[[/run]]
+
+Read it from the bottom. `Sheet` is the guard over the dictionary `typed`. Look at how elegantly the cells refer to each other: `Formula` gets the method `self.__getitem__`, and asks it for values. If the asked cell is itself a formula, a new `Formula` starts. So the recursion goes through the whole sheet, and nobody had to plan it.
+
+The errors deserve a second look, too. A mistake ends up *in the cell* as a text beginning with `#`, and every cell that uses it takes over this error (`B5`). So a single mistake never stops the whole sheet.
+
+[[check: Why does factor call sum again when it finds a bracket? || For speed | *Because a whole formula may stand inside brackets | Because of the order of tokens | It doesn't || This circle factor → sum → product → factor allows brackets of any depth.]]
+
+[[deep Left or right? The order of equal operators]]
+`10 - 3 - 2` must be 5, that is (10 − 3) − 2. Our loop does it correctly: it takes one product after the other and immediately subtracts it from what's there. If you translate the rule carelessly into recursion, `value = product() - sum()`, you get 10 − (3 − 2) = 9.
+
+Most operators go together **from the left**. The power is an exception: `2 ** 3 ** 2` is 2 ** 9 = 512, from the right. So for it, recursion is exactly right:
+
+[[code]]
+def power(self):
+    base = self.factor()
+    if self.take("sign", "^"):
+        return base ** self.power()          # recursion: from the right
+    return base
+[[/code]]
+
+Where does it belong? Between product and factor, since it binds more strongly than `*`.
+[[/deep]]
+
+## Exercises
+[[try Core | Column names]]
+After Z comes AA, AB, … AZ, BA, and so on. Write `column_number("A")` → 1, `"Z"` → 26, `"AA"` → 27, and the reverse `column_name(n)`. Careful, there's no digit for zero.
+[[start]]
+def column_number(name):
+    return 0
+
+def column_name(n):
+    return ""
+[[tests]]
+[column_number(c) for c in ["A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]] == [1, 26, 27, 52, 53, 702, 703]
+column_name(702) == "ZZ"
+column_name(16384) == "XFD"
+all(column_number(column_name(n)) == n for n in range(1, 2000)) == True
+[[sol]]
+def column_number(name):
+    n = 0
+    for c in name:
+        n = n * 26 + ord(c) - ord("A") + 1
+    return n
+
+def column_name(n):
+    name = ""
+    while n > 0:
+        n, rest = divmod(n - 1, 26)
+        name = chr(ord("A") + rest) + name
+    return name
+---
+It's the base 26, but with the digits 1 to 26 instead of 0 to 25. The −1 before dividing shifts that. XFD is the last column of Excel: 16,384 = 2¹⁴.
+[[/try]]
+
+[[try Core | Move a formula]]
+If you copy `=A1+B2` one row down, it becomes `=A2+B3`. Write `moved(formula, rows)`, which shifts all row numbers. A `$` before the row (`A$1`) means "keep it". Use `re.sub` with a function.
+[[start]]
+import re
+
+def moved(formula, rows):
+    return formula
+[[tests]]
+moved("=A1+B2", 1) == "=A2+B3"
+moved("=SUM(A1:A10)*A$1", 5) == "=SUM(A6:A15)*A$1"
+moved("=2*C9", -3) == "=2*C6"
+moved("=10+5", 7) == "=10+5"
+[[sol]]
+import re
+
+def moved(formula, rows):
+    return re.sub(r"([A-Z]+)(\d+)", lambda m: m[1] + str(int(m[2]) + rows), formula)
+---
+`A$1` doesn't fit the pattern, as letters and digits don't stand directly next to each other. So nothing more needs to be done. Plain numbers such as 10 have no letters before them.
+[[/try]]
+
+[[sum: Store what was typed, calculate what's shown | Never eval on text from others | A rule of the grammar becomes a method | Errors are values, and travel from cell to cell]]
+=== recalculate | Circles and recalculation | Second project, part 2: in the right order | 0 | cycle | after:mini-spreadsheet
+The first version works, but it has two weaknesses. Type `A1: =B1` and `B1: =A1`, and it runs until the stack is full. And it calculates some cells thousands of times. Both are solved by one idea: look at who depends on whom.
+
+[[goals: Recognise a graph in an everyday problem | Find circles | Calculate each cell only once, in the right order]]
+
+## How bad is it?
+[[run Count the calculations]]
+calls = 0
+
+def value(cell, formulas):
+    global calls
+    calls += 1
+    f = formulas[cell]
+    return f if isinstance(f, int) else value(f[0], formulas) + value(f[1], formulas)
+
+# A1 = 1, A2 = A1 + A1, A3 = A2 + A2, ...
+for n in [10, 15, 20]:
+    formulas = {1: 1}
+    for i in range(2, n + 1):
+        formulas[i] = (i - 1, i - 1)
+    calls = 0
+    print(f"chain of {n}: value {value(n, formulas)}, {calls} calculations")
+[[/run]]
+
+With each cell in the chain, the work doubles. A chain of 50 would keep your computer busy for more than a year. And yet there are only 50 values to calculate.
+
+## The dependencies are a graph
+Draw an arrow from each cell to all the cells it uses. Then the questions become clear:
+
+- **Order:** a cell can be calculated only after everything it points to. That's *topological sorting*.
+- **Circle:** if you come back to where you started while following the arrows, there's no valid order.
+
+Both are done by one **depth-first search**, if you give each cell one of three states: *unknown*, *in progress*, *done*. If you meet a cell that's "in progress" again, you've found a circle.
+
+[[run Order and circles]]
+import re
+
+def uses(text):
+    return re.findall(r"[A-Z]+\d+", text) if text.startswith("=") else []
+
+def order(typed):
+    state, result = {}, []
+    def visit(cell, path):
+        if state.get(cell) == "done":
+            return
+        if state.get(cell) == "in progress":
+            raise ValueError(" -> ".join(path[path.index(cell):] + [cell]))
+        state[cell] = "in progress"
+        for other in uses(typed.get(cell, "")):
+            visit(other, path + [cell])
+        state[cell] = "done"
+        result.append(cell)
+    for cell in sorted(typed):
+        visit(cell, [])
+    return result
+
+print(order({"A1": "=B1+C1", "B1": "=C1*2", "C1": "5"}))
+try:
+    order({"A1": "=B1", "B1": "=C1+1", "C1": "=A1", "D1": "7"})
+except ValueError as e:
+    print("circle:", e)
+[[/run]]
+
+A cell gets onto the list when it's *done*, after everything that it needs. So the list is automatically in the right order. And each cell is visited only once: the time grows with the number of cells plus the number of arrows.
+
+[[check: Why isn't "already visited" enough as a state? || It is enough | *A cell used twice isn't a circle, and only one still in progress is | It would be too slow | States need three values in Python || In A1 = B1 + C1 with both using D1, D1 is met twice. That's fine, because it's done by then.]]
+
+## Only what has changed
+After typing into one cell, a real spreadsheet doesn't calculate everything anew, but only the cells that depend on it, directly or through others. For this it needs the arrows *the other way round*:
+
+[[run Who's affected?]]
+import re
+from collections import defaultdict
+
+typed = {"A1": "5", "A2": "7", "B1": "=A1*2", "B2": "=A2+1", "C1": "=B1+B2", "D1": "3"}
+
+used_by = defaultdict(set)
+for cell, text in typed.items():
+    for other in re.findall(r"[A-Z]+\d+", text if text.startswith("=") else ""):
+        used_by[other].add(cell)
+
+def affected(cell):
+    found, todo = set(), [cell]
+    while todo:
+        for c in used_by[todo.pop()]:
+            if c not in found:
+                found.add(c)
+                todo.append(c)
+    return found
+
+print("A1 changes:", sorted(affected("A1")))
+print("A2 changes:", sorted(affected("A2")))
+print("D1 changes:", sorted(affected("D1")))
+[[/run]]
+
+You'll find the same algorithm where you wouldn't expect it: in build tools (which files must be compiled again?), in user interfaces on the web (what has to be redrawn?), in package managers and in the timetables of universities. Once you've recognised the graph, you've solved all of them.
+
+[[deep Remember or plan?]]
+There are two ways of calculating each cell only once:
+
+- **From the top, with a memory** (*memoisation*): calculate recursively, but store each result in a dictionary, and look there first. Simple to add: two lines in `__getitem__`. When something is typed, the memory is emptied.
+- **From the bottom, in a planned order:** first sort, then calculate one after the other. No recursion, and so no limit for its depth.
+
+The first is called *lazy*: it only calculates what's asked for. If a sheet has 100,000 cells and 50 are visible, that's an advantage. The second is called *eager*. You'll meet the same pair in Algorithms, under *dynamic programming*.
+[[/deep]]
+
+[[deep The limit of the recursion]]
+Python allows about 1,000 nested calls, and then raises a RecursionError. A column in which each cell adds 1 to the one above reaches that with 1,000 rows. In the planned version, `visit` has the same problem. The way out is a stack of your own, a list instead of the calls, as in `affected`. For depth-first search with "done" it's a bit trickier: each cell is put on the stack twice, once for entering and once for leaving.
+[[/deep]]
+
+## Exercises
+[[try Core | Put it together]]
+Here's the sheet with a simplified formula: only sums of cells and numbers, such as `=A1+B1+3`. Write `values(typed)`, which returns a dictionary with the value of every typed cell. Cells in a circle, and all cells that depend on a circle, get the value `"#CYCLE!"`. Empty cells count as 0. Each cell may be calculated only once (the last test has a chain of 60 with two arrows each).
+[[start]]
+def values(typed):
+    return {}
+
+chain = {"A1": "1"} | {f"A{i}": f"=A{i-1}+A{i-1}" for i in range(2, 61)}
+[[tests]]
+values({"A1": "5", "B1": "=A1+2", "C1": "=B1+A1+Z9"}) == {"A1": 5, "B1": 7, "C1": 12}
+values({"A1": "=B1", "B1": "=A1", "C1": "=A1+1", "D1": "4"}) == {"A1": "#CYCLE!", "B1": "#CYCLE!", "C1": "#CYCLE!", "D1": 4}
+values({"A1": "=A1"}) == {"A1": "#CYCLE!"}
+values(chain)["A60"] == 2 ** 59
+[[sol]]
+def values(typed):
+    done, in_progress = {}, set()
+
+    def value(part):
+        if part.isdigit():
+            return int(part)
+        if part in done:
+            return done[part]
+        if part not in typed:
+            return 0
+        if part in in_progress:
+            return "#CYCLE!"
+        in_progress.add(part)
+        parts = [value(p.strip()) for p in typed[part].lstrip("=").split("+")]
+        in_progress.discard(part)
+        done[part] = "#CYCLE!" if "#CYCLE!" in parts else sum(parts)
+        return done[part]
+
+    return {cell: value(cell) for cell in typed}
+
+chain = {"A1": "1"} | {f"A{i}": f"=A{i-1}+A{i-1}" for i in range(2, 61)}
+---
+Nice: the error travels by itself. But is that always right? If B1 is in the circle and asks A1, which is in progress, B1 gets the mark, and then A1 through B1. All members of a circle get it, as each of them has to pass through the cell that was met twice.
+[[/try]]
+
+[[ex Challenge]]Build your own spreadsheet from both lessons, on your own computer. What's the smallest version that works from front to back, and which three things would you add after that?[[sol]]Smallest version: the class `Sheet` from part 1 with a memory and the test for circles, and a loop that reads lines such as `A1 = 5` or `A3 = =A1+A2` and then prints the grid with f-strings. Then, for example: 1. saving and loading as JSON (only `typed`, since the values are calculated), 2. copying formulas with `moved`, 3. functions such as `IF(A1>3, …)`, for which the grammar needs comparisons and commas. Tests first: a list of triples (what's typed, cell, expected value) is enough for everything. If you want a grid with the mouse, you don't have to change `Sheet` at all. That's the proof that the separation of calculating and displaying was worth it.[[/ex]]
+
+[[read: Peter Norvig: *How to Write a (Lisp) Interpreter (in Python)* | David Beazley: *Ply* and his talks on writing interpreters | *500 Lines or Less*: "A Web Spreadsheet"]]
+
+[[sum: Draw who depends on whom: a graph | Three states find circles: unknown, in progress, done | Store results, and each cell is calculated once | The same algorithm drives build tools, package managers and user interfaces]]
+=== checkpoint-6
+"Parse, don't validate" means || never check input | *turn input into a type that can only be valid | check twice | use regular expressions || After that, nobody inside the program has to check again.
+Why does a file need a version number? || For the backup | *So that later programs can lift old data step by step | To find errors | It looks professional || Otherwise every change of the format loses old data.
+What's the advantage of a journal over storing the state? || It's smaller | *New entries are only appended, and the whole history stays | It's faster to read | It needs no format || The state is calculated by replaying it.
+Why is `eval` dangerous for formulas? || It's slow | *It runs any code, not only formulas | It can't do + | It rounds || A sheet from a stranger could do anything on your computer.
+How does a recursive descent parser give * precedence over +? || By a table | *The rule for sums is made of products | It reads from the right | By brackets || A product is complete before it's added.
+How do you recognise a circle in a depth-first search? || A cell is visited twice | *A cell is met again that's still in progress | The list is too long | The stack is empty || Visited and finished twice is harmless.
+What's topological sorting? || Sorting by name | *An order in which everything comes after what it needs | Sorting by size | A kind of map || Possible exactly if there's no circle.

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A spreadsheet of your own, Python Fundamentals | Swarnendu Ghosh</title>
+  <meta name="description" content="Second project, part 1: cells and formulas.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-fundamentals/mini-spreadsheet.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=16">
+</head>
+<body data-course="python-fundamentals" data-stop="mini-spreadsheet">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-fundamentals/">Python Fundamentals</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-tracker" class=""></i><i data-stop="build-the-core" class=""></i><i data-stop="save-and-load" class=""></i><i data-stop="finish-the-tracker" class=""></i><i data-stop="mini-spreadsheet" class="now opt"></i><i data-stop="recalculate" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-fundamentals/finish-the-tracker.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-fundamentals/recalculate.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Projects: an expense tracker and more<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A spreadsheet of your own</h1>
+<p class="lead">The last project is more ambitious: a small spreadsheet, with formulas such as <code>=A1 + B2 &#42; 2</code> and <code>=SUM(A1:A3)</code>. You need nearly everything from this course for it: texts, patterns, dictionaries, recursion, exceptions, classes. It will have about 100 lines.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Divide a formula into tokens and a tree</li><li>Evaluate it recursively</li><li>Report errors in the cell, as a real spreadsheet does</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#think-first">Think first</a></li><li><a href="#step-1-tokens">Step 1: tokens</a></li><li><a href="#step-2-from-tokens-to-a-value">Step 2: from tokens to a value</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="think-first">Think first</h2>
+<p>A sheet is a dictionary: the name of the cell → what the user typed. Only filled cells are in there. What's <i>displayed</i> is calculated from it. So again: store each fact once, and calculate everything else.</p>
+<pre class="pycode plain">typed                     shown
+A1   5                    5
+A2   7                    7
+A3   =A1 + A2 * 2         19
+B1   Total                Total
+B2   =SUM(A1:A3)          31
+B3   =A1 / 0              #DIV/0!</pre>
+<p>Could we simply use <code>eval</code>? <code>eval("A1 + A2 &#42; 2", values)</code> really works, and it's tempting. But a formula could then also contain <code>__import__("os").system("rm -rf ~")</code>. A spreadsheet from a stranger would have your computer in its hands. <b>Never use <code>eval</code> with text that doesn't come from you.</b> And by writing it yourself you learn how languages work.</p>
+<h2 id="step-1-tokens">Step 1: tokens</h2>
+<div class="widget"><h3>Divide the formula</h3><div class="py" data-key="mini-spreadsheet-1"><script type="application/json">{"code": "import re\n\nTOKEN = re.compile(r\"\\s*(?:(\\d+\\.?\\d*)|([A-Z]+\\d+)|([A-Z]+)|(.))\")\n\ndef tokenize(text):\n    tokens = []\n    for number, cell, name, sign in TOKEN.findall(text.strip()):\n        if number:\n            tokens.append((\"number\", float(number)))\n        elif cell:\n            tokens.append((\"cell\", cell))\n        elif name:\n            tokens.append((\"name\", name))\n        else:\n            tokens.append((\"sign\", sign))\n    return tokens\n\nprint(tokenize(\"A1 + B12*2.5\"))\nprint(tokenize(\"SUM(A1:A3)\"))"}</script><noscript><pre>import re
+
+TOKEN = re.compile(r&quot;\s*(?:(\d+\.?\d*)|([A-Z]+\d+)|([A-Z]+)|(.))&quot;)
+
+def tokenize(text):
+    tokens = []
+    for number, cell, name, sign in TOKEN.findall(text.strip()):
+        if number:
+            tokens.append((&quot;number&quot;, float(number)))
+        elif cell:
+            tokens.append((&quot;cell&quot;, cell))
+        elif name:
+            tokens.append((&quot;name&quot;, name))
+        else:
+            tokens.append((&quot;sign&quot;, sign))
+    return tokens
+
+print(tokenize(&quot;A1 + B12*2.5&quot;))
+print(tokenize(&quot;SUM(A1:A3)&quot;))</pre></noscript></div></div>
+<p>The order of the alternatives matters: <code>A1</code> has to be tried before the plain name <code>A</code>.</p>
+<h2 id="step-2-from-tokens-to-a-value">Step 2: from tokens to a value</h2>
+<p>The precedence lies in the structure of the functions. A <b>sum</b> consists of <b>products</b>, a product of <b>factors</b>, and a factor is a number, a cell, a function or something in brackets:</p>
+<pre class="pycode plain">sum      =  product { ("+" | "-") product }
+product  =  factor { ("*" | "/") factor }
+factor   =  number | cell | name "(" cell ":" cell ")" | "(" sum ")" | "-" factor</pre>
+<p>Each rule becomes a method. This is called <b>recursive descent</b>:</p>
+<div class="widget"><h3>The whole spreadsheet, first version</h3><div class="py" data-key="mini-spreadsheet-2"><script type="application/json">{"code": "import re\n\nTOKEN = re.compile(r\"\\s*(?:(\\d+\\.?\\d*)|([A-Z]+\\d+)|([A-Z]+)|(.))\")\nFUNCTIONS = {\"SUM\": sum, \"MAX\": max, \"MIN\": min, \"AVG\": lambda v: sum(v) / len(v), \"COUNT\": len}\n\nclass FormulaError(Exception):\n    pass\n\nclass Formula:\n    def __init__(self, text, get):\n        self.tokens = [((\"number\", \"cell\", \"name\", \"sign\")[i], t) for m in TOKEN.findall(text.strip())\n                       for i, t in enumerate(m) if t]\n        self.pos = 0\n        self.get = get                       # a function: name of a cell -> value\n\n    def take(self, kind, text=None):\n        \"\"\"The next token, if it fits. Otherwise None, and nothing moves.\"\"\"\n        if self.pos < len(self.tokens):\n            k, t = self.tokens[self.pos]\n            if k == kind and (text is None or t == text):\n                self.pos += 1\n                return t\n\n    def need(self, kind, text=None):\n        t = self.take(kind, text)\n        if t is None:\n            raise FormulaError(\"#SYNTAX!\")\n        return t\n\n    def evaluate(self):\n        value = self.sum()\n        if self.pos < len(self.tokens):\n            raise FormulaError(\"#SYNTAX!\")\n        return value\n\n    def sum(self):\n        value = self.product()\n        while True:\n            if self.take(\"sign\", \"+\"):\n                value += self.product()\n            elif self.take(\"sign\", \"-\"):\n                value -= self.product()\n            else:\n                return value\n\n    def product(self):\n        value = self.factor()\n        while True:\n            if self.take(\"sign\", \"*\"):\n                value *= self.factor()\n            elif self.take(\"sign\", \"/\"):\n                divisor = self.factor()\n                if divisor == 0:\n                    raise FormulaError(\"#DIV/0!\")\n                value /= divisor\n            else:\n                return value\n\n    def factor(self):\n        if number := self.take(\"number\"):\n            return float(number)\n        if cell := self.take(\"cell\"):\n            return self.number(cell)\n        if self.take(\"sign\", \"-\"):\n            return -self.factor()\n        if name := self.take(\"name\"):\n            return self.function(name)\n        self.need(\"sign\", \"(\")\n        value = self.sum()\n        self.need(\"sign\", \")\")\n        return value\n\n    def number(self, cell):\n        value = self.get(cell)\n        if value == \"\":\n            return 0                          # an empty cell counts as 0\n        if isinstance(value, str):\n            raise FormulaError(value if value.startswith(\"#\") else \"#VALUE!\")\n        return value\n\n    def function(self, name):\n        if name not in FUNCTIONS:\n            raise FormulaError(\"#NAME?\")\n        self.need(\"sign\", \"(\")\n        first = self.need(\"cell\")\n        self.need(\"sign\", \":\")\n        last = self.need(\"cell\")\n        self.need(\"sign\", \")\")\n        values = [v for v in map(self.get, cells(first, last)) if not isinstance(v, str)]\n        return FUNCTIONS[name](values) if values else 0\n\ndef cells(first, last):\n    (c1, r1), (c2, r2) = (re.fullmatch(r\"([A-Z]+)(\\d+)\", c).groups() for c in (first, last))\n    return [f\"{chr(c)}{r}\" for c in range(ord(c1), ord(c2) + 1) for r in range(int(r1), int(r2) + 1)]\n\nclass Sheet:\n    def __init__(self):\n        self.typed = {}\n\n    def __setitem__(self, cell, text):\n        self.typed[cell] = str(text)\n\n    def __getitem__(self, cell):\n        text = self.typed.get(cell, \"\")\n        if text.startswith(\"=\"):\n            try:\n                return Formula(text[1:], self.__getitem__).evaluate()\n            except FormulaError as e:\n                return str(e)\n        try:\n            return float(text)\n        except ValueError:\n            return text\n\ns = Sheet()\ns[\"A1\"], s[\"A2\"], s[\"A3\"] = 5, 7, \"=A1 + A2 * 2\"\ns[\"B1\"], s[\"B2\"] = \"Total\", \"=SUM(A1:A3)\"\ns[\"B3\"], s[\"B4\"], s[\"B5\"] = \"=A1 / 0\", \"=-(A1 - 2) * 3\", \"=B3 + 1\"\nfor cell in sorted(s.typed):\n    print(f\"{cell}  {s.typed[cell]:<15}{s[cell]}\")\ns[\"A1\"] = 10\nprint(\"after the change:\", s[\"B2\"])"}</script><noscript><pre>import re
+
+TOKEN = re.compile(r&quot;\s*(?:(\d+\.?\d*)|([A-Z]+\d+)|([A-Z]+)|(.))&quot;)
+FUNCTIONS = {&quot;SUM&quot;: sum, &quot;MAX&quot;: max, &quot;MIN&quot;: min, &quot;AVG&quot;: lambda v: sum(v) / len(v), &quot;COUNT&quot;: len}
+
+class FormulaError(Exception):
+    pass
+
+class Formula:
+    def __init__(self, text, get):
+        self.tokens = [((&quot;number&quot;, &quot;cell&quot;, &quot;name&quot;, &quot;sign&quot;)[i], t) for m in TOKEN.findall(text.strip())
+                       for i, t in enumerate(m) if t]
+        self.pos = 0
+        self.get = get                       # a function: name of a cell -&gt; value
+
+    def take(self, kind, text=None):
+        &quot;&quot;&quot;The next token, if it fits. Otherwise None, and nothing moves.&quot;&quot;&quot;
+        if self.pos &lt; len(self.tokens):
+            k, t = self.tokens[self.pos]
+            if k == kind and (text is None or t == text):
+                self.pos += 1
+                return t
+
+    def need(self, kind, text=None):
+        t = self.take(kind, text)
+        if t is None:
+            raise FormulaError(&quot;#SYNTAX!&quot;)
+        return t
+
+    def evaluate(self):
+        value = self.sum()
+        if self.pos &lt; len(self.tokens):
+            raise FormulaError(&quot;#SYNTAX!&quot;)
+        return value
+
+    def sum(self):
+        value = self.product()
+        while True:
+            if self.take(&quot;sign&quot;, &quot;+&quot;):
+                value += self.product()
+            elif self.take(&quot;sign&quot;, &quot;-&quot;):
+                value -= self.product()
+            else:
+                return value
+
+    def product(self):
+        value = self.factor()
+        while True:
+            if self.take(&quot;sign&quot;, &quot;*&quot;):
+                value *= self.factor()
+            elif self.take(&quot;sign&quot;, &quot;/&quot;):
+                divisor = self.factor()
+                if divisor == 0:
+                    raise FormulaError(&quot;#DIV/0!&quot;)
+                value /= divisor
+            else:
+                return value
+
+    def factor(self):
+        if number := self.take(&quot;number&quot;):
+            return float(number)
+        if cell := self.take(&quot;cell&quot;):
+            return self.number(cell)
+        if self.take(&quot;sign&quot;, &quot;-&quot;):
+            return -self.factor()
+        if name := self.take(&quot;name&quot;):
+            return self.function(name)
+        self.need(&quot;sign&quot;, &quot;(&quot;)
+        value = self.sum()
+        self.need(&quot;sign&quot;, &quot;)&quot;)
+        return value
+
+    def number(self, cell):
+        value = self.get(cell)
+        if value == &quot;&quot;:
+            return 0                          # an empty cell counts as 0
+        if isinstance(value, str):
+            raise FormulaError(value if value.startswith(&quot;#&quot;) else &quot;#VALUE!&quot;)
+        return value
+
+    def function(self, name):
+        if name not in FUNCTIONS:
+            raise FormulaError(&quot;#NAME?&quot;)
+        self.need(&quot;sign&quot;, &quot;(&quot;)
+        first = self.need(&quot;cell&quot;)
+        self.need(&quot;sign&quot;, &quot;:&quot;)
+        last = self.need(&quot;cell&quot;)
+        self.need(&quot;sign&quot;, &quot;)&quot;)
+        values = [v for v in map(self.get, cells(first, last)) if not isinstance(v, str)]
+        return FUNCTIONS[name](values) if values else 0
+
+def cells(first, last):
+    (c1, r1), (c2, r2) = (re.fullmatch(r&quot;([A-Z]+)(\d+)&quot;, c).groups() for c in (first, last))
+    return [f&quot;{chr(c)}{r}&quot; for c in range(ord(c1), ord(c2) + 1) for r in range(int(r1), int(r2) + 1)]
+
+class Sheet:
+    def __init__(self):
+        self.typed = {}
+
+    def __setitem__(self, cell, text):
+        self.typed[cell] = str(text)
+
+    def __getitem__(self, cell):
+        text = self.typed.get(cell, &quot;&quot;)
+        if text.startswith(&quot;=&quot;):
+            try:
+                return Formula(text[1:], self.__getitem__).evaluate()
+            except FormulaError as e:
+                return str(e)
+        try:
+            return float(text)
+        except ValueError:
+            return text
+
+s = Sheet()
+s[&quot;A1&quot;], s[&quot;A2&quot;], s[&quot;A3&quot;] = 5, 7, &quot;=A1 + A2 * 2&quot;
+s[&quot;B1&quot;], s[&quot;B2&quot;] = &quot;Total&quot;, &quot;=SUM(A1:A3)&quot;
+s[&quot;B3&quot;], s[&quot;B4&quot;], s[&quot;B5&quot;] = &quot;=A1 / 0&quot;, &quot;=-(A1 - 2) * 3&quot;, &quot;=B3 + 1&quot;
+for cell in sorted(s.typed):
+    print(f&quot;{cell}  {s.typed[cell]:&lt;15}{s[cell]}&quot;)
+s[&quot;A1&quot;] = 10
+print(&quot;after the change:&quot;, s[&quot;B2&quot;])</pre></noscript></div></div>
+<p>Read it from the bottom. <code>Sheet</code> is the guard over the dictionary <code>typed</code>. Look at how elegantly the cells refer to each other: <code>Formula</code> gets the method <code>self.__getitem__</code>, and asks it for values. If the asked cell is itself a formula, a new <code>Formula</code> starts. So the recursion goes through the whole sheet, and nobody had to plan it.</p>
+<p>The errors deserve a second look, too. A mistake ends up <i>in the cell</i> as a text beginning with <code>#</code>, and every cell that uses it takes over this error (<code>B5</code>). So a single mistake never stops the whole sheet.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does factor call sum again when it finds a bracket?</p><div class="opts"><button type="button">For speed</button><button type="button">Because a whole formula may stand inside brackets</button><button type="button">Because of the order of tokens</button><button type="button">It doesn't</button></div><p class="why" aria-live="polite" hidden>This circle factor → sum → product → factor allows brackets of any depth.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Left or right? The order of equal operators</span></summary><div><p><code>10 - 3 - 2</code> must be 5, that is (10 − 3) − 2. Our loop does it correctly: it takes one product after the other and immediately subtracts it from what's there. If you translate the rule carelessly into recursion, <code>value = product() - sum()</code>, you get 10 − (3 − 2) = 9.</p>
+<p>Most operators go together <b>from the left</b>. The power is an exception: <code>2 &#42;&#42; 3 &#42;&#42; 2</code> is 2 ** 9 = 512, from the right. So for it, recursion is exactly right:</p>
+<pre class="pycode">def power(self):
+    base = self.factor()
+    if self.take("sign", "^"):
+        return base ** self.power()          # recursion: from the right
+    return base</pre>
+<p>Where does it belong? Between product and factor, since it binds more strongly than <code>&#42;</code>.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Column names</h3><p>After Z comes AA, AB, … AZ, BA, and so on. Write <code>column_number("A")</code> → 1, <code>"Z"</code> → 26, <code>"AA"</code> → 27, and the reverse <code>column_name(n)</code>. Careful, there's no digit for zero.</p><div class="py" data-key="mini-spreadsheet-3"><script type="application/json">{"code": "def column_number(name):\n    return 0\n\ndef column_name(n):\n    return \"\"", "tests": "[column_number(c) for c in [\"A\", \"Z\", \"AA\", \"AZ\", \"BA\", \"ZZ\", \"AAA\"]] == [1, 26, 27, 52, 53, 702, 703]\ncolumn_name(702) == \"ZZ\"\ncolumn_name(16384) == \"XFD\"\nall(column_number(column_name(n)) == n for n in range(1, 2000)) == True"}</script><noscript><pre>def column_number(name):
+    return 0
+
+def column_name(n):
+    return &quot;&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def column_number(name):
+    n = 0
+    for c in name:
+        n = n * 26 + ord(c) - ord("A") + 1
+    return n
+
+def column_name(n):
+    name = ""
+    while n &gt; 0:
+        n, rest = divmod(n - 1, 26)
+        name = chr(ord("A") + rest) + name
+    return name</pre><p>It's the base 26, but with the digits 1 to 26 instead of 0 to 25. The −1 before dividing shifts that. XFD is the last column of Excel: 16,384 = 2¹⁴.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Move a formula</h3><p>If you copy <code>=A1+B2</code> one row down, it becomes <code>=A2+B3</code>. Write <code>moved(formula, rows)</code>, which shifts all row numbers. A <code>$</code> before the row (<code>A$1</code>) means "keep it". Use <code>re.sub</code> with a function.</p><div class="py" data-key="mini-spreadsheet-4"><script type="application/json">{"code": "import re\n\ndef moved(formula, rows):\n    return formula", "tests": "moved(\"=A1+B2\", 1) == \"=A2+B3\"\nmoved(\"=SUM(A1:A10)*A$1\", 5) == \"=SUM(A6:A15)*A$1\"\nmoved(\"=2*C9\", -3) == \"=2*C6\"\nmoved(\"=10+5\", 7) == \"=10+5\""}</script><noscript><pre>import re
+
+def moved(formula, rows):
+    return formula</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import re
+
+def moved(formula, rows):
+    return re.sub(r"([A-Z]+)(\d+)", lambda m: m[1] + str(int(m[2]) + rows), formula)</pre><p><code>A$1</code> doesn't fit the pattern, as letters and digits don't stand directly next to each other. So nothing more needs to be done. Plain numbers such as 10 have no letters before them.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Store what was typed, calculate what's shown</li><li>Never eval on text from others</li><li>A rule of the grammar becomes a method</li><li>Errors are values, and travel from cell to cell</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-fundamentals/finish-the-tracker.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Put it together</span></a><a class="btn primary" data-finish href="/courses/programming/python-fundamentals/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-fundamentals/recalculate.html"><span>Circles and recalculation</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-fundamentals/outline.js?v=16"></script>
+  <script src="/assets/course-widgets.js?v=16"></script>
+  <script src="/assets/courses.js?v=16"></script>
+  <script src="/assets/course-python.js?v=16"></script>
+</body>
+</html>

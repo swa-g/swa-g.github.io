@@ -1,0 +1,1337 @@
+=== where-you-stand
+[[deep How to learn from this course]]
+Research on learning is unusually clear about what works, and it isn't what feels good.
+
+| Feels good, helps little | Feels hard, helps a lot
+| reading the text again | closing the page and writing down what you remember
+| looking at the solution "to see if I'd have known it" | trying for ten minutes first, even without success
+| ten exercises of the same kind in a row | mixing old and new ones
+| one long day | five short ones
+
+The effect of trying to recall something is called the **testing effect**. In a well-known experiment from 2006, students read a text. One group read it again, the other tried to write down what was in it. After five minutes, the first group was better. After a week, the second group still knew much more.
+
+So use the exercises like this: read the task, write something, run the tests, read the message, change one thing. Only look at the solution when you can say *what* you're missing. And afterwards, compare it with yours, even if yours passed. There's nearly always something to steal.
+[[/deep]]
+
+[[deep Read code like a book, run it like a detective]]
+Before you run a piece of code, say what it will do. If you're right, you understood it. If you're wrong, you've found a gap, and that's worth even more. Try it here. Write down the three lines of output first:
+
+[[run Say it before you run it]]
+def mystery(items):
+    seen = {}
+    for x in items:
+        seen[x] = seen.get(x, 0) + 1
+    return [x for x in seen if seen[x] > 1]
+
+print(mystery("letter"))
+print(mystery([1, 2, 3]))
+print(mystery([0, False, 1]))
+[[/run]]
+
+The third line surprises most people. `0 == False` is true in Python, and both have the same hash, so a dictionary regards them as the same key. The key that came first stays, so it's 0.
+
+A **trace table** helps with harder code: one column for each variable, one line for each step. Or use "Step through", which draws this table for you.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+These three are harder than the six above. If you solve them without help, you're more than ready.
+
+[[try Core | Runs]]
+Write `compress(text)`, which replaces each run of equal characters by the character and its number: `"aaabcc"` becomes `"a3b1c2"`.
+[[start]]
+def compress(text):
+    return text
+[[tests]]
+compress("aaabcc") == "a3b1c2"
+compress("") == ""
+compress("z") == "z1"
+compress("aabbaa") == "a2b2a2"
+compress("x" * 12) == "x12"
+[[sol]]
+def compress(text):
+    result = ""
+    i = 0
+    while i < len(text):
+        j = i
+        while j < len(text) and text[j] == text[i]:
+            j += 1
+        result += text[i] + str(j - i)
+        i = j
+    return result
+---
+i stands at the beginning of a run, j looks for its end. Programs for compressing images begin with this idea (*run-length encoding*).
+[[/try]]
+
+[[try Core | Magic square]]
+In a magic square all rows, all columns and both diagonals have the same sum. Write `is_magic(square)` for a list of rows.
+[[start]]
+def is_magic(square):
+    return True
+[[tests]]
+is_magic([[2, 7, 6], [9, 5, 1], [4, 3, 8]]) == True
+is_magic([[2, 7, 6], [9, 5, 1], [4, 8, 3]]) == False
+is_magic([[1, 2], [2, 1]]) == False
+is_magic([[5]]) == True
+is_magic([[1, 2, 3], [3, 1, 2], [2, 3, 1]]) == False
+[[sol]]
+def is_magic(square):
+    n = len(square)
+    sums = [sum(row) for row in square]
+    for c in range(n):
+        sums.append(sum(square[r][c] for r in range(n)))
+    sums.append(sum(square[i][i] for i in range(n)))
+    sums.append(sum(square[i][n - 1 - i] for i in range(n)))
+    return len(set(sums)) == 1
+---
+Collect all sums first and compare once at the end. That's shorter than comparing in four places.
+[[/try]]
+
+[[try Challenge | Change]]
+Write `change(amount, coins)`. It returns the smallest number of coins with which the amount can be paid exactly, or None if it's impossible. Each coin can be used as often as you like. Be careful: always taking the largest coin first isn't right for every set of coins.
+[[start]]
+def change(amount, coins):
+    count = 0
+    for c in sorted(coins, reverse=True):
+        count += amount // c
+        amount %= c
+    return count if amount == 0 else None
+[[tests]]
+change(80, [50, 20, 10]) == 3
+change(6, [4, 3, 1]) == 2
+change(7, [5, 3]) is None
+change(0, [5]) == 0
+change(11, [5, 2]) == 4
+change(999, [1, 7, 10]) == 102
+[[sol]]
+def change(amount, coins):
+    best = [0]                              # best[a] = fewest coins for a
+    for a in range(1, amount + 1):
+        options = [best[a - c] for c in coins if c <= a and best[a - c] is not None]
+        best.append(min(options) + 1 if options else None)
+    return best[amount]
+---
+For 6 with the coins 4, 3 and 1, the greedy way gives 4 + 1 + 1, but 3 + 3 is better. The solution builds a table from small amounts to large ones. Every entry uses the earlier ones. This is *dynamic programming*, a main topic of the course Algorithms.
+[[/try]]
+[[/deep]]
+=== your-own-computer
+[[deep What happens when you type python3]]
+A terminal is a program that reads a line, finds the program you named, and starts it. How does it find it? It goes through a list of folders called **PATH**, one after the other, and takes the first hit. That explains nearly all installation mysteries:
+
+- "command not found": the program is in none of these folders. So "Add python.exe to PATH" in the installer was important.
+- "the wrong Python starts": another folder comes earlier in the list.
+- `which python3` (Mac, Linux) or `where python` (Windows) shows which one wins.
+
+And this is the whole magic of `activate`: it puts the folder `.venv/bin` at the *front* of PATH. From now on, `python` and `pip` are found there first. You don't even need it: `.venv/bin/python main.py` does the same.
+
+A program also gets two more things from the terminal: its **arguments**, the words behind its name, and the **environment variables**, a set of names and values, one of which is PATH. When it ends, it gives back a number, the **exit code**. 0 means success.
+[[/deep]]
+
+[[deep Ten commands that are enough]]
+| Mac, Linux | Windows (PowerShell) | Does
+| `pwd` | `pwd` | where am I?
+| `ls` | `ls` | what's here?
+| `cd folder`, `cd ..` | the same | go in, go up
+| `mkdir name` | the same | new folder
+| `cp a b`, `mv a b` | the same | copy, move or rename
+| `rm file` | the same | delete, **without a recycle bin**
+| `cat file` | the same | show the content
+| arrow up | the same | the last command again
+| Tab | the same | complete the name for me
+| Ctrl + C | the same | stop the running program
+
+Two symbols connect programs. `python3 report.py > result.txt` writes the output into a file, and `python3 report.py | sort` hands it to the next program. This small idea from 1973 is one of the reasons why programmers still like the terminal.
+[[/deep]]
+
+[[deep Your editor can do more than you think]]
+Learn these five things in your editor in the first week. They pay back for years:
+
+1. **Rename a variable** everywhere at once (F2 in VS Code). It changes only this variable, not every text that looks like it.
+2. **Go to the definition** (F12, or Ctrl/Cmd and click). You can even jump into the source code of Python's own library. Reading it is allowed and instructive.
+3. **Breakpoints.** Click beside a line number and start the debugger with F5. The program stops there, and you see all variables. It's "Step through" for your own programs.
+4. **A formatter** such as `ruff format` or `black`. It puts spaces and line breaks where they belong, every time you save. Never think about it again.
+5. **A linter** such as `ruff check`. It finds unused variables, missing imports and typical mistakes before you run anything.
+
+The common style of Python is written down in a document called **PEP 8**: four spaces of indentation, `snake_case` for variables and functions, `CamelCase` for classes, `CAPITALS` for constants.
+[[/deep]]
+
+[[deep Git: an undo button for whole projects]]
+Sooner or later you'll break something that worked yesterday. **Git** remembers every state you told it to keep. Five commands are enough to begin:
+
+[[code plain]]
+git init                          once per project
+git add .                         choose what goes in
+git commit -m "Add the report"    keep this state
+git log --oneline                 what have I kept?
+git diff                          what did I change since then?
+[[/code]]
+
+Make a file `.gitignore` with the line `.venv/`. The environment doesn't belong in there, as everyone can build it again from `requirements.txt`. Passwords don't belong in there either, ever: even if you delete them later, they stay in the history.
+
+A good rhythm: whenever something new works, commit. Then the way back is never further than half an hour.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]You've installed `requests` with pip, but your program says `ModuleNotFoundError: No module named 'requests'`. Write down a plan of three checks, in a sensible order, and say what each of them would prove.[[sol]]1. Run `python3 -c "import sys; print(sys.executable)"` with exactly the command that you use to start the program. It shows which Python runs. 2. Run `pip --version`. It shows the folder that this pip installs into. If the two don't belong together, that's the cause: pip installed for another Python. 3. Check whether `(.venv)` is at the start of the line, and whether the editor uses the same environment (VS Code shows it at the bottom right). The cure: `python3 -m pip install requests`, since then the same Python is used by definition.[[/ex]]
+
+[[ex Challenge]]Your program prints a long table. You start it with `python3 table.py > out.txt`. Error messages still appear on the screen, and not in the file. Why is that, and why is it good?[[sol]]A program has two outputs: standard output for results, and standard error for messages. `>` redirects only the first. So the file contains clean data, and you still see that something went wrong. In your own program, `print("problem", file=sys.stderr)` writes to the second one. `2> errors.txt` redirects it as well, if you want.[[/ex]]
+[[/deep]]
+=== how-python-works | Names, objects, bytecode | What happens when Python runs | 0 | chip | after:your-own-computer
+You can drive a car without knowing what's under the hood. But if it makes strange noises, it helps. This lesson opens the hood of Python. It explains a dozen "strange" behaviours with two ideas.
+
+[[goals: Explain assignment as "a name for an object" | Predict when a change is visible elsewhere | Tell == from is | Say what bytecode is and read a little of it]]
+
+## Idea 1: a variable is a name, not a box
+In C, a variable is a box in memory. In Python, it's a **name tag** tied to an object. `a = [1, 2]` does two things: make a list object, and tie the tag `a` to it. `b = a` ties a second tag to *the same* object. Nothing is copied.
+
+[[run Two tags, one object]]
+a = [1, 2]
+b = a
+b.append(3)
+print(a, a is b)
+
+b = b + [4]
+print(a, b, a is b)
+[[/run]]
+
+**Step through it.** `append` changes the object, so you see the change under both names. `b + [4]` makes a *new* object, and `b = ...` moves the tag to it. `a` stays where it was.
+
+This gives you a rule that never fails: **a plain `=` never changes an object. It only moves a name.** Objects change only through their methods, and through `x[i] = ...`, `x.attr = ...` and `del x[i]`.
+
+[[predict]]
+def f(items):
+    items.append(1)
+    items = [9]
+    items.append(2)
+
+data = []
+f(data)
+print(data)
+[[opts]]
+[] | *[1] | [9, 2] | [1, 2] || items is a tag for data's list at first, so the 1 arrives. Then the tag moves to a new list, and data doesn't notice any more.
+[[/predict]]
+
+## Mutable and immutable
+Numbers, texts, tuples, `True` and `None` can't be changed. They are **immutable**. Lists, dictionaries, sets and most objects of your own classes can: **mutable**. With immutable objects you never have to worry about sharing, because nobody can change them under your hands.
+
+So what does `n += 1` do? It makes a new number and moves the tag. And `items += [1]`? For lists it changes the object itself. The same sign, and two behaviours:
+
+[[run += on both kinds]]
+x = y = 5
+x += 1
+print(x, y)
+
+x = y = [5]
+x += [1]
+print(x, y)
+[[/run]]
+
+## == and is
+`==` asks: do they have the same value? `is` asks: are they the same object? Every object has a number that stays the same during its life, `id(obj)`, and `a is b` compares these.
+
+Use `is` only for `None`, `True`, `False` and your own marker objects. Everywhere else, use `==`. Why does `is` *sometimes* work for numbers? CPython creates the small numbers from −5 to 256 once (more in newer versions) and hands out the same object each time. That's a trick for saving memory, and no promise.
+
+[[run Equal, but not the same]]
+a = [1, 2]
+b = [1, 2]
+print(a == b, a is b)
+
+big = 10 ** 20
+other = 10 ** 19 * 10
+print(big == other, big is other)
+[[/run]]
+
+[[check: Which comparison with None is right? || x == None | *x is None | x in None | not x || There's only one None object. `==` could be redefined by a class, and `not x` is also true for 0 and "".]]
+
+## Who cleans up?
+In C you call free. Python counts: each object knows how many tags (and list places, and attributes) point to it. When this **reference count** falls to 0, the object is deleted at once.
+
+[[run Counting references]]
+import sys
+
+data = ["x"]
+print(sys.getrefcount(data))
+again = data
+box = [data, data]
+print(sys.getrefcount(data))
+del again
+box.clear()
+print(sys.getrefcount(data))
+[[/run]]
+
+The numbers can be one higher than you think, because the call itself also holds a reference. `del` removes the *name*, and not the object.
+
+There's one case that counting can't solve: two objects that point to each other. Their counts never reach 0. For these, a second cleaner looks around now and then, the **cycle collector** (module `gc`).
+
+## Idea 2: your text becomes bytecode
+Python doesn't read your text again and again. It translates the file once into simple instructions, **bytecode**, and then a loop written in C executes them one by one. You can look at them:
+
+[[run Look at the bytecode]]
+import dis
+
+def price(net):
+    return net * 1.22
+
+dis.dis(price)
+[[/run]]
+
+Load a local variable and a constant, multiply, return. Each instruction takes its values from a stack and puts its result there. The `.pyc` files in the folder `__pycache__` contain this bytecode, so that the next start is quicker.
+
+Now you can see why Python is slower than C. `net * 1.22` is a single instruction for a processor. Python has to fetch the instruction, look at the types of both objects, find the right multiplication, make a new float object and count references. That's 20 to 100 times the work. In exchange, the same line works for floats, ints, and (almost) everything else that can be multiplied. Since version 3.11, CPython watches the types, and replaces such an instruction by a specialised one if they stay the same.
+
+[[deep Syntax errors come before everything]]
+Because the whole file is translated first, a syntax error in the last line stops even the first line from running. A wrong *name*, however, only shows up when the line is reached. Python can't know earlier whether the name will exist by then.
+
+[[run | error]]
+print("the first line runs")
+
+def never_called():
+    return undefined_name        # no complaint, as nobody calls it
+
+print("the third line runs")
+print(another_undefined_name)
+[[/run]]
+
+This is the price of freedom: some mistakes that a C compiler would report stay hidden until a certain line runs. Linters, type checkers and tests close this gap.
+[[/deep]]
+
+[[deep Copies: shallow and deep]]
+`list(a)`, `a[:]`, `a.copy()` and `dict(d)` make a new outer object, filled with *the same* inner ones:
+
+[[run]]
+import copy
+
+grid = [[0, 0], [0, 0]]
+shallow = grid.copy()
+deep = copy.deepcopy(grid)
+grid[0][0] = 7
+grid.append("new")
+print(shallow)
+print(deep)
+
+row = [0] * 3
+wrong = [row] * 2            # twice the same row!
+wrong[0][0] = 1
+print(wrong)
+right = [[0] * 3 for _ in range(2)]
+right[0][0] = 1
+print(right)
+[[/run]]
+
+`[0] * 3` is harmless, since a 0 can't be changed. `[row] * 2` is the classic trap with game boards. The comprehension makes a new row each time.
+[[/deep]]
+
+## Exercises
+[[try Core | Who sees what?]]
+Without running it, write down what each of the names holds at the end, as five values in a list `answer`. The code is in the comment. Then check.
+[[start]]
+# a = [1]
+# b = a
+# c = a[:]
+# a += [2]
+# b = b + [3]
+# d = (a, a)
+# d[0].append(4)
+#
+# answer = [a, b, c, len(d), d[1] is a]
+answer = []
+[[tests]]
+answer == [[1, 2, 4], [1, 2, 3], [1], 2, True]
+[[sol]]
+answer = [[1, 2, 4], [1, 2, 3], [1], 2, True]
+---
+`a += [2]` changes the shared list. `b + [3]` copies it in this state, [1, 2], and b goes its own way. d is a tuple and can't be changed, but the list *in* it can.
+[[/try]]
+
+[[try Core | A board without surprises]]
+Write `board(rows, cols, fill)`, which makes a grid in which every row is a list of its own. Then `placed(grid, r, c, value)`, which returns a *new* grid with one cell changed. The old grid must stay as it is.
+[[start]]
+def board(rows, cols, fill):
+    return [[fill] * cols] * rows
+
+def placed(grid, r, c, value):
+    grid[r][c] = value
+    return grid
+
+g = board(2, 2, 0)
+h = placed(g, 0, 1, 5)
+[[tests]]
+g == [[0, 0], [0, 0]]
+h == [[0, 5], [0, 0]]
+len({id(row) for row in board(3, 1, "x")}) == 3
+board(0, 5, 1) == []
+[[sol]]
+def board(rows, cols, fill):
+    return [[fill] * cols for _ in range(rows)]
+
+def placed(grid, r, c, value):
+    new = [row[:] for row in grid]
+    new[r][c] = value
+    return new
+
+g = board(2, 2, 0)
+h = placed(g, 0, 1, 5)
+[[/try]]
+
+[[ex Challenge]]A tuple is immutable. Is `t = ([1], 2); t[0].append(5)` allowed? And `t[0] += [6]`? Think first, then try both, and look at t afterwards.[[sol]]The first is allowed: the tuple holds the same list as before, and only the list changes. The second raises a TypeError, *and it works all the same*: t is then ([1, 5, 6], 2). `t[0] += [6]` consists of two steps. First the list extends itself, which succeeds. Then the result is assigned to `t[0]`, and the tuple refuses. It's the best-known oddity of Python. Avoid it by using `append` or `extend`.[[/ex]]
+
+[[read: The Python documentation: *Data model*, section 3.1 "Objects, values and types" | Ned Batchelder: *Facts and myths about Python names and values*]]
+
+[[sum: A name is a tag on an object, and = moves the tag | Methods and x[i] = change the object, and everyone who shares it sees that | == compares values, is compares identity | Python translates to bytecode and executes it in a loop]]
+=== pythonic-loops
+[[deep What a for loop really does]]
+A `for` loop doesn't count. It asks the thing on the right for an **iterator**, a small object that can do only one thing: give the next item. When there are no more, it raises `StopIteration`, and the loop ends. By hand:
+
+[[run A for loop, taken apart]]
+items = ["a", "b"]
+
+it = iter(items)
+while True:
+    try:
+        x = next(it)
+    except StopIteration:
+        break
+    print(x)
+[[/run]]
+
+Everything that can hand out such an iterator works in a `for`: lists, texts, dictionaries, files, `range`, `zip`, `enumerate`, and later your own classes.
+
+`zip`, `enumerate`, `map` and `filter` *are* iterators. They calculate nothing in advance, and they can be used only **once**:
+
+[[predict]]
+pairs = zip("ab", [1, 2])
+print(len(list(pairs)), len(list(pairs)))
+[[opts]]
+2 2 | *2 0 | 4 0 | An error || The first list() empties the zip. For the second, nothing is left. If you need it twice, store the list.
+[[/predict]]
+[[/deep]]
+
+[[deep Never change a list while you walk through it]]
+The list iterator holds just a position: 0, 1, 2 and so on. If you remove an item, all others move one place to the left, and the iterator steps over one of them:
+
+[[run One survives]]
+numbers = [2, 4, 6, 7]
+for n in numbers:
+    if n % 2 == 0:
+        numbers.remove(n)
+print(numbers)
+[[/run]]
+
+The 4 survives: after removing the 2 it's at position 0, and the loop looks at position 1 next. With a dictionary, Python notices it and raises a RuntimeError. With lists it doesn't.
+
+Three ways out:
+
+- build a new list: `numbers = [n for n in numbers if n % 2]`
+- walk through a copy: `for n in numbers[:]`
+- walk backwards with the position: `for i in range(len(numbers) - 1, -1, -1)`
+
+The first is best, and also the quickest. `remove` has to search and move each time. For n items that makes about n² steps.
+[[/deep]]
+
+[[deep Unpacking, all the way]]
+Unpacking works for everything that can be looped over, nested too, and in the heads of loops:
+
+[[run Nested patterns]]
+(a, b), c = (1, 2), 3
+print(a, b, c)
+
+data = {"Ana": (34, "Ljubljana"), "Luka": (41, "Maribor")}
+for name, (age, city) in data.items():
+    print(name, age, city)
+
+*start, last = "path/to/file".split("/")
+print(start, last)
+
+def area(w, h):
+    return w * h
+size = (3, 4)
+print(area(*size), max(*[5, 2], 9))
+[[/run]]
+
+On the *right-hand side* the star does the opposite: it lays out the items side by side. `area(*size)` is `area(3, 4)`, `[*a, *b]` joins two lists, and `{**d1, **d2}` joins two dictionaries.
+
+Why does `a, b = b, a` work? Python first builds the whole right side (a pair of the old values), and only then moves the names. `a[i], a[j] = a[j], a[i]` works for the same reason.
+[[/deep]]
+
+[[deep Sorting in several steps]]
+Python's sorting is **stable**: items with equal keys keep their order. And tuples are compared from left to right: if the first parts are equal, the second decides. Together they solve nearly every sorting problem:
+
+[[run Several criteria]]
+people = [("Ana", 34), ("Luka", 29), ("Maja", 34), ("Jan", 29)]
+
+# by age, oldest first, then by name
+print(sorted(people, key=lambda p: (-p[1], p[0])))
+
+# the same in two steps: the less important one first
+people.sort(key=lambda p: p[0])
+people.sort(key=lambda p: p[1], reverse=True)
+print(people)
+[[/run]]
+
+The minus sign works only for numbers. For "text descending, number ascending" you need the two steps. The method is called Timsort, after Tim Peters, who invented it for Python in 2002. It looks for pieces that are already in order, and merges them. For a sorted list it needs just n steps. Java and many others took it over.
+
+`sorted(x)` returns a new list, and `x.sort()` changes x and returns None. So `x = x.sort()` loses your data. Nearly everyone falls for it once.
+[[/deep]]
+
+[[deep for … else, and other rarities]]
+A loop can have an `else`. It runs if the loop ended *without* `break`. Read it as "no break":
+
+[[run Is there a divisor?]]
+for n in [7, 9]:
+    for d in range(2, n):
+        if n % d == 0:
+            print(n, "is divisible by", d)
+            break
+    else:
+        print(n, "is prime")
+[[/run]]
+
+Useful for searches, although many readers don't know it. A function with `return` is often clearer.
+
+`range` is smarter than it looks. It stores only start, stop and step, so `range(10 ** 12)` needs as little memory as `range(3)`. `10 ** 11 in range(10 ** 12)` is calculated, not searched. And `reversed(range(10))`, `range(10)[2:5]` and `len(range(3, 30, 7))` work, too.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Neighbours]]
+Write `rises(numbers)`: how often is a number greater than the one before it? Use `zip` with the list and the list without its first item.
+[[start]]
+def rises(numbers):
+    return 0
+[[tests]]
+rises([1, 3, 2, 5, 6]) == 3
+rises([5]) == 0
+rises([]) == 0
+rises([2, 2]) == 0
+uses: zip
+avoid: range
+[[sol]]
+def rises(numbers):
+    return sum(b > a for a, b in zip(numbers, numbers[1:]))
+---
+True counts as 1 and False as 0, so `sum` counts the cases in which the condition is true. Since Python 3.10 there's `itertools.pairwise(numbers)`, without the copy.
+[[/try]]
+
+[[try Core | The medal table]]
+Write `ranking(medals)`. It gets a dictionary from country to (gold, silver, bronze) and returns the list of countries: most gold first, then silver, then bronze. If everything is equal, alphabetically.
+[[start]]
+def ranking(medals):
+    return sorted(medals)
+[[tests]]
+ranking({"SI": (2, 1, 0), "IT": (2, 3, 1), "AT": (0, 9, 9)}) == ["IT", "SI", "AT"]
+ranking({"B": (1, 1, 1), "A": (1, 1, 1), "C": (1, 1, 2)}) == ["C", "A", "B"]
+ranking({}) == []
+[[sol]]
+def ranking(medals):
+    def key(country):
+        gold, silver, bronze = medals[country]
+        return -gold, -silver, -bronze, country
+    return sorted(medals, key=key)
+[[/try]]
+
+[[try Challenge | Ranks with ties]]
+In sports, equal results share a rank, and the next one is skipped: times 10, 11, 11, 12 give the ranks 1, 2, 2, 4. Write `ranks(results)` for a dictionary from name to time. Return a list of (rank, name), sorted by time and then by name.
+[[start]]
+def ranks(results):
+    return list(enumerate(results, start=1))
+[[tests]]
+ranks({"Ana": 11, "Luka": 10, "Maja": 11, "Jan": 12}) == [(1, "Luka"), (2, "Ana"), (2, "Maja"), (4, "Jan")]
+ranks({"b": 1, "a": 1}) == [(1, "a"), (1, "b")]
+ranks({}) == []
+[[sol]]
+def ranks(results):
+    table = []
+    ordered = sorted(results.items(), key=lambda pair: (pair[1], pair[0]))
+    for place, (name, time) in enumerate(ordered, start=1):
+        if table and time == results[table[-1][1]]:
+            place = table[-1][0]
+        table.append((place, name))
+    return table
+---
+The counter goes on counting, and only on a tie the rank of the one before is taken over. So the skipping happens by itself.
+[[/try]]
+[[/deep]]
+=== comprehensions
+[[deep How to read and build nested ones]]
+Two `for` in a comprehension are read from left to right, like nested loops from top to bottom:
+
+[[run The same order]]
+grid = [[1, 2], [3, 4, 5]]
+
+flat = []
+for row in grid:
+    for cell in row:
+        flat.append(cell)
+print(flat)
+print([cell for row in grid for cell in row])
+
+# this is something different: a comprehension inside a comprehension
+print([[cell * 10 for cell in row] for row in grid])
+[[/run]]
+
+The first version gives a **flat** list, as there's only one pair of square brackets. The second gives a list **of lists**. The number of brackets in the code shows you the shape of the result.
+
+`[cell for cell in row for row in grid]` is wrong: when the first `for` runs, `row` doesn't exist yet.
+[[/deep]]
+
+[[deep Set theory in one line]]
+The notation comes from mathematics. There you'd write {x² | x ∈ S, x > 3}, and Python writes `{x**2 for x in S if x > 3}`. It came into Python in 2000 by way of the language Haskell.
+
+With sets you can calculate, too:
+
+[[run Sets]]
+a = {1, 2, 3, 4}
+b = {3, 4, 5}
+print(a & b, a | b, a - b, a ^ b)
+print({3, 4} <= a, a.isdisjoint({9}))
+
+# Pythagorean triples with sides up to 20
+print([(x, y, z) for x in range(1, 21) for y in range(x, 21) for z in range(y, 21)
+       if x * x + y * y == z * z])
+[[/run]]
+
+| Sign | Name | Contains
+| `a & b` | intersection | what's in both
+| <code>a &#124; b</code> | union | what's in at least one
+| `a - b` | difference | what's only in a
+| `a ^ b` | symmetric difference | what's in exactly one
+| `a <= b` | subset | is everything of a also in b?
+
+"Which customers bought in January but not in February?" is a single minus sign.
+[[/deep]]
+
+[[deep Generator expressions: values on demand]]
+With round brackets you don't get a list but a **generator**: a recipe that produces one value at a time when somebody asks for it. So it needs almost no memory:
+
+[[run Memory]]
+import sys
+squares_list = [n * n for n in range(100_000)]
+squares_gen = (n * n for n in range(100_000))
+print(sys.getsizeof(squares_list), "bytes")
+print(sys.getsizeof(squares_gen), "bytes")
+print(sum(squares_gen))
+print(sum(squares_gen))          # used up!
+[[/run]]
+
+It also saves work: `any(is_bad(x) for x in items)` stops at the first bad one. With square brackets, all would be checked first.
+
+When is a list better? If you need the values several times, want to know the length, or want to sort. What's behind it, and how to write your own generators with `yield`, comes in Python Intermediate.
+[[/deep]]
+
+[[deep The walrus and other fine points]]
+**`:=` names a value in the middle of an expression.** It's nicknamed *walrus*. Useful if you need a calculated value both in the condition and in the result:
+
+[[run]]
+words = [" tea ", "", "  ", "milk"]
+print([clean for w in words if (clean := w.strip())])
+[[/run]]
+
+**Variables of a comprehension don't leak out.** `[x for x in range(3)]` doesn't change an outer `x`. A normal loop does.
+
+**Speed.** A comprehension is about 10 to 50 percent faster than the loop with `append`, because it doesn't have to look up the method each time. That's a nice extra and never the reason. Readability is.
+
+**How long may it be?** A proven limit: one `for` and one `if`, or two `for`, and it has to fit on one line, two at most. Beyond that, write a loop, or give the parts names.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A word index]]
+Write `index(lines)`: a dictionary from each word (in small letters) to the sorted list of the line numbers (from 1) in which it appears, each number only once.
+[[start]]
+def index(lines):
+    return {}
+[[tests]]
+index(["The sea", "the sky the sea"]) == {"the": [1, 2], "sea": [1, 2], "sky": [2]}
+index([]) == {}
+index(["a a a"]) == {"a": [1]}
+[[sol]]
+def index(lines):
+    found = {}
+    for number, line in enumerate(lines, start=1):
+        for word in set(line.lower().split()):
+            found.setdefault(word, []).append(number)
+    return found
+---
+`set` removes repeats within a line, and since the lines come in order, the numbers are sorted by themselves. As a pure comprehension it would be unreadable *and* slow. Search engines are built on such an index, with the whole web instead of a few lines.
+[[/try]]
+
+[[try Core | Multiplication table]]
+Write `table(n)` in one line with nested comprehensions: a list of n rows, and in row r, column c stands r · c, beginning with 1.
+[[start]]
+def table(n):
+    return []
+[[tests]]
+table(3) == [[1, 2, 3], [2, 4, 6], [3, 6, 9]]
+table(1) == [[1]]
+table(0) == []
+avoid: append
+[[sol]]
+def table(n):
+    return [[r * c for c in range(1, n + 1)] for r in range(1, n + 1)]
+[[/try]]
+
+[[try Challenge | Sudoku]]
+Write `valid(grid)` for a 9 × 9 grid, in which 0 means empty. It's valid if no digit from 1 to 9 appears twice in a row, in a column or in one of the nine 3 × 3 boxes. Collect all 27 groups with comprehensions, and then check them in one go.
+[[start]]
+def valid(grid):
+    return True
+
+good = [[(r * 3 + r // 3 + c) % 9 + 1 for c in range(9)] for r in range(9)]
+holes = [[0 if (r + c) % 3 else v for c, v in enumerate(row)] for r, row in enumerate(good)]
+def with_cell(r, c, v):
+    return [[v if (i, j) == (r, c) else x for j, x in enumerate(row)] for i, row in enumerate(good)]
+box_only = [[0] * 9 for _ in range(9)]
+box_only[0][0] = box_only[1][1] = 5
+[[tests]]
+valid(good) == True
+valid(holes) == True
+valid(with_cell(0, 0, 2)) == False
+valid(box_only) == False
+valid([[0] * 9 for _ in range(9)]) == True
+[[sol]]
+def valid(grid):
+    rows = grid
+    cols = [list(col) for col in zip(*grid)]
+    boxes = [[grid[r + i][c + j] for i in range(3) for j in range(3)]
+             for r in (0, 3, 6) for c in (0, 3, 6)]
+    for group in rows + cols + boxes:
+        digits = [d for d in group if d != 0]
+        if len(digits) != len(set(digits)):
+            return False
+    return True
+
+good = [[(r * 3 + r // 3 + c) % 9 + 1 for c in range(9)] for r in range(9)]
+holes = [[0 if (r + c) % 3 else v for c, v in enumerate(row)] for r, row in enumerate(good)]
+def with_cell(r, c, v):
+    return [[v if (i, j) == (r, c) else x for j, x in enumerate(row)] for i, row in enumerate(good)]
+box_only = [[0] * 9 for _ in range(9)]
+box_only[0][0] = box_only[1][1] = 5
+---
+Three kinds of groups, one rule. Whenever you're about to copy a check three times, first bring the data into the same form, and then write the check once.
+[[/try]]
+[[/deep]]
+=== functions-in-depth | Functions in depth | Arguments, defaults, scope | 0 | box | after:comprehensions
+In Programming Basics you learned to write functions. Python's can do much more: take any number of arguments, demand names, remember things. Much of it you've already used from the outside, for instance with `print(a, b, sep="-")`. Now you build it yourself.
+
+[[goals: Use default values, *args and **kwargs | Design calls that are hard to get wrong | Explain where a name is looked up | Pass functions around as values]]
+
+## Position or name
+Each argument can be given by position or by name. Names make calls readable:
+
+[[run A call that explains itself]]
+def order(item, amount=1, gift=False):
+    return f"{amount} x {item}" + (", wrapped" if gift else "")
+
+print(order("book"))
+print(order("book", 3))
+print(order("book", gift=True))
+print(order(amount=2, item="pen"))
+[[/run]]
+
+Compare `order("book", 1, True)` with `order("book", gift=True)`. What does the True mean? In the first version, nobody knows without looking it up. So: pass simple switches by name.
+
+You can even *enforce* it. Everything after a lonely star can only be given by name:
+
+[[run Names are compulsory | error]]
+def order(item, *, amount=1, gift=False):
+    return f"{amount} x {item}" + (", wrapped" if gift else "")
+
+print(order("book", amount=3))
+print(order("book", 3))
+[[/run]]
+
+The opposite also exists: whatever is before a `/` can only be given by position. You see it in the documentation of built-in functions, such as `len(obj, /)`.
+
+## Any number of arguments
+[[run Collect]]
+def report(title, *values, **options):
+    print(title, values, options)
+
+report("A")
+report("B", 1, 2, 3)
+report("C", 1, unit="km", digits=2)
+[[/run]]
+
+`*values` collects the remaining positions in a tuple, `**options` the remaining names in a dictionary. The names `args` and `kwargs` are only a habit, the stars do the work.
+
+In the call, the same stars do the opposite and lay things out: `report(*["X", 1], **{"unit": "m"})`. Together they let a function pass on *everything* it got, without knowing what it was: `def wrapper(*args, **kwargs): return f(*args, **kwargs)`. Decorators, in Python Intermediate, are built on this line.
+
+[[check: What does `def f(a, *b): ...` put into b for the call f(1, 2, 3)? || [2, 3] | *(2, 3) | 2 | {2, 3} || The star in a definition always collects into a tuple. In an unpacking such as `a, *b = …`, it's a list.]]
+
+## The default value that remembers
+This is Python's most famous trap:
+
+[[predict]]
+def add(item, basket=[]):
+    basket.append(item)
+    return basket
+
+add("tea")
+print(add("milk"))
+[[opts]]
+['milk'] | *['tea', 'milk'] | An error || The default list is made once, when def runs, and not at every call. All calls share it.
+[[/predict]]
+
+With your knowledge of names and objects the explanation is short: `def` is an instruction that *runs* and creates a function object. The defaults are calculated then, and hang on the object (look at `add.__defaults__`). The remedy is always the same:
+
+[[code]]
+def add(item, basket=None):
+    if basket is None:
+        basket = []
+    basket.append(item)
+    return basket
+[[/code]]
+
+The same happens with `def log(text, time=datetime.now())`: every message would have the time of the program's start.
+
+## Where is a name looked up?
+In four places, in this order: **L**ocal (in the function), **E**nclosing (in the function around it), **G**lobal (in the file), **B**uilt-in (`print`, `len`). The first hit wins.
+
+[[run LEGB]]
+x = "global"
+
+def outer():
+    x = "enclosing"
+    def inner():
+        print(x)
+    inner()
+
+outer()
+print(x)
+print(len("abc"))
+[[/run]]
+
+What's local? Python decides it when translating: **every name that's assigned anywhere in the function is local in the whole function.** That's why this fails:
+
+[[run A puzzling error | error]]
+count = 0
+
+def press():
+    count = count + 1       # count is local, and has no value yet
+    return count
+
+press()
+[[/run]]
+
+With `global count` you could say that you mean the outer one. Better: take the value as an argument and give back the new one, or make a class. Functions that secretly change globals are hard to test and hard to understand.
+
+[[deep Functions that remember: closures]]
+An inner function may use the names of the outer one, even *after* the outer one has ended. Function and remembered names together are called a **closure**:
+
+[[run]]
+def counter(start=0):
+    n = start
+    def press():
+        nonlocal n           # not local, but from the enclosing function
+        n += 1
+        return n
+    return press
+
+a, b = counter(), counter(100)
+print(a(), a(), b(), a())
+[[/run]]
+
+Each call of `counter` creates a new `n`. So a and b count separately, like two objects of a class. In fact, closures and objects are two sides of one coin: data plus behaviour.
+
+One more trap. A closure remembers the *name*, not the value at that time:
+
+[[run]]
+fs = [lambda: i for i in range(3)]
+print([f() for f in fs])            # all see the last i
+
+fs = [lambda i=i: i for i in range(3)]
+print([f() for f in fs])            # the default is calculated at once
+[[/run]]
+[[/deep]]
+
+[[deep Functions are values]]
+A function can be stored in a variable, a list or a dictionary, passed on and returned. That replaces long chains of `if`:
+
+[[run A calculator without if]]
+import operator
+
+OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}
+
+def calculate(text):
+    a, op, b = text.split()
+    return OPS[op](float(a), float(b))
+
+print(calculate("6 * 7"), calculate("1 / 4"))
+[[/run]]
+
+A function that takes or returns functions is called a **higher-order function**. `sorted(key=...)` is one. `map(f, items)` and `filter(f, items)` are, too, but in Python a comprehension is usually easier to read.
+[[/deep]]
+
+[[deep What makes a good function?]]
+- **It does one thing**, and its name says which. If you need "and" in the name, make two of them.
+- **It fits on a screen.** Around 5 to 20 lines.
+- **It has few parameters.** With more than four, some of them usually belong together in an object.
+- **It calculates *or* it does something.** `total(items)` returns a number. `save(items)` changes the world. A function that secretly does both surprises its users.
+- **It has a docstring** if others use it: one sentence about what it does and not how, in the form of a command. Then the arguments, the result, and which exceptions it raises.
+
+A function without side effects, whose result depends only on its arguments, is called **pure**. You can test it with a single line, call it in any order, and store its results. Aim for a large pure core with a thin shell around it that reads and prints.
+[[/deep]]
+
+## Exercises
+[[try Core | An average with options]]
+Write `average(*numbers, digits=None, default=0)`. Without any numbers it returns the default. With `digits` it rounds.
+[[start]]
+def average(*numbers):
+    return sum(numbers) / len(numbers)
+[[tests]]
+average(1, 2, 3) == 2
+average() == 0
+average(default=None) is None
+average(1, 2, 2, digits=2) == 1.67
+average(*[4, 6]) == 5
+[[sol]]
+def average(*numbers, digits=None, default=0):
+    if not numbers:
+        return default
+    result = sum(numbers) / len(numbers)
+    return result if digits is None else round(result, digits)
+---
+`if digits:` would be wrong, as `digits=0` is a sensible request and counts as false.
+[[/try]]
+
+[[try Core | Repair the log]]
+Each call of `log` should return a list with only its own messages, unless one passes a list on purpose.
+[[start]]
+def log(message, messages=[]):
+    messages.append(message.upper())
+    return messages
+
+first = log("start")
+second = log("stop")
+third = log("again", second)
+[[tests]]
+first == ["START"]
+second == ["STOP", "AGAIN"]
+third is second
+[[sol]]
+def log(message, messages=None):
+    if messages is None:
+        messages = []
+    messages.append(message.upper())
+    return messages
+
+first = log("start")
+second = log("stop")
+third = log("again", second)
+---
+`messages = messages or []` looks shorter, but it would replace an *empty* list that somebody passed on purpose by a new one.
+[[/try]]
+
+[[try Challenge | A pipeline]]
+Write `pipeline(*functions)`. It returns a function that sends a value through all of them, one after the other. Without any functions the value comes back unchanged.
+[[start]]
+def pipeline(*functions):
+    return None
+[[tests]]
+pipeline(str.strip, str.lower, len)("  ABC ") == 3
+pipeline()(7) == 7
+pipeline(abs, lambda x: x + 1)(-4) == 5
+[pipeline(str.strip, str.title)(s) for s in [" ana ", "LUKA"]] == ["Ana", "Luka"]
+[[sol]]
+def pipeline(*functions):
+    def run(value):
+        for f in functions:
+            value = f(value)
+        return value
+    return run
+---
+`run` is a closure: it remembers `functions`. `str.strip` is the method, seen as a function: `str.strip(" a ")` is the same as `" a ".strip()`.
+[[/try]]
+
+[[sum: Pass switches by name, and a lonely * enforces it | *args collects positions, **kwargs collects names, and in a call they lay out | Defaults are calculated once: use None for lists | Names are looked up local, enclosing, global, built-in]]
+=== strings-in-depth
+[[deep Unicode: what a letter is]]
+Unicode gives every character in the world a number, its **code point**: about 160,000 characters in over 170 scripts. `ord` and `chr` translate:
+
+[[run Numbers behind the letters]]
+for c in "Aš€😀":
+    print(c, ord(c), hex(ord(c)), len(c.encode("utf-8")), "bytes")
+print(chr(9731), "\u2603")
+print("Z" < "a", "z" < "č")
+[[/run]]
+
+Comparing texts compares these numbers. So all capital letters come before all small ones, and č comes after z. That's why `sorted(["Zala", "ana", "Črt"])` isn't what a phone book would show. `key=str.casefold` solves the matter of capitals. For the real alphabet of a language you need the module `locale` or the package `PyICU`.
+
+A second surprise: one and the same letter can be written in two ways.
+
+[[run Looks the same, isn't the same]]
+import unicodedata
+a = "\u010d"            # č as one character
+b = "c\u030c"           # c and a combining caron
+print(a, b, a == b, len(a), len(b))
+print(unicodedata.normalize("NFC", b) == a)
+print("ß".upper(), "STRASSE".casefold() == "straße".casefold())
+[[/run]]
+
+If you compare texts from different sources (file names from a Mac, for example), normalise them first. And "how many characters does this text have?" is a surprisingly deep question: 👩‍🚀 consists of three code points, woman + joiner + rocket.
+[[/deep]]
+
+[[deep Why texts can't be changed]]
+`s[0] = "X"` isn't allowed. What seems like a restriction has three advantages. A text can be a key in a dictionary, because its hash never changes. It can be shared without worry. And Python needs to store equal names in the program only once.
+
+The price: each change makes a copy. That's why building a long text piece by piece with `+=` can take n² steps: 1 + 2 + 3 + … + n characters are copied. CPython has a trick for the simplest case, and so you often don't notice it, but you shouldn't rely on it. `"".join(parts)` adds up all the lengths first, reserves the space once and copies each part once.
+
+[[run Count the copied characters]]
+parts = ["abc"] * 2000
+copied, length = 0, 0
+for p in parts:
+    copied += length + len(p)      # a new text: everything again
+    length += len(p)
+print("with +   :", copied, "characters copied")
+print("with join:", sum(len(p) for p in parts))
+[[/run]]
+[[/deep]]
+
+[[deep The small language behind the colon]]
+Everything after the colon in an f-string has a fixed grammar:
+
+[[code plain]]
+[[fill]align][sign][#][0][width][,][.precision][type]
+[[/code]]
+
+[[run A tour]]
+n = 1234.5678
+print(f"[{n:*^16,.1f}]")       # fill with *, centre, 16 wide, thousands, 1 digit
+print(f"[{42:+d}] [{42:05d}]") # sign, leading zeros
+print(f"{255:x} {255:#x} {5:08b} {1e-7:g} {n:.2e}")
+name, width = "tea", 8
+print(f"[{name:>{width}}] {name!r} {name=}")
+from datetime import date
+print(f"{date(2027, 1, 4):%d. %m. %Y}")
+[[/run]]
+
+The last line shows something deeper: what comes after the colon is passed on to the object itself, to its method `__format__`. So every class can define its own formats. Dates do it.
+
+For thousands with a point and decimals with a comma, as is usual in much of Europe, there's no direct format. Swap the signs: `f"{n:,.2f}".translate(str.maketrans(",.", ".,"))`.
+[[/deep]]
+
+[[deep Useful methods that many don't know]]
+[[run]]
+s = "one;two;three"
+print(s.rsplit(";", 1), s.rpartition(";"))
+print("a\tb".expandtabs(4), "7".zfill(3), "-7".zfill(4))
+print("Hello".translate(str.maketrans("el", "3!", "o")))
+print("banana".find("nan"), "banana".count("an"), "banana".index("b"))
+print("file.tar.gz".split(".", 1))
+print("x1".isalpha(), "x1".isalnum(), "x1".isidentifier(), "1x".isidentifier())
+import textwrap
+print(textwrap.fill("A long sentence that should fit into a narrow column.", 20))
+[[/run]]
+
+`find` returns −1 if nothing is there, and −1 is a valid position in Python: `s[s.find("x")]` then gives the *last* character instead of an error. If you only want to know whether it's in there, use `in`. If it must be there, use `index`, which raises an error.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A Caesar cipher]]
+Write `caesar(text, n)`: shift each letter a–z and A–Z by n places in the alphabet, and go on at the beginning after z. Everything else stays. Shifting by −n decrypts.
+[[start]]
+def caesar(text, n):
+    return text
+[[tests]]
+caesar("abc xyz", 3) == "def abc"
+caesar("Hello, World!", 13) == "Uryyb, Jbeyq!"
+caesar(caesar("Attack at 9", 5), -5) == "Attack at 9"
+caesar("č1", 4) == "č1"
+[[sol]]
+def caesar(text, n):
+    result = []
+    for c in text:
+        if "a" <= c <= "z":
+            c = chr((ord(c) - ord("a") + n) % 26 + ord("a"))
+        elif "A" <= c <= "Z":
+            c = chr((ord(c) - ord("A") + n) % 26 + ord("A"))
+        result.append(c)
+    return "".join(result)
+---
+Shift to 0–25, add, take the remainder, shift back: you'll meet this pattern wherever something goes round in a circle. `c.isalpha()` would be wrong here, as it's also true for č.
+[[/try]]
+
+[[try Core | Wrap the text]]
+Write `wrap(text, width)`: break a text into lines of at most `width` characters, only between words. Put as many words as possible on each line. A word that's longer than the width gets its own line. Return the lines as a list. Don't use `textwrap`.
+[[start]]
+def wrap(text, width):
+    return [text]
+[[tests]]
+wrap("the sea is blue and wide", 10) == ["the sea is", "blue and", "wide"]
+wrap("a b c", 1) == ["a", "b", "c"]
+wrap("supercalifragilistic is long", 8) == ["supercalifragilistic", "is long"]
+wrap("", 5) == []
+wrap("  two   words ", 20) == ["two words"]
+avoid: textwrap
+[[sol]]
+def wrap(text, width):
+    lines, line = [], ""
+    for word in text.split():
+        if line and len(line) + 1 + len(word) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}" if line else word
+    if line:
+        lines.append(line)
+    return lines
+---
+Don't forget the last line: it's never full, so the loop doesn't store it. This "greedy" method is used by browsers. TeX, the typesetting program for mathematics, looks at the whole paragraph, and so it gets more even lines.
+[[/try]]
+
+[[try Challenge | Roman numbers]]
+Write `to_roman(n)` for 1 to 3999 and `from_roman(text)`. 1994 is MCMXCIV: a smaller sign before a larger one is subtracted.
+[[start]]
+def to_roman(n):
+    return ""
+
+def from_roman(text):
+    return 0
+[[tests]]
+to_roman(1994) == "MCMXCIV"
+to_roman(3888) == "MMMDCCCLXXXVIII"
+from_roman("MCMXCIV") == 1994
+from_roman("IV") == 4
+all(from_roman(to_roman(n)) == n for n in range(1, 4000)) == True
+[[sol]]
+SIGNS = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+         (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+
+def to_roman(n):
+    result = ""
+    for value, sign in SIGNS:
+        result += sign * (n // value)
+        n %= value
+    return result
+
+def from_roman(text):
+    values = {sign: value for value, sign in SIGNS}
+    total = 0
+    for c, following in zip(text, text[1:] + "I"):
+        if values[c] < values[following]:
+            total -= values[c]
+        else:
+            total += values[c]
+    return total
+---
+The pairs 900, 400, 90 and so on in the table turn six special cases into no special case at all. Put knowledge into the data, and the code becomes simple. And look at the last test: there and back for *all* numbers. It proves more than ten examples.
+[[/try]]
+[[/deep]]
+=== patterns | Regular expressions | A language for shapes of text | 0 | search | after:strings-in-depth
+You had a first look at the module `re`. This lesson teaches it properly. Regular expressions work nearly the same in Python, JavaScript, editors, databases and the terminal. You learn them once and use them for thirty years.
+
+[[goals: Read and write patterns with classes, repetition and groups | Explain greedy and lazy | Search, split and replace with re | Know when not to use them]]
+
+## The building blocks
+| Pattern | Matches
+| `a`, `7`, `-` | just this character
+| `.` | any character except a line break
+| `[abc]`, `[a-z0-9]` | one of these
+| `[^abc]` | one that's *not* among these
+| `\d`, `\w`, `\s` | digit, letter/digit/underscore, white space
+| `\D`, `\W`, `\S` | the opposite
+| `^`, `$` | beginning, end
+| `\b` | the border of a word
+| `x*`, `x+`, `x?` | any number, at least one, at most one
+| `x{3}`, `x{2,4}` | exactly 3, from 2 to 4
+| <code>a&#124;b</code> | a or b
+| `(…)` | a group
+
+If you want the character itself, put a backslash before it: `\.` is a point, `\$` a dollar sign.
+
+[[run Try patterns]]
+import re
+
+text = "Tel. +386 1 234 56 78, room 12b, 3.50 EUR, 2027-01-04, ana@uni.si"
+for p in [r"\d+", r"\d+\.\d{2}", r"\d{4}-\d{2}-\d{2}", r"\b[a-z]{3}\b", r"\S+@\S+", r"[A-Z]{3}"]:
+    print(f"{p:<22}", re.findall(p, text))
+[[/run]]
+
+Change the patterns and watch. That's the quickest way to learn them. On your own, regex101.com explains each part of a pattern.
+
+[[check: Which pattern matches "cat" and "cut", but not "coat"? || c.*t | *c.t | c[au]+t || The point stands for exactly one character. `c.*t` allows any number, and `c[au]+t` would match "cut", "cat", but also "caut".]]
+
+## Groups: take out the parts
+[[run Named groups]]
+import re
+
+line = '10.0.0.7 - [04/Jan/2027:10:15:32] "GET /index.html" 200 5120'
+pattern = re.compile(r'(?P<ip>\S+) - \[(?P<time>[^\]]+)\] "(?P<method>\w+) (?P<path>\S+)" (?P<status>\d{3}) (?P<size>\d+)')
+
+m = pattern.fullmatch(line)
+print(m["ip"], m["path"], int(m["size"]))
+print(m.groupdict())
+[[/run]]
+
+`[^\]]+` is an important trick: "everything up to the next closing bracket". It says what may *not* come, and so can't run too far.
+
+| Function | Answer
+| `re.search(p, s)` | the first match anywhere, or None
+| `re.match(p, s)` | only at the beginning
+| `re.fullmatch(p, s)` | the whole text must fit. Right for checking input
+| `re.findall(p, s)` | all matches as texts (with groups: the groups)
+| `re.finditer(p, s)` | all matches as objects, with positions
+| `re.sub(p, new, s)` | replace
+| `re.split(p, s)` | cut
+
+## Greedy and lazy
+`*` and `+` take **as much as possible**. Often that's too much:
+
+[[predict]]
+import re
+print(re.findall(r"<.+>", "<b>hi</b>"))
+[[opts]]
+`['<b>', '</b>']` | *`['<b>hi</b>']` | `[]` || .+ runs to the end, and then goes back only as far as necessary: to the last >.
+[[/predict]]
+
+Two remedies: `<.+?>` (with `?` it's **lazy** and takes as little as possible), or better `<[^>]+>`, which says exactly what you mean.
+
+## Replace, with brains
+In the replacement, `\1` or `\g<name>` is a group. You can even pass a *function* that gets the match and returns the new text:
+
+[[run sub]]
+import re
+
+print(re.sub(r"(\d{4})-(\d{2})-(\d{2})", r"\3. \2. \1", "from 2027-01-04 to 2027-02-15"))
+print(re.sub(r"\d+", lambda m: str(int(m[0]) * 2), "3 eggs, 250 g flour"))
+print(re.sub(r"\s+", " ", "too    many \n spaces"))
+print(re.split(r"[,;]\s*", "a, b;c,  d"))
+[[/run]]
+
+[[deep How the search works, and how it can explode]]
+Python's engine tries, and if it gets stuck, it goes back to the last decision and tries the next possibility: **backtracking**. That's usually quick, but some patterns have an enormous number of possibilities:
+
+[[run Count the time]]
+import re, time
+
+for n in [14, 16, 18, 20]:
+    text = "a" * n + "!"
+    t = time.perf_counter()
+    re.fullmatch(r"(a+)+", text)
+    print(n, f"{(time.perf_counter() - t) * 1000:.1f} ms")
+[[/run]]
+
+`(a+)+` can divide the a's into groups in 2ⁿ⁻¹ ways, and all of them are tried before the answer is "no". Two more letters mean four times the time. If a website checks input with such a pattern, an attacker needs only 40 characters to paralyse the server. In 2019, a pattern of this kind took down Cloudflare, and a good part of the web with it, for half an hour.
+
+The rule: never put a repetition inside a repetition if both can match the same characters. `a+` alone does the same here.
+
+Theoretically it's possible without backtracking. Ken Thompson showed in 1968 how a pattern becomes a machine that reads each character only once. Google's RE2, and the engines of Go and Rust, work like that. In return, they can't do references such as `\1` inside a pattern.
+[[/deep]]
+
+[[deep When not to use them]]
+- **Fixed texts.** `"x" in s`, `startswith`, `split(",")` are clearer and faster.
+- **Nested structures.** Regular expressions can't count. Brackets in brackets, HTML, JSON or program code need a parser. That's a theorem and not a question of skill: the *regular languages* of theoretical computer science don't include nesting. For HTML there's Beautiful Soup, in Python Advanced.
+- **Email addresses, in full.** The exact rule is several pages long. Check roughly (`something@something.something`), and send a message with a link. That's the only real test.
+
+For longer patterns, use `re.VERBOSE`. Then you can spread them over several lines and add comments:
+
+[[run]]
+import re
+price = re.compile(r"""
+    (?P<currency> [€$] )  \s*       # the sign comes first
+    (?P<amount> \d+ (?: \.\d{2} )? ) # euros, maybe cents
+""", re.VERBOSE)
+print([m.groupdict() for m in price.finditer("tea €2.50, cake $ 4")])
+[[/run]]
+
+`(?:…)` is a group that only holds together and isn't remembered.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Hashtags]]
+Write `hashtags(text)`: all hashtags (a # and then letters, digits or underscores) in small letters, without the #, in their order, each only once.
+[[start]]
+import re
+
+def hashtags(text):
+    return []
+[[tests]]
+hashtags("I love #Python and #data_science. #python!") == ["python", "data_science"]
+hashtags("no tags, only # alone") == []
+hashtags("#a#b") == ["a", "b"]
+[[sol]]
+import re
+
+def hashtags(text):
+    return list(dict.fromkeys(tag.lower() for tag in re.findall(r"#(\w+)", text)))
+---
+`dict.fromkeys` removes repeats and keeps the order, which a set doesn't.
+[[/try]]
+
+[[try Core | Time spans]]
+Write `minutes(text)`, which understands texts such as `"2h 15m"`, `"45m"` and `"3h"` (with any number of spaces) and returns the minutes. Anything else raises a ValueError, and so does an empty text.
+[[start]]
+import re
+
+def minutes(text):
+    return 0
+
+def refuses(text):
+    try:
+        minutes(text)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+minutes("2h 15m") == 135
+minutes("45m") == 45
+minutes(" 3h ") == 180
+minutes("1h5m") == 65
+refuses("15") == True
+refuses("") == True
+refuses("15m 2h") == True
+refuses("2h 15m later") == True
+[[sol]]
+import re
+
+def minutes(text):
+    m = re.fullmatch(r"\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*", text)
+    if m is None or not any(m.groups()):
+        raise ValueError(f"not a time span: {text!r}")
+    return int(m[1] or 0) * 60 + int(m[2] or 0)
+
+def refuses(text):
+    try:
+        minutes(text)
+    except ValueError:
+        return True
+    return False
+---
+Both parts are optional, so the empty text fits the pattern, too. The second condition catches it. Groups that didn't take part are None, and `m[1] or 0` turns that into 0.
+[[/try]]
+
+[[try Challenge | From snake to camel, and back]]
+Write `to_camel("read_csv_file")` → `"readCsvFile"`, and `to_snake("readCsvFile")` → `"read_csv_file"`. Use `re.sub` with a function.
+[[start]]
+import re
+
+def to_camel(name):
+    return name
+
+def to_snake(name):
+    return name
+[[tests]]
+to_camel("read_csv_file") == "readCsvFile"
+to_camel("x") == "x"
+to_snake("readCsvFile") == "read_csv_file"
+to_snake("x2Y") == "x2_y"
+all(to_snake(to_camel(n)) == n for n in ["a_b", "one", "two_words_more"]) == True
+[[sol]]
+import re
+
+def to_camel(name):
+    return re.sub(r"_([a-z])", lambda m: m[1].upper(), name)
+
+def to_snake(name):
+    return re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), name)
+[[/try]]
+
+[[read: The Python documentation: *Regular Expression HOWTO* | Russ Cox: *Regular Expression Matching Can Be Simple And Fast*]]
+
+[[sum: Classes say what, repetitions how often, groups what you need | fullmatch for checking, search for finding, sub for replacing | Repetitions are greedy: say with [^…] where they must stop | No repetition in a repetition, and no nested structures]]
+=== checkpoint-1
+After `a = [1]; b = a; a = a + [2]`, what's b? || [1, 2] | *[1] | [2] | None || a + [2] makes a new list, and only the name a moves to it.
+`x = x.sort()` for a list x. What's x afterwards? || The sorted list | The unsorted list | *None | An error || sort changes the list and returns None. Write x.sort() or x = sorted(x).
+`def f(x, seen=[])`: when is the empty list created? || At each call | *Once, when def runs | When f is called without seen | Never || Defaults are calculated once, and then shared by all calls.
+Why does `for n in numbers: numbers.remove(n)` leave items behind? || remove is slow | *The rest moves left and the loop's position goes on | remove deletes copies | It raises an error || Build a new list with a comprehension instead.
+What does `re.fullmatch(r"\d+", "12a")` return? || '12' | *None | True | An error || The whole text has to fit the pattern.
+Which pattern takes "everything up to the next quote"? || `.*"` | *`[^"]*` | `".*"` | `\w+` || Saying what may not come stops at the right place.
+What does a lonely `*` in `def f(a, *, b)` mean? || Any number of arguments | *b can only be given by name | b is optional | Multiplication || It keeps calls readable.
+`sorted(people, key=lambda p: (-p.age, p.name))` sorts || by name, then age | *oldest first, and equal ages by name | youngest first | only by age || Tuples are compared from left to right.

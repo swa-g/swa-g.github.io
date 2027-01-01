@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inside classes, Python Fundamentals | Swarnendu Ghosh</title>
+  <meta name="description" content="How Python finds an attribute.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-fundamentals/object-internals.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=16">
+</head>
+<body data-course="python-fundamentals" data-stop="object-internals">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-fundamentals/">Python Fundamentals</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-class" class=""></i><i data-stop="special-methods" class=""></i><i data-stop="object-internals" class="now opt"></i><i data-stop="dataclasses" class=""></i><i data-stop="inheritance" class=""></i><i data-stop="design-with-classes" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-fundamentals/special-methods.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-fundamentals/dataclasses.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Classes and objects<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Inside classes</h1>
+<p class="lead">You know how to write classes. This lesson shows the machinery behind the point in <code>obj.name</code>. There's less magic in it than you'd think, and afterwards <code>property</code>, <code>super</code> and even <code>class</code> itself are no longer mysteries.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Say in which order Python looks for an attribute</li><li>Explain how property works</li><li>See a class as an object that was built while running</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-class-is-an-object-too">A class is an object, too</a></li><li><a href="#what-the-point-does">What the point does</a></li><li><a href="#property-rebuilt">property, rebuilt</a></li><li><a href="#who-comes-first-the-order-of-parents">Who comes first? The order of parents</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-class-is-an-object-too">A class is an object, too</h2>
+<p><code>class</code> is an instruction, like <code>def</code>. Python runs its body, collects the names that arise, and makes an object of the type <code>type</code> from it. So classes can be stored, passed on, and even built by a call:</p>
+<div class="widget"><h3>A class without the word class</h3><div class="py" data-key="object-internals-1"><script type="application/json">{"code": "def bark(self):\n    return self.name + \": woof\"\n\nDog = type(\"Dog\", (), {\"legs\": 4, \"bark\": bark})\n\nrex = Dog()\nrex.name = \"Rex\"\nprint(rex.bark(), rex.legs, type(rex), type(Dog))\n\nanimals = {\"dog\": Dog, \"list\": list}          # classes in a dictionary\nprint(type(animals[\"dog\"]()).__name__)"}</script><noscript><pre>def bark(self):
+    return self.name + &quot;: woof&quot;
+
+Dog = type(&quot;Dog&quot;, (), {&quot;legs&quot;: 4, &quot;bark&quot;: bark})
+
+rex = Dog()
+rex.name = &quot;Rex&quot;
+print(rex.bark(), rex.legs, type(rex), type(Dog))
+
+animals = {&quot;dog&quot;: Dog, &quot;list&quot;: list}          # classes in a dictionary
+print(type(animals[&quot;dog&quot;]()).__name__)</pre></noscript></div></div>
+<p><code>type(name, parents, contents)</code> is what really happens behind every <code>class</code> statement.</p>
+<h2 id="what-the-point-does">What the point does</h2>
+<p>For <code>obj.x</code>, Python goes through three stations:</p>
+<ol class="steps"><li>Does the <b>class</b> (or a parent) have an <code>x</code> that's a <i>data descriptor</i>, such as a property? Then it's asked.</li><li>Does the <b>object</b> itself have <code>x</code> in its dictionary? Then that.</li><li>Does the class have an ordinary <code>x</code>? If it's a function, it's bound to the object. Otherwise it's returned as it is.</li></ol>
+<p>If nothing is found, <code>__getattr__</code> is called, if there is one. Otherwise it's an AttributeError.</p>
+<div class="widget"><h3>Look it up yourself</h3><div class="py" data-key="object-internals-2"><script type="application/json">{"code": "def lookup(obj, name):\n    \"\"\"A simplified version of obj.name.\"\"\"\n    found = None\n    for cls in type(obj).__mro__:                 # the class and its parents, in order\n        if name in vars(cls):\n            found = vars(cls)[name]\n            break\n    if hasattr(type(found), \"__set__\"):           # 1. property and relatives\n        return found.__get__(obj, type(obj))\n    if name in vars(obj):                         # 2. the object itself\n        return vars(obj)[name]\n    if hasattr(type(found), \"__get__\"):           # 3. a function gets bound\n        return found.__get__(obj, type(obj))\n    if found is None:\n        raise AttributeError(name)\n    return found\n\nclass A:\n    size = 1\n    def hello(self):\n        return \"hello from \" + self.name\n    @property\n    def twice(self):\n        return self.size * 2\n\na = A()\na.name = \"a\"\na.size = 21\nprint(lookup(a, \"size\"), lookup(a, \"hello\")(), lookup(a, \"twice\"))"}</script><noscript><pre>def lookup(obj, name):
+    &quot;&quot;&quot;A simplified version of obj.name.&quot;&quot;&quot;
+    found = None
+    for cls in type(obj).__mro__:                 # the class and its parents, in order
+        if name in vars(cls):
+            found = vars(cls)[name]
+            break
+    if hasattr(type(found), &quot;__set__&quot;):           # 1. property and relatives
+        return found.__get__(obj, type(obj))
+    if name in vars(obj):                         # 2. the object itself
+        return vars(obj)[name]
+    if hasattr(type(found), &quot;__get__&quot;):           # 3. a function gets bound
+        return found.__get__(obj, type(obj))
+    if found is None:
+        raise AttributeError(name)
+    return found
+
+class A:
+    size = 1
+    def hello(self):
+        return &quot;hello from &quot; + self.name
+    @property
+    def twice(self):
+        return self.size * 2
+
+a = A()
+a.name = &quot;a&quot;
+a.size = 21
+print(lookup(a, &quot;size&quot;), lookup(a, &quot;hello&quot;)(), lookup(a, &quot;twice&quot;))</pre></noscript></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> a.hello is found in the class, not in the object. What does Python do before it hands it out?</p><div class="opts"><button type="button">It copies the function</button><button type="button">It ties the object to it, as self</button><button type="button">It runs it</button><button type="button">Nothing</button></div><p class="why" aria-live="polite" hidden>found.__get__(obj, …) creates the bound method.</p></div>
+<h2 id="property-rebuilt">property, rebuilt</h2>
+<p>An object that lies in a class and has <code>__get__</code> or <code>__set__</code> is called a <b>descriptor</b>. <code>property</code> is one, and functions are, too. Here's a complete one of our own, which checks a value every time it's assigned:</p>
+<div class="widget"><h3>A checking attribute</h3><div class="py" data-key="object-internals-3"><script type="application/json">{"code": "class Positive:\n    def __set_name__(self, owner, name):\n        self.name = \"_\" + name             # Python tells us our name\n    def __get__(self, obj, owner=None):\n        return self if obj is None else getattr(obj, self.name)\n    def __set__(self, obj, value):\n        if value <= 0:\n            raise ValueError(f\"{self.name[1:]} must be positive, not {value}\")\n        setattr(obj, self.name, value)\n\nclass Order:\n    price = Positive()\n    amount = Positive()\n    def __init__(self, price, amount):\n        self.price, self.amount = price, amount\n\no = Order(5, 2)\no.amount = 3\nprint(o.price * o.amount)\ntry:\n    o.price = -1\nexcept ValueError as e:\n    print(e)"}</script><noscript><pre>class Positive:
+    def __set_name__(self, owner, name):
+        self.name = &quot;_&quot; + name             # Python tells us our name
+    def __get__(self, obj, owner=None):
+        return self if obj is None else getattr(obj, self.name)
+    def __set__(self, obj, value):
+        if value &lt;= 0:
+            raise ValueError(f&quot;{self.name[1:]} must be positive, not {value}&quot;)
+        setattr(obj, self.name, value)
+
+class Order:
+    price = Positive()
+    amount = Positive()
+    def __init__(self, price, amount):
+        self.price, self.amount = price, amount
+
+o = Order(5, 2)
+o.amount = 3
+print(o.price * o.amount)
+try:
+    o.price = -1
+except ValueError as e:
+    print(e)</pre></noscript></div></div>
+<p>With <code>property</code>, you'd have to write getter and setter twice. Libraries for databases and forms (Django, SQLAlchemy) use this: <code>name = CharField(max_length=50)</code> is a descriptor.</p>
+<h2 id="who-comes-first-the-order-of-parents">Who comes first? The order of parents</h2>
+<p>If a class has several parents, Python needs a clear order, the <b>MRO</b> (<i>method resolution order</i>). <code>super()</code> doesn't mean "my parent", but "the next one in this order":</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">class Base:
+    def who(self): return "Base"
+class Left(Base):
+    def who(self): return "Left " + super().who()
+class Right(Base):
+    def who(self): return "Right " + super().who()
+class Child(Left, Right):
+    def who(self): return "Child " + super().who()
+
+print(Child().who())</pre><div class="opts"><button type="button">Child Left Base</button><button type="button">Child Left Right Base</button><button type="button">Child Left Base Right Base</button></div><p class="why" aria-live="polite" hidden>The order is Child, Left, Right, Base. Left's super() goes to Right, although Left doesn't know anything about it. Base comes only once.</p></div>
+<p><code>Child.__mro__</code> shows the order. The rule (called C3) says: children before parents, and the parents in the order in which they're written. Use several parents sparingly, mostly for small extras without data of their own, so-called <i>mixins</i>.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Smaller and stricter: __slots__</span></summary><div><p>Each object carries a dictionary around with it. With a million objects that's a lot. <code>__slots__</code> replaces it by fixed places, as in a C struct:</p>
+<div class="widget"><div class="py" data-key="object-internals-4"><script type="application/json">{"code": "import sys\n\nclass Loose:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n\nclass Tight:\n    __slots__ = (\"x\", \"y\")\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n\na, b = Loose(1, 2), Tight(1, 2)\nprint(sys.getsizeof(a) + sys.getsizeof(a.__dict__), sys.getsizeof(b))\ntry:\n    b.z = 3\nexcept AttributeError as e:\n    print(\"AttributeError:\", str(e)[:45])"}</script><noscript><pre>import sys
+
+class Loose:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+class Tight:
+    __slots__ = (&quot;x&quot;, &quot;y&quot;)
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+a, b = Loose(1, 2), Tight(1, 2)
+print(sys.getsizeof(a) + sys.getsizeof(a.__dict__), sys.getsizeof(b))
+try:
+    b.z = 3
+except AttributeError as e:
+    print(&quot;AttributeError:&quot;, str(e)[:45])</pre></noscript></div></div>
+<p>A nice side effect: typing mistakes such as <code>b.colour = …</code> are noticed. With data classes, write <code>@dataclass(slots=True)</code>. It's worth it from some hundred thousand objects on, and not before.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> Private? Not really</span></summary><div><p>Python has no private attributes. <code>_name</code> is a request. <code>__name</code> (two underscores in front, none behind) is renamed by Python to <code>_Class__name</code>, so that a child class doesn't overwrite it by accident. It's no protection, and only rarely useful.</p>
+<p>The culture behind it is often put like this: "We're all consenting adults here." If you reach into something with an underscore, you may, but you bear the consequences. Other languages enforce it, and then have ways around it for tests. In practice, both work.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Counting objects</h3><p>Write a class <code>Ticket</code> whose objects get consecutive numbers: the first <code>Ticket().number</code> is 1, the next one 2, and so on. <code>Ticket.issued()</code> returns how many there have been. Use a class attribute and a <code>@classmethod</code>.</p><div class="py" data-key="object-internals-5"><script type="application/json">{"code": "class Ticket:\n    def __init__(self):\n        self.number = 1\n\nbefore = Ticket.issued() if hasattr(Ticket, \"issued\") else None\na, b, c = Ticket(), Ticket(), Ticket()", "tests": "before == 0\n[a.number, b.number, c.number] == [1, 2, 3]\nTicket.issued() == 3\na.number == 1"}</script><noscript><pre>class Ticket:
+    def __init__(self):
+        self.number = 1
+
+before = Ticket.issued() if hasattr(Ticket, &quot;issued&quot;) else None
+a, b, c = Ticket(), Ticket(), Ticket()</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class Ticket:
+    count = 0
+
+    def __init__(self):
+        Ticket.count += 1
+        self.number = Ticket.count
+
+    @classmethod
+    def issued(cls):
+        return cls.count
+
+before = Ticket.issued() if hasattr(Ticket, "issued") else None
+a, b, c = Ticket(), Ticket(), Ticket()</pre><p><code>self.count += 1</code> would be wrong: it reads the value of the class, but writes the result into the <i>object</i>. Every ticket would be number 1.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Calculated once</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Calculated once</h3><p>Write a descriptor <code>once</code>, to be used like <code>@property</code>. At the first access it calls the function, and stores the result in the object under the same name. From then on the function isn't called any more. Hint: without <code>__set__</code>, the dictionary of the object is asked <i>first</i> (station 2 before station 3).</p><div class="py" data-key="object-internals-6"><script type="application/json">{"code": "class once:\n    def __init__(self, function):\n        self.function = function\n\nclass Data:\n    calls = 0\n    def __init__(self, numbers):\n        self.numbers = numbers\n    @once\n    def total(self):\n        Data.calls += 1\n        return sum(self.numbers)\n\nd, e = Data([1, 2, 3]), Data([10])", "tests": "d.total == 6\nd.total + d.total == 12\nData.calls == 1\ne.total == 10\nData.calls == 2\nvars(d)[\"total\"] == 6"}</script><noscript><pre>class once:
+    def __init__(self, function):
+        self.function = function
+
+class Data:
+    calls = 0
+    def __init__(self, numbers):
+        self.numbers = numbers
+    @once
+    def total(self):
+        Data.calls += 1
+        return sum(self.numbers)
+
+d, e = Data([1, 2, 3]), Data([10])</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class once:
+    def __init__(self, function):
+        self.function = function
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        value = self.function(obj)
+        obj.__dict__[self.function.__name__] = value
+        return value
+
+class Data:
+    calls = 0
+    def __init__(self, numbers):
+        self.numbers = numbers
+    @once
+    def total(self):
+        Data.calls += 1
+        return sum(self.numbers)
+
+d, e = Data([1, 2, 3]), Data([10])</pre><p>At the second access, Python finds the value in the object, and the descriptor isn't asked any more. Five lines, and no check whatsoever. In the library it's called <code>functools.cached_property</code>. But if <code>numbers</code> changes, <code>total</code> stays old. Caching always brings this question with it.</p></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li>The Python documentation: <i>Descriptor Guide</i>, by Raymond Hettinger</li><li>Luciano Ramalho: <i>Fluent Python</i>, the chapters on the data model</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>class builds an object at runtime</li><li>obj.x: first data descriptors of the class, then the object, then the class</li><li>Functions and property are descriptors with __get__</li><li>super() is the next one in the MRO</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-fundamentals/special-methods.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Special methods</span></a><a class="btn primary" data-finish href="/courses/programming/python-fundamentals/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-fundamentals/dataclasses.html"><span>Data classes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-fundamentals/outline.js?v=16"></script>
+  <script src="/assets/course-widgets.js?v=16"></script>
+  <script src="/assets/courses.js?v=16"></script>
+  <script src="/assets/course-python.js?v=16"></script>
+</body>
+</html>

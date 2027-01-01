@@ -24,7 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=15">
+  <link rel="stylesheet" href="/assets/courses.css?v=16">
 </head>
 <body data-course="python-fundamentals" data-stop="robust-programs">
   <a class="skip" href="#main">Skip to content</a>
@@ -39,11 +39,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-fundamentals/">Python Fundamentals</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions" class=""></i><i data-stop="raising" class=""></i><i data-stop="robust-programs" class="now "></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-fundamentals/raising.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-fundamentals/checkpoint-3.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-fundamentals/">Python Fundamentals</a></nav><div class="segs" aria-hidden="true"><i data-stop="exceptions" class=""></i><i data-stop="debugging" class="opt"></i><i data-stop="raising" class=""></i><i data-stop="robust-programs" class="now "></i><i data-stop="testing-first-steps" class="opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-fundamentals/raising.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-fundamentals/testing-first-steps.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 3: When things go wrong</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Robust programs</h1>
 <p class="lead">Now put it together. Real files have empty lines, missing values and typing mistakes in row 812. A robust program reads what it can, reports what it can't, and never invents data.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read a messy file without crashing</li><li>Report problems precisely</li><li>Choose between asking first and trying first</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#read-and-collect-the-problems">Read, and collect the problems</a></li><li><a href="#look-before-you-leap-or-ask-forgiveness">Look before you leap, or ask forgiveness?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read a messy file without crashing</li><li>Report problems precisely</li><li>Choose between asking first and trying first</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#read-and-collect-the-problems">Read, and collect the problems</a></li><li><a href="#look-before-you-leap-or-ask-forgiveness">Look before you leap, or ask forgiveness?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Design a reader for real data</a></li><li><a href="#deep-2">Idempotent: harmless to repeat</a></li><li><a href="#deep-3">Waiting wisely</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="read-and-collect-the-problems">Read, and collect the problems</h2>
 <div class="widget"><h3>A messy file</h3><div class="py" data-key="robust-programs-1"><script type="application/json">{"code": "def load(name):\n    good, problems = {}, []\n    with open(name, encoding=\"utf-8\") as file:\n        for number, line in enumerate(file, start=1):\n            line = line.strip()\n            if not line:\n                continue\n            try:\n                date, value = line.split()\n                good[date] = float(value)\n            except ValueError as e:\n                problems.append(f\"line {number}: {line!r} ({e})\")\n    return good, problems\n\ngood, problems = load(\"temps.txt\")\nprint(len(good), \"values, average\", sum(good.values()) / len(good))\nfor p in problems:\n    print(\"skipped\", p)", "files": {"temps.txt": "2026-07-01 28.5\n2026-07-02 n/a\n\n2026-07-03 31\n2026-07-04\n2026-07-05 27,1\n"}}</script><noscript><pre>def load(name):
     good, problems = {}, []
@@ -157,15 +157,93 @@ def outcome(f, times):
         return retry(f, times)
     except ConnectionError:
         return "gave up"</pre><p><code>raise</code> without a value raises the exception that was just caught again.</p></div></details></div></div></details>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Design a reader for real data</span></summary><div><p>A reader for messy files always has the same five parts. If you separate them, you can test each of them alone:</p>
+<pre class="pycode plain">open        →  which encoding, which separator, is it there at all?
+split       →  raw rows with their line numbers
+parse       →  one row to one object, or an exception with a reason
+check       →  are the values plausible? are there duplicates?
+report      →  how many good, how many bad, and why</pre>
+<p><b>Parse</b> asks: is it a number? <b>Check</b> asks: can this number be right? −300 degrees, an age of 240 or a delivery before the order are perfectly valid numbers and certainly wrong.</p>
+<p>And decide on a limit: three bad rows in 10,000 are normal. If 30 percent are bad, you've probably misunderstood the format. Then the program should stop, and not go on with the other 70 percent.</p>
+<div class="widget"><h3>A limit for mistakes</h3><div class="py" data-key="robust-programs-7"><script type="application/json">{"code": "def load(rows, parse, max_bad=0.1):\n    good, bad = [], []\n    for number, row in enumerate(rows, start=1):\n        try:\n            good.append(parse(row))\n        except ValueError as e:\n            bad.append((number, str(e)))\n    if rows and len(bad) / len(rows) > max_bad:\n        raise ValueError(f\"{len(bad)} of {len(rows)} rows are unreadable. Is this the right format?\")\n    return good, bad\n\nprint(load([\"1\", \"2\"] * 10 + [\"x\"], int))\nprint(load([\"1,5\", \"2,7\", \"3\"], float))"}</script><noscript><pre>def load(rows, parse, max_bad=0.1):
+    good, bad = [], []
+    for number, row in enumerate(rows, start=1):
+        try:
+            good.append(parse(row))
+        except ValueError as e:
+            bad.append((number, str(e)))
+    if rows and len(bad) / len(rows) &gt; max_bad:
+        raise ValueError(f&quot;{len(bad)} of {len(rows)} rows are unreadable. Is this the right format?&quot;)
+    return good, bad
+
+print(load([&quot;1&quot;, &quot;2&quot;] * 10 + [&quot;x&quot;], int))
+print(load([&quot;1,5&quot;, &quot;2,7&quot;, &quot;3&quot;], float))</pre></noscript></div></div></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Idempotent: harmless to repeat</span></summary><div><p>A program that imports orders breaks off in the middle. May you simply start it again? If it adds all orders once more, you get duplicates. A step that you can repeat without changing anything further is called <b>idempotent</b>:</p>
+<div class="scroll"><table><thead><tr><th>Not idempotent</th><th>Idempotent</th></tr></thead><tbody><tr><td>append a line</td><td>write "order 17: 20 €" under the key 17</td></tr><tr><td>balance += 10</td><td>balance = 110</td></tr><tr><td>send a mail</td><td>send it only if it isn't in the list of sent ones</td></tr><tr><td>mkdir</td><td><code>mkdir(exist_ok=True)</code></td></tr></tbody></table></div>
+<p>Programs on the web can't do without it. If no answer comes, you never know whether the request was lost or only the answer. So one has to be able to ask again. Payment services therefore demand a unique number for each payment (<i>idempotency key</i>). If the same number arrives twice, money only flows once.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Waiting wisely</span></summary><div><p>A server is overloaded, and 10,000 programs ask again immediately. Now it's really overloaded. So wait, longer each time, and with a bit of chance, so that not everybody comes back at the same moment. That's <b>exponential backoff with jitter</b>:</p>
+<div class="widget"><h3>The waiting times</h3><div class="py" data-key="robust-programs-8"><script type="application/json">{"code": "import random\nrandom.seed(1)\n\ndef delays(attempts, first=0.5, limit=30):\n    for n in range(attempts):\n        yield random.uniform(0, min(limit, first * 2 ** n))\n\nprint([f\"{d:.2f}\" for d in delays(8)])"}</script><noscript><pre>import random
+random.seed(1)
+
+def delays(attempts, first=0.5, limit=30):
+    for n in range(attempts):
+        yield random.uniform(0, min(limit, first * 2 ** n))
+
+print([f&quot;{d:.2f}&quot; for d in delays(8)])</pre></noscript></div></div>
+<p>Ask again only if it can help. "No connection" and "503 overloaded" are temporary. "404 not found" and "401 wrong password" will give the same answer the hundredth time. And limit the number: at some point, giving up with a clear message is right.</p></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Plausible?</h3><p>Write <code>check(reading)</code> for a dictionary with <code>temp</code> (°C), <code>humidity</code> (%) and <code>station</code>. Return a list of <i>all</i> problems, in this order, and not only the first: <code>"station missing"</code> (missing or empty), <code>"temp"</code> if it isn't a number between −90 and 60, <code>"humidity"</code> if it isn't a number between 0 and 100. <code>True</code> isn't a number.</p><div class="py" data-key="robust-programs-9"><script type="application/json">{"code": "def check(reading):\n    return []", "tests": "check({\"station\": \"Bled\", \"temp\": 21.5, \"humidity\": 60}) == []\ncheck({\"station\": \"\", \"temp\": 210, \"humidity\": 60}) == [\"station missing\", \"temp\"]\ncheck({}) == [\"station missing\", \"temp\", \"humidity\"]\ncheck({\"station\": \"Bled\", \"temp\": \"21\", \"humidity\": True}) == [\"temp\", \"humidity\"]\ncheck({\"station\": \"Bled\", \"temp\": float(\"nan\"), \"humidity\": 0}) == [\"temp\"]"}</script><noscript><pre>def check(reading):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def between(x, low, high):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and low &lt;= x &lt;= high
+
+def check(reading):
+    problems = []
+    if not reading.get("station"):
+        problems.append("station missing")
+    if not between(reading.get("temp"), -90, 60):
+        problems.append("temp")
+    if not between(reading.get("humidity"), 0, 100):
+        problems.append("humidity")
+    return problems</pre><p>Collecting everything is kinder than reporting one mistake after the other. Every form on the web that does it otherwise annoys you. And NaN ("not a number") is rejected by itself, since each comparison with it is false. With the turned-round condition <code>x &lt; low or x &gt; high</code> it would slip through.</p></div></details></div>
+<details class="deep" id="deep-5"><summary><span><em>Go deeper</em> A challenge: An import that can be repeated</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>An import that can be repeated</h3><p>Write <code>import_orders(store, lines)</code>. <code>store</code> is a dictionary from order number to amount. Each line is <code>"number;amount"</code>. Known numbers with the same amount are skipped, known numbers with a <i>different</i> amount are a conflict and change nothing, bad lines too. Return a dictionary with the counts <code>new</code>, <code>same</code>, <code>conflict</code> and <code>bad</code>.</p><div class="py" data-key="robust-programs-10"><script type="application/json">{"code": "def import_orders(store, lines):\n    return {\"new\": 0, \"same\": 0, \"conflict\": 0, \"bad\": 0}\n\nstore = {}\nlines = [\"1;20.5\", \"2;7\", \"x\", \"3;\", \"1;20.5\", \"2;8\"]\nfirst = import_orders(store, lines)\nafter = dict(store)\nsecond = import_orders(store, lines)", "tests": "first == {\"new\": 2, \"same\": 1, \"conflict\": 1, \"bad\": 2}\nafter == {1: 20.5, 2: 7.0}\nsecond == {\"new\": 0, \"same\": 3, \"conflict\": 1, \"bad\": 2}\nstore == after"}</script><noscript><pre>def import_orders(store, lines):
+    return {&quot;new&quot;: 0, &quot;same&quot;: 0, &quot;conflict&quot;: 0, &quot;bad&quot;: 0}
+
+store = {}
+lines = [&quot;1;20.5&quot;, &quot;2;7&quot;, &quot;x&quot;, &quot;3;&quot;, &quot;1;20.5&quot;, &quot;2;8&quot;]
+first = import_orders(store, lines)
+after = dict(store)
+second = import_orders(store, lines)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def import_orders(store, lines):
+    counts = {"new": 0, "same": 0, "conflict": 0, "bad": 0}
+    for line in lines:
+        try:
+            number, amount = line.split(";")
+            number, amount = int(number), float(amount)
+        except ValueError:
+            counts["bad"] += 1
+            continue
+        if number not in store:
+            store[number] = amount
+            counts["new"] += 1
+        elif store[number] == amount:
+            counts["same"] += 1
+        else:
+            counts["conflict"] += 1
+    return counts
+
+store = {}
+lines = ["1;20.5", "2;7", "x", "3;", "1;20.5", "2;8"]
+first = import_orders(store, lines)
+after = dict(store)
+second = import_orders(store, lines)</pre><p>The last test is the definition of idempotent: run it twice, and the store is the same. The counts add up to the number of lines, and that's worth a check in real life, too.</p></div></details></div></div></details></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Collect problems with their line numbers and report them</li><li>Don't guess what bad data could mean</li><li>Trying first is normal in Python, and for files it's necessary</li><li>logging gives messages a level and a destination</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-fundamentals/raising.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Raising your own</span></a><a class="btn primary" data-finish href="/courses/programming/python-fundamentals/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-fundamentals/checkpoint-3.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-fundamentals/raising.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Raising your own</span></a><a class="btn primary" data-finish href="/courses/programming/python-fundamentals/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-fundamentals/testing-first-steps.html"><span>Tests: prove that it works</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/python-fundamentals/outline.js?v=15"></script>
-  <script src="/assets/course-widgets.js?v=15"></script>
-  <script src="/assets/courses.js?v=15"></script>
-  <script src="/assets/course-python.js?v=15"></script>
+  <script src="/courses/programming/python-fundamentals/outline.js?v=16"></script>
+  <script src="/assets/course-widgets.js?v=16"></script>
+  <script src="/assets/courses.js?v=16"></script>
+  <script src="/assets/course-python.js?v=16"></script>
 </body>
 </html>

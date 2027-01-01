@@ -1,0 +1,1338 @@
+=== first-class
+[[deep What's inside an object]]
+An object of a normal class is a small thing with two arrows: one to its class, and one to its own dictionary with the attributes. You can look at both:
+
+[[run Open the object]]
+class Dog:
+    legs = 4
+    def __init__(self, name):
+        self.name = name
+    def bark(self):
+        return f"{self.name}: woof"
+
+rex = Dog("Rex")
+print(vars(rex))                       # its own attributes
+print([k for k in vars(Dog) if not k.startswith("__")])
+print(type(rex) is Dog, rex.__class__.__name__)
+
+rex.color = "brown"                    # new attributes are possible at any time
+rex.__dict__["age"] = 3                # and this is what really happens
+print(rex.age, vars(rex))
+[[/run]]
+
+When you write `rex.legs`, Python looks in this order: first in `rex` itself, then in the class `Dog`, then in its parents. If nothing is found, you get an AttributeError. Writing always goes to the object itself. That explains the behaviour of class attributes:
+
+[[predict]]
+class Dog:
+    legs = 4
+
+a, b = Dog(), Dog()
+a.legs = 3
+Dog.legs = 5
+print(a.legs, b.legs)
+[[opts]]
+5 5 | *3 5 | 3 4 | 4 4 || a has an attribute of its own now, which hides that of the class. b has none, and so sees the class's current one.
+[[/predict]]
+[[/deep]]
+
+[[deep Methods are just functions]]
+`bark` is an ordinary function that lies in the class. Only when you fetch it *through an object* does Python tie the object to it. The result is called a **bound method**:
+
+[[run Bound and unbound]]
+class Dog:
+    def __init__(self, name):
+        self.name = name
+    def bark(self, times=1):
+        return f"{self.name}: " + "woof " * times
+
+rex = Dog("Rex")
+print(Dog.bark)
+print(type(rex.bark).__name__, rex.bark.__self__ is rex)
+
+say = rex.bark                   # keep it for later
+print(say(2))
+print([d.bark() for d in map(Dog, ["A", "B"])])
+[[/run]]
+
+`say` remembers its dog. That's practical: you can hand a method over anywhere a function is expected, such as `sorted(words, key=counter.get)` or `button.on_click(window.close)`.
+
+And it explains the most common error message: "takes 1 positional argument but 2 were given". You passed one value, Python added the object, and you forgot `self` in the definition.
+[[/deep]]
+
+[[deep Invariants: why classes exist]]
+A class isn't mainly a container for data. It's a **guard**. There's a sentence about the data that must be true at all times, its **invariant**, and the methods make sure of it.
+
+| Class | Invariant
+| Account | the balance is the sum of all bookings, and never below the limit
+| Thermostat | 5 ≤ temperature ≤ 30
+| Date | the day exists in this month
+| Sorted list | each item ≤ the next
+
+The proof has the form of an induction. `__init__` establishes the sentence. Every method may rely on it at the beginning, and must restore it at the end. So it's always true, whatever order the methods are called in.
+
+If you can't find such a sentence, you probably don't need a class. A function, a dictionary or a data class will do. In a well-known talk, "Stop Writing Classes", Jack Diederich gave the rule of thumb: a class with two methods, one of which is `__init__`, is really a function.
+[[/deep]]
+
+[[deep Other ways to build an object]]
+`Date(2027, 1, 4)` is one way, but sometimes you have a text or a timestamp. Python has only one `__init__`, so you give the other ways a name. `@classmethod` passes the *class* instead of an object:
+
+[[run Named constructors]]
+class Money:
+    def __init__(self, cents):
+        self.cents = cents
+
+    @classmethod
+    def parse(cls, text):
+        euros, _, cents = text.partition(".")
+        return cls(int(euros) * 100 + int(cents.ljust(2, "0")[:2] or 0))
+
+    @staticmethod
+    def symbol():
+        return "€"
+
+    def __repr__(self):
+        return f"{self.cents / 100:.2f} {self.symbol()}"
+
+print(Money(250), Money.parse("3.5"), Money.parse("7"))
+[[/run]]
+
+You know some already: `date.fromisoformat(...)`, `dict.fromkeys(...)`, `date.today()`. A `@staticmethod` gets neither object nor class. It's a normal function that only lives there because it belongs to the topic.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A dice cup]]
+Write `Cup(*sides, seed=None)`. `Cup(6, 6, 20)` contains two normal dice and one with 20 sides. `roll()` throws all of them and returns the sum, `last` holds the individual values of the last throw (at first an empty list), and `average()` gives the mean of all sums so far (0 if there haven't been any). Each cup has its own generator, `random.Random(seed)`, so that two cups with the same seed throw the same.
+[[start]]
+import random
+
+class Cup:
+    pass
+
+a, b = Cup(6, 6, seed=3), Cup(6, 6, seed=3)
+same = [a.roll() for _ in range(50)] == [b.roll() for _ in range(50)]
+c = Cup(1, 1, 1)
+[[tests]]
+same == True
+c.average() == 0
+c.last == []
+c.roll() == 3
+c.last == [1, 1, 1]
+c.average() == 3
+all(a.roll() == sum(a.last) for _ in range(20)) == True
+6 < a.average() < 8
+[[sol]]
+import random
+
+class Cup:
+    def __init__(self, *sides, seed=None):
+        self.sides = sides
+        self.random = random.Random(seed)
+        self.last = []
+        self.total = self.rolls = 0
+
+    def roll(self):
+        self.last = [self.random.randint(1, s) for s in self.sides]
+        self.total += sum(self.last)
+        self.rolls += 1
+        return sum(self.last)
+
+    def average(self):
+        return self.total / self.rolls if self.rolls else 0
+
+a, b = Cup(6, 6, seed=3), Cup(6, 6, seed=3)
+same = [a.roll() for _ in range(50)] == [b.roll() for _ in range(50)]
+c = Cup(1, 1, 1)
+---
+Store the sum and the number, not all the throws. So memory stays small, even after a billion. Passing in the seed makes chance testable.
+[[/try]]
+
+[[try Challenge | Undo and redo]]
+Write `Notebook` with `text`, `write(s)`, `undo()` and `redo()`. `redo` brings back what was just undone. After a new `write`, there's nothing left to redo. First write down the invariant for your two stacks.
+[[start]]
+class Notebook:
+    def __init__(self):
+        self.text = ""
+
+def play(commands):
+    n, seen = Notebook(), []
+    for c in commands:
+        {"u": n.undo, "r": n.redo}.get(c, lambda: n.write(c))()
+        seen.append(n.text)
+    return seen
+[[tests]]
+play(["A", "B", "u", "u", "r", "r"]) == ["A", "AB", "A", "", "A", "AB"]
+play(["A", "u", "B", "r"]) == ["A", "", "B", "B"]
+play(["u", "r", "A"]) == ["", "", "A"]
+[[sol]]
+class Notebook:
+    # past: all earlier texts, the latest on top
+    # future: all undone texts, the next one on top
+    def __init__(self):
+        self.text = ""
+        self.past, self.future = [], []
+
+    def write(self, s):
+        self.past.append(self.text)
+        self.text += s
+        self.future.clear()
+
+    def undo(self):
+        if self.past:
+            self.future.append(self.text)
+            self.text = self.past.pop()
+
+    def redo(self):
+        if self.future:
+            self.past.append(self.text)
+            self.text = self.future.pop()
+
+def play(commands):
+    n, seen = Notebook(), []
+    for c in commands:
+        {"u": n.undo, "r": n.redo}.get(c, lambda: n.write(c))()
+        seen.append(n.text)
+    return seen
+---
+Undo and redo are mirror images of each other: each moves one text from one stack to the other. Your browser does the same with Back and Forward.
+[[/try]]
+[[/deep]]
+=== special-methods
+[[deep Equal objects need equal hashes]]
+Dictionaries and sets find their keys through a number, the **hash**. First they look at the hash to find the place, and then they compare with `==`. So there's a law: **if a == b, then hash(a) == hash(b).** If you write only `__eq__`, Python switches off `__hash__`, to protect you:
+
+[[run | error]]
+class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __eq__(self, other):
+        return (self.x, self.y) == (other.x, other.y)
+
+print(Point(1, 2) == Point(1, 2))
+print({Point(1, 2)})
+[[/run]]
+
+The remedy: `def __hash__(self): return hash((self.x, self.y))`, with *exactly the same* fields as in `__eq__`.
+
+And these fields mustn't change any more while the object is in a set. Otherwise it lies in the wrong place, and is never found again:
+
+[[run Lost in the set]]
+class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __eq__(self, other):
+        return (self.x, self.y) == (other.x, other.y)
+    def __hash__(self):
+        return hash((self.x, self.y))
+
+p = Point(1, 2)
+places = {p}
+p.x = 99
+print(p in places, len(places), p is list(places)[0])
+[[/run]]
+
+That's the reason why lists can't be keys, and tuples can. For your own classes, `@dataclass(frozen=True)` does everything right.
+[[/deep]]
+
+[[deep NotImplemented, and who gets asked]]
+What should `Money(3) + "x"` do? Your `__add__` would fail with an AttributeError somewhere inside. Better: return `NotImplemented`. That means "I can't do this, ask the other one". Python then tries `other.__radd__(self)`, and if it can't either, it raises a proper TypeError.
+
+[[run Both directions]]
+class Money:
+    def __init__(self, cents):
+        self.cents = cents
+    def __repr__(self):
+        return f"Money({self.cents})"
+    def __add__(self, other):
+        if isinstance(other, Money):
+            return Money(self.cents + other.cents)
+        if other == 0:
+            return self              # so that sum() works
+        return NotImplemented
+    __radd__ = __add__
+    def __mul__(self, n):
+        return Money(round(self.cents * n)) if isinstance(n, (int, float)) else NotImplemented
+    __rmul__ = __mul__
+
+print(Money(3) + Money(4), 3 * Money(5))
+print(sum([Money(1), Money(2), Money(3)]))
+try:
+    Money(3) + "x"
+except TypeError as e:
+    print(e)
+[[/run]]
+
+`sum` begins with 0, so it calculates `0 + Money(1)`. The int 0 doesn't know Money, and so `Money.__radd__` is asked. Money times money isn't allowed, by the way, and that's right: square euros don't exist. Good operators forbid nonsense.
+[[/deep]]
+
+[[deep All comparisons from two]]
+If you've written `__eq__` and `__lt__`, `functools.total_ordering` makes the other four:
+
+[[run Versions]]
+from functools import total_ordering
+
+@total_ordering
+class Version:
+    def __init__(self, text):
+        self.parts = tuple(int(p) for p in text.split("."))
+    def __eq__(self, other):
+        return self.parts == other.parts
+    def __lt__(self, other):
+        return self.parts < other.parts
+    def __repr__(self):
+        return ".".join(map(str, self.parts))
+
+print(Version("1.10") > Version("1.9"), Version("2.0") >= Version("2.0"))
+print(max(map(Version, ["0.9", "0.12", "0.10.1"])))
+[[/run]]
+
+Leave the actual comparing to a tuple. It's shorter than nested ifs, and has no mistakes.
+[[/deep]]
+
+[[deep More methods that Python calls]]
+| You write | Python calls | For
+| `if obj:` | `__bool__`, otherwise `__len__` | what counts as empty?
+| `for x in obj:` | `__iter__` | walk through it
+| `obj(3)` | `__call__` | objects that behave like functions
+| `with obj as x:` | `__enter__`, `__exit__` | open and close safely
+| `obj[2:5]` | `__getitem__(slice(2, 5))` | sections
+| `f"{obj:.2f}"` | `__format__(".2f")` | your own formats
+| `obj.unknown` | `__getattr__("unknown")` | the last resort
+
+[[run Three of them]]
+class Poly:
+    """A polynomial: Poly(1, 0, 2) is 1 + 0x + 2x²."""
+    def __init__(self, *coefficients):
+        self.c = coefficients
+    def __call__(self, x):
+        result = 0
+        for a in reversed(self.c):
+            result = result * x + a
+        return result
+    def __iter__(self):
+        return iter(self.c)
+    def __bool__(self):
+        return any(self.c)
+
+f = Poly(1, 0, 2)
+print(f(3), list(f), bool(Poly(0, 0)))
+[[/run]]
+
+All of them together are called the **data model**. Python itself is built from it: `len(x)` does nothing but ask `x.__len__()`. So your classes are on the same level as the built-in ones.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Vectors]]
+Write `Vec(*numbers)` for any number of dimensions: `==`, `+`, `-`, `3 * v` and `v * 3`, `abs(v)` (the length), `len(v)`, iteration, `repr` as `Vec(1, 2)`, and a usable hash. Different numbers of dimensions raise a ValueError with + and −.
+[[start]]
+class Vec:
+    def __init__(self, *numbers):
+        self.numbers = numbers
+
+def refuses():
+    try:
+        Vec(1, 2) + Vec(1, 2, 3)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+repr(Vec(1, 2) + Vec(3, 4)) == "Vec(4, 6)"
+(Vec(1, 2) - Vec(1, 2) == Vec(0, 0)) == True
+(3 * Vec(1, 2) == Vec(1, 2) * 3) == True
+abs(Vec(3, 4)) == 5
+list(Vec(7, 8, 9)) == [7, 8, 9]
+len(Vec(7, 8, 9)) == 3
+len({Vec(1, 2), Vec(1, 2), Vec(2, 1)}) == 2
+(Vec(1) == 1) == False
+refuses() == True
+[[sol]]
+class Vec:
+    def __init__(self, *numbers):
+        self.numbers = numbers
+
+    def __repr__(self):
+        return f"Vec({', '.join(map(str, self.numbers))})"
+
+    def __eq__(self, other):
+        return self.numbers == other.numbers if isinstance(other, Vec) else NotImplemented
+
+    def __hash__(self):
+        return hash(self.numbers)
+
+    def __iter__(self):
+        return iter(self.numbers)
+
+    def __len__(self):
+        return len(self.numbers)
+
+    def __add__(self, other):
+        return Vec(*(a + b for a, b in zip(self, other, strict=True)))
+
+    def __mul__(self, n):
+        return Vec(*(a * n for a in self))
+
+    __rmul__ = __mul__
+
+    def __sub__(self, other):
+        return self + -1 * other
+
+    def __abs__(self):
+        return sum(a * a for a in self) ** 0.5
+
+def refuses():
+    try:
+        Vec(1, 2) + Vec(1, 2, 3)
+    except ValueError:
+        return True
+    return False
+---
+`zip(…, strict=True)` raises the ValueError by itself. Minus is built from plus and times. So there's only one place where components are added.
+[[/try]]
+
+[[try Challenge | A dictionary that ignores capitals]]
+Write `Folded` with `d[key] = value`, `d[key]`, `key in d`, `len(d)`, `del d[key]` and iteration. Capitals don't matter for the keys, but when iterating, the key appears as it was written *last*. Use composition.
+[[start]]
+class Folded:
+    pass
+
+d = Folded()
+d["Content-Type"] = "text"
+d["Length"] = 5
+d["CONTENT-TYPE"] = "json"
+
+def do_delete(d):
+    del d["content-TYPE"]
+    return list(d)
+
+def missing(d):
+    try:
+        d["nothing"]
+    except KeyError:
+        return "KeyError"
+[[tests]]
+d["content-type"] == "json"
+("LENGTH" in d) == True
+("x" in d) == False
+len(d) == 2
+list(d) == ["CONTENT-TYPE", "Length"]
+do_delete(d) == ["Length"]
+missing(d) == "KeyError"
+[[sol]]
+class Folded:
+    def __init__(self):
+        self.items = {}              # small key -> (key as written, value)
+
+    def __setitem__(self, key, value):
+        self.items[key.casefold()] = (key, value)
+
+    def __getitem__(self, key):
+        return self.items[key.casefold()][1]
+
+    def __delitem__(self, key):
+        del self.items[key.casefold()]
+
+    def __contains__(self, key):
+        return key.casefold() in self.items
+
+    def __len__(self):
+        return len(self.items)
+
+    def __iter__(self):
+        return (key for key, _ in self.items.values())
+
+d = Folded()
+d["Content-Type"] = "text"
+d["Length"] = 5
+d["CONTENT-TYPE"] = "json"
+
+def do_delete(d):
+    del d["content-TYPE"]
+    return list(d)
+
+def missing(d):
+    try:
+        d["nothing"]
+    except KeyError:
+        return "KeyError"
+---
+Headers of web requests work like this. Inheriting from `dict` would be a trap: `dict.update`, `get` and `setdefault` are written in C and go past your methods. That's another argument for "has a".
+[[/try]]
+[[/deep]]
+=== object-internals | Inside classes | How Python finds an attribute | 0 | layers | after:special-methods
+You know how to write classes. This lesson shows the machinery behind the point in `obj.name`. There's less magic in it than you'd think, and afterwards `property`, `super` and even `class` itself are no longer mysteries.
+
+[[goals: Say in which order Python looks for an attribute | Explain how property works | See a class as an object that was built while running]]
+
+## A class is an object, too
+`class` is an instruction, like `def`. Python runs its body, collects the names that arise, and makes an object of the type `type` from it. So classes can be stored, passed on, and even built by a call:
+
+[[run A class without the word class]]
+def bark(self):
+    return self.name + ": woof"
+
+Dog = type("Dog", (), {"legs": 4, "bark": bark})
+
+rex = Dog()
+rex.name = "Rex"
+print(rex.bark(), rex.legs, type(rex), type(Dog))
+
+animals = {"dog": Dog, "list": list}          # classes in a dictionary
+print(type(animals["dog"]()).__name__)
+[[/run]]
+
+`type(name, parents, contents)` is what really happens behind every `class` statement.
+
+## What the point does
+For `obj.x`, Python goes through three stations:
+
+1. Does the **class** (or a parent) have an `x` that's a *data descriptor*, such as a property? Then it's asked.
+2. Does the **object** itself have `x` in its dictionary? Then that.
+3. Does the class have an ordinary `x`? If it's a function, it's bound to the object. Otherwise it's returned as it is.
+
+If nothing is found, `__getattr__` is called, if there is one. Otherwise it's an AttributeError.
+
+[[run Look it up yourself]]
+def lookup(obj, name):
+    """A simplified version of obj.name."""
+    found = None
+    for cls in type(obj).__mro__:                 # the class and its parents, in order
+        if name in vars(cls):
+            found = vars(cls)[name]
+            break
+    if hasattr(type(found), "__set__"):           # 1. property and relatives
+        return found.__get__(obj, type(obj))
+    if name in vars(obj):                         # 2. the object itself
+        return vars(obj)[name]
+    if hasattr(type(found), "__get__"):           # 3. a function gets bound
+        return found.__get__(obj, type(obj))
+    if found is None:
+        raise AttributeError(name)
+    return found
+
+class A:
+    size = 1
+    def hello(self):
+        return "hello from " + self.name
+    @property
+    def twice(self):
+        return self.size * 2
+
+a = A()
+a.name = "a"
+a.size = 21
+print(lookup(a, "size"), lookup(a, "hello")(), lookup(a, "twice"))
+[[/run]]
+
+[[check: a.hello is found in the class, not in the object. What does Python do before it hands it out? || It copies the function | *It ties the object to it, as self | It runs it | Nothing || found.__get__(obj, …) creates the bound method.]]
+
+## property, rebuilt
+An object that lies in a class and has `__get__` or `__set__` is called a **descriptor**. `property` is one, and functions are, too. Here's a complete one of our own, which checks a value every time it's assigned:
+
+[[run A checking attribute]]
+class Positive:
+    def __set_name__(self, owner, name):
+        self.name = "_" + name             # Python tells us our name
+    def __get__(self, obj, owner=None):
+        return self if obj is None else getattr(obj, self.name)
+    def __set__(self, obj, value):
+        if value <= 0:
+            raise ValueError(f"{self.name[1:]} must be positive, not {value}")
+        setattr(obj, self.name, value)
+
+class Order:
+    price = Positive()
+    amount = Positive()
+    def __init__(self, price, amount):
+        self.price, self.amount = price, amount
+
+o = Order(5, 2)
+o.amount = 3
+print(o.price * o.amount)
+try:
+    o.price = -1
+except ValueError as e:
+    print(e)
+[[/run]]
+
+With `property`, you'd have to write getter and setter twice. Libraries for databases and forms (Django, SQLAlchemy) use this: `name = CharField(max_length=50)` is a descriptor.
+
+## Who comes first? The order of parents
+If a class has several parents, Python needs a clear order, the **MRO** (*method resolution order*). `super()` doesn't mean "my parent", but "the next one in this order":
+
+[[predict]]
+class Base:
+    def who(self): return "Base"
+class Left(Base):
+    def who(self): return "Left " + super().who()
+class Right(Base):
+    def who(self): return "Right " + super().who()
+class Child(Left, Right):
+    def who(self): return "Child " + super().who()
+
+print(Child().who())
+[[opts]]
+Child Left Base | *Child Left Right Base | Child Left Base Right Base || The order is Child, Left, Right, Base. Left's super() goes to Right, although Left doesn't know anything about it. Base comes only once.
+[[/predict]]
+
+`Child.__mro__` shows the order. The rule (called C3) says: children before parents, and the parents in the order in which they're written. Use several parents sparingly, mostly for small extras without data of their own, so-called *mixins*.
+
+[[deep Smaller and stricter: __slots__]]
+Each object carries a dictionary around with it. With a million objects that's a lot. `__slots__` replaces it by fixed places, as in a C struct:
+
+[[run]]
+import sys
+
+class Loose:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+class Tight:
+    __slots__ = ("x", "y")
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+a, b = Loose(1, 2), Tight(1, 2)
+print(sys.getsizeof(a) + sys.getsizeof(a.__dict__), sys.getsizeof(b))
+try:
+    b.z = 3
+except AttributeError as e:
+    print("AttributeError:", str(e)[:45])
+[[/run]]
+
+A nice side effect: typing mistakes such as `b.colour = …` are noticed. With data classes, write `@dataclass(slots=True)`. It's worth it from some hundred thousand objects on, and not before.
+[[/deep]]
+
+[[deep Private? Not really]]
+Python has no private attributes. `_name` is a request. `__name` (two underscores in front, none behind) is renamed by Python to `_Class__name`, so that a child class doesn't overwrite it by accident. It's no protection, and only rarely useful.
+
+The culture behind it is often put like this: "We're all consenting adults here." If you reach into something with an underscore, you may, but you bear the consequences. Other languages enforce it, and then have ways around it for tests. In practice, both work.
+[[/deep]]
+
+## Exercises
+[[try Core | Counting objects]]
+Write a class `Ticket` whose objects get consecutive numbers: the first `Ticket().number` is 1, the next one 2, and so on. `Ticket.issued()` returns how many there have been. Use a class attribute and a `@classmethod`.
+[[start]]
+class Ticket:
+    def __init__(self):
+        self.number = 1
+
+before = Ticket.issued() if hasattr(Ticket, "issued") else None
+a, b, c = Ticket(), Ticket(), Ticket()
+[[tests]]
+before == 0
+[a.number, b.number, c.number] == [1, 2, 3]
+Ticket.issued() == 3
+a.number == 1
+[[sol]]
+class Ticket:
+    count = 0
+
+    def __init__(self):
+        Ticket.count += 1
+        self.number = Ticket.count
+
+    @classmethod
+    def issued(cls):
+        return cls.count
+
+before = Ticket.issued() if hasattr(Ticket, "issued") else None
+a, b, c = Ticket(), Ticket(), Ticket()
+---
+`self.count += 1` would be wrong: it reads the value of the class, but writes the result into the *object*. Every ticket would be number 1.
+[[/try]]
+
+[[try Challenge | Calculated once]]
+Write a descriptor `once`, to be used like `@property`. At the first access it calls the function, and stores the result in the object under the same name. From then on the function isn't called any more. Hint: without `__set__`, the dictionary of the object is asked *first* (station 2 before station 3).
+[[start]]
+class once:
+    def __init__(self, function):
+        self.function = function
+
+class Data:
+    calls = 0
+    def __init__(self, numbers):
+        self.numbers = numbers
+    @once
+    def total(self):
+        Data.calls += 1
+        return sum(self.numbers)
+
+d, e = Data([1, 2, 3]), Data([10])
+[[tests]]
+d.total == 6
+d.total + d.total == 12
+Data.calls == 1
+e.total == 10
+Data.calls == 2
+vars(d)["total"] == 6
+[[sol]]
+class once:
+    def __init__(self, function):
+        self.function = function
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        value = self.function(obj)
+        obj.__dict__[self.function.__name__] = value
+        return value
+
+class Data:
+    calls = 0
+    def __init__(self, numbers):
+        self.numbers = numbers
+    @once
+    def total(self):
+        Data.calls += 1
+        return sum(self.numbers)
+
+d, e = Data([1, 2, 3]), Data([10])
+---
+At the second access, Python finds the value in the object, and the descriptor isn't asked any more. Five lines, and no check whatsoever. In the library it's called `functools.cached_property`. But if `numbers` changes, `total` stays old. Caching always brings this question with it.
+[[/try]]
+
+[[read: The Python documentation: *Descriptor Guide*, by Raymond Hettinger | Luciano Ramalho: *Fluent Python*, the chapters on the data model]]
+
+[[sum: class builds an object at runtime | obj.x: first data descriptors of the class, then the object, then the class | Functions and property are descriptors with __get__ | super() is the next one in the MRO]]
+=== dataclasses
+[[deep What's really generated]]
+`@dataclass` is a function that gets the finished class, reads its annotations, writes source code for the methods as text, runs it, and attaches them to the class. There's no more to it than that:
+
+[[run Look at what it made]]
+from dataclasses import dataclass, fields, asdict, astuple
+import inspect
+
+@dataclass(order=True)
+class Book:
+    title: str
+    year: int = 2000
+
+print(inspect.signature(Book.__init__))
+print([(f.name, f.type) for f in fields(Book)])
+b = Book("Emma", 1815)
+print(asdict(b), astuple(b))
+print(Book("A", 1) < Book("B", 0))
+[[/run]]
+
+`asdict` goes into the depths, and turns nested data classes into nested dictionaries. Together with `json.dumps`, that's the shortest way to store them.
+[[/deep]]
+
+[[deep The fine settings]]
+[[run]]
+from dataclasses import dataclass, field
+
+@dataclass(kw_only=True, slots=True)
+class Player:
+    name: str
+    score: int = field(default=0, compare=False)      # doesn't count for ==
+    password: str = field(default="", repr=False)     # doesn't appear in print
+    level: int = field(init=False, compare=False)     # calculated, not passed in
+
+    def __post_init__(self):
+        self.level = 1 + self.score // 100
+
+a = Player(name="Ana", score=250, password="secret")
+print(a)
+print(a == Player(name="Ana", password="secret"))
+[[/run]]
+
+- `kw_only=True`: fields only by name. From four fields on, that's worth it.
+- `repr=False` keeps secrets out of log files.
+- `init=False` for fields that follow from others. If they have to stay up to date, `@property` is better.
+[[/deep]]
+
+[[deep Immutable data: a way of thinking]]
+With `frozen=True` you can't change an object, only make a new one with `replace`. At first this seems inconvenient. But there are advantages that grow with the program:
+
+- Nobody can change it *behind your back*. To understand a function, it's enough to read it.
+- Old and new state exist side by side. Undo costs nothing: just keep the old one.
+- It can be a key in a dictionary, and used in several threads without locks.
+
+[[run States of a game]]
+from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class State:
+    position: int = 0
+    lives: int = 3
+
+def step(s, move):
+    new = replace(s, position=s.position + move)
+    return replace(new, lives=s.lives - 1) if new.position % 5 == 0 else new
+
+history = [State()]
+for move in [2, 3, 1]:
+    history.append(step(history[-1], move))
+for s in history:
+    print(s)
+[[/run]]
+
+`step` is a pure function: from a state and a move follows a new state. So you can test each rule of the game with one line. Many modern user interfaces (React, Redux, Elm) are built on exactly this idea.
+
+But careful: frozen only goes one level deep. A list *in* a frozen object can still be changed. Use a tuple for it.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Cards]]
+Write a frozen data class `Card(rank, suit)` with the rank as a text ("2" to "10", "J", "Q", "K", "A") and the suit as one of `♣♦♥♠`. `str(card)` gives `"Q♥"`. Cards can be compared with `<`: first by rank, then by suit in the order above. An invalid card raises a ValueError. Then write `deck()`, which returns all 52 sorted.
+[[start]]
+from dataclasses import dataclass
+
+RANKS = "2 3 4 5 6 7 8 9 10 J Q K A".split()
+SUITS = "♣♦♥♠"
+
+def deck():
+    return []
+
+def refuses(*args):
+    try:
+        Card(*args)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+str(Card("Q", "♥")) == "Q♥"
+(Card("10", "♠") < Card("J", "♣")) == True
+(Card("7", "♣") < Card("7", "♦")) == True
+refuses("1", "♥") == True
+refuses("2", "x") == True
+len(set(deck())) == 52
+str(max(deck())) == "A♠"
+deck() == sorted(deck(), reverse=True)[::-1]
+[[sol]]
+from dataclasses import dataclass
+
+RANKS = "2 3 4 5 6 7 8 9 10 J Q K A".split()
+SUITS = "♣♦♥♠"
+
+@dataclass(frozen=True)
+class Card:
+    rank: str
+    suit: str
+
+    def __post_init__(self):
+        if self.rank not in RANKS or len(self.suit) != 1 or self.suit not in SUITS:
+            raise ValueError(f"no such card: {self.rank}{self.suit}")
+
+    def __str__(self):
+        return self.rank + self.suit
+
+    def _key(self):
+        return RANKS.index(self.rank), SUITS.index(self.suit)
+
+    def __lt__(self, other):
+        return self._key() < other._key()
+
+def deck():
+    return [Card(r, s) for r in RANKS for s in SUITS]
+
+def refuses(*args):
+    try:
+        Card(*args)
+    except ValueError:
+        return True
+    return False
+---
+`order=True` would compare the texts, and "10" would be smaller than "2". `__lt__` alone is enough for `sorted`, `max` and `min`.
+[[/try]]
+
+[[try Challenge | There and back]]
+Write `from_dict(cls, data)`, the reverse of `asdict`: it builds a data class from a dictionary, nested data classes included (recognisable by the fact that the type of the field is itself a data class). Unknown keys raise a TypeError. Missing ones with a default value are fine.
+[[start]]
+from dataclasses import dataclass, asdict, fields, is_dataclass
+
+@dataclass
+class City:
+    name: str
+    code: int = 0
+
+@dataclass
+class Person:
+    name: str
+    city: City
+
+def from_dict(cls, data):
+    return cls(**data)
+
+def refuses():
+    try:
+        from_dict(City, {"name": "Bled", "zip": 4260})
+    except TypeError:
+        return True
+    return False
+ana = Person("Ana", City("Bled", 4260))
+[[tests]]
+from_dict(Person, asdict(ana)) == ana
+from_dict(City, {"name": "Koper"}) == City("Koper", 0)
+refuses() == True
+[[sol]]
+from dataclasses import dataclass, asdict, fields, is_dataclass
+
+@dataclass
+class City:
+    name: str
+    code: int = 0
+
+@dataclass
+class Person:
+    name: str
+    city: City
+
+def from_dict(cls, data):
+    types = {f.name: f.type for f in fields(cls)}
+    values = {}
+    for key, value in data.items():
+        kind = types.get(key)
+        values[key] = from_dict(kind, value) if is_dataclass(kind) else value
+    return cls(**values)
+
+def refuses():
+    try:
+        from_dict(City, {"name": "Bled", "zip": 4260})
+    except TypeError:
+        return True
+    return False
+ana = Person("Ana", City("Bled", 4260))
+---
+The constructor itself complains about unknown keys, and we need no check of our own. Libraries such as *pydantic* do this with all types, and also check and convert the values.
+[[/try]]
+[[/deep]]
+=== inheritance
+[[deep The square that isn't a rectangle]]
+In mathematics, each square is a rectangle. So `class Square(Rectangle)`? Watch:
+
+[[run A reasonable function breaks]]
+class Rectangle:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+    def set_width(self, w):
+        self.w = w
+    def area(self):
+        return self.w * self.h
+
+class Square(Rectangle):
+    def __init__(self, a):
+        super().__init__(a, a)
+    def set_width(self, w):
+        self.w = self.h = w          # it has to stay a square
+
+def double_width(r):
+    before = r.area()
+    r.set_width(r.w * 2)
+    return r.area() == 2 * before
+
+print(double_width(Rectangle(3, 4)), double_width(Square(3)))
+[[/run]]
+
+`double_width` is right for each rectangle, and wrong for the square. Barbara Liskov stated the rule in 1987: **wherever an object of the parent class is expected, one of the child class must also work, without any surprises.** A child may demand *less* and promise *more*, and never the other way round.
+
+"Is a" in everyday language isn't enough. Ask: "does it *behave* like one, in every method?" If the shapes can't be changed (frozen), by the way, the problem disappears. That's one more argument for immutable data.
+[[/deep]]
+
+[[deep The fragile base class]]
+Inheritance binds more tightly than any other connection. The child depends on *how* the parent works inside:
+
+[[run Counted twice]]
+class Basket:
+    def __init__(self):
+        self.items = []
+    def add(self, item):
+        self.items.append(item)
+    def add_all(self, items):
+        for item in items:
+            self.add(item)           # an inner detail!
+
+class CountingBasket(Basket):
+    def __init__(self):
+        super().__init__()
+        self.added = 0
+    def add(self, item):
+        self.added += 1
+        super().add(item)
+    def add_all(self, items):
+        self.added += len(items)
+        super().add_all(items)
+
+b = CountingBasket()
+b.add_all(["tea", "milk"])
+print(len(b.items), b.added)
+[[/run]]
+
+4 instead of 2, since the parent's `add_all` calls `add`, which is the child's version. If you remove the counting in `add_all`, it's right, until somebody rewrites the parent with `self.items.extend(items)`. Then it's wrong again, although nothing in the child has changed.
+
+With composition (`self.basket = Basket()`) this can't happen. You only use what the other class promises to the outside.
+[[/deep]]
+
+[[deep Protocols: duck typing with a name]]
+Abstract classes demand that you inherit from them. `typing.Protocol` only describes what an object has to *be able to do*. Nobody has to know about it, and tools such as mypy check it:
+
+[[run]]
+from typing import Protocol, runtime_checkable
+
+@runtime_checkable
+class Shape(Protocol):
+    def area(self) -> float: ...
+
+class Square:                       # knows nothing about Shape
+    def __init__(self, a):
+        self.a = a
+    def area(self):
+        return self.a ** 2
+
+def total(shapes: list[Shape]) -> float:
+    return sum(s.area() for s in shapes)
+
+print(total([Square(2), Square(3)]))
+print(isinstance(Square(1), Shape), isinstance("x", Shape))
+[[/run]]
+
+Protocols fit Python better than deep family trees. `collections.abc` contains the best-known ones: `Iterable`, `Sized`, `Callable`, `Mapping`.
+[[/deep]]
+
+[[deep Replace if chains by objects]]
+A program with many `if kind == …` has the same decision in many places. Each new kind forces you to find them all. Objects turn it round: everything about one kind stands together.
+
+| | New kind | New operation
+| ifs in functions | touch every function | write one function
+| classes with methods | write one class | touch every class
+
+Neither is better in general. It depends on what changes more often. That's known as the **expression problem**. For shapes in a drawing program, new kinds are frequent: classes. For a syntax tree with fixed node types and ever new analyses, functions with `match` are better.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Prices with rules]]
+Write three classes with a method `price(amount, unit)` in cents. `Normal()`: amount · unit. `Bulk(minimum, percent)`: from `minimum` pieces on, `percent` off (rounded to whole cents with `round`). `OneFree(n)`: for every n paid ones there's one free, so with n = 2, every third one costs nothing. And `Best(*rules)`, which asks several rules and takes the lowest price.
+[[start]]
+class Normal:
+    def price(self, amount, unit):
+        return amount * unit
+[[tests]]
+Normal().price(3, 100) == 300
+Bulk(10, 20).price(9, 100) == 900
+Bulk(10, 20).price(10, 100) == 800
+OneFree(2).price(3, 100) == 200
+OneFree(2).price(7, 100) == 500
+Best(Normal(), Bulk(5, 10), OneFree(2)).price(6, 100) == 400
+Best(Best(Normal()), Bulk(1, 50)).price(2, 100) == 100
+[[sol]]
+class Normal:
+    def price(self, amount, unit):
+        return amount * unit
+
+class Bulk:
+    def __init__(self, minimum, percent):
+        self.minimum, self.percent = minimum, percent
+
+    def price(self, amount, unit):
+        full = amount * unit
+        return round(full * (100 - self.percent) / 100) if amount >= self.minimum else full
+
+class OneFree:
+    def __init__(self, n):
+        self.n = n
+
+    def price(self, amount, unit):
+        return (amount - amount // (self.n + 1)) * unit
+
+class Best:
+    def __init__(self, *rules):
+        self.rules = rules
+
+    def price(self, amount, unit):
+        return min(r.price(amount, unit) for r in self.rules)
+---
+`Best` is itself a rule, and can contain other `Best` objects. Two classic patterns are in here: interchangeable rules (*Strategy*), and a group that behaves like a single one (*Composite*). No inheritance was necessary for either of them.
+[[/try]]
+
+[[try Challenge | Formulas as objects]]
+Build classes for mathematical expressions: `Num(5)`, `Var("x")`, `Add(a, b)`, `Mul(a, b)`. Each can do `value(env)` with a dictionary of variables, and `derive(name)`, the derivative as a new expression. `str()` shows them with brackets, as in the tests.
+[[start]]
+class Num:
+    def __init__(self, n):
+        self.n = n
+
+f = Add(Mul(Var("x"), Var("x")), Mul(Num(3), Var("y")))     # x·x + 3·y
+[[tests]]
+str(f) == "((x * x) + (3 * y))"
+f.value({"x": 2, "y": 5}) == 19
+f.derive("x").value({"x": 7, "y": 0}) == 14
+f.derive("y").value({"x": 7, "y": 1}) == 3
+Num(4).derive("x").value({}) == 0
+[[sol]]
+class Num:
+    def __init__(self, n):
+        self.n = n
+    def __str__(self):
+        return str(self.n)
+    def value(self, env):
+        return self.n
+    def derive(self, name):
+        return Num(0)
+
+class Var:
+    def __init__(self, name):
+        self.name = name
+    def __str__(self):
+        return self.name
+    def value(self, env):
+        return env[self.name]
+    def derive(self, name):
+        return Num(1 if name == self.name else 0)
+
+class Add:
+    def __init__(self, a, b):
+        self.a, self.b = a, b
+    def __str__(self):
+        return f"({self.a} + {self.b})"
+    def value(self, env):
+        return self.a.value(env) + self.b.value(env)
+    def derive(self, name):
+        return Add(self.a.derive(name), self.b.derive(name))
+
+class Mul:
+    def __init__(self, a, b):
+        self.a, self.b = a, b
+    def __str__(self):
+        return f"({self.a} * {self.b})"
+    def value(self, env):
+        return self.a.value(env) * self.b.value(env)
+    def derive(self, name):
+        return Add(Mul(self.a.derive(name), self.b), Mul(self.a, self.b.derive(name)))
+
+f = Add(Mul(Var("x"), Var("x")), Mul(Num(3), Var("y")))     # x·x + 3·y
+---
+Each class knows only its own rule: the sum rule, the product rule. The recursion puts them together to the derivative of any formula whatsoever. Programs for machine learning calculate the derivatives of functions with billions of parameters in the same spirit (*automatic differentiation*).
+[[/try]]
+[[/deep]]
+=== design-with-classes | Design a small system | A library, from sentence to code | 0 | map | after:inheritance
+You know all the parts. What's missing is the decision: which classes do I need at all, and who does what? We'll design a lending library together, with the detours that you'd normally not get to see.
+
+[[goals: Find classes and responsibilities in a text | Assign each rule to exactly one place | Improve a first draft]]
+
+## The task
+> The library has books, sometimes several copies of one title. Members borrow copies for 21 days. Nobody may have more than three at once. If somebody brings one back too late, it costs 20 cents per day. If all copies are out, one can reserve the title.
+
+## Step 1: nouns and verbs
+Nouns are candidates for classes, verbs for methods: *library, book, copy, title, member, day, fee, reservation*, and *borrow, return, reserve*.
+
+Now sort. Not every noun is a class. **Day** and **fee** are values: a `date` and a number. The most important discovery is the difference between **title** and **copy**: "Emma" is a title, and the worn-out volume with the number 17 is a copy. If you mix them up, you can't say later *which* copy is missing.
+
+And one thing isn't in the text at all: the *loan*. Who has which copy since when? That belongs neither to the member nor to the copy. It's a thing of its own. Such hidden nouns are often the heart of a design.
+
+## Step 2: who knows what?
+| Class | Knows | Kind
+| Title | name, author, ISBN | value, frozen
+| Copy | number, title | value, frozen
+| Loan | copy, member, since when | value, frozen
+| Library | all copies, all loans, the rules | guard
+
+Why doesn't the member have a list of their books? Because then the same fact would be in two places: in the member and in the loan. And two places can contradict each other. **Each fact once.** "What does Ana have?" is a *question* to the loans.
+
+[[check: Somebody suggests an attribute `is_available` in Copy. What speaks against it? || It's slower | *It follows from the loans already, and could contradict them | Attributes can't be bools | Nothing || Anything that can be calculated is a property or a method, and not a stored attribute.]]
+
+## Step 3: the code
+[[run The library]]
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+@dataclass(frozen=True)
+class Copy:
+    number: int
+    title: str
+
+@dataclass(frozen=True)
+class Loan:
+    copy: Copy
+    member: str
+    since: date
+
+    @property
+    def due(self):
+        return self.since + timedelta(days=21)
+
+    def fee(self, today):
+        return 20 * max(0, (today - self.due).days)
+
+class LibraryError(Exception):
+    pass
+
+class Library:
+    LIMIT = 3
+
+    def __init__(self, copies):
+        self.copies = list(copies)
+        self.loans = {}                          # number of the copy -> Loan
+
+    def available(self, title):
+        return [c for c in self.copies if c.title == title and c.number not in self.loans]
+
+    def loans_of(self, member):
+        return [l for l in self.loans.values() if l.member == member]
+
+    def borrow(self, member, title, today):
+        if len(self.loans_of(member)) >= self.LIMIT:
+            raise LibraryError(f"{member} already has {self.LIMIT} books")
+        free = self.available(title)
+        if not free:
+            raise LibraryError(f"all copies of {title!r} are out")
+        loan = Loan(free[0], member, today)
+        self.loans[loan.copy.number] = loan
+        return loan
+
+    def give_back(self, number, today):
+        loan = self.loans.pop(number)
+        return loan.fee(today)
+
+lib = Library([Copy(1, "Emma"), Copy(2, "Emma"), Copy(3, "Dracula")])
+start = date(2027, 1, 4)
+lib.borrow("Ana", "Emma", start)
+loan = lib.borrow("Luka", "Emma", start)
+print("due on", loan.due)
+try:
+    lib.borrow("Maja", "Emma", start)
+except LibraryError as e:
+    print("no:", e)
+print("fee:", lib.give_back(loan.copy.number, date(2027, 1, 30)), "cents")
+print("free again:", lib.available("Emma"))
+[[/run]]
+
+Look at where each rule stands: 21 days and 20 cents in `Loan`, the limit in `Library`. Each exactly once. `today` is passed in and not asked for inside, so each case can be tested without waiting for three weeks.
+
+`loans` is a dictionary with the number of the copy as its key. So a copy *can't* be lent twice at the same time. The data structure enforces the rule, and nobody has to check it. That's the most elegant kind of invariant: **make the wrong state impossible to express.**
+
+[[deep Look for the changes of tomorrow]]
+A design shows its quality when something changes. Go through some requests, and count how many places each touches:
+
+| Request | Touches
+| 28 days instead of 21 | one line in Loan
+| DVDs for only 7 days | Copy gets a kind, Loan.due asks it
+| Extend a loan | a new method in Library, with `replace(loan, since=…)`
+| Send reminders | a new module, which asks the loans. Nothing else
+| Store in a database | a new module, and Library stays as it is
+
+If a small request touched five classes, the responsibilities would be divided wrongly. But be careful in the other direction, too: don't build in anything for requests that nobody has made. The short form is YAGNI: *you aren't gonna need it*.
+[[/deep]]
+
+[[deep Entities and values]]
+Two kinds of objects appear in every design:
+
+- **Values** are equal if their content is equal: a date, an amount, a position. Make them frozen. They have no history.
+- **Entities** have an identity that remains while everything else changes: a person, an order, a copy of a book. Two people called Ana Novak aren't the same one. They need a **number**, and two are equal if their number is the same.
+
+Ask: "If all attributes are the same, is it the same thing?" For a 5-euro note, yes, for a bank account, no. Many mistakes in databases come from using a name or an email address as the identity. Both can change.
+[[/deep]]
+
+## Exercises
+[[try Core | Reservations]]
+Extend the library: `reserve(member, title)` puts the member on a waiting list, if *no* copy is free (otherwise a LibraryError). When copies are free again, only the first on the waiting list may borrow that title, and is then removed from it. All others get a LibraryError. If more copies are free than people are waiting, the rest may borrow normally.
+[[start]]
+from collections import defaultdict
+
+class LibraryError(Exception):
+    pass
+
+class Library:
+    def __init__(self, copies):
+        self.copies = dict(copies)              # number -> title
+        self.loans = {}                         # number -> member
+
+    def available(self, title):
+        return [n for n, t in self.copies.items() if t == title and n not in self.loans]
+
+    def borrow(self, member, title):
+        free = self.available(title)
+        if not free:
+            raise LibraryError("all copies are out")
+        self.loans[free[0]] = member
+        return free[0]
+
+    def give_back(self, number):
+        del self.loans[number]
+
+def attempt(f, *args):
+    try:
+        return f(*args)
+    except LibraryError:
+        return "no"
+
+lib = Library({1: "Emma", 2: "Emma"})
+log = [attempt(lib.reserve, "Maja", "Emma")]
+lib.borrow("Ana", "Emma")
+lib.borrow("Luka", "Emma")
+lib.reserve("Maja", "Emma")
+lib.reserve("Jan", "Emma")
+lib.give_back(1)
+log += [attempt(lib.borrow, "Tom", "Emma"), attempt(lib.borrow, "Jan", "Emma"), attempt(lib.borrow, "Maja", "Emma")]
+lib.give_back(2)
+log += [attempt(lib.borrow, "Tom", "Emma")]
+lib.give_back(1)
+log += [attempt(lib.borrow, "Tom", "Emma"), attempt(lib.borrow, "Jan", "Emma")]
+[[tests]]
+log == ["no", "no", "no", 1, "no", 1, 2]
+[[sol]]
+from collections import defaultdict
+
+class LibraryError(Exception):
+    pass
+
+class Library:
+    def __init__(self, copies):
+        self.copies = dict(copies)              # number -> title
+        self.loans = {}                         # number -> member
+        self.waiting = defaultdict(list)        # title -> members, first come first served
+
+    def available(self, title):
+        return [n for n, t in self.copies.items() if t == title and n not in self.loans]
+
+    def reserve(self, member, title):
+        if len(self.available(title)) > len(self.waiting[title]):
+            raise LibraryError("there's a free copy")
+        self.waiting[title].append(member)
+
+    def borrow(self, member, title):
+        free, queue = self.available(title), self.waiting[title]
+        if not free:
+            raise LibraryError("all copies are out")
+        if queue and queue[0] == member:
+            queue.pop(0)
+        elif len(free) <= len(queue):
+            raise LibraryError("reserved for others")
+        self.loans[free[0]] = member
+        return free[0]
+
+    def give_back(self, number):
+        del self.loans[number]
+
+def attempt(f, *args):
+    try:
+        return f(*args)
+    except LibraryError:
+        return "no"
+
+lib = Library({1: "Emma", 2: "Emma"})
+log = [attempt(lib.reserve, "Maja", "Emma")]
+lib.borrow("Ana", "Emma")
+lib.borrow("Luka", "Emma")
+lib.reserve("Maja", "Emma")
+lib.reserve("Jan", "Emma")
+lib.give_back(1)
+log += [attempt(lib.borrow, "Tom", "Emma"), attempt(lib.borrow, "Jan", "Emma"), attempt(lib.borrow, "Maja", "Emma")]
+lib.give_back(2)
+log += [attempt(lib.borrow, "Tom", "Emma")]
+lib.give_back(1)
+log += [attempt(lib.borrow, "Tom", "Emma"), attempt(lib.borrow, "Jan", "Emma")]
+---
+The central sentence: of the free copies, `len(queue)` are spoken for. All the rules follow from comparing these two numbers. If you find such a sentence, the code becomes short.
+[[/try]]
+
+[[ex Challenge]]Design a system for a parking garage in the same way: several floors, places for cars and motorcycles, tickets with a time, prices by the hour with a daily maximum. Write down the nouns, sort them into values, entities and guards, and name for each rule the one place where it belongs.[[sol]]Values: Ticket (number, entry time, place, frozen), a span of time, an amount. Entities: Place (number, floor, kind). Guard: Garage with the places and the open tickets, as a dictionary place number → Ticket, so that no place can be taken twice. A "Floor" needs no class of its own, as it's only an attribute of the place. Rules: price per hour and daily maximum in a class `Tariff` with `price(duration)`, because that changes most often, and a second one (at night, at weekends) can then simply be exchanged. "Motorcycles may only park on motorcycle places" in Garage.assign. "How many are free?" is a question, calculated from the places minus the tickets, and never a counter that's carried along. The vehicle itself needn't be a class: the garage only needs its kind, and perhaps the licence plate.[[/ex]]
+
+[[sum: Nouns are candidates, and the hidden ones (the loan) are often the best | Each fact once: what can be calculated isn't stored | Each rule has exactly one place | Choose the data so that wrong states can't be expressed]]
+=== checkpoint-5
+`self.count += 1`, where count is a class attribute. What happens? || The class attribute grows | *The object gets an attribute of its own | An error | Nothing || Reading finds the one in the class, writing always goes to the object.
+What's `rex.bark` without brackets? || The result | *A method tied to rex | An error | The text "bark" || You can store it and call it later.
+You write `__eq__` but not `__hash__`. What follows? || Nothing | *The objects can't be put into sets | == doesn't work | The hash is always 0 || Python protects you, because equal objects must have equal hashes.
+What does `return NotImplemented` in `__add__` do? || Raises an error at once | *Lets Python ask the other object | Returns None | Ends the program || Only if the other one can't either does a TypeError follow.
+Why shouldn't Square inherit from a changeable Rectangle? || Squares are slow | *It can't keep the promise that width and height are independent | Python forbids it | It has no area || Liskov's principle: a child must work wherever the parent does.
+In `class C(A, B)`, where does super() in A lead? || To object | *To B, if the MRO says so | To C | Nowhere || super() means the next one in the order of the object's class.
+Which is the better place for "is this copy available"? || An attribute of Copy | *Calculated from the loans | A global variable | The member || Each fact once. What follows from others is calculated.
+What's the invariant of a class? || Its name | *A sentence about the data that's true after every method | Its parent | The number of attributes || __init__ establishes it, and each method preserves it.

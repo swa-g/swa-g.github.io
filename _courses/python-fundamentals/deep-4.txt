@@ -1,0 +1,824 @@
+=== importing
+[[deep The full story of an import]]
+`import tools` is done in four steps:
+
+1. **Look it up** in `sys.modules`, a dictionary with all modules that are already loaded. If it's there, done.
+2. **Find** the file: go through the folders in `sys.path` in order. First comes the folder of the program you started, then the standard library, then `site-packages` with the installed ones.
+3. **Load** it: translate it to bytecode (or take it from `__pycache__`), make an empty module object, enter it in `sys.modules`, and run the code from top to bottom. All names that arise become attributes of the module.
+4. **Tie** the name `tools` in your file to the module object.
+
+[[run Look over its shoulder]]
+import sys
+print("json" in sys.modules, len(sys.modules) > 20)
+import json
+print(json.__name__, type(json).__name__)
+print(sys.modules["json"] is json)
+print([n for n in vars(json) if n.startswith("dump")])
+[[/run]]
+
+Two consequences. A module is an ordinary object: `vars(json)` is its dictionary, and you can pass it to functions. And because of step 1, all files share *the same* module. A variable in it exists only once in the whole program.
+
+`from tools import limit` copies the *tag* at that moment. If `tools.limit` is assigned anew later, your `limit` still shows the old value. With `import tools` and `tools.limit`, you always see the current one.
+[[/deep]]
+
+[[deep Import in a circle]]
+`a.py` imports `b`, and `b.py` imports `a`. While a is being loaded, b starts, asks for a, and gets the *half-finished* module from `sys.modules`:
+
+[[run | error]]
+[[file a.py]]
+import b
+def helper():
+    return "help"
+[[file b.py]]
+from a import helper
+def work():
+    return helper()
+[[start]]
+import a
+[[/run]]
+
+If a name can't be imported although it's clearly there, often with the words "partially initialized module", this is nearly always the reason. The quick repair is to import inside the function. The right one: take what both need, and put it into a third module. Circles are nearly always a sign that the division isn't right yet.
+[[/deep]]
+
+[[deep The order at the top of a file]]
+PEP 8 recommends three blocks, separated by blank lines, and alphabetical within each: the standard library, installed packages, your own modules. `ruff` sorts them for you.
+
+[[code]]
+import csv
+from datetime import date
+
+import pandas as pd
+import requests
+
+from storage import load
+[[/code]]
+
+Imports belong at the top of the file, so that everyone sees at a glance what it depends on. There are two exceptions: a very large library that's only needed in rare cases, and one that may be missing:
+
+[[code]]
+try:
+    import tomllib
+except ModuleNotFoundError:      # before Python 3.11
+    import tomli as tomllib
+[[/code]]
+
+What does an import cost? The first `import pandas` takes half a second, the second nothing. `python3 -X importtime main.py` lists it exactly.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Load by name]]
+Write `call(path, *args)`. The path is a text such as `"math.sqrt"`. Import the module and call the function. `importlib.import_module(name)` imports a module whose name is in a text. If the module or the function doesn't exist, raise a ValueError.
+[[start]]
+import importlib
+
+def call(path, *args):
+    return None
+
+def refuses(path):
+    try:
+        call(path)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+call("math.sqrt", 16) == 4
+call("statistics.median", [3, 1, 2]) == 2
+call("os.path.basename", "a/b.txt") == "b.txt"
+refuses("nothing_like_this.f") == True
+refuses("math.nothing") == True
+refuses("sqrt") == True
+[[sol]]
+import importlib
+
+def call(path, *args):
+    module, _, name = path.rpartition(".")
+    if not module:
+        raise ValueError(f"no module in {path!r}")
+    try:
+        function = getattr(importlib.import_module(module), name)
+    except (ModuleNotFoundError, AttributeError) as e:
+        raise ValueError(f"can't find {path!r}") from e
+    return function(*args)
+
+def refuses(path):
+    try:
+        call(path)
+    except ValueError:
+        return True
+    return False
+---
+The call itself stands outside the try, so that mistakes *in* the function aren't mistaken for "can't find". Plug-in systems work like this. But never do it with a text from a stranger: `os.system` is also a path.
+[[/try]]
+[[/deep]]
+=== standard-library
+[[deep Time zones, without tears]]
+A `datetime` without a time zone is called *naive*. It says "18:30", but not where. As soon as two places are involved, that's not enough. Three rules:
+
+1. **Calculate and store in UTC**, the world time without summer time.
+2. **Convert to local time only for display.**
+3. Use the names of places, `Europe/Ljubljana`, and not offsets such as +1. Only the place knows when summer time begins.
+
+[[run Aware of the zone]]
+from datetime import datetime, timedelta, timezone
+
+utc = datetime(2027, 1, 4, 17, 30, tzinfo=timezone.utc)
+ljubljana = timezone(timedelta(hours=1))          # in winter
+new_york = timezone(timedelta(hours=-5))
+print(utc.astimezone(ljubljana).isoformat())
+print(utc.astimezone(new_york).strftime("%H:%M"))
+print(datetime.fromisoformat("2027-01-04T18:30+01:00") == utc)
+print(utc.timestamp())                            # seconds since 1.1.1970
+[[/run]]
+
+On your own computer, write `ZoneInfo("Europe/Ljubljana")` from the module `zoneinfo` instead of the fixed offset.
+
+Some facts that have crashed programs: a day can have 23 or 25 hours. On the last Sunday of October, 2:30 in the night happens twice, and in March not at all. There are zones with +5:45. A "month later" than the 31st of January is a matter of definition, so `timedelta` knows no months. And in 2011, Samoa left out the 30th of December completely.
+[[/deep]]
+
+[[deep How a computer makes chance]]
+The numbers of `random` are calculated by the *Mersenne Twister* from 1997. It has 19,937 bits of memory, and repeats itself only after 2¹⁹⁹³⁷ − 1 numbers. For simulations it's excellent. But whoever sees 624 numbers in a row can calculate all the following ones.
+
+A much simpler generator shows the principle:
+
+[[run A linear congruential generator]]
+def generator(seed):
+    while True:
+        seed = (1103515245 * seed + 12345) % 2 ** 31
+        yield seed / 2 ** 31
+
+g = generator(42)
+print([round(next(g), 3) for _ in range(5)])
+
+# how many pairs of points fall into each quarter?
+counts = [0, 0, 0, 0]
+for _ in range(10000):
+    x, y = next(g), next(g)
+    counts[2 * (x > 0.5) + (y > 0.5)] += 1
+print(counts)
+[[/run]]
+
+Multiply, add, take the remainder: that's all. `secrets`, on the other hand, asks the operating system, which collects real chance: the timing of key presses, network packets and noise in the chip.
+
+Why must passwords not come from `random`? In 1999, programmers found out how an online poker site shuffled its cards: with a generator whose seed was the time of day. They calculated the whole deck of the opponents in real time.
+[[/deep]]
+
+[[deep Shuffle correctly]]
+How do you shuffle fairly, so that each of the n! orders is equally likely? The right method was described by Fisher and Yates in 1938: go from the back to the front, and swap each card with a random one *from those that haven't had their turn yet, including itself*.
+
+An obvious variation is wrong: swap each card with any card whatsoever. Let's measure with three cards:
+
+[[run Right and almost right]]
+import random
+from collections import Counter
+
+def fair(cards):
+    for i in range(len(cards) - 1, 0, -1):
+        j = random.randint(0, i)
+        cards[i], cards[j] = cards[j], cards[i]
+
+def naive(cards):
+    for i in range(len(cards)):
+        j = random.randrange(len(cards))
+        cards[i], cards[j] = cards[j], cards[i]
+
+random.seed(1)
+for shuffle in [fair, naive]:
+    count = Counter()
+    for _ in range(60000):
+        cards = list("ABC")
+        shuffle(cards)
+        count["".join(cards)] += 1
+    print(shuffle.__name__, dict(sorted(count.items())))
+[[/run]]
+
+The naive version has 3 · 3 · 3 = 27 equally likely ways, and they can't be divided evenly among 6 orders. So it *must* be unfair, for purely arithmetical reasons. Such small proofs are worth gold.
+[[/deep]]
+
+[[deep More treasures]]
+[[run]]
+import heapq, itertools, textwrap, string
+from collections import deque, namedtuple, ChainMap
+
+print(heapq.nlargest(2, [5, 1, 9, 7]))
+print(["".join(p) for p in itertools.combinations("ABC", 2)])
+print([(k, len(list(g))) for k, g in itertools.groupby("aaabcc")])
+print(list(itertools.accumulate([1, 2, 3, 4])))
+
+q = deque([1, 2, 3], maxlen=3)        # a list that's quick at both ends
+q.append(4)
+print(q)
+
+Point = namedtuple("Point", "x y")
+p = Point(3, 4)
+print(p.x, p, p == (3, 4))
+
+settings = ChainMap({"size": 20}, {"size": 12, "color": "black"})
+print(settings["size"], settings["color"])
+print(string.ascii_lowercase)
+[[/run]]
+
+`list.pop(0)` has to move all the others, so it costs n steps. `deque.popleft()` costs one. For queues, always take a deque. And `groupby` groups only *neighbours*. If equal items should come together from anywhere, sort first.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Working days]]
+Write `workdays(start, end)`: the number of days from Monday to Friday, from start up to and including end, as `date` objects. First write it simply with a loop. Then find a way without a loop over all days, as the last test covers 2,000 years.
+[[start]]
+from datetime import date, timedelta
+
+def workdays(start, end):
+    return 0
+[[tests]]
+workdays(date(2027, 1, 4), date(2027, 1, 8)) == 5
+workdays(date(2027, 1, 4), date(2027, 1, 10)) == 5
+workdays(date(2027, 1, 9), date(2027, 1, 10)) == 0
+workdays(date(2027, 1, 6), date(2027, 1, 18)) == 9
+workdays(date(2027, 1, 5), date(2027, 1, 4)) == 0
+workdays(date(1, 1, 1), date(2000, 12, 31)) == 521775
+[[sol]]
+from datetime import date, timedelta
+
+def workdays(start, end):
+    days = (end - start).days + 1
+    if days <= 0:
+        return 0
+    weeks, rest = divmod(days, 7)
+    extra = sum((start.weekday() + i) % 7 < 5 for i in range(rest))
+    return weeks * 5 + extra
+---
+Every full week has exactly five, no matter where it begins. Only the remaining 0 to 6 days have to be looked at. 2,000 years have 730,485 days, and even the loop would take just half a second. But with the formula, it doesn't matter at all.
+[[/try]]
+
+[[try Core | The next payday]]
+Write `add_months(d, n)`: the same day n months later. If that day doesn't exist (31st of February), take the last day of the month. `calendar.monthrange(year, month)[1]` gives the number of days. n can be negative.
+[[start]]
+import calendar
+from datetime import date
+
+def add_months(d, n):
+    return d
+[[tests]]
+add_months(date(2027, 1, 15), 1) == date(2027, 2, 15)
+add_months(date(2027, 1, 31), 1) == date(2027, 2, 28)
+add_months(date(2027, 11, 30), 3) == date(2028, 2, 29)
+add_months(date(2027, 1, 10), -1) == date(2026, 12, 10)
+add_months(date(2027, 3, 31), -13) == date(2026, 2, 28)
+add_months(date(2027, 5, 5), 0) == date(2027, 5, 5)
+[[sol]]
+import calendar
+from datetime import date
+
+def add_months(d, n):
+    year, month = divmod(d.year * 12 + d.month - 1 + n, 12)
+    month += 1
+    last = calendar.monthrange(year, month)[1]
+    return date(year, month, min(d.day, last))
+---
+Count months from the year 0 and add, and then take it apart again. With `divmod`, going over the turn of the year works in both directions. Notice: one month after the 31st of January and then another gives the 28th of March. So always calculate from the *first* date: `add_months(start, k)`.
+[[/try]]
+
+[[try Challenge | The birthday problem, simulated]]
+Write `shared(n, trials)`: in what share of the trials do at least two of n people have the same birthday (365 days)? Compare with the exact value in your head: for 23 people it's just over one half.
+[[start]]
+import random
+
+def shared(n, trials):
+    return 0
+[[tests]]
+abs(shared(23, 20000) - 0.507) < 0.02
+shared(1, 100) == 0
+shared(366, 20) == 1
+abs(shared(41, 20000) - 0.903) < 0.02
+[[sol]]
+import random
+
+def shared(n, trials):
+    hits = 0
+    for _ in range(trials):
+        days = [random.randrange(365) for _ in range(n)]
+        hits += len(set(days)) < n
+    return hits / trials
+---
+The accuracy grows only with the square root of the number of trials: for one more digit you need a hundred times as many. With 20,000 trials the typical error is √(0.25 / 20000) ≈ 0.0035.
+[[/try]]
+[[/deep]]
+=== exact-numbers | Numbers, exactly | int, float, Decimal, Fraction | 0 | scale | after:standard-library
+"Python can't even add 0.1 and 0.2!" Every programmer runs into it once. After this lesson you know why it must be so, how large the error is, and which kind of number fits which task.
+
+[[goals: Explain what a float stores | Compare and round floats correctly | Choose between int, float, Decimal and Fraction]]
+
+## Whole numbers without a limit
+In most languages a whole number has 64 bits, and then it overflows. Python's ints grow as needed:
+
+[[run As large as you like]]
+import math
+print(2 ** 200)
+print(len(str(math.factorial(1000))), "digits")
+print((2 ** 200).bit_length(), (10 ** 30) // 7)
+[[/run]]
+
+Inside, a large int is a list of "digits" in the base 2³⁰. Adding takes n steps, and multiplying at most n². (From about 70 such digits on, Python uses Karatsuba's trick from 1960, which needs about n^1.58. You'll find it in Algorithms.)
+
+## What a float is
+A `float` has 64 bits: 1 for the sign, 11 for the exponent, 52 for the digits after the point. So it's scientific notation in the binary system, with about 16 decimal digits.
+
+In the decimal system you can't write 1/3 exactly: 0.333… In the binary system the same applies to 1/10. It's 0.000110011001100…, for ever. Python has to cut it off:
+
+[[run What's really stored]]
+from decimal import Decimal
+print(Decimal(0.1))
+print(Decimal(0.5), Decimal(0.375))
+print((0.1).as_integer_ratio())
+print(0.1 + 0.2, 0.1 + 0.2 == 0.3)
+[[/run]]
+
+Exact are only whole numbers up to 2⁵³ and fractions with a power of two below: 1/2, 3/8, 0.25. The error in all others is tiny, at most 1 part in 9 · 10¹⁵. It isn't a mistake of Python, but of any kind of number with a fixed size. C, Java, JavaScript and your spreadsheet do exactly the same.
+
+`print(0.1)` shows the *shortest* number that leads to the same float. That's why it looks exact.
+
+[[check: Which sum is exactly right? || 0.1 + 0.7 | 1/3 + 2/3 only by luck | *0.25 + 0.5 || Both are sums of powers of two. 1/3 + 2/3 does give 1.0, but only because the rounding errors happen to fit.]]
+
+## Living with it
+- **Never compare with `==`.** Use `math.isclose(a, b)`, or for values near 0, `abs(a - b) < 1e-9`.
+- **Round only at the end**, for display. Never calculate on with rounded values.
+- **Add with `math.fsum`** if there are many numbers. It carries the errors along, and rounds only once. (Since Python 3.12, `sum` also corrects most of them. A loop with `+=` doesn't.)
+- **Avoid differences of nearly equal large numbers.** There, all the good digits cancel out and only the error remains.
+
+[[run Small to large]]
+import math
+total = 0
+for _ in range(10):
+    total += 0.1
+print(total, math.fsum([0.1] * 10))
+print(1e16 + 1 - 1e16)                   # the 1 has vanished
+print(math.isclose(0.1 + 0.2, 0.3))
+x = 1e-8
+print((1 - math.cos(x)) / x ** 2)        # should be 0.5
+print(2 * math.sin(x / 2) ** 2 / x ** 2) # the same formula, rearranged
+[[/run]]
+
+## round may surprise you
+[[predict]]
+print(round(0.5), round(1.5), round(2.5))
+[[opts]]
+1 2 3 | *0 2 2 | 0 1 2 | 1 2 2 || If it's exactly in the middle, Python rounds to the even number. So over many numbers the errors balance each other.
+[[/predict]]
+
+This is called *banker's rounding*. And `round(2.675, 2)` gives 2.67, since the stored number is a hair *below* 2.675.
+
+## Decimal and Fraction
+`Decimal` calculates in the decimal system, with as many digits as you like. It's the type for money, if you don't want to count cents. `Fraction` calculates with real fractions, without any error:
+
+[[run Exact]]
+from decimal import Decimal, ROUND_HALF_UP
+from fractions import Fraction
+
+price = Decimal("19.99")
+tax = (price * Decimal("0.22")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+print(price + tax)
+
+print(Fraction(1, 3) + Fraction(1, 6))
+print(sum(Fraction(1, 10) for _ in range(10)) == 1)
+print(Fraction(3.14159).limit_denominator(1000))
+[[/run]]
+
+Write `Decimal("0.1")` with quotes. `Decimal(0.1)` takes over the error of the float.
+
+| Type | For | Price
+| `int` | counting, cents, anything exact | none
+| `float` | measuring, physics, graphics, statistics | tiny errors, very fast
+| `Decimal` | money with rules for rounding | about 3 to 5 times slower
+| `Fraction` | exact mathematics | the numbers can grow enormously
+
+[[deep When the error wasn't tiny]]
+In 1991, in the Gulf War, a Patriot battery missed a missile, and 28 soldiers died. The system counted time in tenths of a second, and multiplied with 0.1, cut off after 24 bits. The error is only 0.000000095 per step. But the system had been running for 100 hours: 3.6 million steps, and 0.34 seconds of deviation. In this time a Scud flies more than half a kilometre.
+
+The lesson isn't "floats are bad". A counter in whole tenths, converted only at the end, would have been exact. **Count with ints, and don't add up small errors over a long time.** The same applies to a loop such as `while t < 1: t += 0.1`: it runs 11 times instead of 10. Write `for i in range(10): t = i / 10`.
+[[/deep]]
+
+## Exercises
+[[try Core | Exactly ten steps]]
+Write `steps(start, end, n)`: n + 1 evenly spaced values from start to end, both included. No error may add up, and the last value must be *exactly* the end.
+[[start]]
+def steps(start, end, n):
+    result, x = [], start
+    while x <= end:
+        result.append(x)
+        x += (end - start) / n
+    return result
+[[tests]]
+len(steps(0, 1, 10)) == 11
+steps(0, 1, 10)[-1] == 1
+steps(0, 1, 10)[3] == 0.3
+steps(2, 3, 4) == [2, 2.25, 2.5, 2.75, 3]
+steps(0.1, 0.7, 3)[-1] == 0.7
+steps(5, 1, 2) == [5, 3, 1]
+[[sol]]
+def steps(start, end, n):
+    return [(start * (n - i) + end * i) / n if 0 < i < n else (start, end)[i == n] for i in range(n + 1)]
+---
+Each value is calculated anew from i, so errors can't add up. The two ends are taken over directly. NumPy's `linspace` does the same.
+[[/try]]
+
+[[try Core | Interest]]
+Write `balance(cents, percent, years)`. Every year, interest is added and rounded to whole cents, with a half rounded *up*. percent is a text such as `"2.5"`. Calculate with ints or Decimal, not with floats.
+[[start]]
+from decimal import Decimal, ROUND_HALF_UP
+
+def balance(cents, percent, years):
+    return round(cents * (1 + float(percent) / 100) ** years)
+[[tests]]
+balance(10000, "2.5", 1) == 10250
+balance(100, "2.5", 1) == 103
+balance(100, "0.5", 3) == 103
+balance(123456, "1.15", 10) == 138412
+balance(500, "7", 0) == 500
+[[sol]]
+from decimal import Decimal, ROUND_HALF_UP
+
+def balance(cents, percent, years):
+    rate = Decimal(percent) / 100
+    for _ in range(years):
+        interest = (cents * rate).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        cents += int(interest)
+    return cents
+---
+With 100 cents and 0.5 percent, half a cent is rounded up each year. Mathematically, 101.5 would be right after 3 years, and the bank pays 103. How rounding is done is in the contract, and programs have to follow it exactly.
+[[/try]]
+
+[[try Challenge | Egyptian fractions]]
+The Egyptians wrote fractions as sums of different unit fractions: 7/15 = 1/3 + 1/8 + 1/120. Write `egyptian(f)` for a Fraction between 0 and 1. Always take the largest unit fraction that still fits, and return the list of the denominators.
+[[start]]
+from fractions import Fraction
+import math
+
+def egyptian(f):
+    return []
+[[tests]]
+egyptian(Fraction(7, 15)) == [3, 8, 120]
+egyptian(Fraction(1, 2)) == [2]
+egyptian(Fraction(4, 13)) == [4, 18, 468]
+sum(Fraction(1, d) for d in egyptian(Fraction(5, 121))) == Fraction(5, 121)
+[[sol]]
+from fractions import Fraction
+import math
+
+def egyptian(f):
+    result = []
+    while f > 0:
+        d = math.ceil(1 / f)
+        result.append(d)
+        f -= Fraction(1, d)
+    return result
+---
+Look at the result for 5/121: the last denominator has 25 digits! With floats there'd be no chance. Fibonacci described this method in 1202. It always ends, because the numerator gets smaller with each step.
+[[/try]]
+
+[[read: David Goldberg: *What Every Computer Scientist Should Know About Floating-Point Arithmetic* | The Python tutorial, chapter 15: *Floating-Point Arithmetic: Issues and Limitations*]]
+
+[[sum: Python's ints are exact and as large as you like | A float is a binary fraction with about 16 digits, and 0.1 isn't one | Compare with isclose, and round only at the end | Decimal("…") for money, Fraction for exact fractions]]
+=== your-own-modules
+[[deep Cut along the right lines]]
+How do you know whether a division is good? Two old words from 1974 help:
+
+- **Cohesion**: does everything in a module belong together? High is good. A bad sign is a module called `utils` or `helpers`, in which everything ends up that has no other place.
+- **Coupling**: how much does one module have to know about the others? Low is good. A bad sign: you change a detail in one file, and have to change four others, too.
+
+David Parnas gave the best rule in 1972: **let each module hide a decision that could change.** `storage.py` hides that it's a CSV file. If it becomes a database tomorrow, nobody else notices anything, as long as `load()` and `save()` stay the same.
+
+Names that begin with an underscore say "this is internal": `_parse_row`. Python doesn't prevent anybody from using it, but everyone knows that it may change tomorrow. `from module import *` leaves such names out.
+[[/deep]]
+
+[[deep The project as a folder]]
+A usual structure for a project that grows:
+
+[[code plain]]
+expenses/
+    pyproject.toml        name, version, dependencies
+    README.md             what is it, how do I start it?
+    src/
+        expenses/
+            __init__.py
+            __main__.py   for: python -m expenses
+            storage.py
+            report.py
+    tests/
+        test_report.py
+[[/code]]
+
+If you start a file in a package directly, `python src/expenses/report.py`, then `from expenses.storage import load` fails, because Python only looks in the folder of the started file. So start it as a module: `python -m expenses`. The `-m` means "look for it like an import", and runs its `__main__.py`.
+
+Inside a package you can also import relatively: `from .storage import load`. The point means "from my own package".
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Where does it belong?]]
+Write `layers(imports)`. It gets a dictionary: module → list of the modules that it imports. Return a list of the modules in which each one comes *after* everything that it needs (if several are possible, in alphabetical order). If there's a circle, raise a ValueError.
+[[start]]
+def layers(imports):
+    return sorted(imports)
+
+def refuses(d):
+    try:
+        layers(d)
+    except ValueError:
+        return True
+    return False
+[[tests]]
+layers({"main": ["storage", "report"], "report": ["money"], "storage": [], "money": []}) == ["money", "report", "storage", "main"]
+layers({}) == []
+refuses({"a": ["b"], "b": ["a"]}) == True
+refuses({"a": ["a"]}) == True
+[[sol]]
+def layers(imports):
+    order = []
+    rest = dict(imports)
+    while rest:
+        ready = [m for m in sorted(rest) if all(x in order for x in rest[m])]
+        if not ready:
+            raise ValueError(f"a circle among {sorted(rest)}")
+        order.append(ready[0])
+        del rest[ready[0]]
+    return order
+
+def refuses(d):
+    try:
+        layers(d)
+    except ValueError:
+        return True
+    return False
+---
+This is **topological sorting**. Build tools, spreadsheets and package managers need it: first whatever depends on nothing, then the rest. In the last chapter you'll use it for a spreadsheet of your own.
+[[/try]]
+[[/deep]]
+=== command-line | Programs for the command line | Arguments, pipes, exit codes | 0 | keyboard | after:your-own-modules
+`input()` is fine for practice. Real tools work differently: `python3 report.py sales.csv --month 3`. Then you can call them again with the arrow key, put them in a script, or let the computer run them every night.
+
+[[goals: Read arguments with sys.argv and argparse | Work with standard input and output | Report success and failure correctly]]
+
+## The raw arguments
+Everything behind the name of the file arrives as a list of texts in `sys.argv`. Entry 0 is the program itself. On this page there's no command line, so we pretend:
+
+[[run argv]]
+import sys
+sys.argv = ["add.py", "3", "4.5"]        # as if: python3 add.py 3 4.5
+
+def main(args):
+    if not args:
+        print("usage: add.py NUMBER ...", file=sys.stderr)
+        return 2
+    print(sum(float(a) for a in args))
+    return 0
+
+print("exit code", main(sys.argv[1:]))
+[[/run]]
+
+In a real program the last line is:
+
+[[code]]
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+[[/code]]
+
+`main` gets the arguments as a list and returns a number. So you can test it without a terminal. This is worth copying as a pattern.
+
+## argparse does the rest
+Options, default values, checks, `--help`: nobody wants to write that by hand.
+
+[[run A grown-up program]]
+import argparse
+
+def parser():
+    p = argparse.ArgumentParser(prog="report", description="Totals per category.")
+    p.add_argument("file", help="the CSV file")
+    p.add_argument("-m", "--month", type=int, choices=range(1, 13), metavar="N", help="only this month")
+    p.add_argument("--top", type=int, default=5, help="how many lines (default: %(default)s)")
+    p.add_argument("-v", "--verbose", action="store_true", help="explain what's going on")
+    return p
+
+args = parser().parse_args(["sales.csv", "--month", "3", "-v"])
+print(args)
+print(args.file, args.month + 1, args.top, args.verbose)
+parser().print_help()
+[[/run]]
+
+Change the list in `parse_args` and try a wrong month or an unknown option. The program prints a helpful message and ends with exit code 2. (In your real program you call `parse_args()` without a list. Then it takes `sys.argv` by itself.)
+
+[[check: Which is a good name for a switch that shows more details? || verbose | -verbose yes | *-v / --verbose || One letter with one dash for typing, a whole word with two dashes for scripts. action="store_true" makes it a switch without a value.]]
+
+## Filters: in, work, out
+The great idea of Unix: small programs that read from standard input and write to standard output can be put together like pipes.
+
+[[code plain]]
+cat access.log | python3 slow.py 1000 | sort | head
+[[/code]]
+
+[[run A filter]]
+import io, sys
+
+sys.stdin = io.StringIO("a 35\nb 2950\nc 410\nd 5000\n")     # on your computer: the pipe
+
+limit = 1000
+for line in sys.stdin:
+    name, ms = line.split()
+    if int(ms) > limit:
+        print(line, end="")
+print("2 of 4 lines", file=sys.stderr)
+[[/run]]
+
+The message goes to `sys.stderr`, so it doesn't get into the pipe. Whoever writes a program in this way can use it in a hundred combinations they never thought of.
+
+## Exit codes
+Nobody reads the messages of a program that runs at night. But other programs look at its exit code: 0 means it worked, everything else means it didn't. `sys.exit("message")` prints the message to stderr and ends with 1. An uncaught exception also ends with 1.
+
+`python3 check.py && python3 publish.py` starts the second only if the first succeeded.
+
+[[deep Where do settings belong?]]
+A program gets its settings from several places. By custom, the more specific one wins:
+
+1. the command line (only for this call)
+2. environment variables (for this computer): `os.environ.get("REPORT_DIR")`
+3. a settings file (for this project)
+4. default values in the program
+
+With `ChainMap`, or `{**defaults, **file, **env, **args}`, that's one line.
+
+**Passwords and keys** never belong in the code and never on the command line (everyone on the same computer can see it in the list of processes). Use environment variables, or a file that's in `.gitignore`. Robots search GitHub for keys within seconds after they appear there.
+[[/deep]]
+
+[[deep A command with subcommands]]
+`git commit`, `git log`, `pip install`: one program, several commands. In argparse, each gets its own parser:
+
+[[run]]
+import argparse
+
+def add(args):
+    return f"added {args.amount} for {args.category}"
+
+def report(args):
+    return f"report, top {args.top}"
+
+p = argparse.ArgumentParser(prog="expenses")
+commands = p.add_subparsers(required=True)
+a = commands.add_parser("add")
+a.add_argument("category")
+a.add_argument("amount", type=float)
+a.set_defaults(run=add)
+r = commands.add_parser("report")
+r.add_argument("--top", type=int, default=3)
+r.set_defaults(run=report)
+
+for line in ["add food 12.5", "report --top 10"]:
+    args = p.parse_args(line.split())
+    print(args.run(args))
+[[/run]]
+
+`set_defaults(run=add)` stores the *function* to be called. So there's no chain of `if command == …`. With it you can turn your expense tracker from Chapter 6 into a real tool.
+[[/deep]]
+
+## Exercises
+[[try Core | head]]
+Write `main(args, lines)`, a small version of `head`. `args` is the list of arguments, `lines` the input lines. Without an option it returns the first 10 lines, with `-n 3` the first three. Return a pair (exit code, list). If something's wrong with the arguments (`-n` without a number, no number, negative, unknown option), return (2, []).
+[[start]]
+def main(args, lines):
+    return 0, lines
+[[tests]]
+main([], [str(i) for i in range(20)]) == (0, [str(i) for i in range(10)])
+main(["-n", "3"], list("abcde")) == (0, ["a", "b", "c"])
+main(["-n"], ["a"]) == (2, [])
+main(["-n", "x"], ["a"]) == (2, [])
+main(["-n", "-1"], ["a"]) == (2, [])
+main(["-q"], ["a"]) == (2, [])
+main(["-n", "0"], ["a"]) == (0, [])
+[[sol]]
+def main(args, lines):
+    n = 10
+    if args:
+        if len(args) != 2 or args[0] != "-n" or not args[1].isdigit():
+            return 2, []
+        n = int(args[1])
+    return 0, lines[:n]
+---
+`isdigit` rejects the minus sign as well, and with that negative numbers.
+[[/try]]
+
+[[try Core | Build the parser]]
+Write `build()`, which returns an ArgumentParser for: one or more files (`files`, `nargs="+"`), `--sep` with the default `","`, `--skip` a whole number with the default 0, and the switch `--header`.
+[[start]]
+import argparse
+
+def build():
+    return argparse.ArgumentParser()
+
+def parsed(text):
+    return vars(build().parse_args(text.split()))
+[[tests]]
+parsed("a.csv b.csv --sep ;") == {"files": ["a.csv", "b.csv"], "sep": ";", "skip": 0, "header": False}
+parsed("a.csv --skip 2 --header") == {"files": ["a.csv"], "sep": ",", "skip": 2, "header": True}
+[[sol]]
+import argparse
+
+def build():
+    p = argparse.ArgumentParser(description="Work with CSV files.")
+    p.add_argument("files", nargs="+")
+    p.add_argument("--sep", default=",")
+    p.add_argument("--skip", type=int, default=0)
+    p.add_argument("--header", action="store_true")
+    return p
+
+def parsed(text):
+    return vars(build().parse_args(text.split()))
+[[/try]]
+
+[[ex Challenge]]Your program is to run every night at 3:00, and create a report. Write down what you have to think of, in addition to the program itself.[[sol]]Start: an entry in `cron` (Mac, Linux) or the Task Scheduler (Windows), with the full path to the Python of the virtual environment, since nothing is activated there. Folder: the current folder is a different one, so use absolute paths. Messages: nobody is watching, so write a log file with the time. Failure: exit code ≠ 0, and a message to somebody, for instance by mail. Repetition: what if it runs twice, or not at all for one night? Idempotent writing under the date helps. Overlap: what if yesterday's run is still going? And test it once under exactly these conditions, not just by hand.[[/ex]]
+
+[[sum: main(args) gets a list and returns an exit code, so it can be tested | argparse gives you checks, default values and --help for free | Results to stdout, messages to stderr | 0 means success, and passwords never belong in the code]]
+=== installing-packages
+[[deep Dependencies of dependencies]]
+You install one package and get eight. `requests` needs `urllib3`, `certifi`, `idna` and `charset-normalizer`, and these may need others. pip has to find a set of versions in which *all* conditions are satisfied at the same time:
+
+[[code plain]]
+A needs  C >= 1.2
+B needs  C < 2.0
+you get  C 1.9      if there is one
+[[/code]]
+
+If A needs C ≥ 2 and B needs C < 2, there's no solution, and pip says "ResolutionImpossible". In general this is a hard problem: it's as difficult as the famous puzzle SAT, for which nobody knows a method that's always fast.
+
+Two kinds of files follow from this. In `pyproject.toml` you write what you *directly* need, with loose limits (`requests>=2.31`). A **lock file** records the exact versions of *everything*, along with their checksums. Then each computer gets exactly the same, even in a year. `uv lock` and `pip freeze` create one.
+[[/deep]]
+
+[[deep What's in a wheel]]
+A package comes as a **wheel**, a file with the ending `.whl`. It's an ordinary ZIP file. Installing means: unpack it into the folder `site-packages`. That's why it's so quick.
+
+The name tells you what it fits: `numpy-2.3.0-cp313-cp313-macosx_14_0_arm64.whl` is for CPython 3.13 on a Mac with an Apple chip. Packages in pure Python are called `…-py3-none-any.whl` and run everywhere. NumPy contains compiled C and Fortran, and so needs one for each system.
+
+If there's no fitting wheel, pip downloads the source code and compiles it. That's when the long error messages about a missing C compiler appear. The remedy is nearly always: take a slightly older Python version, for which wheels exist already.
+[[/deep]]
+
+[[deep Attacks through packages]]
+Your program trusts its packages, and these trust theirs. In practice attacks have come in several ways: names with typing mistakes, taken-over accounts of real developers, and abandoned packages that somebody "kindly" took over. In 2024, a stranger had worked for two years on the compression library `xz`, politely and competently, before he hid a back door in it. It was discovered by chance: a developer wondered why logging in took half a second longer.
+
+What can you do, practically?
+
+- Fewer packages. Each one is a promise to keep it up to date.
+- Lock files with checksums, so that nobody can exchange anything unnoticed.
+- `pip-audit` or Dependabot, which report known security holes.
+- Update regularly, in small steps, with tests.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | Solve the conditions]]
+Write `satisfies(version, condition)` for conditions such as `">=1.2,<2.0"`, with the operators `>=`, `<=`, `==`, `!=`, `>` and `<`, separated by commas. Versions have any number of parts, and 1.2 is the same as 1.2.0. Then `best(versions, conditions)`: the newest version that satisfies all conditions, or None.
+[[start]]
+import re
+
+def satisfies(version, condition):
+    return True
+
+def best(versions, conditions):
+    return None
+[[tests]]
+satisfies("1.10.0", ">=1.2,<2.0") == True
+satisfies("2.0", "<2.0.0") == False
+satisfies("1.2", "==1.2.0") == True
+satisfies("1.3", ">1.2, !=1.3") == False
+best(["1.0", "1.9.3", "1.10", "2.1"], [">=1.2", "<2.0"]) == "1.10"
+best(["1.0"], [">=2"]) is None
+[[sol]]
+import operator
+import re
+
+OPS = {">=": operator.ge, "<=": operator.le, "==": operator.eq, "!=": operator.ne, ">": operator.gt, "<": operator.lt}
+
+def key(version):
+    parts = [int(x) for x in version.split(".")]
+    while parts and parts[-1] == 0:
+        parts.pop()
+    return parts
+
+def satisfies(version, condition):
+    for part in condition.split(","):
+        m = re.fullmatch(r"\s*(>=|<=|==|!=|>|<)\s*([\d.]+)\s*", part)
+        if m is None:
+            raise ValueError(f"can't read {part!r}")
+        if not OPS[m[1]](key(version), key(m[2])):
+            return False
+    return True
+
+def best(versions, conditions):
+    fitting = [v for v in versions if all(satisfies(v, c) for c in conditions)]
+    return max(fitting, key=key, default=None)
+---
+In the pattern, `>=` has to come before `>`, or the engine takes the shorter one first. Zeros at the end are cut off, so 1.2 and 1.2.0 become equal. `max(…, default=None)` answers the empty case without an `if`.
+[[/try]]
+[[/deep]]
+=== checkpoint-4
+"partially initialized module" in an error message means || the file is damaged | *two modules import each other | Python is too old | a missing package || Put what both need into a third module.
+Which is the best way to store a point in time? || "18:30" | local time | *UTC, and convert for display | the number of days || Only UTC is unambiguous, even when the clocks change.
+Why isn't 0.1 + 0.2 == 0.3? || A mistake in Python | *None of the three can be stored exactly in binary | + is inexact | Integers are missing || As with 1/3 in the decimal system, the digits never end.
+What does `round(2.5)` give? || 3 | *2 | 2.5 | An error || Exactly in the middle, Python rounds to the even number.
+How do you create exactly 0.1 as a Decimal? || Decimal(0.1) | *Decimal("0.1") | float(Decimal) | Decimal(1/10) || With a float, the error is taken over.
+Where do error messages of a command line program go? || stdout | *stderr | a pop-up | nowhere || So they don't mix with the results in a pipe.
+What does exit code 0 mean? || Nothing was done | An error | *Success | It was interrupted || Every other number reports a problem.
+A lock file contains || passwords | *the exact versions of all packages | only direct dependencies | the source code || So the same is installed everywhere.
