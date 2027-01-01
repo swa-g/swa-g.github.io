@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Write your own malloc, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Look behind the curtain.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/my-own-malloc.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="my-own-malloc">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class=""></i><i data-stop="my-own-malloc" class="now opt"></i><i data-stop="memory-strategies" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/growing-array.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/memory-strategies.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Memory by hand<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Write your own malloc</h1>
+<p class="lead"><code>malloc</code> isn't magic, and not part of the operating system either. It's an ordinary C function that manages a large area. You'll now write one, in 60 lines. After that, every strange behaviour of the heap will make sense to you.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain how an allocator manages free blocks</li><li>Write malloc and free with splitting and merging</li><li>Describe fragmentation</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-plan">The plan</a></li><li><a href="#the-code">The code</a></li><li><a href="#fragmentation">Fragmentation</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-plan">The plan</h2>
+<p>We have an area of bytes. Each block starts with a small <b>header</b>, which says how large it is and whether it's free. Behind it comes the part that the user gets.</p>
+<pre class="pycode plain">| size 32, used | 32 bytes for the user | size 200, free | 200 bytes … |
+  header          ^ malloc returns this     header</pre>
+<p>Because each header knows its size, you can jump from block to block. That's a linked list without pointers: the next header is at “this one + header + size”.</p>
+<ul><li><b>malloc(n)</b>: walk through the blocks until a free one with at least n bytes appears (<i>first fit</i>). If it's much larger, split it.</li><li><b>free(p)</b>: the header is right before p. Mark it as free. Then merge neighbours that are both free.</li></ul>
+<h2 id="the-code">The code</h2>
+<div class="widget"><h3>An allocator of our own</h3><div class="py" data-key="my-own-malloc-1"><script type="application/json">{"code": "#include <stddef.h>\n#include <stdio.h>\n\ntypedef struct {\n    _Alignas(16) size_t size;\n    size_t used;\n} Header;\n\nstatic _Alignas(16) unsigned char area[256];\n\nstatic Header *first(void) { return (Header *)area; }\nstatic Header *after(Header *h) { return (Header *)((unsigned char *)(h + 1) + h->size); }\nstatic int inside(Header *h) { return (unsigned char *)h < area + sizeof area; }\n\nvoid start(void) {\n    first()->size = sizeof area - sizeof(Header);\n    first()->used = 0;\n}\n\nvoid *my_malloc(size_t n) {\n    n = (n + 15) / 16 * 16;\n    for (Header *h = first(); inside(h); h = after(h)) {\n        if (h->used || h->size < n) continue;\n        if (h->size >= n + sizeof(Header) + 16) {\n            size_t rest = h->size - n - sizeof(Header);\n            h->size = n;\n            after(h)->size = rest;\n            after(h)->used = 0;\n        }\n        h->used = 1;\n        return h + 1;\n    }\n    return NULL;\n}\n\nvoid my_free(void *p) {\n    if (p == NULL) return;\n    ((Header *)p - 1)->used = 0;\n    for (Header *h = first(); inside(h); h = after(h)) {\n        while (!h->used && inside(after(h)) && !after(h)->used) {\n            h->size += sizeof(Header) + after(h)->size;\n        }\n    }\n}\n\nvoid show(const char *when) {\n    printf(\"%-12s\", when);\n    for (Header *h = first(); inside(h); h = after(h)) {\n        printf(\" %s%d\", h->used ? \"used:\" : \"free:\", (int)h->size);\n    }\n    printf(\"\\n\");\n}\n\nint main(void) {\n    start();\n    void *a = my_malloc(30);\n    void *b = my_malloc(40);\n    void *c = my_malloc(10);\n    show(\"a b c\");\n    my_free(b);\n    show(\"free b\");\n    void *d = my_malloc(16);\n    show(\"d\");\n    my_free(a);\n    my_free(d);\n    show(\"free a d\");\n    my_free(c);\n    show(\"free c\");\n    return 0;\n}"}</script><noscript><pre>#include &lt;stddef.h&gt;
+#include &lt;stdio.h&gt;
+
+typedef struct {
+    _Alignas(16) size_t size;
+    size_t used;
+} Header;
+
+static _Alignas(16) unsigned char area[256];
+
+static Header *first(void) { return (Header *)area; }
+static Header *after(Header *h) { return (Header *)((unsigned char *)(h + 1) + h-&gt;size); }
+static int inside(Header *h) { return (unsigned char *)h &lt; area + sizeof area; }
+
+void start(void) {
+    first()-&gt;size = sizeof area - sizeof(Header);
+    first()-&gt;used = 0;
+}
+
+void *my_malloc(size_t n) {
+    n = (n + 15) / 16 * 16;
+    for (Header *h = first(); inside(h); h = after(h)) {
+        if (h-&gt;used || h-&gt;size &lt; n) continue;
+        if (h-&gt;size &gt;= n + sizeof(Header) + 16) {
+            size_t rest = h-&gt;size - n - sizeof(Header);
+            h-&gt;size = n;
+            after(h)-&gt;size = rest;
+            after(h)-&gt;used = 0;
+        }
+        h-&gt;used = 1;
+        return h + 1;
+    }
+    return NULL;
+}
+
+void my_free(void *p) {
+    if (p == NULL) return;
+    ((Header *)p - 1)-&gt;used = 0;
+    for (Header *h = first(); inside(h); h = after(h)) {
+        while (!h-&gt;used &amp;&amp; inside(after(h)) &amp;&amp; !after(h)-&gt;used) {
+            h-&gt;size += sizeof(Header) + after(h)-&gt;size;
+        }
+    }
+}
+
+void show(const char *when) {
+    printf(&quot;%-12s&quot;, when);
+    for (Header *h = first(); inside(h); h = after(h)) {
+        printf(&quot; %s%d&quot;, h-&gt;used ? &quot;used:&quot; : &quot;free:&quot;, (int)h-&gt;size);
+    }
+    printf(&quot;\n&quot;);
+}
+
+int main(void) {
+    start();
+    void *a = my_malloc(30);
+    void *b = my_malloc(40);
+    void *c = my_malloc(10);
+    show(&quot;a b c&quot;);
+    my_free(b);
+    show(&quot;free b&quot;);
+    void *d = my_malloc(16);
+    show(&quot;d&quot;);
+    my_free(a);
+    my_free(d);
+    show(&quot;free a d&quot;);
+    my_free(c);
+    show(&quot;free c&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>Go through the output line by line.</p>
+<ul><li>30 becomes 32, since sizes are rounded up to 16. So every address stays a multiple of 16, which suits every type (<b>alignment</b>).</li><li>After <code>free b</code> there's a hole. d fits into it, and the hole is split.</li><li>After <code>free a d</code>, neighbours are merged, and after the last free there's a single large block again, just like at the beginning. That's also a good test for an allocator.</li></ul>
+<p>Two expressions deserve a second look. <code>h + 1</code> is the address right behind the header, as one step is one Header. And <code>(Header &#42;)p - 1</code> goes back there from the user's pointer.</p>
+<p>Now you understand the classic mistakes in a new way. <b>Written too far</b>: you destroy the header of the next block, and the crash comes at a later malloc or free, in a completely different place. <b>free with a wrong address</b>: what lies before it is read as a header, and it's nonsense. <b>Freed twice</b>: the block may belong to somebody else by now, and it's taken away from them.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> How does free(p) know how large the block is?</p><div class="opts"><button type="button">The compiler knows it</button><button type="button">It asks the operating system</button><button type="button">It's noted in the header before p</button></div><p class="why" aria-live="polite" hidden>That's why free needs only the address, and exactly the one that malloc returned.</p></div>
+<h2 id="fragmentation">Fragmentation</h2>
+<p>Take blocks of 16, 16, 16, 16 bytes … and free every second one. Half of the memory is free, and still a request for 32 bytes fails: no hole is large enough. That's <b>external fragmentation</b>. Programs that run for months can die of it.</p>
+<p>Moving blocks together would help, but C can't do that: your pointers would lead to the old places. Languages with garbage collection, such as Java, can, because they know all pointers and can correct them.</p>
+<details class="deep"><summary><span><em>Go deeper</em> How real allocators do it</span></summary><div><p>Searching through all blocks would be far too slow with millions of them. Real ones (glibc's ptmalloc, jemalloc, tcmalloc, mimalloc) use these ideas:</p>
+<ul><li><b>Size classes.</b> For 16, 32, 48, … bytes there's a list of free blocks each. malloc takes the first one, done. That's a handful of instructions.</li><li><b>The list lives in the free blocks themselves.</b> A free block isn't used, so there's room in it for a pointer to the next free one. It costs no extra memory.</li><li><b>Each thread has its own small supply</b>, so that threads don't have to wait for each other.</li><li><b>Large blocks go directly to the system</b> and are given back at free.</li><li><b>A boundary tag</b> at the end of each block, a second copy of the size, makes merging with the block <i>before</i> it possible in a single step. Our version walks through the whole list for it. Donald Knuth described this trick in 1973.</li></ul></div></details>
+<h2 id="exercises">Exercises</h2>
+<p><div class="ex"><small class="lvl">Warm-up</small>Our area has 256 bytes. What's the largest block you can get, and how many blocks of 16 bytes?<details><summary>Show solution</summary><div>A Header takes 16 bytes, as <code>_Alignas(16)</code> rounds it up. So the first block has 240 bytes, and that's also the largest request. Each block of 16 costs 32 bytes with its header, so 8 blocks fit. Half of the memory goes into headers: small blocks are expensive.</div></details></div></p>
+<div class="ex"><small class="lvl">Core</small><h3>Best fit</h3><p>First fit takes the first hole that's large enough. <b>Best fit</b> takes the <i>smallest</i> one that's large enough. Write <code>int best_fit(const int hole[], int n, int want)</code>, which returns the index of the best hole or −1, and for comparison <code>first_fit</code>.</p><div class="py" data-key="my-own-malloc-2"><script type="application/json">{"code": "int first_fit(const int hole[], int n, int want) {\n    return -1;\n}\n\nint best_fit(const int hole[], int n, int want) {\n    return -1;\n}", "tests": "do: int h[] = {100, 20, 50, 32, 50};\nfirst_fit(h, 5, 30) == 0\nbest_fit(h, 5, 30) == 3\nbest_fit(h, 5, 50) == 2\nbest_fit(h, 5, 101) == -1\nfirst_fit(h, 5, 101) == -1\nbest_fit(h, 5, 1) == 1"}</script><noscript><pre>int first_fit(const int hole[], int n, int want) {
+    return -1;
+}
+
+int best_fit(const int hole[], int n, int want) {
+    return -1;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int first_fit(const int hole[], int n, int want) {
+    for (int i = 0; i &lt; n; i++) {
+        if (hole[i] &gt;= want) return i;
+    }
+    return -1;
+}
+
+int best_fit(const int hole[], int n, int want) {
+    int best = -1;
+    for (int i = 0; i &lt; n; i++) {
+        if (hole[i] &gt;= want &amp;&amp; (best &lt; 0 || hole[i] &lt; hole[best])) best = i;
+    }
+    return best;
+}</pre><p>Best fit sounds better, but it leaves many tiny splinters that nobody can use. In measurements both are about equally good, and first fit is quicker.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: A pool</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A pool</h3><p>If all blocks have the same size, it's radically simpler: a <b>pool</b>. Free places form a linked list, and the pointers lie <i>in the free places themselves</i>. Write <code>pool_take</code> and <code>pool_give</code>. Both need only a few steps, without any loop.</p><div class="py" data-key="my-own-malloc-3"><script type="application/json">{"code": "#include <stddef.h>\n\n#define PLACES 3\n\ntypedef union place {\n    union place *next;       // if it's free\n    double data[2];          // if it's in use\n} Place;\n\ntypedef struct {\n    Place places[PLACES];\n    Place *free;\n} Pool;\n\nvoid pool_init(Pool *p) {\n    p->free = NULL;\n    for (int i = PLACES - 1; i >= 0; i--) {\n        p->places[i].next = p->free;\n        p->free = &p->places[i];\n    }\n}\n\nvoid *pool_take(Pool *p) {\n    return NULL;\n}\n\nvoid pool_give(Pool *p, void *x) {\n\n}", "tests": "do: static Pool p; pool_init(&p); void *a = pool_take(&p), *b = pool_take(&p), *c = pool_take(&p);\na == (void *)&p.places[0]\nb == (void *)&p.places[1]\nc == (void *)&p.places[2]\npool_take(&p) == NULL\ndo: pool_give(&p, b);\npool_take(&p) == b\ndo: pool_give(&p, a); pool_give(&p, c);\npool_take(&p) == c\npool_take(&p) == a\npool_take(&p) == NULL\navoid: malloc"}</script><noscript><pre>#include &lt;stddef.h&gt;
+
+#define PLACES 3
+
+typedef union place {
+    union place *next;       // if it&#x27;s free
+    double data[2];          // if it&#x27;s in use
+} Place;
+
+typedef struct {
+    Place places[PLACES];
+    Place *free;
+} Pool;
+
+void pool_init(Pool *p) {
+    p-&gt;free = NULL;
+    for (int i = PLACES - 1; i &gt;= 0; i--) {
+        p-&gt;places[i].next = p-&gt;free;
+        p-&gt;free = &amp;p-&gt;places[i];
+    }
+}
+
+void *pool_take(Pool *p) {
+    return NULL;
+}
+
+void pool_give(Pool *p, void *x) {
+
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stddef.h&gt;
+
+#define PLACES 3
+
+typedef union place {
+    union place *next;       // if it's free
+    double data[2];          // if it's in use
+} Place;
+
+typedef struct {
+    Place places[PLACES];
+    Place *free;
+} Pool;
+
+void pool_init(Pool *p) {
+    p-&gt;free = NULL;
+    for (int i = PLACES - 1; i &gt;= 0; i--) {
+        p-&gt;places[i].next = p-&gt;free;
+        p-&gt;free = &amp;p-&gt;places[i];
+    }
+}
+
+void *pool_take(Pool *p) {
+    Place *x = p-&gt;free;
+    if (x != NULL) p-&gt;free = x-&gt;next;
+    return x;
+}
+
+void pool_give(Pool *p, void *x) {
+    Place *place = x;
+    place-&gt;next = p-&gt;free;
+    p-&gt;free = place;
+}</pre><p>(A <code>union</code> is a box that holds <i>either</i> one thing <i>or</i> the other, see the next chapter.) Pools have no fragmentation and no headers, and all items lie close together. Operating systems manage their own objects like that.</p></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li>Brian Kernighan and Dennis Ritchie: <i>The C Programming Language</i>, Section 8.7, an allocator by the inventors</li><li>Wilson and others: “Dynamic Storage Allocation: A Survey and Critical Review”, 1995</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A header before each block stores its size and whether it's free</li><li>malloc searches and splits, free marks and merges</li><li>Writing too far destroys the next header, and the crash comes later</li><li>Many small holes are fragmentation, and C can't move blocks</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/growing-array.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>An array that grows</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/memory-strategies.html"><span>Memory with a strategy</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

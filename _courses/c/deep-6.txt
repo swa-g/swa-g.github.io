@@ -1,0 +1,1476 @@
+=== structs-in-c
+[[deep Padding, calculated exactly]]
+The compiler follows three rules when it lays out a struct:
+
+1. Each part starts at a multiple of its own alignment (for simple types, that's its size).
+2. The parts stay in the order in which you wrote them.
+3. The size of the whole is a multiple of the largest alignment, so that in an array the next one fits, too.
+
+`offsetof` from `<stddef.h>` shows where each part begins:
+
+[[run Where are the holes?]]
+#include <stddef.h>
+#include <stdio.h>
+
+struct bad { char a; double b; short c; int d; };
+struct good { double b; int d; short c; char a; };
+
+int main(void) {
+    printf("bad:  a %zu, b %zu, c %zu, d %zu, size %zu\n", offsetof(struct bad, a),
+           offsetof(struct bad, b), offsetof(struct bad, c), offsetof(struct bad, d), sizeof(struct bad));
+    printf("good: b %zu, d %zu, c %zu, a %zu, size %zu\n", offsetof(struct good, b),
+           offsetof(struct good, d), offsetof(struct good, c), offsetof(struct good, a), sizeof(struct good));
+    return 0;
+}
+[[/run]]
+
+What's in the holes isn't defined. That's why `memcmp` on two structs can say “different”, although all parts are equal. Compare part by part. And never write a struct byte by byte into a file that another computer or another compiler will read.
+[[/deep]]
+
+[[deep How structs travel through functions]]
+Small structs (up to 16 bytes) are passed and returned in registers, just like two numbers. So `Point add(Point a, Point b)` costs nothing extra. Larger ones are copied to the stack. For returning them, the caller reserves room and hands over its address secretly, and the function writes directly into it.
+
+A rule of thumb: up to three or four numbers by value, larger ones as `const T *`. And returning by value is always fine, also for large ones. It's clear, and nobody has to free anything.
+
+There's one trick worth knowing. An *array* can't be copied with `=` or returned. Inside a struct it can: `typedef struct { double m[3][3]; } Matrix;`, and then `Matrix c = multiply(a, b);` works.
+[[/deep]]
+
+[[deep Flexible array members: header and data in one block]]
+The last part of a struct may be an array without a length. Then you take one block with exactly the right size for both:
+
+[[run A text that knows its length]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    size_t length;
+    char data[];
+} Text;
+
+Text *new_text(const char *s) {
+    size_t n = strlen(s);
+    Text *t = malloc(sizeof *t + n + 1);
+    if (t == NULL) return NULL;
+    t->length = n;
+    memcpy(t->data, s, n + 1);
+    return t;
+}
+
+int main(void) {
+    Text *t = new_text("one block, one free");
+    if (t == NULL) return 1;
+    printf("%zu: %s\n", t->length, t->data);
+    free(t);
+    return 0;
+}
+[[/run]]
+
+With a separate `char *data`, you'd need two mallocs, two frees, and the data would lie somewhere else in memory. CPython stores its `str`, `bytes` and `tuple` objects in this way, and that's the reason why they can't grow.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Dates]]
+Write for `Date` the functions `int compare(Date a, Date b)` (negative, 0 or positive) and `int days_between(Date a, Date b)`, the number of days from a to b, for a ≤ b. Leap years count.
+[[start]]
+typedef struct {
+    int year, month, day;
+} Date;
+
+int compare(Date a, Date b) {
+    return 0;
+}
+
+int days_between(Date a, Date b) {
+    return 0;
+}
+[[tests]]
+compare((Date){2026, 12, 31}, (Date){2027, 1, 1}) < 0
+compare((Date){2027, 2, 1}, (Date){2027, 1, 30}) > 0
+compare((Date){2027, 1, 1}, (Date){2027, 1, 1}) == 0
+days_between((Date){2026, 12, 31}, (Date){2027, 1, 1}) == 1
+days_between((Date){2024, 2, 28}, (Date){2024, 3, 1}) == 2
+days_between((Date){2000, 1, 1}, (Date){2027, 1, 1}) == 9862
+[[sol]]
+typedef struct {
+    int year, month, day;
+} Date;
+
+int compare(Date a, Date b) {
+    if (a.year != b.year) return a.year - b.year;
+    if (a.month != b.month) return a.month - b.month;
+    return a.day - b.day;
+}
+
+static int day_number(Date d) {
+    static const int before[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+    int y = d.year - 1;
+    int leap = (d.year % 4 == 0 && d.year % 100 != 0) || d.year % 400 == 0;
+    return y * 365 + y / 4 - y / 100 + y / 400 + before[d.month - 1] + (leap && d.month > 2) + d.day;
+}
+
+int days_between(Date a, Date b) {
+    return day_number(b) - day_number(a);
+}
+---
+Two dates are hard to subtract, two numbers are easy. So turn each date into the number of days since year 1. The differences in compare can't overflow here, since the values are small.
+[[/try]]
+
+[[try Challenge | Big numbers]]
+A `long long` ends at 19 digits. Store numbers as an array of decimal digits, with the units first: `typedef struct { int n; signed char d[200]; } Big;`. Write `Big big_from(int x)` for x ≥ 0, `Big big_times(Big a, int k)` for 0 < k < 1000, and `void big_text(Big a, char *out)`. With that, the test calculates 100!.
+[[start]]
+typedef struct {
+    int n;
+    signed char d[200];
+} Big;
+
+Big big_from(int x) {
+    Big r = {0};
+    return r;
+}
+
+Big big_times(Big a, int k) {
+    return a;
+}
+
+void big_text(Big a, char *out) {
+    out[0] = '\0';
+}
+[[tests]]
+do: char t[201]; big_text(big_from(907), t);
+t == "907"
+do: big_text(big_times(big_from(999), 999), t);
+t == "998001"
+do: Big f = big_from(1); for (int i = 2; i <= 25; i++) f = big_times(f, i); big_text(f, t);
+t == "15511210043330985984000000"
+do: for (int i = 26; i <= 100; i++) f = big_times(f, i);
+f.n == 158
+do: big_text(big_from(0), t);
+t == "0"
+[[sol]]
+typedef struct {
+    int n;
+    signed char d[200];
+} Big;
+
+Big big_from(int x) {
+    Big r = {0};
+    do {
+        r.d[r.n++] = x % 10;
+        x /= 10;
+    } while (x > 0);
+    return r;
+}
+
+Big big_times(Big a, int k) {
+    Big r = {0};
+    int carry = 0;
+    for (int i = 0; i < a.n || carry > 0; i++) {
+        int v = carry + (i < a.n ? a.d[i] * k : 0);
+        r.d[i] = v % 10;
+        carry = v / 10;
+        r.n = i + 1;
+    }
+    return r;
+}
+
+void big_text(Big a, char *out) {
+    for (int i = 0; i < a.n; i++) out[i] = '0' + a.d[a.n - 1 - i];
+    out[a.n] = '\0';
+}
+---
+Written multiplication, as in primary school, only that the carry may have several digits. Python's ints work in the same way, with digits to the base 2³⁰ instead of 10.
+[[/try]]
+[[/deep]]
+=== linked-list-in-c
+[[deep Lists with two directions, and with a sentinel]]
+With a pointer to the previous node as well, you can take out a node **without walking**, if you have its address. That's the real strength of linked lists. The many special cases (first node, last node, empty list) disappear with a trick: a **sentinel**, a node without a value, which closes the list into a ring. An empty list is the sentinel pointing to itself.
+
+[[run Four lines without a single if]]
+#include <stdio.h>
+
+typedef struct node {
+    struct node *prev, *next;
+    int value;
+} Node;
+
+void insert_after(Node *at, Node *n) {
+    n->prev = at;
+    n->next = at->next;
+    at->next->prev = n;
+    at->next = n;
+}
+
+void take_out(Node *n) {
+    n->prev->next = n->next;
+    n->next->prev = n->prev;
+}
+
+int main(void) {
+    Node s = {&s, &s, 0}, a = {.value = 1}, b = {.value = 2}, c = {.value = 3};
+    insert_after(&s, &c);
+    insert_after(&s, &b);
+    insert_after(&s, &a);
+    take_out(&b);
+    for (Node *p = s.next; p != &s; p = p->next) printf("%d ", p->value);
+    printf("\n");
+    take_out(&a);
+    take_out(&c);
+    printf("empty: %d\n", s.next == &s);
+    return 0;
+}
+[[/run]]
+
+Every node always has neighbours, so no check is necessary. Linux uses precisely this structure (`list_head`) in thousands of places. An important application: an **LRU cache**, which throws away what hasn't been used for the longest time. A hash table finds the node in one step, and `take_out` plus `insert_after` moves it to the front.
+[[/deep]]
+
+[[deep Worked problem: does the list have a loop?]]
+If some node points back to an earlier one, walking never ends. How do you notice that, without marking nodes or noting addresses? Robert Floyd's answer: two runners start together. The slow one takes one step at a time, the fast one two. If there's an end, the fast one reaches it. If there's a loop, the fast one laps the slow one, and they meet.
+
+**Why do they surely meet?** As soon as both are in the loop, the distance from the fast one to the slow one shrinks by exactly 1 per round. So it gets to 0, and it can't be jumped over.
+
+[[run The tortoise and the hare]]
+#include <stdbool.h>
+#include <stdio.h>
+
+struct node { int value; struct node *next; };
+
+bool has_loop(const struct node *head) {
+    const struct node *slow = head, *fast = head;
+    while (fast != NULL && fast->next != NULL) {
+        slow = slow->next;
+        fast = fast->next->next;
+        if (slow == fast) return true;
+    }
+    return false;
+}
+
+int main(void) {
+    struct node d = {4, NULL}, c = {3, &d}, b = {2, &c}, a = {1, &b};
+    printf("%d ", has_loop(&a));
+    d.next = &b;
+    printf("%d\n", has_loop(&a));
+    return 0;
+}
+[[/run]]
+
+It takes at most about n rounds and two pointers of memory. With the same trick you find the *middle* of a list in a single pass: when the fast one is at the end, the slow one is in the middle.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Merge two sorted lists]]
+Write `struct node *merge(struct node *a, struct node *b)`, which joins two sorted lists into one, only by changing pointers. With a helper node at the beginning, the special case “first node” disappears.
+[[start]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *merge(struct node *a, struct node *b) {
+    return a;
+}
+[[tests]]
+do: struct node a3 = {9, NULL}, a2 = {4, &a3}, a1 = {1, &a2}, b2 = {5, NULL}, b1 = {2, &b2}; struct node *m = merge(&a1, &b1);
+m == &a1
+m->next == &b1
+m->next->next == &a2
+m->next->next->next == &b2
+m->next->next->next->next == &a3
+a3.next == NULL
+merge(NULL, &b2) != NULL
+merge(NULL, NULL) == NULL
+avoid: malloc
+[[sol]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *merge(struct node *a, struct node *b) {
+    struct node front = {0, NULL}, *tail = &front;
+    while (a != NULL && b != NULL) {
+        struct node **smaller = b->value < a->value ? &b : &a;
+        tail->next = *smaller;
+        tail = *smaller;
+        *smaller = (*smaller)->next;
+    }
+    tail->next = a != NULL ? a : b;
+    return front.next;
+}
+---
+At the end the rest of the other list is simply hooked on, in one step. With an array you'd have to copy it.
+[[/try]]
+
+[[try Challenge | Sort a list]]
+Sort a linked list with merge sort: `struct node *sorted(struct node *head)`. Cut it in the middle (tortoise and hare), sort both halves recursively, and merge them. No array, no malloc.
+[[start]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *merge(struct node *a, struct node *b) {
+    struct node front = {0, NULL}, *tail = &front;
+    while (a != NULL && b != NULL) {
+        struct node **smaller = b->value < a->value ? &b : &a;
+        tail->next = *smaller;
+        tail = *smaller;
+        *smaller = (*smaller)->next;
+    }
+    tail->next = a != NULL ? a : b;
+    return front.next;
+}
+
+struct node *sorted(struct node *head) {
+    return head;
+}
+[[tests]]
+do: struct node n[6]; int v[] = {5, 2, 9, 1, 5, 6}; for (int i = 0; i < 6; i++) { n[i].value = v[i]; n[i].next = i < 5 ? &n[i + 1] : NULL; } struct node *s = sorted(n); int ok = 1, count = 0; for (struct node *p = s; p != NULL; p = p->next) { count++; if (p->next != NULL && p->value > p->next->value) ok = 0; }
+ok
+count == 6
+s->value == 1
+sorted(NULL) == NULL
+[[sol]]
+#include <stddef.h>
+
+struct node {
+    int value;
+    struct node *next;
+};
+
+struct node *merge(struct node *a, struct node *b) {
+    struct node front = {0, NULL}, *tail = &front;
+    while (a != NULL && b != NULL) {
+        struct node **smaller = b->value < a->value ? &b : &a;
+        tail->next = *smaller;
+        tail = *smaller;
+        *smaller = (*smaller)->next;
+    }
+    tail->next = a != NULL ? a : b;
+    return front.next;
+}
+
+struct node *sorted(struct node *head) {
+    if (head == NULL || head->next == NULL) return head;
+    struct node *slow = head, *fast = head->next;
+    while (fast != NULL && fast->next != NULL) {
+        slow = slow->next;
+        fast = fast->next->next;
+    }
+    struct node *second = slow->next;
+    slow->next = NULL;
+    return merge(sorted(head), sorted(second));
+}
+---
+`fast` starts one step ahead, so a list of two nodes is really divided. For lists, merge sort is ideal: it doesn't need the second array, and quicksort's jumping around isn't possible here anyway.
+[[/try]]
+[[/deep]]
+=== files-in-c
+[[deep What a file is to the operating system]]
+To the system, a file is a row of bytes, nothing more. It knows neither lines nor letters. `open` gives your program a small number, the **file descriptor**. 0, 1 and 2 are taken already: stdin, stdout, stderr. With `read(fd, buffer, n)` and `write(fd, buffer, n)` you move bytes, and each of these system calls costs around a microsecond.
+
+`FILE` from stdio is a struct built around this number: it contains the descriptor, a buffer of usually 4096 bytes, the position in it, and flags for end and error. `fgetc` only takes a byte out of the buffer, and once every 4096 calls there's a real `read`. So reading byte by byte with fgetc is fine, and with `read` it would be a hundred times slower.
+
+“Everything is a file” is one of the great ideas of Unix: keyboards, network connections, even random numbers (`/dev/urandom`) are read with the same functions.
+[[/deep]]
+
+[[deep Errors that people forget]]
+`fopen` is checked by many, the rest by hardly anybody:
+
+- **fprintf and fputs can fail**, for instance if the disk is full. But because of the buffer you often notice it only at **fclose**. So for important data: `if (fclose(f) != 0) …`.
+- **Why did it fail?** The global variable `errno` contains a code, and `perror("shopping.txt")` prints it as a message: “shopping.txt: No such file or directory”.
+- **End or error?** When reading returns nothing more, `feof(f)` and `ferror(f)` tell you which of them it was. `while (!feof(f))` as a loop condition is a famous mistake: feof becomes true only *after* an attempt to read has failed, so the last line is processed twice.
+- **Crash in the middle of writing.** If the program is stopped halfway through, the old file is gone and the new one incomplete. Write to `data.tmp` first, close it, and then `rename("data.tmp", "data.txt")`. Renaming is a single step: there's either the old or the new version, never something in between.
+
+[[check: Why does `while (!feof(f)) { fgets(line, 100, f); printf("%s", line); }` print the last line twice? || fgets reads it twice | *The end is noticed only by the failed read, and then the old line is still in the array | The file has an empty line || Write `while (fgets(line, 100, f) != NULL)` instead.]]
+[[/deep]]
+
+[[deep Binary files and a position]]
+Text can be read by people and by every program. Binary files are smaller and quicker, and you can jump to any place with `fseek`. Here numbers are stored with four bytes each, and then the third one is read directly:
+
+[[run Jump to a record | nosteps]]
+#include <stdint.h>
+#include <stdio.h>
+
+static void put32(FILE *f, uint32_t n) {
+    for (int i = 0; i < 4; i++) fputc(n >> (8 * i) & 0xFF, f);
+}
+
+static uint32_t get32(FILE *f) {
+    uint32_t n = 0;
+    for (int i = 0; i < 4; i++) n |= (uint32_t)fgetc(f) << (8 * i);
+    return n;
+}
+
+int main(void) {
+    FILE *f = fopen("numbers.bin", "w+b");
+    if (f == NULL) return 1;
+    for (uint32_t i = 1; i <= 5; i++) put32(f, i * 1000);
+    fseek(f, 2 * 4, SEEK_SET);
+    printf("third: %u\n", (unsigned)get32(f));
+    fseek(f, 0, SEEK_END);
+    printf("size: %ld bytes\n", ftell(f));
+    fclose(f);
+    return 0;
+}
+[[/run]]
+
+The bytes are written one by one with shifts, in a fixed order. So the file can be read on every computer, whatever its endianness. A good format also begins with a **magic number** (PNG files start with `89 50 4E 47`) and a version number. Then your program can recognise foreign or outdated files.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A hex viewer]]
+Write a program that shows `data.txt` in rows of 8 bytes: the position as four hexadecimal digits, the bytes in hexadecimal, and after two blanks the characters, with a `.` for everything that can't be printed. Short rows are filled with blanks.
+[[file data.txt]]
+Hi there!
+C17
+[[start]]
+#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+
+    return 0;
+}
+[[tests]]
+in: => 0000 48 69 20 74 68 65 72 65  Hi there\n0008 21 0A 43 31 37 0A        !.C17.
+[[sol]]
+#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("data.txt", "rb");
+    if (f == NULL) return 1;
+    unsigned char row[8];
+    size_t n, at = 0;
+    while ((n = fread(row, 1, sizeof row, f)) > 0) {
+        printf("%04zX", at);
+        for (size_t i = 0; i < 8; i++) {
+            if (i < n) printf(" %02X", row[i]);
+            else printf("   ");
+        }
+        printf("  ");
+        for (size_t i = 0; i < n; i++) putchar(isprint(row[i]) ? row[i] : '.');
+        printf("\n");
+        at += n;
+    }
+    fclose(f);
+    return 0;
+}
+---
+`fread` reports how many it got, and at the end that's fewer. On your computer the command `xxd` or `hexdump -C` does this, and it's the first thing to reach for when a file behaves strangely.
+[[/try]]
+
+[[try Challenge | Settings from a file]]
+Read `settings.txt` with lines in the form `name = value`. Blanks around both are allowed, empty lines and lines that begin with `#` are skipped. Print the value of `colour`, `size` and `speed`, one per line, or `?` if it isn't there. If a name appears twice, the last one counts.
+[[file settings.txt]]
+# my settings
+size=12
+
+  colour =  dark green  
+size = 14
+[[start]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+
+    return 0;
+}
+[[tests]]
+in: => dark green\n14\n?
+[[sol]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+static char *trim(char *s) {
+    while (isspace((unsigned char)*s)) s++;
+    size_t n = strlen(s);
+    while (n > 0 && isspace((unsigned char)s[n - 1])) n--;
+    s[n] = '\0';
+    return s;
+}
+
+int main(void) {
+    const char *names[] = {"colour", "size", "speed"};
+    char values[3][50] = {"?", "?", "?"};
+    FILE *f = fopen("settings.txt", "r");
+    if (f == NULL) return 1;
+    char line[200];
+    while (fgets(line, sizeof line, f) != NULL) {
+        char *name = trim(line);
+        if (*name == '\0' || *name == '#') continue;
+        char *eq = strchr(name, '=');
+        if (eq == NULL) continue;
+        *eq = '\0';
+        name = trim(name);
+        char *value = trim(eq + 1);
+        for (int i = 0; i < 3; i++) {
+            if (strcmp(names[i], name) == 0) snprintf(values[i], sizeof values[i], "%s", value);
+        }
+    }
+    fclose(f);
+    for (int i = 0; i < 3; i++) printf("%s\n", values[i]);
+    return 0;
+}
+---
+The line is cut into two texts by overwriting the `=` with an end mark. That's allowed here, because the line is our own copy. A new setting is only one more name in the table.
+[[/try]]
+[[/deep]]
+=== many-files
+[[deep What's in an object file]]
+After compiling, `shapes.o` contains machine code and two lists, the **symbol table**. `nm shapes.o` shows them:
+
+[[code plain]]
+0000000000000000 T circle_area        T: defined here (in the text segment)
+0000000000000020 T square_area
+                 U sqrt               U: undefined, needed from elsewhere
+0000000000000000 r PI                 r: read-only, small letter: only in this file
+[[/code]]
+
+The linker collects all files, makes sure that every U has exactly one T, puts everything in a row, and writes the final addresses into the places that were left open. With this you understand its messages:
+
+- **undefined reference to `sqrt`**: no T found. A file is missing in the command, or `-lm`, or there's a typing mistake.
+- **multiple definition of `area`**: two Ts. A function body in a header that's included twice, or the same name in two files. `static` or renaming helps.
+
+A **library** is an archive of object files. With a *static* one (`libm.a`), the code is copied into your program. With a *shared* one (`libm.so`, on a Mac `.dylib`, on Windows `.dll`), your program only contains a note, and the library is loaded at the start. That saves memory, and a security update of the library helps all programs at once. `ldd ./prog` shows which ones yours needs.
+[[/deep]]
+
+[[deep Good interfaces: what a header should tell]]
+A header is a contract with everyone who uses the module. Good ones have a few things in common:
+
+- **Little.** What's not in the header can be changed at any time. Helper functions are `static` in the `.c` file.
+- **Names with a prefix.** C has no namespaces. So `list_add`, `list_free`, and not `add` and `clean`.
+- **Self-sufficient.** It includes what it needs itself. The test for it: include it as the *first* line in its own `.c` file.
+- **Comments on what, not how.** What does it do, what does it demand, who owns the result, what happens with errors?
+
+[[code]]
+// Adds a copy of x at the end. Returns false if there's no memory left;
+// the list is unchanged then.
+bool list_add(List *l, int x);
+[[/code]]
+[[/deep]]
+
+[[deep A Makefile that maintains itself]]
+In the Makefile from the lesson you have to list by hand which header belongs to which file. Forget one, and make doesn't notice a change. GCC can write these lists itself:
+
+[[code plain]]
+CFLAGS = -std=c17 -Wall -Wextra -g -MMD
+OBJ = $(patsubst %.c,%.o,$(wildcard *.c))
+
+shapes: $(OBJ)
+	$(CC) $^ -o $@ -lm
+
+test: CFLAGS += -fsanitize=address,undefined
+test: clean shapes
+	./shapes --test
+
+clean:
+	rm -f shapes *.o *.d
+
+-include $(OBJ:.o=.d)
+.PHONY: test clean
+[[/code]]
+
+`-MMD` writes a small `.d` file with the headers for each `.c`, and the line with `-include` reads them. `$@` is the target, `$^` all that it's made from. This file fits any project that lies in one folder. For projects that are to be built on Windows, Mac and Linux, take CMake, which generates such files.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]What happens, and who notices it? a) `shapes.h` announces `double circle_area(double r);`, but `shapes.c` defines `float circle_area(float r)` and doesn't include the header. b) Two headers include each other. c) In `a.c` stands `int count;`, and in `b.c` also `int count;`, both outside functions.[[sol]]a) Nobody! Each file is fine by itself, and the linker sees only names, not types. The program calculates nonsense. That's exactly why every `.c` file should include its own header: then the compiler sees both and complains. b) The guards prevent an endless loop, but one of them doesn't see the types of the other. Solution: move what's shared into a third header, or only announce `struct x;` if pointers are enough. c) The linker reports a double definition (since GCC 10; earlier both silently became the same variable). If each should have its own: `static`. If it's shared: `extern int count;` in a header, and `int count = 0;` in one file.[[/ex]]
+
+[[try Core | A module with a hidden state]]
+Here's the header of a random number generator. Write the module. The sequence follows the rule x ← (x · 1103515245 + 12345) mod 2³¹, and `rng_next(n)` returns `x / 65536 % n` after the step. The state must be invisible from outside, and start with 1.
+[[file rng.h]]
+#ifndef RNG_H
+#define RNG_H
+void rng_seed(unsigned seed);
+int rng_next(int n);      // 0 to n-1
+#endif
+[[start]]
+#include "rng.h"
+
+[[tests]]
+do: int a = rng_next(1000), b = rng_next(1000); rng_seed(1);
+rng_next(1000) == a
+rng_next(1000) == b
+a == 838
+do: rng_seed(42); int ok = 1; for (int i = 0; i < 1000; i++) { int r = rng_next(6); if (r < 0 || r > 5) ok = 0; }
+ok
+uses: static
+[[sol]]
+#include "rng.h"
+
+static unsigned state = 1;
+
+void rng_seed(unsigned seed) {
+    state = seed;
+}
+
+int rng_next(int n) {
+    state = (state * 1103515245u + 12345u) % 2147483648u;
+    return (int)(state / 65536 % (unsigned)n);
+}
+---
+`unsigned` may overflow, and that's exactly the modulo we need. This is a **linear congruential generator**, as in the early Unix. It's enough for games, but never for passwords: whoever sees a few numbers can calculate all the others.
+[[/try]]
+[[/deep]]
+=== unions-and-tags | Either, or: unions | One box for different types | 0 | fork | after:structs-in-c
+A struct has all its parts at the same time. Sometimes something is *either* this *or* that: a value in a settings file is a number, a text or yes/no. For this there's `union`, and together with an enum it becomes one of the most useful patterns in C.
+
+[[goals: Use a union | Build a tagged union and handle all its cases | Know what bit-fields are good for]]
+
+## All parts in the same place
+[[run One place, two readings]]
+#include <stdio.h>
+
+union value {
+    int number;
+    char text[8];
+};
+
+int main(void) {
+    union value v;
+    printf("%zu\n", sizeof v);
+    v.number = 65;
+    printf("%d\n", v.number);
+    snprintf(v.text, sizeof v.text, "hi");
+    printf("%s\n", v.text);
+    return 0;
+}
+[[/run]]
+
+All parts of a union begin at the same address, and it's as large as its largest part. Writing one overwrites the others. So a union has no idea which part is the valid one. **You have to remember it.**
+
+## The tagged union
+So put a label next to it: an enum for the kind, and a union for the content.
+
+[[run A value that knows what it is]]
+#include <stdbool.h>
+#include <stdio.h>
+
+typedef struct {
+    enum { NUMBER, TEXT, BOOL } kind;
+    union {
+        double number;
+        const char *text;
+        bool yes;
+    };
+} Value;
+
+void show(Value v) {
+    switch (v.kind) {
+        case NUMBER: printf("%g", v.number); break;
+        case TEXT:   printf("\"%s\"", v.text); break;
+        case BOOL:   printf(v.yes ? "true" : "false"); break;
+    }
+}
+
+int main(void) {
+    Value list[] = {
+        {NUMBER, .number = 3.5},
+        {TEXT, .text = "hello"},
+        {BOOL, .yes = true},
+    };
+    printf("[");
+    for (int i = 0; i < 3; i++) {
+        if (i > 0) printf(", ");
+        show(list[i]);
+    }
+    printf("]\n");
+    return 0;
+}
+[[/run]]
+
+The union inside has no name (an *anonymous* union, C11), so you write `v.number` directly. An array can now hold different kinds of things, as in a Python list. CPython does something very similar: every object begins with a pointer to its type, and that's the label.
+
+Leave out the `default` in the switch. Then the compiler warns you with `-Wall` at every place that you've forgotten when a fourth kind is added.
+
+[[check: What happens if kind is NUMBER but somebody reads v.text? || The compiler notices it | The number is converted to a text | *The bytes of the number are taken as an address, and the program probably crashes || That's why access should go through functions that check the label.]]
+
+## Trees of expressions
+Tagged unions can contain pointers to their own kind, and then they become trees. Here's `(2 + 3) * 4` as a data structure, and a function that calculates it:
+
+[[run A formula as a tree]]
+#include <stdio.h>
+
+typedef struct expr {
+    enum { NUM, ADD, MUL } kind;
+    union {
+        double value;
+        struct { const struct expr *left, *right; };
+    };
+} Expr;
+
+double eval(const Expr *e) {
+    switch (e->kind) {
+        case NUM: return e->value;
+        case ADD: return eval(e->left) + eval(e->right);
+        case MUL: return eval(e->left) * eval(e->right);
+    }
+    return 0;
+}
+
+int main(void) {
+    Expr two = {NUM, .value = 2}, three = {NUM, .value = 3}, four = {NUM, .value = 4};
+    Expr sum = {ADD, .left = &two, .right = &three};
+    Expr product = {MUL, .left = &sum, .right = &four};
+    printf("%g\n", eval(&product));
+    return 0;
+}
+[[/run]]
+
+Compilers represent your whole program in this way. In the last project of this course you'll use it.
+
+[[deep Bit-fields: parts smaller than a byte]]
+In a struct you can say how many bits a part should have:
+
+[[code]]
+struct date {
+    unsigned day : 5;         // 0 … 31
+    unsigned month : 4;       // 0 … 15
+    unsigned year : 7;        // 0 … 127, counted from 1980
+};
+[[/code]]
+
+Together 16 bits, and that's how dates were stored on MS-DOS disks. (That's why a date before 1980 or after 2107 isn't possible there, or in old zip files.) Bit-fields save memory when there are millions of them. But in which order the bits are laid out is up to the compiler. So for files, networks and hardware registers, it's safer to use masks and shifts, as in Chapter 7.
+[[/deep]]
+
+[[deep May you read the other part?]]
+Write one part of a union, and read another: in C (since C99, with a later clarification) that's allowed, and it reinterprets the bytes. Many programs look at the bits of a float this way. In C++ it's undefined behaviour. `memcpy` is correct in both languages and just as fast, since every good compiler turns it into a single instruction. So use memcpy for reinterpreting, and unions for “either, or”.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Shapes]]
+Write `double area(Shape s)` for circles (with radius), rectangles (width, height) and triangles (base, height). Use 3.14159265358979 for π.
+[[start]]
+typedef struct {
+    enum { CIRCLE, RECT, TRIANGLE } kind;
+    union {
+        double radius;
+        struct { double width, height; };
+    };
+} Shape;
+
+double area(Shape s) {
+    return 0;
+}
+[[tests]]
+area((Shape){RECT, .width = 3, .height = 4}) == 12.0
+area((Shape){TRIANGLE, .width = 3, .height = 4}) == 6.0
+do: double c = area((Shape){CIRCLE, .radius = 1});
+c > 3.14159 && c < 3.1416
+[[sol]]
+typedef struct {
+    enum { CIRCLE, RECT, TRIANGLE } kind;
+    union {
+        double radius;
+        struct { double width, height; };
+    };
+} Shape;
+
+double area(Shape s) {
+    switch (s.kind) {
+        case CIRCLE:   return 3.14159265358979 * s.radius * s.radius;
+        case RECT:     return s.width * s.height;
+        case TRIANGLE: return s.width * s.height / 2;
+    }
+    return 0;
+}
+[[/try]]
+
+[[try Core | Equal or not?]]
+Write `bool equal(Value a, Value b)` for the kinds NUMBER, TEXT and BOOL. Values of different kinds are never equal. Texts are equal if their content is.
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+typedef struct {
+    enum { NUMBER, TEXT, BOOL } kind;
+    union { double number; const char *text; bool yes; };
+} Value;
+
+bool equal(Value a, Value b) {
+    return memcmp(&a, &b, sizeof a) == 0;
+}
+[[tests]]
+do: char x[] = "abc"; Value t1 = {TEXT, .text = x}, t2 = {TEXT, .text = "abc"}, n1 = {NUMBER, .number = 1}, n2 = {NUMBER, .number = 1}, y = {BOOL, .yes = true};
+equal(t1, t2)
+equal(n1, n2)
+!equal(n1, y)
+!equal(t1, n1)
+equal(y, y)
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+typedef struct {
+    enum { NUMBER, TEXT, BOOL } kind;
+    union { double number; const char *text; bool yes; };
+} Value;
+
+bool equal(Value a, Value b) {
+    if (a.kind != b.kind) return false;
+    switch (a.kind) {
+        case NUMBER: return a.number == b.number;
+        case TEXT:   return strcmp(a.text, b.text) == 0;
+        case BOOL:   return a.yes == b.yes;
+    }
+    return false;
+}
+---
+`memcmp` compares addresses instead of texts, the padding, and the unused bytes of the union. All three can differ although the values are equal.
+[[/try]]
+
+[[try Challenge | Simplify a formula]]
+Write `const Expr *simplify(const Expr *e, Expr *room)`, which applies four rules *at the top level*: x + 0 = x, 0 + x = x, x · 1 = x, 1 · x = x. And if both sides are numbers, the result is a number, which you store in `*room`, and return its address. If no rule fits, return e.
+[[start]]
+typedef struct expr {
+    enum { NUM, VAR, ADD, MUL } kind;
+    union {
+        double value;
+        struct { const struct expr *left, *right; };
+    };
+} Expr;
+
+const Expr *simplify(const Expr *e, Expr *room) {
+    return e;
+}
+[[tests]]
+do: Expr x = {VAR}, zero = {NUM, .value = 0}, one = {NUM, .value = 1}, five = {NUM, .value = 5}, r; Expr a = {ADD, .left = &x, .right = &zero}, b = {MUL, .left = &one, .right = &x}, c = {MUL, .left = &five, .right = &five}, d = {ADD, .left = &x, .right = &one};
+simplify(&a, &r) == &x
+simplify(&b, &r) == &x
+simplify(&c, &r) == &r
+r.value == 25.0
+simplify(&d, &r) == &d
+simplify(&x, &r) == &x
+[[sol]]
+typedef struct expr {
+    enum { NUM, VAR, ADD, MUL } kind;
+    union {
+        double value;
+        struct { const struct expr *left, *right; };
+    };
+} Expr;
+
+static int is_number(const Expr *e, double v) {
+    return e->kind == NUM && e->value == v;
+}
+
+const Expr *simplify(const Expr *e, Expr *room) {
+    if (e->kind != ADD && e->kind != MUL) return e;
+    const Expr *l = e->left, *r = e->right;
+    if (l->kind == NUM && r->kind == NUM) {
+        room->kind = NUM;
+        room->value = e->kind == ADD ? l->value + r->value : l->value * r->value;
+        return room;
+    }
+    double neutral = e->kind == ADD ? 0 : 1;
+    if (is_number(l, neutral)) return r;
+    if (is_number(r, neutral)) return l;
+    return e;
+}
+---
+That's **constant folding**, one of the optimisations from Chapter 1. The neutral element (0 for plus, 1 for times) makes one rule out of two.
+[[/try]]
+
+[[sum: All parts of a union share the same place | A tagged union remembers which part is valid | switch without default lets the compiler find forgotten cases | With pointers to their own kind, they become trees]]
+=== binary-tree-in-c | A search tree | Find, insert, delete, free | 0 | tree | after:linked-list-in-c
+A linked list needs n steps to find something, a sorted array needs n steps to insert something. A **binary search tree** does both in about log₂ n steps, if it's well balanced. And it's the best exercise for pointers and recursion that there is.
+
+[[goals: Insert into and search a binary search tree | Walk through it in order | Delete a node, in all three cases | Free it in the right order]]
+
+## The rule
+Each node has up to two children. **Everything in the left subtree is smaller, everything in the right one is larger.** That holds for *every* node, and the whole strength of the structure follows from it: at each node you know which side to go on with, and the other one is ruled out.
+
+[[run Build and walk]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *insert(Node *t, int key) {
+    if (t == NULL) {
+        Node *n = malloc(sizeof *n);
+        if (n == NULL) exit(1);
+        *n = (Node){key, NULL, NULL};
+        return n;
+    }
+    if (key < t->key) t->left = insert(t->left, key);
+    else if (key > t->key) t->right = insert(t->right, key);
+    return t;
+}
+
+void in_order(const Node *t) {
+    if (t == NULL) return;
+    in_order(t->left);
+    printf("%d ", t->key);
+    in_order(t->right);
+}
+
+void free_tree(Node *t) {
+    if (t == NULL) return;
+    free_tree(t->left);
+    free_tree(t->right);
+    free(t);
+}
+
+int main(void) {
+    int keys[] = {50, 30, 70, 20, 40};
+    Node *t = NULL;
+    for (int i = 0; i < 5; i++) t = insert(t, keys[i]);
+    in_order(t);
+    printf("\n");
+    free_tree(t);
+    return 0;
+}
+[[/run]]
+
+Step through it, and watch the heap. Three things are worth pointing out:
+
+- `t->left = insert(t->left, key)` looks wasteful, since nearly always the same pointer is stored again. But it makes the empty place no special case: the new node is simply returned and hung up there.
+- **In order** means left, self, right, and it gives the keys *sorted*. Proof by induction: the left part comes out sorted and is smaller than the key, the right one is sorted and larger.
+- **Freeing** must go children first. After `free(t)`, t->left may not be read any more. So the order of walking isn't a matter of taste.
+
+[[check: In which order does free_tree free the tree above? || 50 30 20 40 70 | 20 30 40 50 70 | *20 40 30 70 50 || Left, right, self. The root goes last.]]
+
+## Delete: three cases
+1. **A leaf**: take it away.
+2. **One child**: the child moves up into its place.
+3. **Two children**: put the *next larger* key in its place (the smallest one in the right subtree), and delete that one there. It has no left child, so that's case 1 or 2.
+
+With a pointer to the arrow (`Node **`), as in the linked list, all cases become short:
+
+[[run Delete]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *make(int key, Node *l, Node *r) {
+    Node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    *n = (Node){key, l, r};
+    return n;
+}
+
+void drop(Node **link, int key) {
+    while (*link != NULL && (*link)->key != key) {
+        link = key < (*link)->key ? &(*link)->left : &(*link)->right;
+    }
+    Node *t = *link;
+    if (t == NULL) return;
+    if (t->left != NULL && t->right != NULL) {
+        Node **next = &t->right;
+        while ((*next)->left != NULL) next = &(*next)->left;
+        t->key = (*next)->key;
+        link = next;
+        t = *next;
+    }
+    *link = t->left != NULL ? t->left : t->right;
+    free(t);
+}
+
+void show(const Node *t) {
+    if (t == NULL) { printf("."); return; }
+    printf("(");
+    show(t->left);
+    printf("%d", t->key);
+    show(t->right);
+    printf(")");
+}
+
+int main(void) {
+    Node *t = make(50, make(30, make(20, NULL, NULL), make(40, NULL, NULL)), make(70, NULL, NULL));
+    show(t); printf("\n");
+    drop(&t, 30);
+    show(t); printf("\n");
+    drop(&t, 50);
+    show(t); printf("\n");
+    drop(&t, 20); drop(&t, 40); drop(&t, 70);
+    show(t); printf("\n");
+    return 0;
+}
+[[/run]]
+
+## How deep does it get?
+A tree of height h has room for 2ʰ − 1 nodes. So the best case is h ≈ log₂ n. Random order gives about 2 · ln n ≈ 1.39 · log₂ n on average, which is fine. But insert 1, 2, 3, 4, … in this order, and each node only has a right child: a linked list in disguise, with n steps per search. And sorted input is anything but rare.
+
+[[run Sorted input against shuffled | nosteps]]
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct node { int key; struct node *left, *right; } Node;
+
+static Node pool[2000];
+static int used;
+
+int depth_after(const int keys[], int n) {
+    Node *root = NULL;
+    int deepest = 0;
+    used = 0;
+    for (int i = 0; i < n; i++) {
+        Node **link = &root;
+        int d = 1;
+        while (*link != NULL) {
+            link = keys[i] < (*link)->key ? &(*link)->left : &(*link)->right;
+            d++;
+        }
+        pool[used] = (Node){keys[i], NULL, NULL};
+        *link = &pool[used++];
+        if (d > deepest) deepest = d;
+    }
+    return deepest;
+}
+
+int main(void) {
+    int n = 2000, keys[2000];
+    for (int i = 0; i < n; i++) keys[i] = i;
+    printf("sorted:   depth %d\n", depth_after(keys, n));
+    unsigned r = 7;
+    for (int i = n - 1; i > 0; i--) {
+        r = r * 1103515245u + 12345u;
+        int j = (int)(r / 65536 % (unsigned)(i + 1)), t = keys[i];
+        keys[i] = keys[j];
+        keys[j] = t;
+    }
+    printf("shuffled: depth %d\n", depth_after(keys, n));
+    return 0;
+}
+[[/run]]
+
+[[deep Trees that balance themselves]]
+The cure is a **rotation**: it lifts a child above its parent and keeps the order.
+
+[[code plain]]
+      y                x
+     / \              / \
+    x   C    <-->    A   y
+   / \                  / \
+  A   B                B   C
+[[/code]]
+
+In both pictures the order is A, x, B, y, C. Only three pointers are changed. **AVL trees** (1962, the first of their kind) allow a difference in height of at most 1 at each node, and **red-black trees** are a bit more relaxed. Both rotate after inserting, and guarantee a height of at most about 1.44 · log₂ n and 2 · log₂ n. `std::map` in C++ and the process scheduler of Linux use red-black trees.
+
+Databases use **B-trees**: nodes with hundreds of keys instead of one, since one access to the disk always brings a whole page. Three or four levels are enough for billions of entries.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Size and height]]
+Write `int size(const Node *t)` (number of nodes) and `int height(const Node *t)` (levels, 0 for the empty tree).
+[[start]]
+#include <stddef.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+int size(const Node *t) {
+    return 0;
+}
+
+int height(const Node *t) {
+    return 0;
+}
+[[tests]]
+do: Node a = {1}, c = {3}, b = {2, &a, &c}, e = {9}, d = {8, &b, &e};
+size(&d) == 5
+height(&d) == 3
+size(NULL) == 0
+height(NULL) == 0
+height(&a) == 1
+[[sol]]
+#include <stddef.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+int size(const Node *t) {
+    return t == NULL ? 0 : size(t->left) + 1 + size(t->right);
+}
+
+int height(const Node *t) {
+    if (t == NULL) return 0;
+    int l = height(t->left), r = height(t->right);
+    return 1 + (l > r ? l : r);
+}
+---
+Nearly every function for trees looks like this: the answer for the empty tree, and the combination of both children.
+[[/try]]
+
+[[try Core | Is it really a search tree?]]
+Write `bool is_search_tree(const Node *t)`. Careful: it's not enough to compare each node with its children. Give a range along on the way down: all keys must lie between a lower and an upper limit.
+[[start]]
+#include <limits.h>
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+bool is_search_tree(const Node *t) {
+    if (t == NULL) return true;
+    if (t->left && t->left->key >= t->key) return false;
+    if (t->right && t->right->key <= t->key) return false;
+    return is_search_tree(t->left) && is_search_tree(t->right);
+}
+[[tests]]
+do: Node n20 = {20}, n60 = {60}, l = {30, &n20, &n60}, r = {70}, bad = {50, &l, &r};
+!is_search_tree(&bad)
+do: n60.key = 40;
+is_search_tree(&bad)
+is_search_tree(NULL)
+do: Node a = {INT_MAX}, b = {INT_MIN, NULL, &a};
+is_search_tree(&b)
+[[sol]]
+#include <limits.h>
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+static bool between(const Node *t, const int *low, const int *high) {
+    if (t == NULL) return true;
+    if (low != NULL && t->key <= *low) return false;
+    if (high != NULL && t->key >= *high) return false;
+    return between(t->left, low, &t->key) && between(t->right, &t->key, high);
+}
+
+bool is_search_tree(const Node *t) {
+    return between(t, NULL, NULL);
+}
+---
+In the first tree, 60 is in the left subtree of 50, though it fits its own parent, 30. Pointers as limits, with NULL for “none”, avoid the trouble with INT_MIN and INT_MAX.
+[[/try]]
+
+[[try Challenge | Balanced from a sorted array]]
+Write `Node *build(const int a[], int n)`: a tree of minimal height from a sorted array, with nodes from `malloc`. The middle becomes the root.
+[[start]]
+#include <stdlib.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *build(const int a[], int n) {
+    return NULL;
+}
+[[tests]]
+do: int a[] = {1, 2, 3, 4, 5, 6, 7}; Node *t = build(a, 7);
+t != NULL
+t->key == 4
+t->left->key == 2
+t->right->right->key == 7
+t->right->right->right == NULL
+build(a, 0) == NULL
+do: Node *one = build(a, 1);
+one->key == 1 && one->left == NULL
+[[sol]]
+#include <stdlib.h>
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *build(const int a[], int n) {
+    if (n == 0) return NULL;
+    Node *t = malloc(sizeof *t);
+    if (t == NULL) exit(1);
+    int m = n / 2;
+    t->key = a[m];
+    t->left = build(a, m);
+    t->right = build(a + m + 1, n - m - 1);
+    return t;
+}
+---
+It's binary search, turned into a structure. `a + m + 1` hands over the right half without copying it.
+[[/try]]
+
+[[sum: Left smaller, right larger, for every node | In order gives the keys sorted, children first is the order for freeing | Two children: replace by the next larger key | Sorted input makes a plain tree degenerate, balanced trees prevent it]]
+=== opaque-types | Hide the inside | Design a module like a professional | 0 | box | after:many-files
+In C++ and Python there are classes. C has none, but it has something that's sometimes even stricter: a type whose inside *nobody outside can see*. `FILE` is one. In this lesson you build such a module completely: interface, implementation, tests.
+
+[[goals: Define an opaque type | Write an interface with clear ownership and errors | Test a module systematically]]
+
+## Announce a struct without describing it
+In the header there's only the name. The parts are in the `.c` file:
+
+[[code]]
+// stack.h
+typedef struct stack Stack;            // it exists, and that's all you learn
+
+Stack *stack_new(void);                // NULL if there's no memory. Free it with stack_free
+void   stack_free(Stack *s);           // s may be NULL
+bool   stack_push(Stack *s, int x);    // false if there's no memory, s is unchanged then
+bool   stack_pop(Stack *s, int *x);    // false if it's empty, *x is unchanged then
+int    stack_size(const Stack *s);
+[[/code]]
+
+Users can only have *pointers* to a Stack, since the compiler doesn't know its size. They can neither look at nor change the parts. `s->length = -1` simply doesn't compile outside. So:
+
+- The module alone is responsible for its **invariants**, such as 0 ≤ length ≤ capacity.
+- You can change the inside at any time, from an array to a linked list, say. The others don't even have to be recompiled.
+
+The price: every object needs a malloc, and every access a function call. For a small, simple type such as `Point` it isn't worth it.
+
+[[run The whole module in use | nosteps]]
+[[file stack.h]]
+#ifndef STACK_H
+#define STACK_H
+#include <stdbool.h>
+
+typedef struct stack Stack;
+
+Stack *stack_new(void);
+void stack_free(Stack *s);
+bool stack_push(Stack *s, int x);
+bool stack_pop(Stack *s, int *x);
+int stack_size(const Stack *s);
+
+#endif
+[[file stack.c]]
+#include "stack.h"
+#include <stdlib.h>
+
+struct stack {
+    int *items;
+    int length, capacity;
+};
+
+Stack *stack_new(void) {
+    return calloc(1, sizeof(Stack));
+}
+
+void stack_free(Stack *s) {
+    if (s == NULL) return;
+    free(s->items);
+    free(s);
+}
+
+bool stack_push(Stack *s, int x) {
+    if (s->length == s->capacity) {
+        int room = s->capacity == 0 ? 8 : 2 * s->capacity;
+        int *bigger = realloc(s->items, room * sizeof *bigger);
+        if (bigger == NULL) return false;
+        s->items = bigger;
+        s->capacity = room;
+    }
+    s->items[s->length++] = x;
+    return true;
+}
+
+bool stack_pop(Stack *s, int *x) {
+    if (s->length == 0) return false;
+    *x = s->items[--s->length];
+    return true;
+}
+
+int stack_size(const Stack *s) {
+    return s->length;
+}
+[[start]]
+#include <stdio.h>
+#include "stack.h"
+
+int main(void) {
+    Stack *s = stack_new();
+    if (s == NULL) return 1;
+    for (int i = 1; i <= 20; i++) stack_push(s, i * i);
+    int x, sum = 0;
+    while (stack_pop(s, &x)) sum += x;
+    printf("sum %d, size %d\n", sum, stack_size(s));
+    stack_free(s);
+    return 0;
+}
+[[/run]]
+
+[[check: In main, what does `Stack t;` do? || It makes an empty stack | *It doesn't compile: the type is incomplete | It makes one with random content || main only knows that the struct exists, not how large it is.]]
+
+## Report errors, but how?
+C has no exceptions. These forms are common. Choose *one* per project, and stick to it:
+
+| Form | Example | Suits
+| `bool`, result through a pointer | `stack_pop(s, &x)` | there's only one kind of failure
+| special value | `NULL`, `-1`, `EOF` | it can never be a real result
+| error code as an enum | `OK, NO_MEMORY, BAD_INPUT` | the caller must distinguish causes
+| `errno` | system functions | only for the library itself
+
+For mistakes *in the program itself*, such as `stack_pop(NULL, &x)`, don't use any of them. That's what `assert(s != NULL);` is for. An error that shouldn't be possible can't be handled sensibly by the caller. It must be found and repaired.
+
+## Test it
+In C a test is simply a program. This small macro is enough for a surprisingly long time:
+
+[[run Tests with a macro of ten lines | nosteps]]
+#include <stdio.h>
+
+static int run, failed;
+
+#define CHECK(condition) do { \
+    run++; \
+    if (!(condition)) { \
+        failed++; \
+        printf("line %d: %s\n", __LINE__, #condition); \
+    } \
+} while (0)
+
+int clamp(int x, int low, int high) {
+    return x < low ? low : x > high ? x : x;
+}
+
+int main(void) {
+    CHECK(clamp(5, 0, 10) == 5);
+    CHECK(clamp(-3, 0, 10) == 0);
+    CHECK(clamp(99, 0, 10) == 10);
+    CHECK(clamp(0, 0, 0) == 0);
+    printf("%d checks, %d failed\n", run, failed);
+    return failed > 0;
+}
+[[/run]]
+
+The third check finds a mistake in `clamp`. Repair it. `#condition` turns the code into a text, and `do { … } while (0)` makes the macro behave like a single statement, even after an if without brackets.
+
+**What should be tested?** Think about the *borders*, as that's where the mistakes live:
+
+- nothing, one, many (empty stack, one item, more than the capacity)
+- just before, at and just after every limit
+- the same thing twice (pop on empty, free of NULL)
+- what's forbidden but happens (negative numbers, NULL)
+
+[[deep Test against a simple model]]
+For data structures there's an extremely effective method: do thousands of *random* operations at the same time on your clever structure and on a stupid, obviously correct version (here: a large fixed array). After each step both must say the same. If they don't, print the seed of the random generator, and you can repeat the case exactly.
+
+[[code]]
+for (int step = 0; step < 100000; step++) {
+    if (rand() % 3 > 0) {
+        int x = rand();
+        stack_push(s, x);
+        model[n++] = x;
+    } else {
+        int x = 0;
+        bool ok = stack_pop(s, &x);
+        CHECK(ok == (n > 0));
+        if (ok) CHECK(x == model[--n]);
+    }
+    CHECK(stack_size(s) == n);
+}
+[[/code]]
+
+Together with the sanitizers, this finds mistakes that nobody would have thought of in a test written by hand. **Fuzzers** such as AFL or libFuzzer develop the idea further. They observe which parts of the code an input reaches, and invent new inputs on purpose that go further. They've found tens of thousands of mistakes in open-source software.
+[[/deep]]
+
+## Exercises
+[[try Core | A hidden counter of words]]
+Write the module for this header: a set of texts. `set_add` stores a *copy* and returns true if the text is new. A simple growing array is enough. Mind the memory: after `set_free`, nothing may be left.
+[[file set.h]]
+#ifndef SET_H
+#define SET_H
+#include <stdbool.h>
+typedef struct set Set;
+Set *set_new(void);
+void set_free(Set *s);
+bool set_add(Set *s, const char *text);
+bool set_has(const Set *s, const char *text);
+int set_size(const Set *s);
+#endif
+[[start]]
+#include "set.h"
+#include <stdlib.h>
+#include <string.h>
+
+[[tests]]
+do: Set *s = set_new(); char w[20] = "sea";
+set_add(s, w)
+do: w[0] = 't';
+set_has(s, "sea")
+!set_has(s, "tea")
+set_add(s, w)
+!set_add(s, "sea")
+set_size(s) == 2
+do: for (int i = 0; i < 100; i++) { sprintf(w, "w%d", i % 50); set_add(s, w); }
+set_size(s) == 52
+set_has(s, "w49")
+do: set_free(s); set_free(NULL);
+[[sol]]
+#include "set.h"
+#include <stdlib.h>
+#include <string.h>
+
+struct set {
+    char **items;
+    int n, room;
+};
+
+Set *set_new(void) {
+    return calloc(1, sizeof(Set));
+}
+
+void set_free(Set *s) {
+    if (s == NULL) return;
+    for (int i = 0; i < s->n; i++) free(s->items[i]);
+    free(s->items);
+    free(s);
+}
+
+bool set_has(const Set *s, const char *text) {
+    for (int i = 0; i < s->n; i++) {
+        if (strcmp(s->items[i], text) == 0) return true;
+    }
+    return false;
+}
+
+bool set_add(Set *s, const char *text) {
+    if (set_has(s, text)) return false;
+    if (s->n == s->room) {
+        int room = s->room == 0 ? 8 : 2 * s->room;
+        char **bigger = realloc(s->items, room * sizeof *bigger);
+        if (bigger == NULL) return false;
+        s->items = bigger;
+        s->room = room;
+    }
+    char *copy = malloc(strlen(text) + 1);
+    if (copy == NULL) return false;
+    strcpy(copy, text);
+    s->items[s->n++] = copy;
+    return true;
+}
+
+int set_size(const Set *s) {
+    return s->n;
+}
+---
+Because everything inside is hidden, you could replace the array by the hash table from Chapter 7 tomorrow, and no user would have to change a line. One weakness of the interface: `false` from `set_add` can mean “was there already” or “no memory”. An enum would be more honest.
+[[/try]]
+
+[[ex Challenge]]Criticise this interface, and design a better one: `void* open(char* name, int mode); int get(void* h, char* buf); void done();`[[sol]]Among other things: `void *` accepts every pointer, so an opaque type `typedef struct reader Reader;` is better. The names are too general, and `open` even exists in the system already: use `reader_open`, `reader_get`, `reader_close`. `name` should be const. What does mode 2 mean? Take an enum, or two functions. `get` doesn't know how large buf is, so add `size_t size`. What does its int mean: length, success, end? Say so. `done()` has no parameter, so there must be a global state, and only one can be open at a time: `void reader_close(Reader *r)`. And nowhere does it say who owns what, and what happens with errors.[[/ex]]
+
+[[sum: typedef struct x X; in the header, the parts in the .c file | The module guards its invariants, and its inside can be changed | One way of reporting errors per project, assert for mistakes in the program | Test the borders, and test against a simple model]]
+=== checkpoint-6
+How large is `struct { char a; int b; char c; }` usually? || 6 | 8 | *12 | 9 || 1 + 3 padding + 4 + 1 + 3 padding at the end.
+Why may `memcmp` call two equal structs different? || It compares addresses | *The bytes in the padding aren't defined | It looks only at the first part | It can't be used for structs || Compare part by part.
+What does a tagged union need besides the union? || A pointer | *A label that says which part is valid | A second union | A destructor || Usually an enum.
+How do you delete a node with two children from a search tree? || Free both children first | *Replace its key by the next larger one, and delete that node | Move the left child up | That's not possible || The next larger one has no left child.
+Why does `while (!feof(f))` usually go wrong? || feof is slow | *The end is noticed only after a failed read | feof closes the file | It works || Use the result of the reading function as the condition.
+What does an opaque type achieve? || It's faster | *Nobody outside can touch or depend on the inside | It needs no memory | It can't be NULL || Only the module itself is responsible for its invariants.

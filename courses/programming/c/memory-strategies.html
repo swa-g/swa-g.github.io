@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory with a strategy, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Arenas, or how to free nothing.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/memory-strategies.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="memory-strategies">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class=""></i><i data-stop="my-own-malloc" class="opt"></i><i data-stop="memory-strategies" class="now opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/my-own-malloc.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Memory by hand<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Memory with a strategy</h1>
+<p class="lead">Experienced C programmers write surprisingly few calls of <code>free</code>. They don't think about single blocks but about <b>lifetimes</b>: what's needed together, and disappears together? In this lesson you learn the most important strategy, and measure what the order in memory does for speed.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Group memory by lifetime</li><li>Write an arena allocator</li><li>Lay out data so that the cache likes it</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-arena">The arena</a></li><li><a href="#four-lifetimes">Four lifetimes</a></li><li><a href="#order-for-the-cache">Order for the cache</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-arena">The arena</h2>
+<p>A web server answers a request. For that it needs hundreds of small blocks: names, lists, pieces of text. When the answer is sent, <i>all</i> of them are superfluous. So why free them one by one?</p>
+<p>An <b>arena</b> is a large block and a position. Taking memory means moving the position forward. Freeing everything means setting it back to 0.</p>
+<div class="widget"><h3>An arena in 20 lines</h3><div class="py" data-key="memory-strategies-1"><script type="application/json">{"code": "#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    unsigned char *base;\n    size_t used, size;\n} Arena;\n\nvoid *arena_take(Arena *a, size_t n) {\n    n = (n + 15) / 16 * 16;\n    if (a->size - a->used < n) return NULL;\n    void *p = a->base + a->used;\n    a->used += n;\n    return p;\n}\n\nchar *arena_text(Arena *a, const char *s) {\n    size_t n = strlen(s) + 1;\n    char *p = arena_take(a, n);\n    return p ? memcpy(p, s, n) : NULL;\n}\n\nint main(void) {\n    Arena a = {malloc(1000), 0, 1000};\n    if (a.base == NULL) return 1;\n    for (int request = 1; request <= 3; request++) {\n        char *name = arena_text(&a, \"Ana Novak\");\n        int *numbers = arena_take(&a, 20 * sizeof *numbers);\n        numbers[0] = request;\n        printf(\"request %d for %s: %zu bytes\\n\", numbers[0], name, a.used);\n        a.used = 0;\n    }\n    free(a.base);\n    return 0;\n}", "steps": "ae8288ad6130620e"}</script><noscript><pre>#include &lt;stddef.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct {
+    unsigned char *base;
+    size_t used, size;
+} Arena;
+
+void *arena_take(Arena *a, size_t n) {
+    n = (n + 15) / 16 * 16;
+    if (a-&gt;size - a-&gt;used &lt; n) return NULL;
+    void *p = a-&gt;base + a-&gt;used;
+    a-&gt;used += n;
+    return p;
+}
+
+char *arena_text(Arena *a, const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = arena_take(a, n);
+    return p ? memcpy(p, s, n) : NULL;
+}
+
+int main(void) {
+    Arena a = {malloc(1000), 0, 1000};
+    if (a.base == NULL) return 1;
+    for (int request = 1; request &lt;= 3; request++) {
+        char *name = arena_text(&amp;a, &quot;Ana Novak&quot;);
+        int *numbers = arena_take(&amp;a, 20 * sizeof *numbers);
+        numbers[0] = request;
+        printf(&quot;request %d for %s: %zu bytes\n&quot;, numbers[0], name, a.used);
+        a.used = 0;
+    }
+    free(a.base);
+    return 0;
+}</pre></noscript></div></div>
+<p>What you gain:</p>
+<ul><li><b>Fast</b>: an addition and a comparison, and no search.</li><li><b>No leaks</b> inside a request, and no double free. There's only one <code>free</code> in the whole program.</li><li><b>No fragmentation</b>, and the data lies close together in the order of use.</li></ul>
+<p>The price: you can't free a single block early, and nothing may outlive the arena. So it suits everything with a clear end: a request, an image in a game, a source file in a compiler. Clang, the compiler that you're using here, stores its whole syntax tree in arenas.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Which of these does <i>not</i> fit into an arena per request?</p><div class="opts"><button type="button">The words of a search query</button><button type="button">A list of logged-in users</button><button type="button">The text of the answer</button></div><p class="why" aria-live="polite" hidden>It outlives the single request. It needs its own memory with its own lifetime.</p></div>
+<h2 id="four-lifetimes">Four lifetimes</h2>
+<div class="scroll"><table><thead><tr><th>Lifetime</th><th>Where</th></tr></thead><tbody><tr><td>one function</td><td>stack</td></tr><tr><td>one task (request, file, frame)</td><td>arena</td></tr><tr><td>the whole program</td><td>static, or malloc without free</td></tr><tr><td>irregular, each for itself</td><td>malloc and free</td></tr></tbody></table></div>
+<p>Go through your data and ask for each thing when it dies. Most belong to the first three rows. Only for the last one do you need the full apparatus, with owners and destroy functions.</p>
+<h2 id="order-for-the-cache">Order for the cache</h2>
+<p>The second strategy is about <i>reading</i>. A simulation has 100,000 particles with position, speed, colour and name. In each step, only the positions and speeds are needed.</p>
+<pre class="pycode">// array of structs: everything about one particle together
+struct particle { double x, v; int colour; char name[44]; } p[N];      // 64 bytes each
+
+// struct of arrays: everything of one kind together
+struct particles { double x[N], v[N]; int colour[N]; char name[N][44]; } s;</pre>
+<p>With the first form, one cache line (64 bytes) contains exactly one particle, and 48 of its 64 bytes are loaded for nothing. With the second, a line contains 8 positions. Let's count with our small cache simulation:</p>
+<div class="widget"><h3>AoS against SoA</h3><div class="py" data-key="memory-strategies-2"><script type="application/json">{"code": "#include <stdio.h>\n\nlong tag[512];\nlong missed;\n\nvoid touch(long address) {\n    long line = address / 64 + 1;\n    if (tag[line % 512] != line) {\n        tag[line % 512] = line;\n        missed++;\n    }\n}\n\nint main(void) {\n    int n = 100000;\n    missed = 0;\n    for (int i = 0; i < n; i++) {\n        touch(i * 64L);\n        touch(i * 64L + 8);\n    }\n    printf(\"array of structs: %6ld lines loaded\\n\", missed);\n    missed = 0;\n    for (int i = 0; i < n; i++) {\n        touch(10000000L + i * 8L);\n        touch(20000000L + i * 8L + 64 * 100);\n    }\n    printf(\"struct of arrays: %6ld lines loaded\\n\", missed);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+long tag[512];
+long missed;
+
+void touch(long address) {
+    long line = address / 64 + 1;
+    if (tag[line % 512] != line) {
+        tag[line % 512] = line;
+        missed++;
+    }
+}
+
+int main(void) {
+    int n = 100000;
+    missed = 0;
+    for (int i = 0; i &lt; n; i++) {
+        touch(i * 64L);
+        touch(i * 64L + 8);
+    }
+    printf(&quot;array of structs: %6ld lines loaded\n&quot;, missed);
+    missed = 0;
+    for (int i = 0; i &lt; n; i++) {
+        touch(10000000L + i * 8L);
+        touch(20000000L + i * 8L + 64 * 100);
+    }
+    printf(&quot;struct of arrays: %6ld lines loaded\n&quot;, missed);
+    return 0;
+}</pre></noscript></div></div>
+<p>A quarter of the loads, and then the compiler can also calculate four to eight particles at once with vector instructions. Games and physics programs are built like that (“data-oriented design”). pandas and modern databases store tables by column for the same reason.</p>
+<p>But if you mostly work with <i>one whole</i> particle, the first form is the better one. So first ask: <b>which data is used together?</b></p>
+<details class="deep"><summary><span><em>Go deeper</em> Measure before you optimise</span></summary><div><p>Donald Knuth wrote in 1974 that in about 97 percent of the cases we should forget about small efficiencies: “premature optimization is the root of all evil.” He went on that we shouldn't pass up our opportunities in the critical 3 percent.</p>
+<p>How do you find these 3 percent? By measuring, never by guessing:</p>
+<ul><li><b>A profiler</b> shows in which functions the time is spent. On Linux: <code>perf record ./prog</code>, then <code>perf report</code>. On a Mac: Instruments.</li><li><b>Compile with <code>-O2</code></b>, or you're measuring something that nobody will use.</li><li><b>Measure several times</b> and take the smallest value. Disturbances only ever make it slower.</li><li><b>Use realistic data.</b> Something that fits into the cache behaves completely differently from something that doesn't.</li><li><b>Make sure the result is used.</b> Otherwise the compiler removes your whole loop, and you measure 0 seconds.</li></ul>
+<p><b>Amdahl's law</b> tells you what's possible at all. If a part with the share p of the time becomes s times as fast, the whole becomes 1 / ((1 − p) + p / s) times as fast. Make half of the program <i>infinitely</i> fast, and the whole is only twice as fast.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<p><div class="ex"><small class="lvl">Warm-up</small>A program spends 80% of its time in <code>sort</code> and 20% reading a file. You replace the sorting by a version that's 4 times as fast. How much faster is the whole? And what would be the limit?<details><summary>Show solution</summary><div>1 / (0.2 + 0.8 / 4) = 1 / 0.4 = 2.5 times as fast. Even with infinitely fast sorting it's at most 1 / 0.2 = 5 times.</div></details></div></p>
+<div class="ex"><small class="lvl">Core</small><h3>Marks in the arena</h3><p>Sometimes you want to give back only the last part. Write <code>size_t arena_mark(const Arena &#42;a)</code> and <code>void arena_reset(Arena &#42;a, size_t mark)</code>: everything that was taken after the mark is free again. And write <code>arena_take</code> itself, with rounding to 16 and NULL if there's not enough room.</p><div class="py" data-key="memory-strategies-3"><script type="application/json">{"code": "#include <stddef.h>\n\ntypedef struct {\n    unsigned char *base;\n    size_t used, size;\n} Arena;\n\nvoid *arena_take(Arena *a, size_t n) {\n    return NULL;\n}\n\nsize_t arena_mark(const Arena *a) {\n    return 0;\n}\n\nvoid arena_reset(Arena *a, size_t mark) {\n\n}", "tests": "do: static unsigned char m[100]; Arena a = {m, 0, 100}; void *x = arena_take(&a, 10);\nx == (void *)m\ndo: size_t k = arena_mark(&a); void *y = arena_take(&a, 33);\ny == (void *)(m + 16)\narena_take(&a, 60) == NULL\ndo: arena_reset(&a, k);\narena_take(&a, 60) == (void *)(m + 16)\na.used == 80"}</script><noscript><pre>#include &lt;stddef.h&gt;
+
+typedef struct {
+    unsigned char *base;
+    size_t used, size;
+} Arena;
+
+void *arena_take(Arena *a, size_t n) {
+    return NULL;
+}
+
+size_t arena_mark(const Arena *a) {
+    return 0;
+}
+
+void arena_reset(Arena *a, size_t mark) {
+
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stddef.h&gt;
+
+typedef struct {
+    unsigned char *base;
+    size_t used, size;
+} Arena;
+
+void *arena_take(Arena *a, size_t n) {
+    n = (n + 15) / 16 * 16;
+    if (a-&gt;size - a-&gt;used &lt; n) return NULL;
+    void *p = a-&gt;base + a-&gt;used;
+    a-&gt;used += n;
+    return p;
+}
+
+size_t arena_mark(const Arena *a) {
+    return a-&gt;used;
+}
+
+void arena_reset(Arena *a, size_t mark) {
+    a-&gt;used = mark;
+}</pre><p>With marks, the arena behaves like a stack of your own. Note the comparison: <code>size - used &lt; n</code> can't overflow, <code>used + n &gt; size</code> could.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Ask for each piece of data when it dies</li><li>An arena gives memory by moving a position, and frees everything at once</li><li>Data that's used together should lie together</li><li>Measure first, with -O2 and real data</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/my-own-malloc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Write your own malloc</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Down to the machine, C | Swarnendu Ghosh</title>
+  <meta name="description" content="What the compiler makes of your code.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/machine-code.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="machine-code">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="hello-c" class=""></i><i data-stop="types-in-c" class=""></i><i data-stop="input-in-c" class=""></i><i data-stop="numbers-in-c" class=""></i><i data-stop="floating-point" class="opt"></i><i data-stop="machine-code" class="now opt"></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/floating-point.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-1.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 1: First steps in C<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Down to the machine</h1>
+<p class="lead">C is called “close to the machine”. In this lesson you see how close. You read real machine code, build a small processor in C, and after that you can judge what a line of C costs.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read simple assembly</li><li>Explain registers, jumps and calls</li><li>Write a small machine simulator</li><li>Say what optimisation does</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#three-ideas-are-enough">Three ideas are enough</a></li><li><a href="#an-if-a-loop">An if, a loop</a></li><li><a href="#build-a-processor-yourself">Build a processor yourself</a></li><li><a href="#what-does-a-line-cost">What does a line cost?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="three-ideas-are-enough">Three ideas are enough</h2>
+<p>A processor does one simple thing after another. It has:</p>
+<ul><li><b>registers</b>: about 16 places for numbers, with names such as <code>eax</code>, <code>edi</code>, <code>esi</code></li><li><b>memory</b>: a long row of bytes with addresses</li><li>an <b>instruction pointer</b>: the address of the next instruction</li></ul>
+<p>And there are only four kinds of instructions: move something, calculate, compare, jump. Here's a function and what GCC makes of it with <code>-O1</code> on an ordinary PC (x86-64):</p>
+<pre class="pycode">int add_scaled(int a, int b) {
+    return a + 4 * b;
+}</pre>
+<pre class="pycode plain">add_scaled:
+    lea   eax, [rdi+rsi*4]      ; eax = a + 4*b
+    ret                         ; back to the caller</pre>
+<p>By agreement (the <b>calling convention</b> of Linux and Mac), the first arguments arrive in the registers <code>edi</code>, <code>esi</code>, <code>edx</code>, <code>ecx</code>, and the result leaves in <code>eax</code>. The compiler found one instruction that multiplies by 4 and adds in a single step. No memory was touched.</p>
+<h2 id="an-if-a-loop">An if, a loop</h2>
+<p>There's no if and no while in the machine. There are only comparisons and <b>jumps</b>:</p>
+<pre class="pycode">int sum_to(int n) {
+    int s = 0;
+    for (int i = 1; i &lt;= n; i++) s += i;
+    return s;
+}</pre>
+<pre class="pycode plain">sum_to:
+    mov   eax, 0                ; s = 0
+    mov   edx, 1                ; i = 1
+    jmp   .check
+.body:
+    add   eax, edx              ; s += i
+    add   edx, 1                ; i++
+.check:
+    cmp   edx, edi              ; compare i with n
+    jle   .body                 ; less or equal? then jump back
+    ret</pre>
+<p>Every control structure you know is made of this. <code>while</code>, <code>for</code>, <code>break</code>, <code>&amp;&amp;</code>, <code>switch</code>: all are jumps.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> In this code, where are the variables s and i?</p><div class="opts"><button type="button">On the stack</button><button type="button">In the registers eax and edx, they have no address</button><button type="button">In memory at address 0 and 1</button></div><p class="why" aria-live="polite" hidden>That's why a loop over local variables is so fast.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> What -O2 makes of it</span></summary><div><p>With <code>-O2</code>, Clang looks at the loop in <code>sum_to</code>, recognises the sum 1 + 2 + … + n, and writes a formula instead: no loop is left, whatever n is. GCC keeps a loop but adds four numbers at once with wide registers.</p>
+<p>What optimising compilers do routinely:</p>
+<div class="scroll"><table><thead><tr><th>Name</th><th>What happens</th></tr></thead><tbody><tr><td>Constant folding</td><td><code>60 &#42; 60 &#42; 24</code> is calculated while compiling</td></tr><tr><td>Dead code elimination</td><td>what nobody uses is left out</td></tr><tr><td>Inlining</td><td>a small function is copied into its caller, so the call disappears</td></tr><tr><td>Strength reduction</td><td><code>x &#42; 8</code> becomes a shift, <code>x / 8</code> too</td></tr><tr><td>Loop-invariant code motion</td><td>what doesn't change is moved out of the loop</td></tr><tr><td>Vectorisation</td><td>4, 8 or 16 items are handled by one instruction</td></tr></tbody></table></div>
+<p>So write clear code, and don't do such small tricks by hand. What the compiler <i>can't</i> do is replace a bad algorithm by a good one.</p>
+<p>Try it on <b>godbolt.org</b>: paste a function, choose x86-64 gcc, and compare <code>-O0</code> with <code>-O2</code>.</p></div></details>
+<h2 id="build-a-processor-yourself">Build a processor yourself</h2>
+<p>The best way to understand a machine is to write one. Ours has four registers and six instructions. Each instruction is a small row of numbers: the operation and up to two operands.</p>
+<div class="widget"><h3>A processor in 40 lines</h3><div class="py" data-key="machine-code-1"><script type="application/json">{"code": "#include <stdio.h>\n\nenum { SET, ADD, SUB, PRINT, JNZ, HALT };\n\nint main(void) {\n    int program[][3] = {\n        {SET, 0, 5},        // 0: r0 = 5\n        {SET, 1, 1},        // 1: r1 = 1\n        {SET, 2, 0},        // 2: r2 = 0\n        {ADD, 2, 0},        // 3: r2 += r0\n        {SUB, 0, 1},        // 4: r0 -= r1\n        {JNZ, 0, 3},        // 5: if r0 != 0, go to 3\n        {PRINT, 2, 0},      // 6: print r2\n        {HALT, 0, 0},\n    };\n    int r[4] = {0};\n    int ip = 0;\n    int running = 1;\n    while (running) {\n        int op = program[ip][0], a = program[ip][1], b = program[ip][2];\n        ip++;\n        switch (op) {\n            case SET:   r[a] = b; break;\n            case ADD:   r[a] += r[b]; break;\n            case SUB:   r[a] -= r[b]; break;\n            case PRINT: printf(\"%d\\n\", r[a]); break;\n            case JNZ:   if (r[a] != 0) ip = b; break;\n            case HALT:  running = 0; break;\n        }\n    }\n    return 0;\n}", "steps": "1b3116f0fd28827a"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+enum { SET, ADD, SUB, PRINT, JNZ, HALT };
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 5},        // 0: r0 = 5
+        {SET, 1, 1},        // 1: r1 = 1
+        {SET, 2, 0},        // 2: r2 = 0
+        {ADD, 2, 0},        // 3: r2 += r0
+        {SUB, 0, 1},        // 4: r0 -= r1
+        {JNZ, 0, 3},        // 5: if r0 != 0, go to 3
+        {PRINT, 2, 0},      // 6: print r2
+        {HALT, 0, 0},
+    };
+    int r[4] = {0};
+    int ip = 0;
+    int running = 1;
+    while (running) {
+        int op = program[ip][0], a = program[ip][1], b = program[ip][2];
+        ip++;
+        switch (op) {
+            case SET:   r[a] = b; break;
+            case ADD:   r[a] += r[b]; break;
+            case SUB:   r[a] -= r[b]; break;
+            case PRINT: printf(&quot;%d\n&quot;, r[a]); break;
+            case JNZ:   if (r[a] != 0) ip = b; break;
+            case HALT:  running = 0; break;
+        }
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>Step through it, and watch <code>ip</code> and <code>r</code>. The outer loop is exactly what every processor does, billions of times per second: <b>fetch</b> an instruction, <b>decode</b> it, <b>execute</b> it. Python's interpreter has the same loop, only with about 200 operations instead of six.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> Which value does this program print?</p><div class="opts"><button type="button">5</button><button type="button">10</button><button type="button">15</button></div><p class="why" aria-live="polite" hidden>It adds 5 + 4 + 3 + 2 + 1.</p></div>
+<h2 id="what-does-a-line-cost">What does a line cost?</h2>
+<p>Rough times on a computer with 4 GHz. One cycle is a quarter of a nanosecond:</p>
+<div class="scroll"><table><thead><tr><th>Operation</th><th>Cycles</th></tr></thead><tbody><tr><td>add, subtract, compare, shift</td><td>1, and up to four at the same time</td></tr><tr><td>multiply</td><td>3 to 4</td></tr><tr><td>divide whole numbers</td><td>10 to 40</td></tr><tr><td>a jump that was predicted correctly</td><td>about 1</td></tr><tr><td>a jump that was predicted wrongly</td><td>15 to 20</td></tr><tr><td>read from the first cache</td><td>4 to 5</td></tr><tr><td>read from main memory</td><td>200 to 300</td></tr></tbody></table></div>
+<p>Two surprises are in this table. The slowest thing isn't calculating but <b>waiting for memory</b>. And the processor <i>guesses</i> at every if how it'll turn out, and starts working in advance. If the guess is wrong, the work is thrown away. That's why a loop over sorted data can be several times as fast as the same loop over unsorted data.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Why a function call is cheap, but not free</span></summary><div><p>A call stores the return address on the stack, jumps, and jumps back at the end. The called function may have to save registers that its caller still needs. That's together about 5 cycles. For a function that only adds two numbers, it's more than the work itself. That's what inlining is for. If you put <code>static</code> in front of small functions in a file, the compiler knows that nobody else calls them, and can inline them completely.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Multiply without a multiplication</h3><p>Write a program for the machine that calculates 6 · 7 and prints 42. There's no instruction for multiplying. You only fill in <code>program</code>. The machine is given in <code>machine.h</code>.</p><div class="py" data-key="machine-code-2"><script type="application/json">{"code": "#include \"machine.h\"\n\nint main(void) {\n    int program[][3] = {\n        {SET, 0, 42},\n        {PRINT, 0, 0},\n        {HALT, 0, 0},\n    };\n    run_machine(program, sizeof program / sizeof program[0]);\n    return 0;\n}", "tests": "in: => 42\navoid: 42\nuses: JNZ", "files": {"machine.h": "#include <stdio.h>\n#include <stdlib.h>\nenum { SET, ADD, SUB, PRINT, JNZ, HALT };\nstatic void run_machine(int program[][3], int n) {\n    int r[4] = {0}, ip = 0;\n    for (long steps = 0; steps < 100000; steps++) {\n        if (ip < 0 || ip >= n) { printf(\"ran out of the program at %d\\n\", ip); return; }\n        int op = program[ip][0], a = program[ip][1], b = program[ip][2]; ip++;\n        switch (op) {\n            case SET: r[a] = b; break;\n            case ADD: r[a] += r[b]; break;\n            case SUB: r[a] -= r[b]; break;\n            case PRINT: printf(\"%d\\n\", r[a]); break;\n            case JNZ: if (r[a] != 0) ip = b; break;\n            case HALT: return;\n        }\n    }\n    printf(\"too many steps\\n\");\n}\n"}}</script><noscript><pre>#include &quot;machine.h&quot;
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 42},
+        {PRINT, 0, 0},
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "machine.h"
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 6},
+        {SET, 1, 7},
+        {SET, 2, 0},
+        {SET, 3, 1},
+        {ADD, 2, 1},
+        {SUB, 0, 3},
+        {JNZ, 0, 4},
+        {PRINT, 2, 0},
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}</pre><p>Multiplying is repeated adding: six times + 7. The first 8-bit processors really had no instruction for it, and programmers wrote this loop. (They soon found a faster one that works with shifts.)</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Fibonacci in machine code</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Fibonacci in machine code</h3><p>Print the first ten Fibonacci numbers, 1 1 2 3 5 8 13 21 34 55, one per line, with the same machine. You have four registers and have to plan which number lives where. Hint: with r0 and r1, <code>r0 += r1</code> and then <code>r1 += r0</code> give two new numbers in one round.</p><div class="py" data-key="machine-code-3"><script type="application/json">{"code": "#include \"machine.h\"\n\nint main(void) {\n    int program[][3] = {\n\n        {HALT, 0, 0},\n    };\n    run_machine(program, sizeof program / sizeof program[0]);\n    return 0;\n}", "tests": "in: => 1\\n1\\n2\\n3\\n5\\n8\\n13\\n21\\n34\\n55\nuses: JNZ", "files": {"machine.h": "#include <stdio.h>\n#include <stdlib.h>\nenum { SET, ADD, SUB, PRINT, JNZ, HALT };\nstatic void run_machine(int program[][3], int n) {\n    int r[4] = {0}, ip = 0;\n    for (long steps = 0; steps < 100000; steps++) {\n        if (ip < 0 || ip >= n) { printf(\"ran out of the program at %d\\n\", ip); return; }\n        int op = program[ip][0], a = program[ip][1], b = program[ip][2]; ip++;\n        switch (op) {\n            case SET: r[a] = b; break;\n            case ADD: r[a] += r[b]; break;\n            case SUB: r[a] -= r[b]; break;\n            case PRINT: printf(\"%d\\n\", r[a]); break;\n            case JNZ: if (r[a] != 0) ip = b; break;\n            case HALT: return;\n        }\n    }\n    printf(\"too many steps\\n\");\n}\n"}}</script><noscript><pre>#include &quot;machine.h&quot;
+
+int main(void) {
+    int program[][3] = {
+
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "machine.h"
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 1},
+        {SET, 1, 1},
+        {SET, 2, 5},
+        {SET, 3, 1},
+        {PRINT, 0, 0},
+        {PRINT, 1, 0},
+        {ADD, 0, 1},
+        {ADD, 1, 0},
+        {SUB, 2, 3},
+        {JNZ, 2, 4},
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}</pre><p>A compiler does the same planning for you. It's called <b>register allocation</b>, and it's one of its hardest tasks: for the best solution you'd have to colour a graph, and that's NP-hard.</p></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li><i>Computer Systems: A Programmer's Perspective</i> by Bryant and O'Hallaron, the best book on everything in this lesson</li><li>Agner Fog's tables of instruction times, agner.org/optimize</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>The machine moves, calculates, compares and jumps</li><li>Arguments and results travel in registers</li><li>fetch, decode, execute is the loop in every processor</li><li>Memory and wrong guesses are expensive, calculating is cheap</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/floating-point.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Numbers with a point</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-1.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

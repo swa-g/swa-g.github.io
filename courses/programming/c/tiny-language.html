@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A language of your own, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Part 1: from text to tokens.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/tiny-language.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="tiny-language">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="threads-in-c" class="opt"></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class=""></i><i data-stop="finish-the-counter" class=""></i><i data-stop="tiny-language" class="now opt"></i><i data-stop="tiny-compiler" class="opt"></i><i data-stop="tiny-machine" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/finish-the-counter.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/tiny-compiler.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and two projects<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A language of your own</h1>
+<p class="lead">Now comes the masterpiece. In three lessons you write an <b>interpreter</b> for a small programming language, in about 200 lines of C. It understands variables, calculations, <code>while</code>, <code>if</code> and <code>print</code>. Nothing in it is a toy: Python, Lua and JavaScript engines are built from the same parts.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Describe the parts of an interpreter</li><li>Write a scanner</li><li>Decide on a grammar</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#what-it-ll-be-able-to-do">What it'll be able to do</a></li><li><a href="#three-stages">Three stages</a></li><li><a href="#the-scanner">The scanner</a></li><li><a href="#the-grammar">The grammar</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="what-it-ll-be-able-to-do">What it'll be able to do</h2>
+<pre class="pycode plain">n = 27
+steps = 0
+while n != 1 {
+    if n % 2 == 0 { n = n / 2 } else { n = 3 * n + 1 }
+    steps = steps + 1
+}
+print steps</pre>
+<h2 id="three-stages">Three stages</h2>
+<div class="scroll"><table><thead><tr><th>Stage</th><th>Input</th><th>Output</th><th>Like</th></tr></thead><tbody><tr><td><b>Scanner</b></td><td>characters</td><td>tokens: words and signs</td><td>letters to words</td></tr><tr><td><b>Compiler</b></td><td>tokens</td><td>bytecode: simple instructions</td><td>words to meaning</td></tr><tr><td><b>Machine</b></td><td>bytecode</td><td>the running program</td><td>acting on it</td></tr></tbody></table></div>
+<p>Each stage knows only its neighbours. That's how a large task becomes three medium ones, and each of them can be tested alone.</p>
+<p>Python does just this. <code>python3 -m dis file.py</code> shows you its bytecode, and the files in <code>__pycache__</code> contain it.</p>
+<h2 id="the-scanner">The scanner</h2>
+<p>A token has a kind, a place in the source text and a length. For numbers, also a value. We don't copy anything out of the text. A pointer and a length are enough.</p>
+<div class="widget"><h3>From characters to tokens</h3><div class="py" data-key="tiny-language-1"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdio.h>\n#include <string.h>\n\ntypedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;\n\ntypedef struct {\n    Kind kind;\n    const char *start;\n    int length;\n    int value;\n} Token;\n\nToken next_token(const char **p) {\n    const char *s = *p;\n    while (isspace((unsigned char)*s)) s++;\n    Token t = {T_END, s, 0, 0};\n    if (*s == '\\0') {\n        *p = s;\n        return t;\n    }\n    if (isdigit((unsigned char)*s)) {\n        t.kind = T_NUMBER;\n        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0');\n    } else if (isalpha((unsigned char)*s)) {\n        t.kind = T_NAME;\n        while (isalnum((unsigned char)*s)) s++;\n    } else if (strchr(\"=!<>\", *s) != NULL && s[1] == '=') {\n        t.kind = T_SIGN;\n        s += 2;\n    } else if (strchr(\"+-*/%=<>(){}\", *s) != NULL) {\n        t.kind = T_SIGN;\n        s++;\n    } else {\n        t.kind = T_ERROR;\n        s++;\n    }\n    t.length = (int)(s - t.start);\n    *p = s;\n    return t;\n}\n\nint main(void) {\n    const char *names[] = {\"end\", \"number\", \"name\", \"sign\", \"error\"};\n    const char *p = \"while n >= 10 { n = n-1 }\";\n    Token t;\n    do {\n        t = next_token(&p);\n        printf(\"%-7s %.*s\\n\", names[t.kind], t.length, t.start);\n    } while (t.kind != T_END);\n    return 0;\n}", "steps": "782ae02ee55c84a5"}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+
+typedef struct {
+    Kind kind;
+    const char *start;
+    int length;
+    int value;
+} Token;
+
+Token next_token(const char **p) {
+    const char *s = *p;
+    while (isspace((unsigned char)*s)) s++;
+    Token t = {T_END, s, 0, 0};
+    if (*s == &#x27;\0&#x27;) {
+        *p = s;
+        return t;
+    }
+    if (isdigit((unsigned char)*s)) {
+        t.kind = T_NUMBER;
+        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - &#x27;0&#x27;);
+    } else if (isalpha((unsigned char)*s)) {
+        t.kind = T_NAME;
+        while (isalnum((unsigned char)*s)) s++;
+    } else if (strchr(&quot;=!&lt;&gt;&quot;, *s) != NULL &amp;&amp; s[1] == &#x27;=&#x27;) {
+        t.kind = T_SIGN;
+        s += 2;
+    } else if (strchr(&quot;+-*/%=&lt;&gt;(){}&quot;, *s) != NULL) {
+        t.kind = T_SIGN;
+        s++;
+    } else {
+        t.kind = T_ERROR;
+        s++;
+    }
+    t.length = (int)(s - t.start);
+    *p = s;
+    return t;
+}
+
+int main(void) {
+    const char *names[] = {&quot;end&quot;, &quot;number&quot;, &quot;name&quot;, &quot;sign&quot;, &quot;error&quot;};
+    const char *p = &quot;while n &gt;= 10 { n = n-1 }&quot;;
+    Token t;
+    do {
+        t = next_token(&amp;p);
+        printf(&quot;%-7s %.*s\n&quot;, names[t.kind], t.length, t.start);
+    } while (t.kind != T_END);
+    return 0;
+}</pre></noscript></div></div>
+<p>Details that matter:</p>
+<ul><li><b>The longest match wins.</b> <code>&gt;=</code> is checked before <code>&gt;</code>. Otherwise it would be <code>&gt;</code> and <code>=</code>.</li><li><b>Keywords</b> such as <code>while</code> are names for the scanner. The next stage looks at which name it is. That keeps this one small.</li><li><b><code>n-1</code></b>: the minus is a sign of its own, and never a part of the number. Whether it means “subtract” or “negative” can only be decided by the grammar.</li><li><b>There's always an answer</b>: even at the end and for unknown signs a token is returned. So the next stage never has to check for NULL.</li></ul>
+<div class="check" data-a="1"><p><b>Quick check.</b> Into how many tokens is <code>x1=x1==2</code> divided?</p><div class="opts"><button type="button">4</button><button type="button">5</button><button type="button">6</button></div><p class="why" aria-live="polite" hidden>x1, =, x1, ==, 2. The longest match makes one token of ==.</p></div>
+<h2 id="the-grammar">The grammar</h2>
+<p>Before the next stage we need exact rules. This is the complete language:</p>
+<pre class="pycode plain">program    =  { statement }
+statement  =  "print" expression
+           |  "while" expression block
+           |  "if" expression block [ "else" block ]
+           |  name "=" expression
+block      =  "{" { statement } "}"
+expression =  sum [ ( "==" | "!=" | "&lt;" | "&gt;" | "&lt;=" | "&gt;=" ) sum ]
+sum        =  product { ( "+" | "-" ) product }
+product    =  factor { ( "*" | "/" | "%" ) factor }
+factor     =  number | name | "-" factor | "(" expression ")"</pre>
+<p><code>{ … }</code> without quotes means “any number of times”, <code>[ … ]</code> “maybe”, <code>|</code> “or”. This notation is called <b>EBNF</b>. You find it in the reference of every programming language, Python's too.</p>
+<p>Look at how the precedence is <i>in the rules</i>: a sum consists of products, so a product is always finished before it's added. And <code>block</code> contains statements, which contain blocks. It's this recursion that makes nesting possible, with any depth.</p>
+<details class="deep"><summary><span><em>Go deeper</em> What the grammar doesn't say</span></summary><div><p>Grammars describe the form, not the meaning. That <code>print x</code> needs an x that already has a value can't be expressed like this. These <i>semantic</i> rules are checked by the compiler in addition. We decide: a variable that was never assigned is 0. Simple, if not particularly kind to people who make typing mistakes.</p>
+<p>Other open questions: Are there line ends? No, statements simply follow each other. Is <code>a &lt; b &lt; c</code> allowed? No, since the rule permits only one comparison. What's <code>7 / 2</code>? We calculate with ints, so 3.</p>
+<p>Languages are made of hundreds of such small decisions. Now you know who makes them: whoever writes the grammar.</p></div></details>
+<h2 id="your-turn">Your turn</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Comments</h3><p>Extend the scanner: from <code>#</code> to the end of the line everything is a comment, and is skipped like white space. There can be several in a row, and the last one can end with the text.</p><div class="py" data-key="tiny-language-2"><script type="application/json">{"code": "#include <ctype.h>\n#include <stdio.h>\n#include <string.h>\n\ntypedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;\ntypedef struct { Kind kind; const char *start; int length; int value; } Token;\n\nToken next_token(const char **p) {\n    const char *s = *p;\n    while (isspace((unsigned char)*s)) s++;\n    Token t = {T_END, s, 0, 0};\n    if (*s == '\\0') { *p = s; return t; }\n    if (isdigit((unsigned char)*s)) {\n        t.kind = T_NUMBER;\n        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0');\n    } else if (isalpha((unsigned char)*s)) {\n        t.kind = T_NAME;\n        while (isalnum((unsigned char)*s)) s++;\n    } else if (strchr(\"=!<>\", *s) != NULL && s[1] == '=') {\n        t.kind = T_SIGN;\n        s += 2;\n    } else {\n        t.kind = strchr(\"+-*/%=<>(){}\", *s) != NULL ? T_SIGN : T_ERROR;\n        s++;\n    }\n    t.length = (int)(s - t.start);\n    *p = s;\n    return t;\n}", "tests": "do: const char *p = \"# first\\n  # second\\nx = 1 # end\"; Token a = next_token(&p), b = next_token(&p), c = next_token(&p), d = next_token(&p);\na.kind == T_NAME\n*a.start == 'x'\nb.kind == T_SIGN\nc.value == 1\nd.kind == T_END\ndo: const char *q = \"#\";\nnext_token(&q).kind == T_END"}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+typedef struct { Kind kind; const char *start; int length; int value; } Token;
+
+Token next_token(const char **p) {
+    const char *s = *p;
+    while (isspace((unsigned char)*s)) s++;
+    Token t = {T_END, s, 0, 0};
+    if (*s == &#x27;\0&#x27;) { *p = s; return t; }
+    if (isdigit((unsigned char)*s)) {
+        t.kind = T_NUMBER;
+        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - &#x27;0&#x27;);
+    } else if (isalpha((unsigned char)*s)) {
+        t.kind = T_NAME;
+        while (isalnum((unsigned char)*s)) s++;
+    } else if (strchr(&quot;=!&lt;&gt;&quot;, *s) != NULL &amp;&amp; s[1] == &#x27;=&#x27;) {
+        t.kind = T_SIGN;
+        s += 2;
+    } else {
+        t.kind = strchr(&quot;+-*/%=&lt;&gt;(){}&quot;, *s) != NULL ? T_SIGN : T_ERROR;
+        s++;
+    }
+    t.length = (int)(s - t.start);
+    *p = s;
+    return t;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;ctype.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+typedef struct { Kind kind; const char *start; int length; int value; } Token;
+
+Token next_token(const char **p) {
+    const char *s = *p;
+    while (1) {
+        while (isspace((unsigned char)*s)) s++;
+        if (*s != '#') break;
+        while (*s != '\0' &amp;&amp; *s != '\n') s++;
+    }
+    Token t = {T_END, s, 0, 0};
+    if (*s == '\0') { *p = s; return t; }
+    if (isdigit((unsigned char)*s)) {
+        t.kind = T_NUMBER;
+        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0');
+    } else if (isalpha((unsigned char)*s)) {
+        t.kind = T_NAME;
+        while (isalnum((unsigned char)*s)) s++;
+    } else if (strchr("=!&lt;&gt;", *s) != NULL &amp;&amp; s[1] == '=') {
+        t.kind = T_SIGN;
+        s += 2;
+    } else {
+        t.kind = strchr("+-*/%=&lt;&gt;(){}", *s) != NULL ? T_SIGN : T_ERROR;
+        s++;
+    }
+    t.length = (int)(s - t.start);
+    *p = s;
+    return t;
+}</pre><p>White space and comments can alternate as often as they like, so it's a loop around both.</p></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Scanner, compiler, machine: each stage knows only its neighbours</li><li>A token is a kind, a place and a length</li><li>The longest match wins</li><li>The grammar fixes precedence and nesting</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/finish-the-counter.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Project: the report</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/tiny-compiler.html"><span>From grammar to bytecode</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

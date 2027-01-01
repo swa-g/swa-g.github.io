@@ -24,7 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=14">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
 </head>
 <body data-course="c" data-stop="growing-array">
   <a class="skip" href="#main">Skip to content</a>
@@ -39,11 +39,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class="now "></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/memory-bugs.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class="now "></i><i data-stop="my-own-malloc" class="opt"></i><i data-stop="memory-strategies" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/memory-bugs.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/my-own-malloc.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 5: Memory by hand</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>An array that grows</h1>
 <p class="lead">Python's <code>list</code> grows by itself. Inside, it's a C program with <code>realloc</code>. You'll now write the same thing, and then you'll know what happens at every <code>append</code>.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Grow a block with realloc</li><li>Keep pointer, length and capacity together</li><li>Explain why the capacity doubles</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#length-and-capacity">Length and capacity</a></li><li><a href="#everything-in-one-place">Everything in one place</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Grow a block with realloc</li><li>Keep pointer, length and capacity together</li><li>Explain why the capacity doubles</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#length-and-capacity">Length and capacity</a></li><li><a href="#everything-in-one-place">Everything in one place</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Why doubling is cheap: amortised analysis</a></li><li><a href="#deep-2">One array for every type</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="length-and-capacity">Length and capacity</h2>
 <p>The trick is to take more memory than you need right now:</p>
 <ul><li><b>length</b>: how many items are in use</li><li><b>capacity</b>: how many would fit</li></ul>
@@ -161,15 +161,144 @@ void insert(struct list *l, int at, int x) {
     l-&gt;items[at] = x;
     l-&gt;length++;
 }</pre><p>Go from the back to the front. In the other direction you'd overwrite an item before it was moved.</p></div></details></div></div></details>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Why doubling is cheap: amortised analysis</span></summary><div><p>A single append can be expensive: if the block is full, all n items are copied. And still we say that append costs “1 step”. What's meant is the average over a long series, and that can be proved.</p>
+<p>Starting with capacity 1, the block grows after 1, 2, 4, 8, … items. For n appends, 1 + 2 + 4 + … + 2ᵏ items are copied, where 2ᵏ < n. This sum is 2ᵏ⁺¹ − 1, so less than 2n. Together with the n writes themselves, it's fewer than 3n steps, <b>3 per append</b>.</p>
+<p>The accountant's picture of it: each append pays 3 coins. One for its own writing. Two are saved. When the block doubles from m to 2m, the m/2 items that have been added since the last time have saved m coins, exactly enough to move all m items.</p>
+<p>And with “always 10 more places”? Then n/10 moves are necessary, with 10 + 20 + 30 + … + n copies. That's n²/20. For a million items: 50 billion instead of 2 million.</p>
+<div class="widget"><h3>Three strategies, counted</h3><div class="py" data-key="growing-array-5"><script type="application/json">{"code": "#include <stdio.h>\n\nlong long copies(int n, int percent, int add) {\n    long long moved = 0, room = 1;\n    for (int used = 0; used < n; used++) {\n        if (used == room) {\n            moved += used;\n            long long more = room * percent / 100 + add;\n            room += more > 0 ? more : 1;\n        }\n    }\n    return moved;\n}\n\nint main(void) {\n    int n = 100000;\n    printf(\"double it:   %10lld\\n\", copies(n, 100, 0));\n    printf(\"50%% more:    %10lld\\n\", copies(n, 50, 1));\n    printf(\"10 more:     %10lld\\n\", copies(n, 0, 10));\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+long long copies(int n, int percent, int add) {
+    long long moved = 0, room = 1;
+    for (int used = 0; used &lt; n; used++) {
+        if (used == room) {
+            moved += used;
+            long long more = room * percent / 100 + add;
+            room += more &gt; 0 ? more : 1;
+        }
+    }
+    return moved;
+}
+
+int main(void) {
+    int n = 100000;
+    printf(&quot;double it:   %10lld\n&quot;, copies(n, 100, 0));
+    printf(&quot;50%% more:    %10lld\n&quot;, copies(n, 50, 1));
+    printf(&quot;10 more:     %10lld\n&quot;, copies(n, 0, 10));
+    return 0;
+}</pre></noscript></div></div>
+<p>Any fixed <i>factor</i> gives a linear total. Python's list uses about 1.125, Java's ArrayList 1.5, most C++ libraries 2 or 1.5. A small factor wastes less memory and copies more often. With factors below about 1.618, there's another advantage: the blocks that became free earlier can add up to enough room for the next one.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> If a list also shrinks, when should it give back memory?</p><div class="opts"><button type="button">As soon as it's less than half full</button><button type="button">When it's only a quarter full, halve it</button><button type="button">Never</button></div><p class="why" aria-live="polite" hidden>At exactly half full, one append and one pop in turn would cause a move each time. The gap between 1/2 and 1/4 prevents that.</p></div></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> One array for every type</span></summary><div><p>Our list holds ints. For doubles you'd have to write it again. C offers three ways out, and none is perfect:</p>
+<p><b>1. void * and a size</b>, as with qsort. Flexible, but without type checks, and each item must be copied with memcpy.</p>
+<p><b>2. Macros that write the code.</b> The preprocessor makes one version per type:</p>
+<div class="widget"><h3>A list made by a macro</h3><div class="py" data-key="growing-array-6"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\n#define LIST(T, NAME) \\\n    typedef struct { T *items; int length, capacity; } NAME; \\\n    static void NAME##_add(NAME *l, T x) { \\\n        if (l->length == l->capacity) { \\\n            int room = l->capacity ? 2 * l->capacity : 4; \\\n            T *p = realloc(l->items, room * sizeof *p); \\\n            if (p == NULL) exit(1); \\\n            l->items = p; \\\n            l->capacity = room; \\\n        } \\\n        l->items[l->length++] = x; \\\n    }\n\nLIST(double, Doubles)\nLIST(const char *, Names)\n\nint main(void) {\n    Doubles d = {0};\n    Names n = {0};\n    Doubles_add(&d, 2.5);\n    Doubles_add(&d, 1.5);\n    Names_add(&n, \"Ana\");\n    printf(\"%g %g %s\\n\", d.items[0], d.items[1], n.items[0]);\n    free(d.items);\n    free(n.items);\n    return 0;\n}", "steps": "2f534ae1915d0fa1"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+#define LIST(T, NAME) \
+    typedef struct { T *items; int length, capacity; } NAME; \
+    static void NAME##_add(NAME *l, T x) { \
+        if (l-&gt;length == l-&gt;capacity) { \
+            int room = l-&gt;capacity ? 2 * l-&gt;capacity : 4; \
+            T *p = realloc(l-&gt;items, room * sizeof *p); \
+            if (p == NULL) exit(1); \
+            l-&gt;items = p; \
+            l-&gt;capacity = room; \
+        } \
+        l-&gt;items[l-&gt;length++] = x; \
+    }
+
+LIST(double, Doubles)
+LIST(const char *, Names)
+
+int main(void) {
+    Doubles d = {0};
+    Names n = {0};
+    Doubles_add(&amp;d, 2.5);
+    Doubles_add(&amp;d, 1.5);
+    Names_add(&amp;n, &quot;Ana&quot;);
+    printf(&quot;%g %g %s\n&quot;, d.items[0], d.items[1], n.items[0]);
+    free(d.items);
+    free(n.items);
+    return 0;
+}</pre></noscript></div></div>
+<p><code>##</code> glues names together, so <code>NAME##_add</code> becomes <code>Doubles_add</code>. It's type-safe and fast, but hard to read and to debug.</p>
+<p><b>3. A generator</b>: a script writes the C files.</p>
+<p>C++ has made the second way into a part of the language, with templates: <code>std::vector&lt;double&gt;</code>. Now you know what's behind it.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Remove an item</h3><p>Write two ways of removing the item at position <code>at</code>: <code>void remove_ordered(struct list &#42;l, int at)</code>, which keeps the order, and <code>void remove_fast(struct list &#42;l, int at)</code>, which needs only one step but may change the order.</p><div class="py" data-key="growing-array-7"><script type="application/json">{"code": "struct list {\n    int *items;\n    int length, capacity;\n};\n\nvoid remove_ordered(struct list *l, int at) {\n\n}\n\nvoid remove_fast(struct list *l, int at) {\n\n}", "tests": "do: int v[] = {1, 2, 3, 4, 5}; struct list l = {v, 5, 5}; remove_ordered(&l, 1);\nl.length == 4\nv[0] == 1\nv[1] == 3\nv[3] == 5\ndo: remove_fast(&l, 0);\nl.length == 3\nv[0] == 5\nv[1] == 3\nv[2] == 4\ndo: remove_fast(&l, 2);\nl.length == 2"}</script><noscript><pre>struct list {
+    int *items;
+    int length, capacity;
+};
+
+void remove_ordered(struct list *l, int at) {
+
+}
+
+void remove_fast(struct list *l, int at) {
+
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">struct list {
+    int *items;
+    int length, capacity;
+};
+
+void remove_ordered(struct list *l, int at) {
+    for (int i = at + 1; i &lt; l-&gt;length; i++) {
+        l-&gt;items[i - 1] = l-&gt;items[i];
+    }
+    l-&gt;length--;
+}
+
+void remove_fast(struct list *l, int at) {
+    l-&gt;length--;
+    l-&gt;items[at] = l-&gt;items[l-&gt;length];
+}</pre><p>The trick with the last item is popular in games, where thousands of particles disappear per second and nobody cares about their order.</p></div></details></div>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> A challenge: A queue in a ring</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A queue in a ring</h3><p>A queue takes items at the back and gives them out at the front. In an array, moving everything would be expensive. So let the front walk, and start again at the beginning when the end is reached. Write <code>enqueue</code> and <code>dequeue</code> for the struct below. <code>enqueue</code> returns false if the queue is full, and <code>dequeue</code> if it's empty.</p><div class="py" data-key="growing-array-8"><script type="application/json">{"code": "#include <stdbool.h>\n\n#define SIZE 4\n\ntypedef struct {\n    int items[SIZE];\n    int front, count;\n} Queue;\n\nbool enqueue(Queue *q, int x) {\n    return false;\n}\n\nbool dequeue(Queue *q, int *x) {\n    return false;\n}", "tests": "do: Queue q = {0}; int x = -1;\n!dequeue(&q, &x)\nenqueue(&q, 1)\nenqueue(&q, 2)\nenqueue(&q, 3)\nenqueue(&q, 4)\n!enqueue(&q, 5)\ndequeue(&q, &x)\nx == 1\nenqueue(&q, 5)\ndequeue(&q, &x)\ndequeue(&q, &x)\ndequeue(&q, &x)\ndequeue(&q, &x)\nx == 5\n!dequeue(&q, &x)"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+
+#define SIZE 4
+
+typedef struct {
+    int items[SIZE];
+    int front, count;
+} Queue;
+
+bool enqueue(Queue *q, int x) {
+    return false;
+}
+
+bool dequeue(Queue *q, int *x) {
+    return false;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdbool.h&gt;
+
+#define SIZE 4
+
+typedef struct {
+    int items[SIZE];
+    int front, count;
+} Queue;
+
+bool enqueue(Queue *q, int x) {
+    if (q-&gt;count == SIZE) return false;
+    q-&gt;items[(q-&gt;front + q-&gt;count) % SIZE] = x;
+    q-&gt;count++;
+    return true;
+}
+
+bool dequeue(Queue *q, int *x) {
+    if (q-&gt;count == 0) return false;
+    *x = q-&gt;items[q-&gt;front];
+    q-&gt;front = (q-&gt;front + 1) % SIZE;
+    q-&gt;count--;
+    return true;
+}</pre><p>This <b>ring buffer</b> is in every sound card, every keyboard driver and every network card. With front and back instead of front and count, “full” and “empty” would look the same.</p></div></details></div></div></details></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Length is what's used, capacity is what fits</li><li>Full? Double it with realloc</li><li>Keep the result of realloc in a second pointer first</li><li>Pointer, length and capacity belong together in a struct</li></ul></div>
-      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/memory-bugs.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The classic mistakes</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/memory-bugs.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>The classic mistakes</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/my-own-malloc.html"><span>Write your own malloc</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/c/outline.js?v=14"></script>
-  <script src="/assets/course-widgets.js?v=14"></script>
-  <script src="/assets/courses.js?v=14"></script>
-  <script src="/assets/course-python.js?v=14"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
 </body>
 </html>

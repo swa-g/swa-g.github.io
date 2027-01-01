@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Functions as values, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Callbacks, tables, generic code.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/function-pointers.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="function-pointers">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="addresses" class=""></i><i data-stop="pointers-and-functions" class=""></i><i data-stop="pointers-and-arrays" class=""></i><i data-stop="function-pointers" class="now opt"></i><i data-stop="read-declarations" class="opt"></i><i data-stop="checkpoint-4" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/pointers-and-arrays.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/read-declarations.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 4: Pointers<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Functions as values</h1>
+<p class="lead">Code lies in memory, just like data. So a function has an address, too, and you can store it, hand it over and call it. With that, functions can be <i>configured with behaviour</i>. It's the C way to what other languages call lambdas, interfaces or plug-ins.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Declare and use pointers to functions</li><li>Write a function that takes a callback</li><li>Replace a switch by a table</li><li>Write a generic function with void *</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#declare-store-call">Declare, store, call</a></li><li><a href="#hand-over-behaviour-callbacks">Hand over behaviour: callbacks</a></li><li><a href="#tables-of-functions">Tables of functions</a></li><li><a href="#generic-functions-with-void">Generic functions with void *</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="declare-store-call">Declare, store, call</h2>
+<div class="widget"><h3>One variable, two functions</h3><div class="py" data-key="function-pointers-1"><script type="application/json">{"code": "#include <stdio.h>\n\ndouble half(double x) { return x / 2; }\ndouble square(double x) { return x * x; }\n\nint main(void) {\n    double (*f)(double) = half;\n    printf(\"%g\\n\", f(10));\n    f = square;\n    printf(\"%g\\n\", f(10));\n    return 0;\n}", "steps": "0ebc607c1c351023"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+double half(double x) { return x / 2; }
+double square(double x) { return x * x; }
+
+int main(void) {
+    double (*f)(double) = half;
+    printf(&quot;%g\n&quot;, f(10));
+    f = square;
+    printf(&quot;%g\n&quot;, f(10));
+    return 0;
+}</pre></noscript></div></div>
+<p>Read <code>double (&#42;f)(double)</code> from the inside: f is a pointer (<code>&#42;f</code>) to a function that takes a double and returns a double. The brackets around <code>&#42;f</code> are necessary. <code>double &#42;f(double)</code> would be a function that returns a pointer.</p>
+<p>With <code>typedef</code> it becomes readable:</p>
+<pre class="pycode">typedef double (*Function)(double);
+Function f = half;</pre>
+<p>The name of a function without brackets turns into its address, just like the name of an array. <code>half</code> is the address, <code>half(10)</code> is the call.</p>
+<h2 id="hand-over-behaviour-callbacks">Hand over behaviour: callbacks</h2>
+<p>How do you find the zero of a function, where it crosses the axis? If f(a) and f(b) have different signs (and f is continuous), there's a zero between them. Halve the interval, and keep the half where the signs still differ. That's <b>bisection</b>, and it works for <i>any</i> function:</p>
+<div class="widget"><h3>One method, many functions</h3><div class="py" data-key="function-pointers-2"><script type="application/json">{"code": "#include <math.h>\n#include <stdio.h>\n\ntypedef double (*Function)(double);\n\ndouble zero(Function f, double a, double b) {\n    for (int i = 0; i < 60; i++) {\n        double m = a + (b - a) / 2;\n        if ((f(a) < 0) == (f(m) < 0)) a = m;\n        else b = m;\n    }\n    return a;\n}\n\ndouble p(double x) { return x * x - 2; }\ndouble q(double x) { return cos(x) - x; }\n\nint main(void) {\n    printf(\"%.10f\\n\", zero(p, 0, 2));\n    printf(\"%.10f\\n\", zero(q, 0, 1));\n    printf(\"%.10f\\n\", zero(sin, 3, 4));\n    return 0;\n}"}</script><noscript><pre>#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+
+typedef double (*Function)(double);
+
+double zero(Function f, double a, double b) {
+    for (int i = 0; i &lt; 60; i++) {
+        double m = a + (b - a) / 2;
+        if ((f(a) &lt; 0) == (f(m) &lt; 0)) a = m;
+        else b = m;
+    }
+    return a;
+}
+
+double p(double x) { return x * x - 2; }
+double q(double x) { return cos(x) - x; }
+
+int main(void) {
+    printf(&quot;%.10f\n&quot;, zero(p, 0, 2));
+    printf(&quot;%.10f\n&quot;, zero(q, 0, 1));
+    printf(&quot;%.10f\n&quot;, zero(sin, 3, 4));
+    return 0;
+}</pre></noscript></div></div>
+<p>√2, the so-called Dottie number, and π: three results, one method. <code>sin</code> comes from the library and fits, as it has the right form. Each round halves the error, so after 60 rounds it's as exact as a double can be.</p>
+<p>A function that's handed over and then called by the other side is a <b>callback</b>. <code>qsort</code> with its compare function is one, and every graphical program consists of them: “when this button is clicked, call that.”</p>
+<h2 id="tables-of-functions">Tables of functions</h2>
+<div class="widget"><h3>A calculator without a switch</h3><div class="py" data-key="function-pointers-3"><script type="application/json">{"code": "#include <stdio.h>\n\nint add(int a, int b) { return a + b; }\nint sub(int a, int b) { return a - b; }\nint mul(int a, int b) { return a * b; }\n\nstruct { char sign; int (*run)(int, int); } ops[] = {\n    {'+', add}, {'-', sub}, {'*', mul},\n};\n\nint main(void) {\n    for (int i = 0; i < 3; i++) {\n        printf(\"12 %c 5 = %d\\n\", ops[i].sign, ops[i].run(12, 5));\n    }\n    return 0;\n}", "steps": "fd9cac9ebc544b41"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int add(int a, int b) { return a + b; }
+int sub(int a, int b) { return a - b; }
+int mul(int a, int b) { return a * b; }
+
+struct { char sign; int (*run)(int, int); } ops[] = {
+    {&#x27;+&#x27;, add}, {&#x27;-&#x27;, sub}, {&#x27;*&#x27;, mul},
+};
+
+int main(void) {
+    for (int i = 0; i &lt; 3; i++) {
+        printf(&quot;12 %c 5 = %d\n&quot;, ops[i].sign, ops[i].run(12, 5));
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>A new operation is a new line in the table. The code that uses it doesn't change. In the same way, the Linux kernel describes every file system and every device driver by a struct full of function pointers: here's how to open, read and write. That's object-oriented programming, without any support from the language. C++'s virtual functions do the same thing behind the scenes.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> In <code>int (&#42;t[3])(int)</code>, what's t?</p><div class="opts"><button type="button">A pointer to three functions</button><button type="button">An array of 3 pointers to functions</button><button type="button">A function that returns an array</button></div><p class="why" aria-live="polite" hidden>From the inside: t[3] is an array, * of pointers, (int) to functions.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Callbacks need a memory: the context pointer</span></summary><div><p>Our <code>zero</code> has a weakness: how do you find the zero of x² − c, when c is only known while running? The callback gets only x. In Python, a closure would remember c. In C you hand over an extra pointer to anything, which is passed on to the callback unchanged:</p>
+<div class="widget"><h3>With a context</h3><div class="py" data-key="function-pointers-4"><script type="application/json">{"code": "#include <stdio.h>\n\ntypedef double (*Function)(double x, void *context);\n\ndouble zero(Function f, void *context, double a, double b) {\n    for (int i = 0; i < 60; i++) {\n        double m = a + (b - a) / 2;\n        if ((f(a, context) < 0) == (f(m, context) < 0)) a = m;\n        else b = m;\n    }\n    return a;\n}\n\ndouble square_minus(double x, void *context) {\n    double c = *(double *)context;\n    return x * x - c;\n}\n\nint main(void) {\n    for (double c = 2; c <= 4; c++) {\n        printf(\"%.6f\\n\", zero(square_minus, &c, 0, 4));\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+typedef double (*Function)(double x, void *context);
+
+double zero(Function f, void *context, double a, double b) {
+    for (int i = 0; i &lt; 60; i++) {
+        double m = a + (b - a) / 2;
+        if ((f(a, context) &lt; 0) == (f(m, context) &lt; 0)) a = m;
+        else b = m;
+    }
+    return a;
+}
+
+double square_minus(double x, void *context) {
+    double c = *(double *)context;
+    return x * x - c;
+}
+
+int main(void) {
+    for (double c = 2; c &lt;= 4; c++) {
+        printf(&quot;%.6f\n&quot;, zero(square_minus, &amp;c, 0, 4));
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>Every well-designed C library offers such a <code>void &#42;</code> with its callbacks. <code>qsort</code> doesn't, and that's regarded as a mistake in its design.</p></div></details>
+<h2 id="generic-functions-with-void">Generic functions with void *</h2>
+<p><code>qsort</code> sorts ints, structs and texts, without knowing their type. How? It sees only bytes. It needs the address, the number, the <b>size of one item</b>, and a function that compares two of them. Let's write a function like that:</p>
+<div class="widget"><h3>The largest of anything</h3><div class="py" data-key="function-pointers-5"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\ntypedef int (*Compare)(const void *, const void *);\n\nconst void *largest(const void *base, size_t n, size_t size, Compare cmp) {\n    const char *p = base;\n    const char *best = p;\n    for (size_t i = 1; i < n; i++) {\n        const char *item = p + i * size;\n        if (cmp(item, best) > 0) best = item;\n    }\n    return best;\n}\n\nint by_int(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return (x > y) - (x < y);\n}\n\nint by_length(const void *a, const void *b) {\n    size_t x = strlen(*(const char *const *)a), y = strlen(*(const char *const *)b);\n    return (x > y) - (x < y);\n}\n\nint main(void) {\n    int v[] = {4, 19, 7};\n    const char *w[] = {\"fig\", \"banana\", \"kiwi\"};\n    printf(\"%d\\n\", *(const int *)largest(v, 3, sizeof v[0], by_int));\n    printf(\"%s\\n\", *(const char *const *)largest(w, 3, sizeof w[0], by_length));\n    return 0;\n}", "steps": "2f3b6af7ca5d9baa"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+typedef int (*Compare)(const void *, const void *);
+
+const void *largest(const void *base, size_t n, size_t size, Compare cmp) {
+    const char *p = base;
+    const char *best = p;
+    for (size_t i = 1; i &lt; n; i++) {
+        const char *item = p + i * size;
+        if (cmp(item, best) &gt; 0) best = item;
+    }
+    return best;
+}
+
+int by_int(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x &gt; y) - (x &lt; y);
+}
+
+int by_length(const void *a, const void *b) {
+    size_t x = strlen(*(const char *const *)a), y = strlen(*(const char *const *)b);
+    return (x &gt; y) - (x &lt; y);
+}
+
+int main(void) {
+    int v[] = {4, 19, 7};
+    const char *w[] = {&quot;fig&quot;, &quot;banana&quot;, &quot;kiwi&quot;};
+    printf(&quot;%d\n&quot;, *(const int *)largest(v, 3, sizeof v[0], by_int));
+    printf(&quot;%s\n&quot;, *(const char *const *)largest(w, 3, sizeof w[0], by_length));
+    return 0;
+}</pre></noscript></div></div>
+<p>You can't calculate with a <code>void &#42;</code>, because its items have no size. So it's converted to <code>char &#42;</code>, where one step is one byte, and then <code>i &#42; size</code> leads to item number i.</p>
+<p>The price is the loss of all type checks. If you hand over the wrong compare function, the compiler says nothing. C++ templates solve that, and the C++ course begins there.</p>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Apply to all</h3><p>Write <code>void map(int a[], int n, int (&#42;f)(int))</code>, which replaces each item by f(item), and <code>int count_if(const int a[], int n, int (&#42;test)(int))</code>.</p><div class="py" data-key="function-pointers-6"><script type="application/json">{"code": "void map(int a[], int n, int (*f)(int)) {\n\n}\n\nint count_if(const int a[], int n, int (*test)(int)) {\n    return 0;\n}", "tests": "do: int a[] = {1, -2, 3, -4};\ncount_if(a, 4, abs) == 4\ndo: map(a, 4, abs);\na[1] == 2\na[3] == 4\na[0] == 1"}</script><noscript><pre>void map(int a[], int n, int (*f)(int)) {
+
+}
+
+int count_if(const int a[], int n, int (*test)(int)) {
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">void map(int a[], int n, int (*f)(int)) {
+    for (int i = 0; i &lt; n; i++) a[i] = f(a[i]);
+}
+
+int count_if(const int a[], int n, int (*test)(int)) {
+    int count = 0;
+    for (int i = 0; i &lt; n; i++) {
+        if (test(a[i])) count++;
+    }
+    return count;
+}</pre><p><code>abs</code> from <code>&lt;stdlib.h&gt;</code> has just the right form, and as a test it means “isn't 0”.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Integrate</h3><p>Write <code>double integral(double (&#42;f)(double), double a, double b, int n)</code> with the <b>trapezoidal rule</b>: divide [a, b] into n strips of width h = (b − a)/n. The area is h · (f(a)/2 + f(a + h) + … + f(b − h) + f(b)/2).</p><div class="py" data-key="function-pointers-7"><script type="application/json">{"code": "double integral(double (*f)(double), double a, double b, int n) {\n    return 0;\n}", "tests": "do: double one = integral(cos, 0, 1.5707963267948966, 1000);\none > 0.999999 && one < 1.000001\ndo: double e = integral(exp, 0, 1, 1000);\ne > 1.718281 && e < 1.718283\nintegral(fabs, -1, 1, 2) == 1.0"}</script><noscript><pre>double integral(double (*f)(double), double a, double b, int n) {
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">double integral(double (*f)(double), double a, double b, int n) {
+    double h = (b - a) / n;
+    double sum = (f(a) + f(b)) / 2;
+    for (int i = 1; i &lt; n; i++) sum += f(a + i * h);
+    return sum * h;
+}</pre><p><code>a + i &#42; h</code> and not <code>x += h</code>, so that the rounding errors don't add up. The error of the rule falls with h²: ten times as many strips give two more right digits.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: A generic linear search</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A generic linear search</h3><p>Write <code>void &#42;find(const void &#42;base, size_t n, size_t size, const void &#42;key, int (&#42;same)(const void &#42;, const void &#42;))</code>. It returns the address of the first item for which <code>same(item, key)</code> isn't 0, or NULL.</p><div class="py" data-key="function-pointers-8"><script type="application/json">{"code": "#include <stddef.h>\n#include <string.h>\n\ntypedef struct { int id; char name[12]; } Person;\n\nint same_id(const void *item, const void *key) {\n    return ((const Person *)item)->id == *(const int *)key;\n}\n\nint same_name(const void *item, const void *key) {\n    return strcmp(((const Person *)item)->name, key) == 0;\n}\n\nvoid *find(const void *base, size_t n, size_t size, const void *key, int (*same)(const void *, const void *)) {\n    return NULL;\n}", "tests": "do: Person p[] = {{7, \"Ana\"}, {3, \"Bor\"}, {9, \"Cene\"}}; int id = 9, no = 4;\nfind(p, 3, sizeof p[0], &id, same_id) == &p[2]\nfind(p, 3, sizeof p[0], \"Bor\", same_name) == &p[1]\nfind(p, 3, sizeof p[0], &no, same_id) == NULL\nfind(p, 0, sizeof p[0], \"Ana\", same_name) == NULL"}</script><noscript><pre>#include &lt;stddef.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { int id; char name[12]; } Person;
+
+int same_id(const void *item, const void *key) {
+    return ((const Person *)item)-&gt;id == *(const int *)key;
+}
+
+int same_name(const void *item, const void *key) {
+    return strcmp(((const Person *)item)-&gt;name, key) == 0;
+}
+
+void *find(const void *base, size_t n, size_t size, const void *key, int (*same)(const void *, const void *)) {
+    return NULL;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stddef.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct { int id; char name[12]; } Person;
+
+int same_id(const void *item, const void *key) {
+    return ((const Person *)item)-&gt;id == *(const int *)key;
+}
+
+int same_name(const void *item, const void *key) {
+    return strcmp(((const Person *)item)-&gt;name, key) == 0;
+}
+
+void *find(const void *base, size_t n, size_t size, const void *key, int (*same)(const void *, const void *)) {
+    const char *p = base;
+    for (size_t i = 0; i &lt; n; i++, p += size) {
+        if (same(p, key)) return (void *)p;
+    }
+    return NULL;
+}</pre><p>The key doesn't have to have the type of the items: once it's an int, once a text. Only the callback knows. The cast at the end takes the const away, as <code>bsearch</code> of the library does, since the function can't know whether the original was const.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li><code>double (&#42;f)(double)</code> is a pointer to a function</li><li>Callbacks let the caller decide what happens</li><li>A table of function pointers replaces a switch</li><li>void * plus size plus compare function: that's generic code in C</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/pointers-and-arrays.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Pointers and arrays</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/read-declarations.html"><span>Reading declarations</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

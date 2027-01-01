@@ -1,0 +1,1110 @@
+=== conditions-in-c
+[[deep Logic you can calculate with]]
+Conditions follow the rules of **Boolean algebra**, found by George Boole in 1847. Three of them are worth knowing by heart, because they turn unreadable conditions into readable ones.
+
+**De Morgan's laws.** A “not” in front of brackets goes to each part, and “and” and “or” change places:
+
+[[code]]
+!(a && b)   is the same as   !a || !b
+!(a || b)   is the same as   !a && !b
+[[/code]]
+
+**Comparisons turn around.** `!(x < 5)` is `x >= 5`, and `!(x == y)` is `x != y`.
+
+**Distribution.** `(a && b) || (a && c)` is `a && (b || c)`.
+
+Here's a condition as it's found in real programs, simplified step by step:
+
+[[code]]
+if (!(age < 18 || !(has_ticket && !banned)))
+if (!(age < 18) && (has_ticket && !banned))
+if (age >= 18 && has_ticket && !banned)
+[[/code]]
+
+Whether two conditions are really the same can be *proved* by trying all cases. With three yes/no values there are only 2³ = 8:
+
+[[run All eight cases]]
+#include <stdio.h>
+
+int main(void) {
+    int different = 0;
+    for (int young = 0; young <= 1; young++) {
+        for (int ticket = 0; ticket <= 1; ticket++) {
+            for (int banned = 0; banned <= 1; banned++) {
+                int first = !(young || !(ticket && !banned));
+                int last = !young && ticket && !banned;
+                if (first != last) different++;
+            }
+        }
+    }
+    printf("%d of 8 cases differ\n", different);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Short-circuit evaluation is a guarantee]]
+`&&` and `||` don't just stop early because it's faster. The standard **guarantees** that the right side isn't evaluated if the left side decides, and that the left side is completely finished before. So they're also a tool for safety:
+
+[[code]]
+if (n != 0 && sum / n > 10)            // never divides by zero
+if (i < length && a[i] == x)           // never looks outside
+if (p != NULL && p->value > 0)         // never follows a null pointer
+[[/code]]
+
+The order matters. `a[i] == x && i < length` looks outside first, and asks afterwards.
+
+What changes something doesn't belong on the right side, because it may not happen:
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    int i = 0, j = 0;
+    if (i++ > 0 && j++ > 0) printf("never\n");
+    if (i++ > 0 || j++ > 0) printf("yes ");
+    printf("%d %d\n", i, j);
+}
+[[opts]]
+yes 2 2 | *yes 2 0 | 2 1 | yes 1 0 || First: 0 > 0 is false, so j++ isn't reached. Second: now i is 1, 1 > 0 is true, and again j++ isn't reached.
+[[/predict]]
+
+The single signs `&` and `|` do calculate both sides. They belong to bits (Chapter 7), not to conditions.
+[[/deep]]
+
+[[deep What switch becomes in the machine]]
+A chain of ten ifs makes up to ten comparisons. For a `switch` whose values lie close together, the compiler usually builds a **jump table**: an array of addresses, in which the value is the index. Then there's one check (“is it in the range?”) and one jump, whether you have 5 cases or 500.
+
+| Values | What the compiler builds | Steps
+| few | comparisons | up to n
+| many, close together | jump table | 1
+| many, far apart | a search tree of comparisons | about log₂ n
+
+From this follow the restrictions: the values must be whole numbers, known while compiling, and each one only once.
+
+Since each `case` is only a label to jump to, the program runs on into the next one if there's no `break`. Intended cases of that should be marked. Since C23 there's `[[fallthrough]];` for it, before that people wrote the comment `/* fall through */`, and GCC understands it.
+
+If you switch over an `enum` and leave out the `default`, `-Wall` warns you about every value that you've forgotten. That's very valuable when a program grows.
+[[/deep]]
+
+[[deep Decision tables: from a tangle to a list]]
+When many conditions come together, nested ifs become hard to check. Write a **table** first. Example: postage depends on weight and destination.
+
+| | up to 1 kg | up to 5 kg | more
+| home | 4 | 6 | 10
+| EU | 9 | 14 | 25
+| world | 15 | 30 | 60
+
+The program can *be* this table, instead of imitating it with nine ifs:
+
+[[run The data decides]]
+#include <stdio.h>
+
+int postage(int zone, double kg) {
+    static const int price[3][3] = {
+        {4, 6, 10},
+        {9, 14, 25},
+        {15, 30, 60},
+    };
+    int column = kg <= 1 ? 0 : kg <= 5 ? 1 : 2;
+    return price[zone][column];
+}
+
+int main(void) {
+    printf("%d %d %d\n", postage(0, 0.4), postage(1, 5), postage(2, 5.1));
+    return 0;
+}
+[[/run]]
+
+(Arrays are the subject of the next chapter.) Changing a price is now a change of data, and not of logic. This idea is called **table-driven programming**, and it replaces astonishingly many ifs. Before you write the code, check the table: is each cell filled? Are the borders clear, so what happens at *exactly* 5 kg?
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Which triangle?]]
+Read three whole side lengths in any order. Print `none` if they can't form a triangle (two sides together must be longer than the third, and all must be positive), otherwise `equilateral`, `isosceles` or `scalene`, and behind it ` right` if it has a right angle.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int a, b, c;
+    scanf("%d %d %d", &a, &b, &c);
+
+    return 0;
+}
+[[tests]]
+in: 3 | 4 | 5 => scalene right
+in: 5 | 3 | 4 => scalene right
+in: 2 | 2 | 2 => equilateral
+in: 2 | 3 | 2 => isosceles
+in: 1 | 2 | 3 => none
+in: 0 | 0 | 0 => none
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int a, b, c;
+    scanf("%d %d %d", &a, &b, &c);
+    int t;
+    if (a > c) { t = a; a = c; c = t; }
+    if (b > c) { t = b; b = c; c = t; }
+    if (a <= 0 || b <= 0 || a + b <= c) {
+        printf("none\n");
+        return 0;
+    }
+    if (a == c && b == c) printf("equilateral");
+    else if (a == b || b == c || a == c) printf("isosceles");
+    else printf("scalene");
+    if (a * a + b * b == c * c) printf(" right");
+    printf("\n");
+    return 0;
+}
+---
+The decisive step comes first: bring the longest side to c. After that there's only *one* triangle condition and *one* case of Pythagoras, instead of three each. Preparing the data so that special cases disappear is a pattern you'll need again and again.
+[[/try]]
+
+[[try Challenge | Next day]]
+Write `void next_day(int d, int m, int y)`, which prints the date after the given one in the form `1.3.2024`. Think of month ends, leap years and New Year's Eve.
+[[start]]
+#include <stdio.h>
+
+void next_day(int d, int m, int y) {
+    printf("%d.%d.%d\n", d + 1, m, y);
+}
+
+int main(void) {
+    int d, m, y;
+    scanf("%d.%d.%d", &d, &m, &y);
+    next_day(d, m, y);
+    return 0;
+}
+[[tests]]
+in: 14.5.2026 => 15.5.2026
+in: 28.2.2024 => 29.2.2024
+in: 29.2.2024 => 1.3.2024
+in: 28.2.1900 => 1.3.1900
+in: 30.4.2026 => 1.5.2026
+in: 31.12.2026 => 1.1.2027
+[[sol]]
+#include <stdio.h>
+
+int days_in(int m, int y) {
+    if (m == 2) {
+        int leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        return leap ? 29 : 28;
+    }
+    return m == 4 || m == 6 || m == 9 || m == 11 ? 30 : 31;
+}
+
+void next_day(int d, int m, int y) {
+    d++;
+    if (d > days_in(m, y)) { d = 1; m++; }
+    if (m > 12) { m = 1; y++; }
+    printf("%d.%d.%d\n", d, m, y);
+}
+
+int main(void) {
+    int d, m, y;
+    scanf("%d.%d.%d", &d, &m, &y);
+    next_day(d, m, y);
+    return 0;
+}
+---
+Two carries, like in written addition: days overflow into months, months into years. The difficult part is banished into a function of its own.
+[[/try]]
+[[/deep]]
+=== loops-in-c
+[[deep Every loop is a while, every while is a jump]]
+`for (A; B; C) { D }` means nothing other than
+
+[[code]]
+{
+    A;
+    while (B) {
+        D
+        C;
+    }
+}
+[[/code]]
+
+with one exception: `continue` in a `for` still executes C, in a `while` it skips everything, including your `i++` at the end. That's a classic endless loop:
+
+[[code]]
+int i = 0;
+while (i < 10) {
+    if (i == 5) continue;     // jumps to the test, and i stays 5 for ever
+    printf("%d ", i);
+    i++;
+}
+[[/code]]
+
+C also has the bare jump: `goto`. In 1968 Edsger Dijkstra wrote the famous letter “Go To Statement Considered Harmful”. His argument wasn't one of taste. In a program of blocks, a position in the code tells you what has happened so far. With jumps from anywhere to anywhere, it doesn't. One use has survived in good C code, leaving several levels at once to clean up:
+
+[[code]]
+    if (!open_a()) goto fail;
+    if (!open_b()) goto close_a;
+    …
+    return true;
+close_a:
+    shut_a();
+fail:
+    return false;
+[[/code]]
+
+The Linux kernel is full of it. Python and C++ have exceptions and destructors for that, and C has nothing else.
+[[/deep]]
+
+[[deep How much work is a loop?]]
+Count how often the innermost statement runs, depending on n. That's all there is to the analysis of an algorithm.
+
+| Loop | Runs | For n = 1,000
+| `for (i = 0; i < n; i++)` | n | 1,000
+| `for (i = 0; i < n; i += 2)` | n / 2 | 500
+| `for (i = 1; i < n; i *= 2)` | log₂ n | 10
+| two loops, each to n | n² | 1,000,000
+| `for i < n`, inside `for j < i` | n(n − 1) / 2 | 499,500
+| `for i < n`, inside `for (j = 1; j < n; j *= 2)` | n log₂ n | 10,000
+
+The fifth row is the sum 0 + 1 + … + (n − 1). Young Gauss is said to have found the trick: write it once forwards and once backwards, and each pair gives n − 1. There are n pairs, and that's twice the sum.
+
+[[run Count instead of believing]]
+#include <stdio.h>
+
+int main(void) {
+    for (int n = 10; n <= 1000; n *= 10) {
+        long long triangle = 0, halving = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < i; j++) triangle++;
+        for (int i = 1; i < n; i *= 2) halving++;
+        printf("n=%4d  triangle=%6lld  halving=%2lld\n", n, triangle, halving);
+    }
+    return 0;
+}
+[[/run]]
+
+A processor does roughly a billion simple steps per second. With that you can estimate everything: n² for n = 100,000 is 10¹⁰, so about ten seconds.
+
+[[check: A program with two nested loops over n items takes 2 seconds for n = 10,000. How long for n = 30,000? || 6 seconds | *About 18 seconds | 2 · 30,000 seconds || Three times n means nine times the work.]]
+[[/deep]]
+
+[[deep The traps with the counter]]
+**Counting with a double.** 0.1 isn't stored exactly, and the errors add up:
+
+[[run Ten steps, or eleven?]]
+#include <stdio.h>
+
+int main(void) {
+    int rounds = 0;
+    for (double x = 0; x != 1; x += 0.1) {
+        rounds++;
+        if (rounds == 20) break;
+    }
+    printf("stopped after %d\n", rounds);
+    rounds = 0;
+    for (int i = 0; i < 10; i++) {
+        double x = i / 10.0;
+        if (x >= 0) rounds++;
+    }
+    printf("with an int: %d\n", rounds);
+    return 0;
+}
+[[/run]]
+
+Without the break, the first loop would never end. Count with an int, and *calculate* the double from it.
+
+**Counting down with an unsigned.** `for (unsigned i = n - 1; i >= 0; i--)` never ends, since an unsigned number is always ≥ 0. After 0 comes 4294967295. The idiomatic form is `for (unsigned i = n; i-- > 0; )`: it compares first, then decreases.
+
+**Changing the limit inside.** `for (int i = 0; i < strlen(s); i++)` measures the text again in each round, so a loop that looks like n is n². Measure once before it.
+[[/deep]]
+
+[[deep Worked problem: the greatest common divisor, and why it's fast]]
+In Chapter 2 you write Euclid's algorithm: as long as b isn't 0, (a, b) becomes (b, a % b). Why is that right, and why so quick?
+
+**Right**: let g divide a and b. Because a % b = a − q · b, g also divides a % b. Conversely, whatever divides b and a % b also divides a. So both pairs have the *same* common divisors, and with that the same greatest one. At the end stands (g, 0), and the greatest divisor of g and 0 is g.
+
+**Quick**: for a ≥ b always a % b < a / 2. Because if b ≤ a / 2, the remainder is less than b, so less than a / 2. And if b > a / 2, then b fits exactly once, and the remainder is a − b < a / 2. So after two steps the larger number has at least halved. For numbers up to 2 billion that's at most about 60 steps, and in practice under 45.
+
+[[run The worst case are Fibonacci numbers]]
+#include <stdio.h>
+
+int steps(int a, int b) {
+    int n = 0;
+    while (b != 0) {
+        int r = a % b;
+        a = b;
+        b = r;
+        n++;
+    }
+    return n;
+}
+
+int main(void) {
+    printf("%d\n", steps(1000000, 999999));
+    printf("%d\n", steps(1071, 462));
+    printf("%d\n", steps(1836311903, 1134903170));
+    return 0;
+}
+[[/run]]
+
+Here each quotient is 1, so the numbers shrink as slowly as possible. Gabriel Lamé proved that in 1844, and it's regarded as the first analysis of the running time of an algorithm.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Collatz]]
+Take a number n. If it's even, halve it, otherwise take 3n + 1, and go on until it's 1. Read n and print how many steps that takes and the largest number on the way: for 6 it's `8 16`. The intermediate values can exceed an int.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+
+    return 0;
+}
+[[tests]]
+in: 6 => 8 16
+in: 1 => 0 1
+in: 27 => 111 9232
+in: 113383 => 247 2482111348
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    long long n;
+    scanf("%lld", &n);
+    int steps = 0;
+    long long top = n;
+    while (n != 1) {
+        n = n % 2 == 0 ? n / 2 : 3 * n + 1;
+        if (n > top) top = n;
+        steps++;
+    }
+    printf("%d %lld\n", steps, top);
+    return 0;
+}
+---
+Nobody knows whether this loop ends for *every* n. It has been checked for all numbers up to about 10²⁰, but there's no proof. Five lines of code, and an open problem of mathematics.
+[[/try]]
+
+[[try Core | A diamond]]
+Read an odd number n and print a diamond of stars of height n. No blanks at the ends of the lines.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+
+    return 0;
+}
+[[tests]]
+in: 1 => *
+in: 5 =>   *\n ***\n*****\n ***\n  *
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int n;
+    scanf("%d", &n);
+    int half = n / 2;
+    for (int row = -half; row <= half; row++) {
+        int gap = abs(row);
+        for (int i = 0; i < gap; i++) printf(" ");
+        for (int i = 0; i < n - 2 * gap; i++) printf("*");
+        printf("\n");
+    }
+    return 0;
+}
+---
+Counting from −half to half makes upper and lower part the same case. The distance from the middle row is `abs(row)`, and everything else follows from it.
+[[/try]]
+
+[[try Challenge | Sum of two squares]]
+Read n and print all pairs a ≤ b with a² + b² = n, one per line, in ascending order of a. Print `none` if there are none. It must be quick for n up to a billion, so two nested loops over all numbers are too slow (10⁹ steps). Hint: let a climb from 0 and b fall from √n, and move only one of them each time.
+[[start]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    long long n;
+    scanf("%lld", &n);
+
+    return 0;
+}
+[[tests]]
+in: 25 => 0 5\n3 4
+in: 3 => none
+in: 50 => 1 7\n5 5
+in: 1000000000 -> 10000 30000
+[[sol]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    long long n;
+    scanf("%lld", &n);
+    long long a = 0, b = (long long)sqrt((double)n) + 1;
+    int found = 0;
+    while (a <= b) {
+        long long sum = a * a + b * b;
+        if (sum < n) a++;
+        else if (sum > n) b--;
+        else {
+            printf("%lld %lld\n", a, b);
+            found = 1;
+            a++;
+        }
+    }
+    if (!found) printf("none\n");
+    return 0;
+}
+---
+Why may we throw b away if the sum is too large? Because every a still to come is at least as large, so this b can never fit any more. In the same way for a. Each step removes one candidate, so it takes at most 2√n steps: 63,000 instead of a billion. You'll meet this idea as “two pointers” in Algorithms.
+[[/try]]
+[[/deep]]
+=== functions-in-c
+[[deep What happens at a call, exactly]]
+At `y = f(2, 3);` this happens, one thing after another:
+
+1. The arguments are calculated and put into registers (or on the stack, if there are more than six).
+2. The **return address**, the place right after the call, is pushed on the stack.
+3. The processor jumps to the first instruction of f.
+4. f makes room for its local variables by moving the **stack pointer** down. This piece of the stack is its *frame*.
+5. f works, and puts the result into the agreed register.
+6. f moves the stack pointer back. With that its frame is “gone”. Nothing is deleted, the place is simply free for the next call.
+7. The return address is taken from the stack, and the processor jumps back to it.
+
+Two facts you've learned as rules now have a cause. Local variables contain something by chance at the beginning: it's what the previous function left there. And local variables are gone after the return, because the next call writes over them.
+
+[[run Three frames on top of each other]]
+#include <stdio.h>
+
+int inner(int x) {
+    int a = x * x;
+    return a;
+}
+
+int middle(int x) {
+    int b = inner(x + 1);
+    return b + 1;
+}
+
+int main(void) {
+    int r = middle(3);
+    printf("%d\n", r);
+    return 0;
+}
+[[/run]]
+
+The return address on the stack is also the favourite target of attackers. If a program writes past the end of a local array, it can overwrite this address, and then the function “returns” to a place of the attacker's choice. This **stack smashing** was used by the first internet worm in 1988. Today compilers put a secret value (a *canary*) in front of the address and check it before returning.
+[[/deep]]
+
+[[deep Design: what belongs in one function?]]
+Rules can be argued about, but these questions help:
+
+- **Can you describe it in one sentence without “and”?** `read_and_sort_and_print` is three functions.
+- **Calculate or do?** A function should either give a result or have an effect (print, save). Functions that only calculate can be tested in one line.
+- **What does it promise, and what does it demand?** Write it down as a contract, with a precondition and a postcondition:
+
+[[code]]
+// Returns the index of x in a[0 … n-1], or -1 if x isn't there.
+// Demands: n >= 0, and a is sorted in ascending order.
+int find(const int a[], int n, int x);
+[[/code]]
+
+- **Who checks the demands?** At the border of your program (input, files, network) check everything. Inside, an `assert(n >= 0);` is enough. It documents the demand and stops the program at the right place if somebody breaks it.
+
+**Global variables** are hidden parameters and hidden results. A function that uses them can't be understood, tested or reused by itself. If several functions need the same data, hand over a struct (Chapter 6).
+[[/deep]]
+
+[[deep Three meanings of static, and extern]]
+`static` is the most overloaded word in C:
+
+| Where | Meaning
+| on a local variable | lives as long as the program, keeps its value
+| on a global variable or function | visible only in this file
+| in `int a[static 10]` as a parameter | a promise: at least 10 items
+
+`extern int counter;` is the counterpart: “this variable exists, but in another file.” It belongs in a header, while `int counter = 0;` stands in exactly one `.c` file.
+
+Functions with a static local variable have a memory, and that can hurt: they give different results for the same arguments, and two threads get in each other's way. The old `strtok` of the standard library works like this, and that's why it's disliked.
+[[/deep]]
+
+[[deep Functions with any number of arguments]]
+How can `printf` take as many arguments as you like? With `<stdarg.h>`, you can write such **variadic** functions yourself. There must be at least one fixed parameter, and the function must find out somehow *how many* and *which types* follow. Nobody checks it.
+
+[[run A sum with any number of summands]]
+#include <stdarg.h>
+#include <stdio.h>
+
+int sum(int count, ...) {
+    va_list args;
+    va_start(args, count);
+    int total = 0;
+    for (int i = 0; i < count; i++) {
+        total += va_arg(args, int);
+    }
+    va_end(args);
+    return total;
+}
+
+int main(void) {
+    printf("%d\n", sum(3, 10, 20, 30));
+    printf("%d\n", sum(5, 1, 2, 3, 4, 5));
+    return 0;
+}
+[[/run]]
+
+`sum(3, 10, 20)` would read a third number that doesn't exist. And `printf(name)` with a text from a user is a famous security hole: if somebody types `%s%s%s` as their name, printf looks for arguments that aren't there. So always write `printf("%s", name)`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Digits, reversed]]
+Write `int reversed(int n)`, which turns the digits around: 1234 becomes 4321, 1200 becomes 21, −35 becomes −53. And with it `int is_palindrome(int n)`, for n ≥ 0. Only reversed numbers that fit into an int occur.
+[[start]]
+int reversed(int n) {
+    return n;
+}
+
+int is_palindrome(int n) {
+    return 0;
+}
+[[tests]]
+reversed(1234) == 4321
+reversed(1200) == 21
+reversed(-35) == -53
+reversed(0) == 0
+is_palindrome(12321)
+!is_palindrome(1231)
+is_palindrome(7)
+[[sol]]
+int reversed(int n) {
+    int r = 0;
+    while (n != 0) {
+        r = r * 10 + n % 10;
+        n /= 10;
+    }
+    return r;
+}
+
+int is_palindrome(int n) {
+    return reversed(n) == n;
+}
+---
+For negative numbers `n % 10` is negative in C, so the sign comes out right all by itself. Here the rule about the remainder is useful for once.
+[[/try]]
+
+[[try Challenge | The day of the week]]
+Write `int weekday(int d, int m, int y)`, with 0 for Monday to 6 for Sunday, for dates from 1.1.1900 on. That day was a Monday. Count the days since then, with helper functions of your own. Nobody should notice any waiting for the year 2400.
+[[start]]
+int weekday(int d, int m, int y) {
+    return 0;
+}
+[[tests]]
+weekday(1, 1, 1900) == 0
+weekday(1, 1, 2027) == 4
+weekday(29, 2, 2024) == 3
+weekday(20, 7, 1969) == 6
+weekday(31, 12, 2400) == 6
+[[sol]]
+int is_leap(int y) {
+    return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+}
+
+int days_in(int m, int y) {
+    if (m == 2) return 28 + is_leap(y);
+    return m == 4 || m == 6 || m == 9 || m == 11 ? 30 : 31;
+}
+
+int weekday(int d, int m, int y) {
+    int days = d - 1;
+    for (int i = 1900; i < y; i++) days += 365 + is_leap(i);
+    for (int i = 1; i < m; i++) days += days_in(i, y);
+    return days % 7;
+}
+---
+`28 + is_leap(y)` uses that a condition is 0 or 1. The loop over the years can be replaced by a formula: 365 days each, plus one per 4 years, minus one per 100, plus one per 400.
+[[/try]]
+[[/deep]]
+=== loop-invariants | Proving that a loop is right | Invariants, the tool of professionals | 0 | check | after:functions-in-c
+Testing shows that a program works for the cases you've tried. A proof shows it for all of them. For loops there's a tool that's simple enough for everyday use: the **invariant**. Whoever thinks in invariants writes loops that are right the first time.
+
+[[goals: State the invariant of a loop | Use it to prove a loop right | Derive code from an invariant]]
+
+## What's an invariant?
+It's a statement that's true **before every check of the condition**. Take the simplest loop there is:
+
+[[code]]
+int s = 0, i = 0;
+while (i < n) {          // invariant: s is the sum of a[0] … a[i-1]
+    s += a[i];
+    i++;
+}
+[[/code]]
+
+To prove it, three questions are enough:
+
+1. **Start**: is it true before the first round? i is 0, and the sum of no items is 0. Yes.
+2. **Step**: if it's true before a round, is it true afterwards? `s += a[i]` makes s the sum up to and including a[i]. Then i grows by 1, and “up to a[i − 1]” fits again. Yes.
+3. **End**: the loop ends when i == n. Put that into the invariant: s is the sum of a[0] … a[n−1]. That's just what we wanted.
+
+This is mathematical induction, with rounds instead of numbers. A fourth question belongs to it: **does the loop end at all?** For that you need a quantity that gets smaller in every round and can't fall below zero. Here it's n − i.
+
+[[check: Which of these is an invariant of the loop above? || i < n | *0 ≤ i ≤ n (for n ≥ 0) | s > 0 || i < n is false at the end. The invariant must hold at the last check, too.]]
+
+## Your computer can check it
+`assert` stops the program if a condition is false. During development, you can let the invariant be checked in each round:
+
+[[run Power by squaring, with its invariant]]
+#include <assert.h>
+#include <stdio.h>
+
+long long slow_power(long long x, int n) {
+    long long r = 1;
+    while (n-- > 0) r *= x;
+    return r;
+}
+
+long long power(long long x, int n) {
+    long long result = 1, base = x;
+    int left = n;
+    while (left > 0) {
+        assert(result * slow_power(base, left) == slow_power(x, n));
+        if (left % 2 == 1) result *= base;
+        left /= 2;
+        if (left > 0) base *= base;
+    }
+    return result;
+}
+
+int main(void) {
+    printf("%lld\n", power(3, 13));
+    printf("%lld\n", power(2, 62));
+    return 0;
+}
+[[/run]]
+
+Without the invariant this function looks like magic. With it, it's transparent: **result · base^left = xⁿ, always.** If left is even, base² with half the exponent gives the same. If it's odd, one factor moves over into the result. At the end left is 0, and then the result is xⁿ. For n = 1,000,000 that takes 20 rounds instead of a million.
+
+## Writing code from the invariant
+Now the other way round, and that's the real strength: first the invariant, then the code. The task is the **Dutch national flag**, set by Dijkstra. An array contains only 0, 1 and 2. Sort it in one pass, without a second array.
+
+We imagine the array in the middle of the work, divided into four areas:
+
+[[code plain]]
+| 0 0 0 | 1 1 1 1 | ? ? ? ? ? | 2 2 |
+0       lo        mid         hi     n
+[[/code]]
+
+The invariant in words: everything before `lo` is 0, from `lo` to before `mid` it's 1, from `hi` on it's 2, and between `mid` and `hi` it's unknown. Now the code almost writes itself. At the start everything is unknown: lo = 0, mid = 0, hi = n. We're done when the unknown area is empty: mid == hi. In each round we look at a[mid] and *restore the invariant*:
+
+[[run The flag]]
+#include <stdio.h>
+
+void swap(int *a, int *b) {
+    int t = *a;
+    *a = *b;
+    *b = t;
+}
+
+void flag(int a[], int n) {
+    int lo = 0, mid = 0, hi = n;
+    while (mid < hi) {
+        if (a[mid] == 0) {
+            swap(&a[lo], &a[mid]);
+            lo++;
+            mid++;
+        } else if (a[mid] == 1) {
+            mid++;
+        } else {
+            hi--;
+            swap(&a[mid], &a[hi]);
+        }
+    }
+}
+
+int main(void) {
+    int a[] = {2, 0, 1, 2, 0, 1, 0};
+    flag(a, 7);
+    for (int i = 0; i < 7; i++) printf("%d ", a[i]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+Why does `mid` *not* grow in the last case? Because an unknown item has come to a[mid] from the back. And why may it grow in the first case? Because the item that comes from a[lo] was in the area of the ones (or is the 0 itself). Whoever tries to guess such details gets them wrong. Whoever asks the invariant gets them right.
+
+(The `*` and `&` in `swap` are explained in Chapter 4. It exchanges two boxes.)
+
+[[check: Which quantity proves that this loop ends? || lo | mid | *hi − mid || In every round either mid grows or hi falls. So the unknown area shrinks by exactly 1 each time, and there are n rounds.]]
+
+[[deep Which invariants are useful?]]
+“0 ≤ 1” is an invariant of every loop, and useless. A good one, together with the end condition, gives the result. You often find it like this: take the goal, and **weaken** it.
+
+| Goal | Weakened to
+| s is the sum of *all* items | s is the sum of the *first i* items
+| a is sorted | the first i items are sorted among each other
+| m is the largest of all | m is the largest of the first i
+| x is at position p | *if* x is there at all, it's between lo and hi
+
+The last one is binary search, in the next chapter. Tools such as Frama-C or Dafny take your invariants and prove automatically that the program is right. They're used for aircraft, railways and cryptography.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]What's the invariant? `int m = a[0]; for (int i = 1; i < n; i++) if (a[i] > m) m = a[i];` Check start, step and end.[[sol]]Invariant: m is the largest of a[0] … a[i−1]. Start: i = 1, and the largest of a single item is that item. Step: if a[i] is larger, it becomes m, otherwise m stays. Both times m is the largest up to a[i]. End: i = n, so m is the largest of all. It needs n ≥ 1, and that's the precondition.[[/ex]]
+
+[[try Core | Remove, in place]]
+Write `int remove_all(int a[], int n, int x)`, which removes all x from the array, keeps the order of the others, and returns the new length. One pass, no second array. Invariant: a[0 … w−1] contains exactly those of the first i items that aren't x.
+[[start]]
+int remove_all(int a[], int n, int x) {
+    int w = 0;
+
+    return w;
+}
+[[tests]]
+do: int a[] = {3, 1, 3, 4, 3, 5};
+remove_all(a, 6, 3) == 3
+a[0] == 1
+a[1] == 4
+a[2] == 5
+do: int b[] = {7, 7};
+remove_all(b, 2, 7) == 0
+remove_all(b, 2, 9) == 2
+[[sol]]
+int remove_all(int a[], int n, int x) {
+    int w = 0;
+    for (int i = 0; i < n; i++) {
+        if (a[i] != x) {
+            a[w] = a[i];
+            w++;
+        }
+    }
+    return w;
+}
+---
+It always holds that w ≤ i, so we never overwrite anything we still have to read. That's a second invariant, and it's the reason why the method works in place.
+[[/try]]
+
+[[try Core | Sorted without doubles]]
+In a *sorted* array, equal items are side by side. Write `int unique(int a[], int n)`, which leaves each value only once, in place, and returns the new length. State the invariant first.
+[[start]]
+int unique(int a[], int n) {
+    return n;
+}
+[[tests]]
+do: int a[] = {1, 1, 2, 5, 5, 5, 9};
+unique(a, 7) == 4
+a[0] == 1
+a[1] == 2
+a[2] == 5
+a[3] == 9
+unique(a, 0) == 0
+unique(a, 1) == 1
+[[sol]]
+int unique(int a[], int n) {
+    if (n == 0) return 0;
+    int w = 1;
+    for (int i = 1; i < n; i++) {
+        if (a[i] != a[w - 1]) {
+            a[w] = a[i];
+            w++;
+        }
+    }
+    return w;
+}
+---
+Invariant: a[0 … w−1] contains each different value of the first i items exactly once, in ascending order. That's why it's enough to compare with the last one kept.
+[[/try]]
+
+[[try Challenge | The largest sum of neighbours]]
+Write `int best_run(const int a[], int n)`: the largest sum of items that are next to each other, at least one. For {−2, 1, −3, 4, −1, 2, 1, −5, 4} it's 6 (4 − 1 + 2 + 1). One pass is enough, with two variables. Their invariants: `here` is the best sum of a run that *ends* at position i − 1, and `best` is the best sum of any run so far.
+[[start]]
+int best_run(const int a[], int n) {
+    int best = a[0];
+    for (int i = 0; i < n; i++) {
+        int sum = 0;
+        for (int j = i; j < n; j++) {
+            sum += a[j];
+            if (sum > best) best = sum;
+        }
+    }
+    return best;
+}
+[[tests]]
+do: int a[] = {-2, 1, -3, 4, -1, 2, 1, -5, 4};
+best_run(a, 9) == 6
+do: int b[] = {-3, -1, -7};
+best_run(b, 3) == -1
+do: int c[] = {5};
+best_run(c, 1) == 5
+do: static int big[300000]; for (int i = 0; i < 300000; i++) big[i] = i % 3 - 1;
+best_run(big, 300000) == 1
+[[sol]]
+int best_run(const int a[], int n) {
+    int here = a[0], best = a[0];
+    for (int i = 1; i < n; i++) {
+        here = here > 0 ? here + a[i] : a[i];
+        if (here > best) best = here;
+    }
+    return best;
+}
+---
+A run that ends at i either continues the best run that ends at i − 1, or it starts anew. Continuing is worthwhile exactly if that sum is positive. It's known as **Kadane's algorithm**. The start version is right, too, but needs n²/2 steps, and the last test is too slow for it.
+[[/try]]
+
+[[read: David Gries: *The Science of Programming*, the whole book on this idea | Jon Bentley: *Programming Pearls*, Column 4]]
+
+[[sum: An invariant is true before every check of the condition | Start, step, end, and a quantity that shrinks: that's the proof | Write the invariant first, and the code follows from it | assert can check it while the program runs]]
+=== recursion-in-c | Recursion in depth | The stack as a tool | 0 | tree | after:loop-invariants
+A function that calls itself looks like a trick at first. In fact it's a way of thinking: *assume that the smaller problem is already solved.* In this lesson you use the call stack on purpose, see what it costs, and solve problems that would be painful with loops.
+
+[[goals: Design a recursive function from base case and step | Estimate its cost and its depth | Turn recursion into a loop | Search all possibilities with backtracking]]
+
+## Trust the function
+The Towers of Hanoi: n discs lie on peg A, the largest at the bottom. Move them to C, one at a time, and never put a larger one on a smaller one. Try to describe all moves for n = 5, and you're lost. Think recursively instead:
+
+1. Move the upper n − 1 discs from A to B. (*Somebody* can do that already.)
+2. Move the largest from A to C.
+3. Move the n − 1 discs from B to C. (Again somebody else's problem.)
+
+[[run Hanoi]]
+#include <stdio.h>
+
+int moves = 0;
+
+void hanoi(int n, char from, char to, char spare) {
+    if (n == 0) return;
+    hanoi(n - 1, from, spare, to);
+    printf("disc %d: %c -> %c\n", n, from, to);
+    moves++;
+    hanoi(n - 1, spare, to, from);
+}
+
+int main(void) {
+    hanoi(3, 'A', 'C', 'B');
+    printf("%d moves\n", moves);
+    return 0;
+}
+[[/run]]
+
+The somebody is the function itself. Is that legitimate? The proof is induction: for 0 discs it's right (nothing to do). If it's right for n − 1, the three steps make it right for n. So it's right for all.
+
+**How many moves?** T(n) = 2 · T(n − 1) + 1, with T(0) = 0. That gives 0, 1, 3, 7, 15 …, so T(n) = 2ⁿ − 1. And it can't be done with fewer: before the largest disc can move, all others must lie on *one* peg. For 64 discs at one move per second, it's 585 billion years.
+
+[[check: What's the depth of the stack for hanoi(10, …)? || 1023 | *About 10 frames | 2¹⁰ frames || There are about 2,000 calls in all, but never more than 11 at the same time. Depth and number of calls are two different things.]]
+
+## Cost: the same work a thousand times
+The definition of the Fibonacci numbers, written directly as a function, is a catastrophe:
+
+[[run How often is fib called?]]
+#include <stdio.h>
+
+long long calls = 0;
+
+long long fib(int n) {
+    calls++;
+    return n < 2 ? n : fib(n - 1) + fib(n - 2);
+}
+
+int main(void) {
+    for (int n = 10; n <= 30; n += 10) {
+        calls = 0;
+        long long f = fib(n);
+        printf("fib(%d) = %lld with %lld calls\n", n, f, calls);
+    }
+    return 0;
+}
+[[/run]]
+
+`fib(30)` calculates `fib(28)` twice, `fib(27)` three times, `fib(26)` five times … The number of calls grows like the Fibonacci numbers themselves, by a factor of 1.618 for each step. The cure is to remember results, or a loop with two variables. So before you write a recursion, ask: **do the smaller problems overlap?**
+
+## Recursion and loops can replace each other
+If the recursive call is the *very last* thing a function does, its frame isn't needed any more. That's **tail recursion**, and it's a loop in disguise:
+
+[[code]]
+int gcd(int a, int b) {                  int gcd(int a, int b) {
+    if (b == 0) return a;                    while (b != 0) {
+    return gcd(b, a % b);                        int r = a % b; a = b; b = r;
+}                                            }
+                                             return a;
+                                         }
+[[/code]]
+
+GCC and Clang do this rewriting by themselves with `-O2`. The standard doesn't demand it, though, so don't rely on it. `return n * factorial(n - 1);` is *not* a tail call, since there's still a multiplication to do after it.
+
+Without this help, each level costs a frame, usually 32 to 100 bytes. The stack of 8 MB is enough for about 100,000 levels, here in the browser with 1 MB for fewer. So recursion is fine when the depth grows like log n, such as in trees or when halving. It's dangerous when the depth is n, as with “the sum of the rest of the list”.
+
+[[deep Any recursion can be written with a stack of your own]]
+The computer does nothing mysterious: it remembers what's still to be done. You can do that yourself, in an array. Here's Hanoi without recursion:
+
+[[run A to-do list instead of calls]]
+#include <stdio.h>
+
+typedef struct { int n; char from, to, spare; } Task;
+
+int main(void) {
+    Task todo[64];
+    int top = 0, moves = 0;
+    todo[top++] = (Task){3, 'A', 'C', 'B'};
+    while (top > 0) {
+        Task t = todo[--top];
+        if (t.n == 1) {
+            printf("%c%c ", t.from, t.to);
+            moves++;
+        } else if (t.n > 1) {
+            todo[top++] = (Task){t.n - 1, t.spare, t.to, t.from};
+            todo[top++] = (Task){1, t.from, t.to, t.spare};
+            todo[top++] = (Task){t.n - 1, t.from, t.spare, t.to};
+        }
+    }
+    printf("(%d moves)\n", moves);
+    return 0;
+}
+[[/run]]
+
+The tasks are pushed in *reverse* order, since the last one pushed comes out first. This form has two advantages: the depth is limited only by your array, and you can stop and resume at any time. (`struct` is explained in Chapter 6.)
+[[/deep]]
+
+## Backtracking: try everything, cleverly
+Many puzzles are solved with the same pattern: make a choice, solve the rest recursively, take the choice back. In how many ways can you put n queens on an n × n board so that none attacks another?
+
+[[run All solutions for the queens | nosteps]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int column[16];
+
+int safe(int row, int c) {
+    for (int r = 0; r < row; r++) {
+        if (column[r] == c || abs(column[r] - c) == row - r) return 0;
+    }
+    return 1;
+}
+
+long long place(int row, int n) {
+    if (row == n) return 1;
+    long long count = 0;
+    for (int c = 0; c < n; c++) {
+        if (safe(row, c)) {
+            column[row] = c;
+            count += place(row + 1, n);
+        }
+    }
+    return count;
+}
+
+int main(void) {
+    for (int n = 4; n <= 9; n++) {
+        printf("%d queens: %lld solutions\n", n, place(0, n));
+    }
+    return 0;
+}
+[[/run]]
+
+For n = 8 there are 16.7 million ways to put one queen in each row. Backtracking looks at only about 2,000 positions, as it gives up a branch at the first conflict. That's called **pruning**, and it makes the difference between “finishes at once” and “never finishes”.
+
+Taking back is hidden here: the next round of the loop simply overwrites `column[row]`. In other problems you have to undo the choice explicitly.
+
+## Exercises
+[[try Warm-up | Digits, recursively]]
+Write `void binary(unsigned n)`, which prints n in binary, recursively, without an array. Think: to print 13 (1101), first print 6 (110), and then the last digit.
+[[start]]
+#include <stdio.h>
+
+void binary(unsigned n) {
+
+}
+
+int main(void) {
+    unsigned n;
+    scanf("%u", &n);
+    binary(n);
+    printf("\n");
+    return 0;
+}
+[[tests]]
+in: 13 => 1101
+in: 0 => 0
+in: 1 => 1
+in: 1024 => 10000000000
+[[sol]]
+#include <stdio.h>
+
+void binary(unsigned n) {
+    if (n > 1) binary(n / 2);
+    printf("%u", n % 2);
+}
+
+int main(void) {
+    unsigned n;
+    scanf("%u", &n);
+    binary(n);
+    printf("\n");
+    return 0;
+}
+---
+The digits are found from right to left, but must be printed from left to right. The stack turns the order around, for free.
+[[/try]]
+
+[[try Core | Ways up the stairs]]
+You climb n steps, taking 1, 2 or 3 at a time. Write `long long ways(int n)`: how many different ways are there? For 3 steps there are four (1+1+1, 1+2, 2+1, 3), for 0 steps one (do nothing). It must be quick for n = 60, so avoid the Fibonacci catastrophe.
+[[start]]
+long long ways(int n) {
+    if (n < 0) return 0;
+    if (n == 0) return 1;
+    return ways(n - 1) + ways(n - 2) + ways(n - 3);
+}
+[[tests]]
+ways(0) == 1
+ways(3) == 4
+ways(10) == 274
+ways(60) == 4680045560037375
+[[sol]]
+long long ways(int n) {
+    long long a = 0, b = 0, c = 1;      // ways(-2), ways(-1), ways(0)
+    for (int i = 1; i <= n; i++) {
+        long long next = a + b + c;
+        a = b;
+        b = c;
+        c = next;
+    }
+    return c;
+}
+---
+The recursion is the *idea*: the last jump was 1, 2 or 3 steps, and these cases don't overlap. The loop is the same idea, calculated from below, so that each value is calculated only once.
+[[/try]]
+
+[[try Challenge | Pay exactly]]
+You have n coins with the values in `coin[]`, each only once. Write `int can_pay(const int coin[], int n, int amount)`: can some of them add up to exactly `amount`? Recursively: the last coin is either used or not.
+[[start]]
+int can_pay(const int coin[], int n, int amount) {
+    return 0;
+}
+[[tests]]
+do: int c[] = {5, 11, 20, 7};
+can_pay(c, 4, 18)
+can_pay(c, 4, 43)
+!can_pay(c, 4, 10)
+can_pay(c, 4, 0)
+!can_pay(c, 0, 5)
+!can_pay(c, 4, 44)
+avoid: for
+avoid: while
+[[sol]]
+int can_pay(const int coin[], int n, int amount) {
+    if (amount == 0) return 1;
+    if (n == 0 || amount < 0) return 0;
+    return can_pay(coin, n - 1, amount - coin[n - 1]) || can_pay(coin, n - 1, amount);
+}
+---
+Three lines, and yet it searches all 2ⁿ selections. The `||` stops at the first success. This is the **subset sum** problem. Nobody knows a method that's fast for all inputs, and whoever finds one, or proves that there's none, gets a million dollars (P versus NP).
+[[/try]]
+
+[[sum: Base case, smaller problem, and trust that it's solved | Number of calls and depth of the stack are different things | If smaller problems overlap, remember their results or use a loop | Backtracking: choose, go on, take back, and stop early]]
+=== checkpoint-2
+What's `!(a && !b)` the same as? || `!a && b` | *`!a || b` | `a || b` | `!a || !b` || De Morgan: the not goes to both parts, and the “and” becomes an “or”.
+How often does the inner statement run in `for (i = 0; i < n; i++) for (j = 0; j < i; j++)`? || n² | *n(n − 1)/2 | n log n | 2n || 0 + 1 + … + (n − 1).
+What must a loop invariant be? || True only at the end | *True before every check of the condition | A number | The condition of the loop || Together with the end condition, it gives the result.
+What does a recursive function need so that it ends? || A static variable | *A base case, and calls that come closer to it | At most one parameter | A loop || Otherwise the stack overflows.
+Where's the return address of a call stored? || In the source code | On the heap | *On the stack | In a global variable || Overwriting it is the classic attack.
+Why is the plain recursive Fibonacci function so slow? || Calls are slow | *It solves the same smaller problems again and again | The numbers are large | C isn't made for recursion || The number of calls grows by a factor of 1.6 per step.

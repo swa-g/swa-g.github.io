@@ -1,0 +1,1115 @@
+=== hello-c
+[[deep Where C comes from, and why it looks like this]]
+In 1969 Ken Thompson and Dennis Ritchie at Bell Labs wrote the first Unix, in assembly language. Each new machine meant starting again. So Ritchie developed C between 1971 and 1973, out of a smaller language named B, and in 1973 Unix was rewritten in it. The computer they used, a PDP-11, had a few dozen kilobytes of memory. That explains nearly everything that seems strange today:
+
+- **The compiler had to be small**, so it reads the file once, from top to bottom. That's why everything must be announced before it's used.
+- **Every construct is cheap.** One operation in C becomes one or a few machine instructions. Anything that costs more, such as checking an index, is left to you.
+- **The language is tiny, the rest is a library.** Even printing isn't part of C itself. `printf` is a normal function that somebody wrote in C.
+- **Short words**: `int`, `char`, `{ }` instead of `begin … end`. Terminals printed ten characters a second.
+
+| Version | Year | What it brought
+| K&R C | 1978 | the book by Kernighan and Ritchie, for years the only “standard”
+| C89 | 1989 | the first real standard, with prototypes and `const`
+| C99 | 1999 | `//` comments, `long long`, `bool`, variables anywhere in a block
+| C11 | 2011 | threads, atomics, `_Static_assert`
+| C17 | 2018 | only corrections. That's the version in this course
+| C23 | 2024 | `nullptr`, `true` and `false` as keywords, binary numbers such as `0b1010`
+
+A design idea runs through all of them: **trust the programmer**. The standard doesn't protect you from your own code. Whether that's right is debated until today, and it's the reason why languages like Rust exist.
+[[/deep]]
+
+[[deep What happens before main]]
+Your program doesn't start with `main`. The operating system loads the file into memory and jumps to a piece of start-up code that the linker added, usually called `_start`. It prepares the stack, fills `argc` and `argv`, opens the three standard streams, and only then calls `main`. What main returns is handed to `exit`, which empties the output buffers and tells the system the **exit code**.
+
+So `return 3;` in main and `exit(3);` anywhere else do the same:
+
+[[run Leaving from deep inside]]
+#include <stdio.h>
+#include <stdlib.h>
+
+void check(int fuel) {
+    if (fuel < 10) {
+        printf("Not enough fuel, stopping.\n");
+        exit(3);
+    }
+}
+
+int main(void) {
+    check(50);
+    printf("First check passed\n");
+    check(4);
+    printf("This line is never reached\n");
+    return 0;
+}
+[[/run]]
+
+On your computer, `echo $?` after the program shows the exit code. Scripts and build tools decide by it: `gcc main.c && ./a.out` runs the program only if the compiler returned 0. Only the lowest 8 bits arrive, so `exit(256)` looks like success. Stay between 0 and 125.
+[[/deep]]
+
+[[deep Why your output sometimes comes late: buffers]]
+Handing text to the operating system is expensive, about a thousand times as expensive as storing a character. So `printf` collects its output in a **buffer**, and hands it over in one go. When that happens depends on where the output goes:
+
+| Stream | Goes to | Handed over
+| `stdout` | a terminal | at each `\n`
+| `stdout` | a file or another program | when about 4 kB are full, or at the end
+| `stderr` | anywhere | at once
+
+Two consequences puzzle beginners. A program prints “Working…” without `\n`, and nothing appears until it's finished. And a program crashes, and the last messages are missing, although the lines were executed. They were still in the buffer. The remedy is `fflush(stdout);`, which empties it now. For messages that help you to find a crash, use `fprintf(stderr, …)`.
+
+[[check: A program prints "start" without a line end and then crashes at a null pointer. On the terminal, you see nothing. What do you know? || The crash was before the printf | *Nothing certain: the text may have been in the buffer | printf is broken || Never conclude from missing output where a crash happened. Use stderr, or a debugger.]]
+[[/deep]]
+
+[[deep Four kinds of errors, one after the other]]
+The compiler works in stages, and each stage finds other mistakes. If you know the stage, you know where to look.
+
+| Stage | Example | Typical message
+| Characters to words | `"Hello` without the closing quote | missing terminating " character
+| Words to sentences (syntax) | a missing `;` or `}` | expected ';' before …
+| Meaning (types, names) | `x = 5;` without a declaration | use of undeclared identifier 'x'
+| Linking | a function that nobody wrote | undefined reference / undefined symbol
+
+A syntax error can hide all others, since the later stages don't even start. That's why the number of errors sometimes *grows* after you've fixed one. You haven't made it worse. The compiler simply got further.
+
+[[run Which stage complains? | error]]
+#include <stdio.h>
+
+int main(void) {
+    int count = 3;
+    printf("%d\n", cuont);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A frame]]
+Print a frame of the characters `+`, `-` and `|` around the word `C17`, so that there's one space on each side of it. Five `-` are between the corners.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+
+    return 0;
+}
+[[tests]]
+in: => +-----+\n| C17 |\n+-----+
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    printf("+-----+\n");
+    printf("| C17 |\n");
+    printf("+-----+\n");
+    return 0;
+}
+[[/try]]
+
+[[try Core | Characters with a special meaning]]
+Print exactly this line, with the quotes, the backslash and the percent sign: `"C:\temp" is 100% "safe"`. Inside a text, `\"` is a quote, `\\` a backslash, and `%%` a percent sign in printf.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    printf("C:\temp is 100 safe\n");
+    return 0;
+}
+[[tests]]
+in: => "C:\temp" is 100% "safe"
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    printf("\"C:\\temp\" is 100%% \"safe\"\n");
+    return 0;
+}
+---
+In the start program `\t` in `C:\temp` turns into a tab in the middle of the path. This mistake is an old acquaintance from Windows paths, in Python as well.
+[[/try]]
+
+[[ex Challenge]]Is there a program that prints its own source code, without reading its own file? Such a program is called a **quine**. Think about it for ten minutes before you look.[[sol]]Yes. The difficulty: to print the text T you need a program that contains T, and then it's longer than T. The trick is to use the same text twice, once as *data* and once as a *template* for printing:
+
+`#include <stdio.h>` and then
+`int main(void){char*s="…%c%s%c…";printf(s,34,s,34);}`
+
+Here `s` contains the whole program with gaps, and printf fills `s` itself into the gap. `34` is the code of the quotation mark, so no backslash is needed. That it always works, in every programming language, is a theorem by Stephen Kleene from 1938, older than the computer.[[/ex]]
+[[/deep]]
+=== types-in-c
+[[deep A type is a pair of glasses]]
+Memory knows no types. It holds bits, nothing else. A type tells the compiler two things: **how many** bytes belong together, and **how to read** them. The same four bytes can be a whole number, a number with a decimal point, or four characters.
+
+[[run The same 32 bits, three ways to read them]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    unsigned bits = 1078530011;
+    float f;
+    unsigned char bytes[4];
+    memcpy(&f, &bits, 4);
+    memcpy(bytes, &bits, 4);
+    printf("as unsigned: %u\n", bits);
+    printf("as float:    %f\n", f);
+    printf("as bytes:    %d %d %d %d\n", bytes[0], bytes[1], bytes[2], bytes[3]);
+    return 0;
+}
+[[/run]]
+
+`memcpy` copies bytes without looking at the types. (The `&` and the function are explained later. Here it's only about the result.) Nothing was converted, and yet an enormous number became π. With the cast `(float)bits` something else would happen: the *value* would be converted, and you'd get 1078530048.000000.
+
+That's also why the wrong placeholder in `printf` prints nonsense. `%d` puts on the wrong glasses.
+
+[[check: What does `(int)3.99` do, and what would `memcpy` of a double into an int do? || Both give 3 | *The cast converts the value to 3, memcpy copies raw bits that mean something else | Both are errors || A cast works on values, memcpy on bytes.]]
+[[/deep]]
+
+[[deep Why an int reaches from −2147483648 to 2147483647]]
+With n bits there are 2ⁿ patterns. C uses **two's complement**: every bit has its usual weight, but the highest one counts *negatively*. For n bits:
+
+value = −bₙ₋₁ · 2ⁿ⁻¹ + bₙ₋₂ · 2ⁿ⁻² + … + b₁ · 2 + b₀
+
+Two results follow directly.
+
+**The range.** The smallest value has only the highest bit set: −2ⁿ⁻¹. The largest has all others set: 2ⁿ⁻² + … + 2 + 1 = 2ⁿ⁻¹ − 1. So there's one more negative number than there are positive ones, because 0 takes one of the patterns with a leading 0.
+
+**The sign rule.** To negate a number, flip all bits and add 1. Why? x and its flipped form ~x together have a 1 in every place, and the pattern of all ones is −2ⁿ⁻¹ + (2ⁿ⁻¹ − 1) = −1. So x + ~x = −1, and therefore −x = ~x + 1.
+
+[[run The rule, checked]]
+#include <limits.h>
+#include <stdio.h>
+
+int main(void) {
+    int x = 42;
+    printf("%d %d\n", ~x, ~x + 1);
+    printf("%d\n", x + ~x);
+    printf("%d to %d\n", INT_MIN, INT_MAX);
+    printf("%d\n", INT_MIN + INT_MAX);
+    return 0;
+}
+[[/run]]
+
+The great advantage for the hardware: one and the same adder works for positive and negative numbers. Subtracting is adding the negated number. The price is the lonely value `INT_MIN`: it has no positive partner, so `-INT_MIN` overflows, and even `abs(INT_MIN)` is undefined.
+[[/deep]]
+
+[[deep What printf never sees]]
+`printf` takes any number of arguments, so the compiler can't look up which types it expects. It therefore follows two old rules, the **default promotions**: everything smaller than an int is handed over as an `int`, and every `float` as a `double`. That's why there's only one placeholder for both:
+
+| You write | What arrives | Placeholder
+| `char c` | int | `%c` or `%d`
+| `short s` | int | `%d`
+| `float f` | double | `%f`
+| `double d` | double | `%f`
+
+`scanf` gets *addresses*, and nothing is promoted there. It must know whether 4 or 8 bytes belong to the box. So it's `%f` for a float and `%lf` for a double. The apparent lack of logic has a reason.
+
+[[run Small types become int in calculations, too]]
+#include <stdio.h>
+
+int main(void) {
+    unsigned char a = 200, b = 100;
+    unsigned char sum = a + b;
+    printf("%d\n", a + b);
+    printf("%d\n", sum);
+    printf("%zu %zu\n", sizeof a, sizeof(a + b));
+    return 0;
+}
+[[/run]]
+
+`a + b` is calculated as an int and gives 300. Only when it's stored in the small box is it cut down to 300 − 256 = 44.
+[[/deep]]
+
+[[deep Where does a variable live?]]
+“A box in memory” is the right picture, but the compiler is free to do better. If nobody asks for the address of a variable, it may stay in a **register**, one of about 16 tiny, extremely fast places inside the processor. Then it's in no memory at all.
+
+| Place | Typical size | Time for one access
+| Register | 16 × 8 bytes | 0.3 ns
+| Cache, level 1 | 32 to 48 kB | 1 ns
+| Cache, level 2 | 1 to 2 MB | 4 ns
+| Cache, level 3 | 16 to 64 MB | 15 ns
+| Main memory | 16 GB | 80 ns
+
+Besides, most types want to lie at an address that's a multiple of their size, an int for instance at 0, 4, 8, … That's called **alignment**. The processor fetches memory in fixed pieces, and a value that crosses a border costs extra. You'll see the effects in the lesson on structs.
+
+How long a variable lives is the third question, next to its type and its place:
+
+| Kind | Made | Gone | Start value
+| local | when the block is entered | at the end of the block | by chance
+| `static` or global | before main | at the end of the program | 0
+| from `malloc` | when you ask for it | when you free it | by chance
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | How many bits does it need?]]
+Write `int bits(unsigned n)`, the number of binary digits of n. So 0 and 1 need one, 5 (101) three, 255 eight.
+[[start]]
+int bits(unsigned n) {
+    return 0;
+}
+[[tests]]
+bits(0) == 1
+bits(1) == 1
+bits(5) == 3
+bits(255) == 8
+bits(256) == 9
+bits(4294967295u) == 32
+[[sol]]
+int bits(unsigned n) {
+    int count = 1;
+    while (n > 1) {
+        n /= 2;
+        count++;
+    }
+    return count;
+}
+---
+Each halving removes one binary digit. So the result is the logarithm of n to the base 2, rounded down, plus 1.
+[[/try]]
+
+[[try Challenge | A type of your own: 6 bits]]
+An imaginary machine has signed numbers with 6 bits in two's complement, so from −32 to 31. Write `int wrap6(int x)`: which value does x have after it's been squeezed into 6 bits? 31 stays 31, 32 becomes −32, 64 becomes 0, −33 becomes 31.
+[[start]]
+int wrap6(int x) {
+    return x;
+}
+[[tests]]
+wrap6(31) == 31
+wrap6(32) == -32
+wrap6(64) == 0
+wrap6(-33) == 31
+wrap6(-1) == -1
+wrap6(1000) == -24
+[[sol]]
+int wrap6(int x) {
+    int r = ((x % 64) + 64) % 64;
+    return r >= 32 ? r - 64 : r;
+}
+---
+Six bits mean counting modulo 64. First bring x into 0 … 63, also when it's negative. Patterns from 32 on have the highest bit set, and that counts −32 instead of +32, which makes a difference of 64.
+[[/try]]
+[[/deep]]
+=== input-in-c
+[[deep How scanf reads: a pattern, character by character]]
+`scanf` walks through the format and the input at the same time. There are only three rules:
+
+1. **White space in the format** (one blank is enough) skips *any* amount of blanks, tabs and line ends in the input, even none.
+2. **A placeholder** reads as many characters as fit. `%d`, `%lf` and `%s` skip white space first. `%c` doesn't.
+3. **Any other character** must be in the input exactly like that.
+
+As soon as something doesn't fit, scanf stops, leaves the offending character in the input, and returns how many placeholders it has filled.
+
+[[run A date with a fixed form | input]]
+#include <stdio.h>
+
+int main(void) {
+    int d, m, y;
+    printf("Date (day.month.year): ");
+    int n = scanf("%d.%d.%d", &d, &m, &y);
+    printf("%d values read\n", n);
+    if (n == 3) printf("%04d-%02d-%02d\n", y, m, d);
+    return 0;
+}
+[[/run]]
+
+Try `31.12.2026`, `31. 12. 2026`, `31-12-2026` and `31.12`. Explain each result with the three rules.
+
+Now the trap with `%c`. After you've typed a number and Enter, the line end is still in the input, and it's a character too:
+
+[[run The character that's already there | input]]
+#include <stdio.h>
+
+int main(void) {
+    int n;
+    char c;
+    printf("A number and then a letter:\n");
+    scanf("%d", &n);
+    scanf("%c", &c);
+    printf("n is %d, c has the code %d\n", n, c);
+    return 0;
+}
+[[/run]]
+
+The code 10 is the line end. With a blank in front, `scanf(" %c", &c)`, rule 1 skips it. Change the program and try again.
+
+[[check: The input is `12abc`. What does `scanf("%d%d", &a, &b)` return? || 2 | *1 | 0 || 12 fits the first placeholder. The second finds an a, and stops.]]
+[[/deep]]
+
+[[deep Reading like a professional: a line, then a number]]
+Most serious programs never use `scanf` on the keyboard. They read a whole line, and then convert it with `strtol` (“string to long”). It tells you exactly *where* it stopped, so you can also recognise `12abc` as wrong. A few things in it, such as the pointer `end`, become clear in Chapter 4. Use it as a recipe until then.
+
+[[run It accepts only real numbers | input]]
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+bool read_int(const char *prompt, int *result) {
+    char line[64];
+    while (true) {
+        printf("%s", prompt);
+        if (fgets(line, sizeof line, stdin) == NULL) return false;
+        char *end;
+        errno = 0;
+        long v = strtol(line, &end, 10);
+        bool nothing = end == line;
+        while (isspace((unsigned char)*end)) end++;
+        if (nothing || *end != '\0') {
+            printf("That isn't a whole number.\n");
+        } else if (errno == ERANGE || v < INT_MIN || v > INT_MAX) {
+            printf("That's too large.\n");
+        } else {
+            *result = (int)v;
+            return true;
+        }
+    }
+}
+
+int main(void) {
+    int n;
+    if (read_int("Your number: ", &n)) printf("Thank you: %d\n", n);
+    else printf("\nNo input.\n");
+    return 0;
+}
+[[/run]]
+
+Count the ways in which input can be wrong: empty, letters, digits followed by letters, too large, too long for the array, and the end of the input. A function such as `read_int` is written once and then used for years.
+
+One case is still open: a line with more than 63 characters is read in two parts. In a real program you'd check whether the line end is there, and skip the rest if it isn't.
+[[/deep]]
+
+[[deep Why nothing happens until you press Enter]]
+Between the keyboard and your program sits the **terminal**, and it keeps the line to itself until Enter. That's why you can still correct a typing mistake with Backspace: your program doesn't know anything about it. Only the finished line goes into the input, and then `scanf` takes its characters out one by one.
+
+So the input is a *queue of characters*, and not a series of questions and answers. If you type `3 4 5` at the first question, the next two `scanf` calls are satisfied at once, without waiting. Programs that react to single keys, like games or editors, have to switch the terminal to another mode first (on Linux and Mac with `tcsetattr`).
+
+And because the input is just a stream of characters, it doesn't have to come from a keyboard. `./average < numbers.txt` takes it from a file, and `./numbers | ./average` from another program. Your program doesn't notice any difference. This idea, small programs joined by text, has shaped Unix for 50 years.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Time difference]]
+Read two times of the same day in the form `8:45` and `13:10` and print the difference as `4:25`. The second is never earlier. Minutes always have two digits in the output.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+
+    return 0;
+}
+[[tests]]
+in: 8:45 | 13:10 -> 4:25
+in: 8:00 | 8:05 -> 0:05
+in: 0:00 | 23:59 -> 23:59
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int h1, m1, h2, m2;
+    if (scanf("%d:%d %d:%d", &h1, &m1, &h2, &m2) != 4) return 1;
+    int diff = (h2 * 60 + m2) - (h1 * 60 + m1);
+    printf("%d:%02d\n", diff / 60, diff % 60);
+    return 0;
+}
+---
+Convert to one unit first, then calculate, then convert back. With hours and minutes separately you'd need special cases.
+[[/try]]
+
+[[try Challenge | Skip what isn't a number]]
+The input contains numbers and words mixed, such as `3 apples and 4 pears`. Print the sum of all whole numbers. Hint: if `scanf("%d", …)` returns 0, a character is in the way. Take it out with `getchar()` and go on. At the end scanf returns `EOF`.
+[[start]]
+#include <stdio.h>
+
+int main(void) {
+    int n, sum = 0;
+    while (scanf("%d", &n) == 1) {
+        sum += n;
+    }
+    printf("%d\n", sum);
+    return 0;
+}
+[[tests]]
+in: 3 apples and 4 pears -> 7
+in: no numbers here -> 0
+in: 1 | two | 3 -> 4
+in: x5y6z -> 11
+[[sol]]
+#include <stdio.h>
+
+int main(void) {
+    int n, sum = 0, got;
+    while ((got = scanf("%d", &n)) != EOF) {
+        if (got == 1) sum += n;
+        else getchar();
+    }
+    printf("%d\n", sum);
+    return 0;
+}
+---
+Three possible results, and three reactions: 1 is a number, 0 something else, `EOF` the end. Whoever treats only two of them gets an endless loop or stops too early.
+[[/try]]
+[[/deep]]
+=== numbers-in-c
+[[deep The rules behind mixed calculations]]
+What type does `a + b` have if a and b have different types? The compiler brings both to a common type first. These **usual arithmetic conversions** are, in short:
+
+1. If one is a `double`, the other becomes a double. (The same then for `float`.)
+2. Otherwise, everything smaller than int becomes `int`.
+3. If both are signed, or both unsigned, the smaller type becomes the larger.
+4. If one is signed and the other unsigned, and the unsigned one is at least as large, **the signed one becomes unsigned**.
+
+Rule 4 has cost many people many evenings:
+
+[[run Is −1 less than 1? | nosteps]]
+#include <stdio.h>
+
+int main(void) {
+    int a = -1;
+    unsigned b = 1;
+    if (a < b) printf("of course\n");
+    else printf("no!\n");
+    printf("%u\n", (unsigned)a);
+    return 0;
+}
+[[/run]]
+
+The −1 is turned into an unsigned number, and its bit pattern is that of the largest one there is. The compiler warns with `-Wextra`, as you see. `sizeof` and `strlen` give unsigned numbers, so the trap is often hidden: `strlen(s) - 10 > 0` is true even for a text with 3 letters. Don't mix signed and unsigned in comparisons, or cast on purpose: `(int)strlen(s) - 10 > 0`.
+[[/deep]]
+
+[[deep Division has a partner]]
+For all whole numbers a and b (b not 0), C promises:
+
+**(a / b) · b + a % b = a**
+
+Since `/` cuts towards zero, `%` must fit. So the remainder has the sign of a:
+
+| a | b | `a / b` | `a % b` | Python `//` and `%`
+| 7 | 3 | 2 | 1 | 2 and 1
+| −7 | 3 | −2 | −1 | −3 and 2
+| 7 | −3 | −2 | 1 | −3 and −2
+
+Python rounds down, and there the remainder has the sign of b. Neither is wrong. For clocks, calendars and ring buffers Python's version is more useful, because the result always lies in 0 … b − 1. In C you get it with a small trick:
+
+[[run Going back on the clock]]
+#include <stdio.h>
+
+int mod(int a, int b) {
+    return ((a % b) + b) % b;
+}
+
+int main(void) {
+    printf("%d %d\n", (3 - 5) % 12, mod(3 - 5, 12));
+    return 0;
+}
+[[/run]]
+
+The first `%` brings the value into −(b − 1) … b − 1, `+ b` makes it positive, and the second `%` removes the b again if it wasn't needed.
+[[/deep]]
+
+[[deep Who comes first? Precedence and order are two things]]
+The most important levels, from strong to weak:
+
+| Level | Operators
+| 1 | `()` `[]` `->` `.` `n++`
+| 2 | `!` `~` `-x` `*p` `&x` `++n` `(type)` `sizeof`
+| 3 | `*` `/` `%`
+| 4 | `+` `-`
+| 5 | `<<` `>>`
+| 6 | `<` `<=` `>` `>=`
+| 7 | `==` `!=`
+| 8 | `&`, then `^`, then <code>&#124;</code>
+| 9 | `&&`, then <code>&#124;&#124;</code>
+| 10 | `?:`, then `=` `+=` …
+
+Learn by heart that `*` comes before `+`, comparisons before `&&`, and `&&` before the “or”. For everything else, write brackets. They cost nothing.
+
+Precedence decides what belongs together, but **not what's calculated first**. In `f() + g() * h()` the three functions may be called in any order. Only a few operators fix one: `&&` and the “or” work from left to right, `?:` decides first, and the comma operator goes from left to right. Everything else, above all the arguments of a function, is free:
+
+[[code]]
+int i = 0;
+printf("%d %d\n", i++, i++);     // undefined: two changes of i, no order
+a[i] = i++;                      // undefined for the same reason
+[[/code]]
+
+The rule to remember: **change a variable at most once per statement, and don't read it elsewhere in the same statement.**
+[[/deep]]
+
+[[deep Worked problem: a square root without math.h]]
+How does a machine that can only add, multiply and divide find √n? The idea is over 2,000 years old, and it's known as Heron's or **Newton's method**. Take a guess x. If x is too large, n / x is too small, and the root lies between them. So take the middle:
+
+x ← (x + n / x) / 2
+
+Why does it work so quickly? Let e be the relative error, so x = √n · (1 + e). A short calculation gives for the new error e² / (2 · (1 + e)). **The error is squared.** From 0.1 it goes to about 0.005, then 0.00001, then 0.0000000001. The number of right digits doubles with each step.
+
+[[run Watch the digits become right]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double n = 2, x = n;
+    for (int step = 1; step <= 6; step++) {
+        x = (x + n / x) / 2;
+        printf("%d: %.15f  error %.1e\n", step, x, fabs(x - sqrt(n)));
+    }
+    return 0;
+}
+[[/run]]
+
+Your processor has an instruction for roots, and inside it does something very similar, starting with a guess from a small table.
+
+When do you stop? Not at “x doesn't change any more” with `==` on faith, since it may jump between two neighbours. Good criteria are a fixed number of steps, or a *relative* tolerance: `fabs(x * x - n) <= 1e-14 * n`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Round to the nearest]]
+Write `int divide_rounded(int a, int b)` for positive b: a / b rounded to the nearest whole number, and exact halves away from zero. Use only whole numbers, no double.
+[[start]]
+int divide_rounded(int a, int b) {
+    return a / b;
+}
+[[tests]]
+divide_rounded(7, 2) == 4
+divide_rounded(7, 3) == 2
+divide_rounded(8, 3) == 3
+divide_rounded(-7, 2) == -4
+divide_rounded(-7, 3) == -2
+divide_rounded(0, 5) == 0
+avoid: double
+avoid: round
+[[sol]]
+int divide_rounded(int a, int b) {
+    if (a >= 0) return (a + b / 2) / b;
+    return -((-a + b / 2) / b);
+}
+---
+Adding half the divisor turns “cut off” into “round”. For negative numbers we calculate with the positive partner. (For an odd b, `b / 2` is a little too small, but then there are no exact halves.)
+[[/try]]
+
+[[try Core | The whole root]]
+Write `int whole_root(int n)`: the largest whole number whose square is at most n. Without `math.h`, and without an overflow for n up to INT_MAX.
+[[start]]
+int whole_root(int n) {
+    int x = 0;
+    while ((x + 1) * (x + 1) <= n) x++;
+    return x;
+}
+[[tests]]
+whole_root(0) == 0
+whole_root(15) == 3
+whole_root(16) == 4
+whole_root(2147395600) == 46340
+whole_root(2147483647) == 46340
+avoid: sqrt(
+[[sol]]
+int whole_root(int n) {
+    long long x = 0;
+    while ((x + 1) * (x + 1) <= n) x++;
+    return (int)x;
+}
+---
+46341² doesn't fit into an int. With `long long` for x, the product is calculated in the large type. Newton's method with whole numbers would need about 20 steps instead of 46,340.
+[[/try]]
+
+[[try Challenge | Binomial coefficients]]
+Write `long long choose(int n, int k)`: in how many ways can you choose k things from n? Use C(n, k) = C(n, k − 1) · (n − k + 1) / k, step by step. Every division must come out even, and the intermediate results mustn't become unnecessarily large. `choose(60, 30)` has to work.
+[[start]]
+long long choose(int n, int k) {
+    return 0;
+}
+[[tests]]
+choose(5, 2) == 10
+choose(5, 0) == 1
+choose(5, 6) == 0
+choose(49, 6) == 13983816
+choose(60, 30) == 118264581564861424
+choose(60, 59) == 60
+[[sol]]
+long long choose(int n, int k) {
+    if (k < 0 || k > n) return 0;
+    if (k > n - k) k = n - k;
+    long long result = 1;
+    for (int i = 1; i <= k; i++) {
+        result = result * (n - i + 1) / i;
+    }
+    return result;
+}
+---
+After round i, result is exactly C(n, i), so a whole number. That's why the division always comes out even, *if* you multiply first. `k = n - k` uses the symmetry and saves steps. With factorials it would already fail at 21!, which doesn't fit into a long long.
+[[/try]]
+[[/deep]]
+=== floating-point | Numbers with a point | How a double really works | 0 | scale | after:numbers-in-c
+Every calculation in science, graphics and machine learning runs on `double` or `float`. They're excellent, and they aren't the real numbers from mathematics. In this lesson you look inside, and learn which mistakes they cause and how to keep them small.
+
+[[goals: Explain sign, exponent and fraction | Recognise absorption and cancellation | Add many numbers accurately | Compare floating-point numbers sensibly]]
+
+## The form: like scientific notation, in binary
+6.022 · 10²³ has a sign, a few digits and an exponent. A double does the same to the base 2, in 64 bits:
+
+| Part | Bits in a double | Bits in a float
+| sign | 1 | 1
+| exponent | 11 | 8
+| fraction | 52 | 23
+
+value = (−1)ˢ · 1.fraction₂ · 2ᵉ⁻¹⁰²³
+
+The leading 1 isn't stored, as it's always there. So a double has 53 significant binary digits, that's nearly 16 decimal ones. The exponent is stored with 1023 added, so that it's never negative.
+
+[[run Take a double apart | nosteps]]
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+void show(double x) {
+    uint64_t b;
+    memcpy(&b, &x, 8);
+    int sign = (int)(b >> 63);
+    int e = (int)(b >> 52 & 0x7FF);
+    uint64_t f = b & 0xFFFFFFFFFFFFF;
+    printf("%-8g sign %d  exponent %5d  fraction %013llx\n", x, sign, e - 1023, (unsigned long long)f);
+}
+
+int main(void) {
+    show(1);
+    show(2);
+    show(-6.5);
+    show(0.1);
+    show(0.5);
+    return 0;
+}
+[[/run]]
+
+Check −6.5 by hand: 6.5 = 110.1₂ = 1.101₂ · 2². So the exponent is 2, and the fraction begins with 101 = hexadecimal a. And look at 0.1: `999…9a`. In binary, 0.1 is the endless 0.000110011001…, just as 1/3 is endless in decimal. After 52 digits it's rounded. **The mistake happens when the number is stored, before you've calculated anything.**
+
+[[check: Which of these is stored exactly in a double? || 0.1 | 0.3 | *0.375 || 0.375 = 3/8 = 0.011 in binary. Only fractions whose denominator is a power of two come out exactly.]]
+
+## The gaps grow with the numbers
+With 53 digits, there are equally many doubles between 1 and 2, between 2 and 4, and between 2⁵² and 2⁵³. So the distance to the next number grows. At 1 it's 2⁻⁵² ≈ 2.2 · 10⁻¹⁶, called `DBL_EPSILON`. At 10¹⁶ it's already 2.
+
+[[run When adding 1 does nothing]]
+#include <float.h>
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double big = 1e16;
+    printf("%d\n", big + 1 == big);
+    printf("%g\n", nextafter(1.0, 2.0) - 1.0);
+    printf("%g\n", nextafter(1e16, 2e16) - 1e16);
+    printf("%d\n", DBL_EPSILON == nextafter(1.0, 2.0) - 1.0);
+    return 0;
+}
+[[/run]]
+
+This is **absorption**: a small number disappears next to a large one. Each single operation in itself is as good as it can be. The result is the exact one, rounded to the nearest double. So the *relative* error of one operation is at most 2⁻⁵³ ≈ 1.1 · 10⁻¹⁶. The art is to keep many of these small errors from piling up.
+
+[[predict]]
+#include <stdio.h>
+
+int main(void) {
+    double a = 1e16, b = -1e16, c = 1;
+    printf("%g %g\n", (a + b) + c, a + (b + c));
+}
+[[opts]]
+1 1 | *1 0 | 0 1 | 0 0 || b + c is rounded back to −1e16, so the 1 is lost. Addition isn't associative for doubles, and that's why the compiler may not simply change the order.
+[[/predict]]
+
+## Cancellation: where good digits disappear
+Subtract two nearly equal numbers, and the leading digits cancel each other. What's left are the last digits, and those are the uncertain ones. The textbook example is the quadratic equation x² + 10⁸x + 1 = 0:
+
+[[run The formula from school, and a better one]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double a = 1, b = 1e8, c = 1;
+    double d = sqrt(b * b - 4 * a * c);
+    double school = (-b + d) / (2 * a);
+    double q = -(b + copysign(d, b)) / 2;
+    double better = c / q;
+    printf("school formula: %.10e\n", school);
+    printf("better:         %.10e\n", better);
+    return 0;
+}
+[[/run]]
+
+The true solution is −1.0000000000·10⁻⁸. The school formula is wrong by 25 percent, since `-b + d` subtracts two numbers that agree in 15 digits. The way out is to avoid the subtraction. Calculate the *other* solution, where the signs agree, and use that the product of both solutions is c / a.
+
+This is how numerical analysts think: mathematically equal formulas aren't equally good.
+
+## Adding a million numbers
+If you add 0.1 ten million times, each step makes a tiny error, and as the sum grows, absorption gets worse. **Kahan's algorithm** remembers what was cut off and gives it back in the next round:
+
+[[run Naive, and with a memory | nosteps]]
+#include <stdio.h>
+
+int main(void) {
+    int n = 10000000;
+    float naive = 0, sum = 0, lost = 0;
+    for (int i = 0; i < n; i++) {
+        naive += 0.1f;
+        float y = 0.1f - lost;
+        float t = sum + y;
+        lost = (t - sum) - y;
+        sum = t;
+    }
+    printf("naive: %.1f\n", naive);
+    printf("Kahan: %.1f\n", sum);
+    return 0;
+}
+[[/run]]
+
+Look at `lost`: in algebra, (t − sum) − y is exactly 0. In floating point it's just the part of y that didn't make it into t. (If you build with `-ffast-math`, the compiler believes in the algebra and deletes it. So read about such options before you use them.)
+
+## Special values
+| Value | Comes from | Behaves like
+| `inf` | `1.0 / 0.0`, overflow | larger than everything
+| `-0.0` | `-1.0 / inf` | equal to 0.0
+| `nan` | `0.0 / 0.0`, `sqrt(-1)` | not equal to anything, **not even to itself**
+
+[[run A value that isn't itself]]
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double x = sqrt(-1.0);
+    printf("%d %d %d\n", x == x, x < 1, x > 1);
+    printf("%d\n", isnan(x) != 0);
+    printf("%g\n", 1e308 * 10);
+    return 0;
+}
+[[/run]]
+
+A single NaN infects everything that's calculated with it. So if a simulation suddenly prints nan, look for the *first* place, and check inputs with `isnan`.
+
+## How to compare
+`==` is right only if you know that both sides are exact. Otherwise use a tolerance, but which? `fabs(a - b) < 1e-9` is useless for numbers around 10²⁰ (the gaps are larger than that) and for numbers around 10⁻²⁰ (everything is “equal”). A tolerance should be *relative*, with an absolute limit for values near 0:
+
+[[code]]
+bool close_to(double a, double b) {
+    double larger = fmax(fabs(a), fabs(b));
+    return fabs(a - b) <= fmax(1e-9 * larger, 1e-12);
+}
+[[/code]]
+
+And for money: no double at all. Count cents in a `long long`.
+
+## Exercises
+[[ex Warm-up]]Write as a float by hand: 0.75. What are sign, exponent and fraction?[[sol]]0.75 = 0.11₂ = 1.1₂ · 2⁻¹. Sign 0, exponent −1 (stored as −1 + 127 = 126), fraction 1000…0. Hexadecimal: `3f400000`.[[/ex]]
+
+[[try Core | The mean without an overflow]]
+The mean of two doubles seems easy, but `(a + b) / 2` overflows for very large ones. Write `double middle(double a, double b)` that works for 1e308 and 1.5e308, and for numbers of different sign.
+[[start]]
+double middle(double a, double b) {
+    return (a + b) / 2;
+}
+[[tests]]
+middle(1, 2) == 1.5
+middle(1e308, 1.5e308) == 1.25e308
+middle(-1e308, 1e308) == 0.0
+middle(-3, 5) == 1.0
+[[sol]]
+double middle(double a, double b) {
+    return a / 2 + b / 2;
+}
+---
+For normal sizes, halving is exact, as only the exponent changes. Only for the very smallest numbers would digits be lost.
+[[/try]]
+
+[[try Challenge | Variance in one pass]]
+The variance is the mean of (x − m)². The formula “mean of the squares minus the square of the mean” needs only one pass, but suffers from cancellation. **Welford's method** is stable. For the k-th value x: d = x − m, then m += d / k, then s += d · (x − m) with the *new* m. At the end the variance is s / n. Write `double variance(const double x[], int n)`.
+[[start]]
+double variance(const double x[], int n) {
+    double sum = 0, squares = 0;
+    for (int i = 0; i < n; i++) {
+        sum += x[i];
+        squares += x[i] * x[i];
+    }
+    return squares / n - (sum / n) * (sum / n);
+}
+[[tests]]
+do: double a[] = {2, 4, 4, 4, 5, 5, 7, 9};
+variance(a, 8) == 4.0
+do: double b[] = {1e9 + 1, 1e9 + 2, 1e9 + 3, 1e9 + 4};
+variance(b, 4) == 1.25
+do: double c[] = {5};
+variance(c, 1) == 0.0
+[[sol]]
+double variance(const double x[], int n) {
+    double m = 0, s = 0;
+    for (int i = 0; i < n; i++) {
+        double d = x[i] - m;
+        m += d / (i + 1);
+        s += d * (x[i] - m);
+    }
+    return s / n;
+}
+---
+With the simple formula, 10⁹ becomes squares of 10¹⁸, and of the small differences nothing remains. The result can even be negative. Libraries such as NumPy avoid this trap as well.
+[[/try]]
+
+[[read: David Goldberg: “What Every Computer Scientist Should Know About Floating-Point Arithmetic”, 1991, still the classic | Nicholas Higham: *Accuracy and Stability of Numerical Algorithms*]]
+
+[[sum: A double has 53 binary digits and an exponent, and most decimals are rounded when they're stored | Small numbers disappear next to large ones | Subtracting nearly equal numbers destroys digits, so rearrange the formula | NaN isn't equal to itself, and comparisons need a relative tolerance]]
+=== machine-code | Down to the machine | What the compiler makes of your code | 0 | chip | after:floating-point
+C is called “close to the machine”. In this lesson you see how close. You read real machine code, build a small processor in C, and after that you can judge what a line of C costs.
+
+[[goals: Read simple assembly | Explain registers, jumps and calls | Write a small machine simulator | Say what optimisation does]]
+
+## Three ideas are enough
+A processor does one simple thing after another. It has:
+
+- **registers**: about 16 places for numbers, with names such as `eax`, `edi`, `esi`
+- **memory**: a long row of bytes with addresses
+- an **instruction pointer**: the address of the next instruction
+
+And there are only four kinds of instructions: move something, calculate, compare, jump. Here's a function and what GCC makes of it with `-O1` on an ordinary PC (x86-64):
+
+[[code]]
+int add_scaled(int a, int b) {
+    return a + 4 * b;
+}
+[[/code]]
+
+[[code plain]]
+add_scaled:
+    lea   eax, [rdi+rsi*4]      ; eax = a + 4*b
+    ret                         ; back to the caller
+[[/code]]
+
+By agreement (the **calling convention** of Linux and Mac), the first arguments arrive in the registers `edi`, `esi`, `edx`, `ecx`, and the result leaves in `eax`. The compiler found one instruction that multiplies by 4 and adds in a single step. No memory was touched.
+
+## An if, a loop
+There's no if and no while in the machine. There are only comparisons and **jumps**:
+
+[[code]]
+int sum_to(int n) {
+    int s = 0;
+    for (int i = 1; i <= n; i++) s += i;
+    return s;
+}
+[[/code]]
+
+[[code plain]]
+sum_to:
+    mov   eax, 0                ; s = 0
+    mov   edx, 1                ; i = 1
+    jmp   .check
+.body:
+    add   eax, edx              ; s += i
+    add   edx, 1                ; i++
+.check:
+    cmp   edx, edi              ; compare i with n
+    jle   .body                 ; less or equal? then jump back
+    ret
+[[/code]]
+
+Every control structure you know is made of this. `while`, `for`, `break`, `&&`, `switch`: all are jumps.
+
+[[check: In this code, where are the variables s and i? || On the stack | *In the registers eax and edx, they have no address | In memory at address 0 and 1 || That's why a loop over local variables is so fast.]]
+
+[[deep What -O2 makes of it]]
+With `-O2`, Clang looks at the loop in `sum_to`, recognises the sum 1 + 2 + … + n, and writes a formula instead: no loop is left, whatever n is. GCC keeps a loop but adds four numbers at once with wide registers.
+
+What optimising compilers do routinely:
+
+| Name | What happens
+| Constant folding | `60 * 60 * 24` is calculated while compiling
+| Dead code elimination | what nobody uses is left out
+| Inlining | a small function is copied into its caller, so the call disappears
+| Strength reduction | `x * 8` becomes a shift, `x / 8` too
+| Loop-invariant code motion | what doesn't change is moved out of the loop
+| Vectorisation | 4, 8 or 16 items are handled by one instruction
+
+So write clear code, and don't do such small tricks by hand. What the compiler *can't* do is replace a bad algorithm by a good one.
+
+Try it on **godbolt.org**: paste a function, choose x86-64 gcc, and compare `-O0` with `-O2`.
+[[/deep]]
+
+## Build a processor yourself
+The best way to understand a machine is to write one. Ours has four registers and six instructions. Each instruction is a small row of numbers: the operation and up to two operands.
+
+[[run A processor in 40 lines]]
+#include <stdio.h>
+
+enum { SET, ADD, SUB, PRINT, JNZ, HALT };
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 5},        // 0: r0 = 5
+        {SET, 1, 1},        // 1: r1 = 1
+        {SET, 2, 0},        // 2: r2 = 0
+        {ADD, 2, 0},        // 3: r2 += r0
+        {SUB, 0, 1},        // 4: r0 -= r1
+        {JNZ, 0, 3},        // 5: if r0 != 0, go to 3
+        {PRINT, 2, 0},      // 6: print r2
+        {HALT, 0, 0},
+    };
+    int r[4] = {0};
+    int ip = 0;
+    int running = 1;
+    while (running) {
+        int op = program[ip][0], a = program[ip][1], b = program[ip][2];
+        ip++;
+        switch (op) {
+            case SET:   r[a] = b; break;
+            case ADD:   r[a] += r[b]; break;
+            case SUB:   r[a] -= r[b]; break;
+            case PRINT: printf("%d\n", r[a]); break;
+            case JNZ:   if (r[a] != 0) ip = b; break;
+            case HALT:  running = 0; break;
+        }
+    }
+    return 0;
+}
+[[/run]]
+
+Step through it, and watch `ip` and `r`. The outer loop is exactly what every processor does, billions of times per second: **fetch** an instruction, **decode** it, **execute** it. Python's interpreter has the same loop, only with about 200 operations instead of six.
+
+[[check: Which value does this program print? || 5 | 10 | *15 || It adds 5 + 4 + 3 + 2 + 1.]]
+
+## What does a line cost?
+Rough times on a computer with 4 GHz. One cycle is a quarter of a nanosecond:
+
+| Operation | Cycles
+| add, subtract, compare, shift | 1, and up to four at the same time
+| multiply | 3 to 4
+| divide whole numbers | 10 to 40
+| a jump that was predicted correctly | about 1
+| a jump that was predicted wrongly | 15 to 20
+| read from the first cache | 4 to 5
+| read from main memory | 200 to 300
+
+Two surprises are in this table. The slowest thing isn't calculating but **waiting for memory**. And the processor *guesses* at every if how it'll turn out, and starts working in advance. If the guess is wrong, the work is thrown away. That's why a loop over sorted data can be several times as fast as the same loop over unsorted data.
+
+[[deep Why a function call is cheap, but not free]]
+A call stores the return address on the stack, jumps, and jumps back at the end. The called function may have to save registers that its caller still needs. That's together about 5 cycles. For a function that only adds two numbers, it's more than the work itself. That's what inlining is for. If you put `static` in front of small functions in a file, the compiler knows that nobody else calls them, and can inline them completely.
+[[/deep]]
+
+## Exercises
+[[try Core | Multiply without a multiplication]]
+Write a program for the machine that calculates 6 · 7 and prints 42. There's no instruction for multiplying. You only fill in `program`. The machine is given in `machine.h`.
+[[file machine.h]]
+#include <stdio.h>
+#include <stdlib.h>
+enum { SET, ADD, SUB, PRINT, JNZ, HALT };
+static void run_machine(int program[][3], int n) {
+    int r[4] = {0}, ip = 0;
+    for (long steps = 0; steps < 100000; steps++) {
+        if (ip < 0 || ip >= n) { printf("ran out of the program at %d\n", ip); return; }
+        int op = program[ip][0], a = program[ip][1], b = program[ip][2]; ip++;
+        switch (op) {
+            case SET: r[a] = b; break;
+            case ADD: r[a] += r[b]; break;
+            case SUB: r[a] -= r[b]; break;
+            case PRINT: printf("%d\n", r[a]); break;
+            case JNZ: if (r[a] != 0) ip = b; break;
+            case HALT: return;
+        }
+    }
+    printf("too many steps\n");
+}
+[[start]]
+#include "machine.h"
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 42},
+        {PRINT, 0, 0},
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}
+[[tests]]
+in: => 42
+avoid: 42
+uses: JNZ
+[[sol]]
+#include "machine.h"
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 6},
+        {SET, 1, 7},
+        {SET, 2, 0},
+        {SET, 3, 1},
+        {ADD, 2, 1},
+        {SUB, 0, 3},
+        {JNZ, 0, 4},
+        {PRINT, 2, 0},
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}
+---
+Multiplying is repeated adding: six times + 7. The first 8-bit processors really had no instruction for it, and programmers wrote this loop. (They soon found a faster one that works with shifts.)
+[[/try]]
+
+[[try Challenge | Fibonacci in machine code]]
+Print the first ten Fibonacci numbers, 1 1 2 3 5 8 13 21 34 55, one per line, with the same machine. You have four registers and have to plan which number lives where. Hint: with r0 and r1, `r0 += r1` and then `r1 += r0` give two new numbers in one round.
+[[file machine.h]]
+#include <stdio.h>
+#include <stdlib.h>
+enum { SET, ADD, SUB, PRINT, JNZ, HALT };
+static void run_machine(int program[][3], int n) {
+    int r[4] = {0}, ip = 0;
+    for (long steps = 0; steps < 100000; steps++) {
+        if (ip < 0 || ip >= n) { printf("ran out of the program at %d\n", ip); return; }
+        int op = program[ip][0], a = program[ip][1], b = program[ip][2]; ip++;
+        switch (op) {
+            case SET: r[a] = b; break;
+            case ADD: r[a] += r[b]; break;
+            case SUB: r[a] -= r[b]; break;
+            case PRINT: printf("%d\n", r[a]); break;
+            case JNZ: if (r[a] != 0) ip = b; break;
+            case HALT: return;
+        }
+    }
+    printf("too many steps\n");
+}
+[[start]]
+#include "machine.h"
+
+int main(void) {
+    int program[][3] = {
+
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}
+[[tests]]
+in: => 1\n1\n2\n3\n5\n8\n13\n21\n34\n55
+uses: JNZ
+[[sol]]
+#include "machine.h"
+
+int main(void) {
+    int program[][3] = {
+        {SET, 0, 1},
+        {SET, 1, 1},
+        {SET, 2, 5},
+        {SET, 3, 1},
+        {PRINT, 0, 0},
+        {PRINT, 1, 0},
+        {ADD, 0, 1},
+        {ADD, 1, 0},
+        {SUB, 2, 3},
+        {JNZ, 2, 4},
+        {HALT, 0, 0},
+    };
+    run_machine(program, sizeof program / sizeof program[0]);
+    return 0;
+}
+---
+A compiler does the same planning for you. It's called **register allocation**, and it's one of its hardest tasks: for the best solution you'd have to colour a graph, and that's NP-hard.
+[[/try]]
+
+[[read: *Computer Systems: A Programmer's Perspective* by Bryant and O'Hallaron, the best book on everything in this lesson | Agner Fog's tables of instruction times, agner.org/optimize]]
+
+[[sum: The machine moves, calculates, compares and jumps | Arguments and results travel in registers | fetch, decode, execute is the loop in every processor | Memory and wrong guesses are expensive, calculating is cheap]]
+=== checkpoint-1
+Why may output be missing after a crash? || The program didn't run | *It was still in the buffer of stdout | printf checks for errors | The compiler removed it || fflush(stdout) or stderr help.
+Why does `-1 < 1u` give 0 in C? || -1 is too small | *The -1 is converted to unsigned, and becomes the largest value | 1u is a double | It's undefined || Don't mix signed and unsigned.
+What's `-7 % 3` in C? || 2 | *-1 | 1 | -2 || C cuts towards zero, so the remainder has the sign of the left number.
+Why isn't 0.1 stored exactly in a double? || A double has too few bytes for the exponent | *In binary it's an endless fraction, and it's rounded | 0.1 isn't a number in C | It is stored exactly || Only fractions with a power of two in the denominator are exact.
+What's cancellation? || Dividing by zero | An overflow | *Losing good digits by subtracting nearly equal numbers | A loop that stops || Rearrange the formula so that the subtraction disappears.
+What's usually the slowest of these? || An addition | A multiplication | A correctly predicted jump | *Reading from main memory || Some 200 cycles, against 1 for an addition.

@@ -24,7 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=14">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
 </head>
 <body data-course="c" data-stop="hash-table-in-c">
   <a class="skip" href="#main">Skip to content</a>
@@ -39,11 +39,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class="now "></i><i data-stop="finish-the-counter" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/word-counter.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/finish-the-counter.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
-      <div class="l-mode"><small>Chapter 7: Close to the machine, and a project</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="threads-in-c" class="opt"></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class="now "></i><i data-stop="finish-the-counter" class=""></i><i data-stop="tiny-language" class="opt"></i><i data-stop="tiny-compiler" class="opt"></i><i data-stop="tiny-machine" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/word-counter.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/finish-the-counter.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and two projects</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Project: count them</h1>
 <p class="lead">Searching a list for every word would be slow: with 100,000 words that's billions of comparisons. A <b>hash table</b> calculates from the word where it must be. Python's <code>dict</code> works like that. You'll now build one yourself, from an array of linked lists.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write a hash function</li><li>Build a table from arrays, structs and the heap</li><li>Free everything again</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-idea">The idea</a></li><li><a href="#the-code">The code</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write a hash function</li><li>Build a table from arrays, structs and the heap</li><li>Free everything again</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-idea">The idea</a></li><li><a href="#the-code">The code</a></li><li><a href="#your-turn">Your turn</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">What makes a good hash function?</a></li><li><a href="#deep-2">The birthday paradox: why collisions are normal</a></li><li><a href="#deep-3">Without lists: open addressing</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="the-idea">The idea</h2>
 <ol class="steps"><li>A <b>hash function</b> turns the word into a number.</li><li>That number modulo the size of the table gives a bucket.</li><li>Each bucket is a short linked list of entries.</li></ol>
 <div class="widget" data-widget="hashtable"><h3>The idea, in small</h3></div>
@@ -135,16 +135,161 @@ int get(const Table *t, const char *word) {
     }
     return 0;
 }</pre><p>Only one bucket is searched, whatever the size of the table.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> What makes a good hash function?</span></summary><div><p>It must be <b>fast</b>, always give the same for the same key, and <b>spread</b> the keys evenly. The function from the lesson is called djb2, by Daniel Bernstein: h = h · 33 + c. Why not simply add up the letters? Let's measure:</p>
+<div class="widget"><h3>Three functions, 1,000 keys, 256 buckets</h3><div class="py" data-key="hash-table-in-c-3"><script type="application/json">{"code": "#include <stdio.h>\n\nunsigned add_up(const char *s) { unsigned h = 0; for (; *s; s++) h += (unsigned char)*s; return h; }\nunsigned djb2(const char *s) { unsigned h = 5381; for (; *s; s++) h = h * 33 + (unsigned char)*s; return h; }\nunsigned fnv(const char *s) { unsigned h = 2166136261u; for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u; return h; }\n\nvoid measure(const char *name, unsigned (*hash)(const char *)) {\n    int count[256] = {0}, worst = 0, empty = 0;\n    for (int i = 0; i < 1000; i++) {\n        char key[16];\n        snprintf(key, sizeof key, \"item%d\", i);\n        count[hash(key) % 256]++;\n    }\n    for (int b = 0; b < 256; b++) {\n        if (count[b] > worst) worst = count[b];\n        if (count[b] == 0) empty++;\n    }\n    printf(\"%-7s longest chain %3d, empty buckets %3d\\n\", name, worst, empty);\n}\n\nint main(void) {\n    measure(\"add up\", add_up);\n    measure(\"djb2\", djb2);\n    measure(\"fnv-1a\", fnv);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+unsigned add_up(const char *s) { unsigned h = 0; for (; *s; s++) h += (unsigned char)*s; return h; }
+unsigned djb2(const char *s) { unsigned h = 5381; for (; *s; s++) h = h * 33 + (unsigned char)*s; return h; }
+unsigned fnv(const char *s) { unsigned h = 2166136261u; for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u; return h; }
+
+void measure(const char *name, unsigned (*hash)(const char *)) {
+    int count[256] = {0}, worst = 0, empty = 0;
+    for (int i = 0; i &lt; 1000; i++) {
+        char key[16];
+        snprintf(key, sizeof key, &quot;item%d&quot;, i);
+        count[hash(key) % 256]++;
+    }
+    for (int b = 0; b &lt; 256; b++) {
+        if (count[b] &gt; worst) worst = count[b];
+        if (count[b] == 0) empty++;
+    }
+    printf(&quot;%-7s longest chain %3d, empty buckets %3d\n&quot;, name, worst, empty);
+}
+
+int main(void) {
+    measure(&quot;add up&quot;, add_up);
+    measure(&quot;djb2&quot;, djb2);
+    measure(&quot;fnv-1a&quot;, fnv);
+    return 0;
+}</pre></noscript></div></div>
+<p>With adding, “item12” and “item21” land in the same bucket, and nearly all buckets stay empty. With truly random spreading you'd expect about 5 empty buckets (256 · e^(−1000/256)) and a longest chain of about 10.</p>
+<p>In 2011 an attack became known that affected nearly all web languages: whoever knows the hash function can send thousands of form fields that all land in <i>one</i> bucket. The server then needs n² steps, and stands still. Since then Python, Ruby and Rust have mixed a secret random number into the hash (<b>SipHash</b>). That's why the order of a <code>set</code> of texts is different at every start of Python.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> The birthday paradox: why collisions are normal</span></summary><div><p>How many people must be in a room for two of them to have the same birthday with more than 50 percent probability? Only 23. There are 23 · 22 / 2 = 253 <i>pairs</i>, and each has a chance of 1 in 365.</p>
+<p>In general: with b buckets, the first collision is to be expected after about 1.25 · √b keys. With a million buckets that's after about 1,250 words. So a hash table can't avoid collisions, it has to live with them.</p>
+<div class="widget"><h3>Birthday, by experiment</h3><div class="py" data-key="hash-table-in-c-4"><script type="application/json">{"code": "#include <stdio.h>\n\nint main(void) {\n    unsigned r = 1;\n    long long total = 0;\n    int rounds = 2000;\n    for (int k = 0; k < rounds; k++) {\n        int seen[365] = {0}, people = 0;\n        while (1) {\n            r = r * 1103515245u + 12345u;\n            int day = (int)(r / 65536 % 365);\n            people++;\n            if (seen[day]) break;\n            seen[day] = 1;\n        }\n        total += people;\n    }\n    printf(\"first pair after %.1f people on average\\n\", (double)total / rounds);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int main(void) {
+    unsigned r = 1;
+    long long total = 0;
+    int rounds = 2000;
+    for (int k = 0; k &lt; rounds; k++) {
+        int seen[365] = {0}, people = 0;
+        while (1) {
+            r = r * 1103515245u + 12345u;
+            int day = (int)(r / 65536 % 365);
+            people++;
+            if (seen[day]) break;
+            seen[day] = 1;
+        }
+        total += people;
+    }
+    printf(&quot;first pair after %.1f people on average\n&quot;, (double)total / rounds);
+    return 0;
+}</pre></noscript></div></div>
+<p>Theory says 24.6 for the average. With “cryptographic” hashes such as SHA-256 there are 2²⁵⁶ values, and the first collision is to be expected after 2¹²⁸ attempts. That's never, and so Git identifies contents by their hash.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Without lists: open addressing</span></summary><div><p>Linked lists scatter the entries across the memory. Many modern tables store everything in <i>one</i> array. If the place is taken, take the next free one (<b>linear probing</b>):</p>
+<div class="widget"><h3>Everything in one array</h3><div class="py" data-key="hash-table-in-c-5"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\n#define SIZE 8\n\ntypedef struct { const char *word; int count; } Slot;\n\nunsigned hash(const char *s) {\n    unsigned h = 5381;\n    for (; *s; s++) h = h * 33 + (unsigned char)*s;\n    return h;\n}\n\nSlot *find(Slot t[], const char *word) {\n    unsigned i = hash(word) % SIZE;\n    while (t[i].word != NULL && strcmp(t[i].word, word) != 0) {\n        i = (i + 1) % SIZE;\n    }\n    return &t[i];\n}\n\nint main(void) {\n    Slot t[SIZE] = {0};\n    const char *w[] = {\"sea\", \"moon\", \"sea\", \"wind\", \"star\", \"sea\"};\n    for (int i = 0; i < 6; i++) {\n        Slot *s = find(t, w[i]);\n        s->word = w[i];\n        s->count++;\n    }\n    for (int i = 0; i < SIZE; i++) {\n        if (t[i].word) printf(\"%d: %s %d\\n\", i, t[i].word, t[i].count);\n        else printf(\"%d:\\n\", i);\n    }\n    return 0;\n}", "steps": "82a6731698c69552"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+#define SIZE 8
+
+typedef struct { const char *word; int count; } Slot;
+
+unsigned hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s; s++) h = h * 33 + (unsigned char)*s;
+    return h;
+}
+
+Slot *find(Slot t[], const char *word) {
+    unsigned i = hash(word) % SIZE;
+    while (t[i].word != NULL &amp;&amp; strcmp(t[i].word, word) != 0) {
+        i = (i + 1) % SIZE;
+    }
+    return &amp;t[i];
+}
+
+int main(void) {
+    Slot t[SIZE] = {0};
+    const char *w[] = {&quot;sea&quot;, &quot;moon&quot;, &quot;sea&quot;, &quot;wind&quot;, &quot;star&quot;, &quot;sea&quot;};
+    for (int i = 0; i &lt; 6; i++) {
+        Slot *s = find(t, w[i]);
+        s-&gt;word = w[i];
+        s-&gt;count++;
+    }
+    for (int i = 0; i &lt; SIZE; i++) {
+        if (t[i].word) printf(&quot;%d: %s %d\n&quot;, i, t[i].word, t[i].count);
+        else printf(&quot;%d:\n&quot;, i);
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>It's short and friendly to the cache. Two conditions come with it. The table must never be full, or <code>find</code> runs forever. In practice it's doubled when it's two thirds full. And you can't simply empty a slot when deleting, because then the search would stop too early. You leave a marker (“was used once”). Python's <code>dict</code> works with open addressing.</p></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><details class="deep" id="deep-5"><summary><span><em>Go deeper</em> A challenge: A table that grows</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A table that grows</h3><p>Write <code>void table_resize(Table &#42;t, int buckets)</code>, which moves all entries into a new array of buckets. No entry and no word is copied, only pointers are changed. And change <code>count</code>, so that it doubles the table as soon as there are more entries than buckets. The struct now has its array on the heap.</p><div class="py" data-key="hash-table-in-c-6"><script type="application/json">{"code": "#include \"table.h\"\n\nvoid table_resize(Table *t, int buckets) {\n\n}\n\nvoid count(Table *t, const char *word) {\n    unsigned b = hash(word) % (unsigned)t->buckets;\n    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {\n        if (strcmp(e->word, word) == 0) { e->count++; return; }\n    }\n    Entry *e = malloc(sizeof *e);\n    char *copy = malloc(strlen(word) + 1);\n    if (e == NULL || copy == NULL) exit(1);\n    strcpy(copy, word);\n    *e = (Entry){copy, 1, t->bucket[b]};\n    t->bucket[b] = e;\n    t->size++;\n}", "tests": "do: Table t; table_init(&t); char w[16]; for (int i = 0; i < 500; i++) { sprintf(w, \"w%d\", i % 250); count(&t, w); }\nt.size == 250\nt.buckets >= 250\nget(&t, \"w0\") == 2\nget(&t, \"w249\") == 2\nget(&t, \"w250\") == 0\nlongest(&t) < 12", "files": {"table.h": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\ntypedef struct entry { char *word; int count; struct entry *next; } Entry;\ntypedef struct { Entry **bucket; int buckets, size; } Table;\nstatic unsigned hash(const char *s) { unsigned h = 5381; for (; *s != '\\0'; s++) h = h * 33 + (unsigned char)*s; return h; }\nstatic int get(const Table *t, const char *w) { for (Entry *e = t->bucket[hash(w) % (unsigned)t->buckets]; e; e = e->next) if (strcmp(e->word, w) == 0) return e->count; return 0; }\nstatic void table_init(Table *t) { t->bucket = calloc(2, sizeof *t->bucket); if (!t->bucket) exit(1); t->buckets = 2; t->size = 0; }\nstatic int longest(const Table *t) { int top = 0; for (int b = 0; b < t->buckets; b++) { int n = 0; for (Entry *e = t->bucket[b]; e; e = e->next) n++; if (n > top) top = n; } return top; }\n"}}</script><noscript><pre>#include &quot;table.h&quot;
+
+void table_resize(Table *t, int buckets) {
+
+}
+
+void count(Table *t, const char *word) {
+    unsigned b = hash(word) % (unsigned)t-&gt;buckets;
+    for (Entry *e = t-&gt;bucket[b]; e != NULL; e = e-&gt;next) {
+        if (strcmp(e-&gt;word, word) == 0) { e-&gt;count++; return; }
+    }
+    Entry *e = malloc(sizeof *e);
+    char *copy = malloc(strlen(word) + 1);
+    if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word);
+    *e = (Entry){copy, 1, t-&gt;bucket[b]};
+    t-&gt;bucket[b] = e;
+    t-&gt;size++;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "table.h"
+
+void table_resize(Table *t, int buckets) {
+    Entry **fresh = calloc(buckets, sizeof *fresh);
+    if (fresh == NULL) return;
+    for (int b = 0; b &lt; t-&gt;buckets; b++) {
+        Entry *e = t-&gt;bucket[b];
+        while (e != NULL) {
+            Entry *next = e-&gt;next;
+            unsigned n = hash(e-&gt;word) % (unsigned)buckets;
+            e-&gt;next = fresh[n];
+            fresh[n] = e;
+            e = next;
+        }
+    }
+    free(t-&gt;bucket);
+    t-&gt;bucket = fresh;
+    t-&gt;buckets = buckets;
+}
+
+void count(Table *t, const char *word) {
+    unsigned b = hash(word) % (unsigned)t-&gt;buckets;
+    for (Entry *e = t-&gt;bucket[b]; e != NULL; e = e-&gt;next) {
+        if (strcmp(e-&gt;word, word) == 0) { e-&gt;count++; return; }
+    }
+    if (t-&gt;size &gt;= t-&gt;buckets) {
+        table_resize(t, 2 * t-&gt;buckets);
+        b = hash(word) % (unsigned)t-&gt;buckets;
+    }
+    Entry *e = malloc(sizeof *e);
+    char *copy = malloc(strlen(word) + 1);
+    if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word);
+    *e = (Entry){copy, 1, t-&gt;bucket[b]};
+    t-&gt;bucket[b] = e;
+    t-&gt;size++;
+}</pre><p>After resizing, the bucket must be calculated anew, as the modulus has changed. That's the mistake nearly everyone makes here. And if there's no memory for the larger table, we simply go on with the old one: slower, but right.</p></div></details></div></div></details></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>A hash function turns a word into the number of a bucket</li><li>Each bucket is a short linked list</li><li>The table owns copies of the words</li><li>Free the inner parts first, then the outer</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/word-counter.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Project: word counter</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/finish-the-counter.html"><span>Project: the report</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/c/outline.js?v=14"></script>
-  <script src="/assets/course-widgets.js?v=14"></script>
-  <script src="/assets/course-widgets-2.js?v=14"></script>
-  <script src="/assets/courses.js?v=14"></script>
-  <script src="/assets/course-python.js?v=14"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/course-widgets-2.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
 </body>
 </html>

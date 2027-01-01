@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The machine that runs it, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Part 3: your language lives.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/tiny-machine.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="tiny-machine">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="threads-in-c" class="opt"></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class=""></i><i data-stop="finish-the-counter" class=""></i><i data-stop="tiny-language" class="opt"></i><i data-stop="tiny-compiler" class="opt"></i><i data-stop="tiny-machine" class="now opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/tiny-compiler.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-7.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and two projects<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>The machine that runs it</h1>
+<p class="lead">Only the last stage is missing: the loop that executes the bytecode. After that you can write programs in a language that you've made yourself.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Write the loop of a virtual machine</li><li>Check what can go wrong at runtime</li><li>Measure and understand the cost of interpreting</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-whole-interpreter">The whole interpreter</a></li><li><a href="#what-does-it-cost">What does it cost?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-whole-interpreter">The whole interpreter</h2>
+<p>The machine is the smallest of the three parts. It needs a stack, the variables, and a place in the code:</p>
+<div class="widget"><h3>Your own programming language</h3><div class="py" data-key="tiny-machine-1"><script type="application/json">{"code": "#include \"compiler.h\"\n\nstatic void stop(const char *what, int place) {\n    printf(\"runtime error at %d: %s\\n\", place, what);\n    exit(1);\n}\n\nlong long run(void) {\n    int stack[100], top = 0, vars[50] = {0};\n    long long steps = 0;\n    for (int ip = 0; ; steps++) {\n        Instr i = code[ip++];\n        if (i.op >= ADD && i.op <= GE) {\n            int b = stack[--top], a = stack[--top], r = 0;\n            switch (i.op) {\n                case ADD: r = a + b; break;\n                case SUB: r = a - b; break;\n                case MUL: r = a * b; break;\n                case DIV: if (b == 0) stop(\"division by zero\", ip - 1); r = a / b; break;\n                case MOD: if (b == 0) stop(\"division by zero\", ip - 1); r = a % b; break;\n                case EQ: r = a == b; break;\n                case NE: r = a != b; break;\n                case LT: r = a < b; break;\n                case GT: r = a > b; break;\n                case LE: r = a <= b; break;\n                case GE: r = a >= b; break;\n                default: break;\n            }\n            stack[top++] = r;\n            continue;\n        }\n        switch (i.op) {\n            case PUSH:\n            case LOAD:\n                if (top == 100) stop(\"the stack is full\", ip - 1);\n                stack[top++] = i.op == PUSH ? i.arg : vars[i.arg];\n                break;\n            case STORE: vars[i.arg] = stack[--top]; break;\n            case JMP:   ip = i.arg; break;\n            case JZ:    if (stack[--top] == 0) ip = i.arg; break;\n            case PRINT: printf(\"%d\\n\", stack[--top]); break;\n            case HALT:  return steps;\n            default:    stop(\"unknown instruction\", ip - 1);\n        }\n    }\n}\n\nint main(void) {\n    FILE *f = fopen(\"program.txt\", \"r\");\n    if (f == NULL) return 1;\n    static char text[10000];\n    size_t size = fread(text, 1, sizeof text - 1, f);\n    fclose(f);\n    text[size] = '\\0';\n    compile(text);\n    long long steps = run();\n    printf(\"(%d instructions, %lld steps)\\n\", n, steps);\n    return 0;\n}", "files": {"compiler.h": "#include <ctype.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\ntypedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;\ntypedef struct { Kind kind; const char *start; int length; int value; } Token;\ntypedef enum { PUSH, LOAD, STORE, ADD, SUB, MUL, DIV, MOD, EQ, NE, LT, GT, LE, GE, JMP, JZ, PRINT, HALT } Op;\ntypedef struct { Op op; int arg; } Instr;\nstatic Token next_token(const char **p) {\n    const char *s = *p;\n    while (isspace((unsigned char)*s)) s++;\n    Token t = {T_END, s, 0, 0};\n    if (*s == '\\0') { *p = s; return t; }\n    if (isdigit((unsigned char)*s)) { t.kind = T_NUMBER; while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0'); }\n    else if (isalpha((unsigned char)*s)) { t.kind = T_NAME; while (isalnum((unsigned char)*s)) s++; }\n    else if (strchr(\"=!<>\", *s) != NULL && s[1] == '=') { t.kind = T_SIGN; s += 2; }\n    else { t.kind = strchr(\"+-*/%=<>(){}\", *s) != NULL ? T_SIGN : T_ERROR; s++; }\n    t.length = (int)(s - t.start); *p = s; return t;\n}\nstatic Instr code[1000]; static int n; static char names[50][16]; static int name_count; static const char *src; static Token now;\nstatic void fail(const char *what) { printf(\"error: %s near '%.*s'\\n\", what, now.length, now.start); exit(1); }\nstatic int emit(Op op, int arg) { if (n == 1000) fail(\"program too long\"); code[n] = (Instr){op, arg}; return n++; }\nstatic void advance(void) { now = next_token(&src); }\nstatic int is(const char *t) { return now.length == (int)strlen(t) && strncmp(now.start, t, now.length) == 0; }\nstatic int accept(const char *t) { if (!is(t)) return 0; advance(); return 1; }\nstatic void expect(const char *t) { if (!accept(t)) fail(\"something is missing\"); }\nstatic int variable(void) { for (int i = 0; i < name_count; i++) if (is(names[i])) return i; if (name_count == 50 || now.length > 15) fail(\"too many names, or a name too long\"); memcpy(names[name_count], now.start, now.length); return name_count++; }\nstatic void expression(void);\nstatic void factor(void) {\n    if (now.kind == T_NUMBER) { emit(PUSH, now.value); advance(); }\n    else if (now.kind == T_NAME) { emit(LOAD, variable()); advance(); }\n    else if (accept(\"-\")) { emit(PUSH, 0); factor(); emit(SUB, 0); }\n    else if (accept(\"(\")) { expression(); expect(\")\"); }\n    else fail(\"I expected a value\");\n}\nstatic void product(void) { factor(); while (1) { if (accept(\"*\")) { factor(); emit(MUL, 0); } else if (accept(\"/\")) { factor(); emit(DIV, 0); } else if (accept(\"%\")) { factor(); emit(MOD, 0); } else return; } }\nstatic void sum(void) { product(); while (1) { if (accept(\"+\")) { product(); emit(ADD, 0); } else if (accept(\"-\")) { product(); emit(SUB, 0); } else return; } }\nstatic void expression(void) {\n    static const struct { const char *sign; Op op; } cmp[] = { {\"==\", EQ}, {\"!=\", NE}, {\"<=\", LE}, {\">=\", GE}, {\"<\", LT}, {\">\", GT} };\n    sum(); for (int i = 0; i < 6; i++) if (accept(cmp[i].sign)) { sum(); emit(cmp[i].op, 0); return; }\n}\nstatic void statement(void);\nstatic void block(void) { expect(\"{\"); while (!is(\"}\") && now.kind != T_END) statement(); expect(\"}\"); }\nstatic void statement(void) {\n    if (accept(\"print\")) { expression(); emit(PRINT, 0); }\n    else if (accept(\"while\")) { int start = n; expression(); int out = emit(JZ, 0); block(); emit(JMP, start); code[out].arg = n; }\n    else if (accept(\"if\")) { expression(); int no = emit(JZ, 0); block(); if (accept(\"else\")) { int over = emit(JMP, 0); code[no].arg = n; block(); code[over].arg = n; } else code[no].arg = n; }\n    else if (now.kind == T_NAME) { int v = variable(); advance(); expect(\"=\"); expression(); emit(STORE, v); }\n    else fail(\"I expected a statement\");\n}\nstatic void compile(const char *text) { src = text; n = 0; name_count = 0; memset(names, 0, sizeof names); advance(); while (now.kind != T_END) statement(); emit(HALT, 0); }\n", "program.txt": "n = 27\nsteps = 0\nwhile n != 1 {\n    if n % 2 == 0 { n = n / 2 } else { n = 3 * n + 1 }\n    steps = steps + 1\n}\nprint steps\n\na = 0\nb = 1\nwhile a < 100 {\n    print a\n    next = a + b\n    a = b\n    b = next\n}\n"}}</script><noscript><pre>#include &quot;compiler.h&quot;
+
+static void stop(const char *what, int place) {
+    printf(&quot;runtime error at %d: %s\n&quot;, place, what);
+    exit(1);
+}
+
+long long run(void) {
+    int stack[100], top = 0, vars[50] = {0};
+    long long steps = 0;
+    for (int ip = 0; ; steps++) {
+        Instr i = code[ip++];
+        if (i.op &gt;= ADD &amp;&amp; i.op &lt;= GE) {
+            int b = stack[--top], a = stack[--top], r = 0;
+            switch (i.op) {
+                case ADD: r = a + b; break;
+                case SUB: r = a - b; break;
+                case MUL: r = a * b; break;
+                case DIV: if (b == 0) stop(&quot;division by zero&quot;, ip - 1); r = a / b; break;
+                case MOD: if (b == 0) stop(&quot;division by zero&quot;, ip - 1); r = a % b; break;
+                case EQ: r = a == b; break;
+                case NE: r = a != b; break;
+                case LT: r = a &lt; b; break;
+                case GT: r = a &gt; b; break;
+                case LE: r = a &lt;= b; break;
+                case GE: r = a &gt;= b; break;
+                default: break;
+            }
+            stack[top++] = r;
+            continue;
+        }
+        switch (i.op) {
+            case PUSH:
+            case LOAD:
+                if (top == 100) stop(&quot;the stack is full&quot;, ip - 1);
+                stack[top++] = i.op == PUSH ? i.arg : vars[i.arg];
+                break;
+            case STORE: vars[i.arg] = stack[--top]; break;
+            case JMP:   ip = i.arg; break;
+            case JZ:    if (stack[--top] == 0) ip = i.arg; break;
+            case PRINT: printf(&quot;%d\n&quot;, stack[--top]); break;
+            case HALT:  return steps;
+            default:    stop(&quot;unknown instruction&quot;, ip - 1);
+        }
+    }
+}
+
+int main(void) {
+    FILE *f = fopen(&quot;program.txt&quot;, &quot;r&quot;);
+    if (f == NULL) return 1;
+    static char text[10000];
+    size_t size = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[size] = &#x27;\0&#x27;;
+    compile(text);
+    long long steps = run();
+    printf(&quot;(%d instructions, %lld steps)\n&quot;, n, steps);
+    return 0;
+}</pre></noscript></div></div>
+<p>That's it. The program on top is <i>your</i> language, and it runs. The Collatz sequence from Chapter 2 needs 111 steps for 27, and your interpreter agrees.</p>
+<p>Why does it need so few checks? The compiler guarantees that there are always enough values on the stack, because every rule keeps its promise. Only what can't be known in advance has to be checked while running: division by zero, and the depth of the stack. In real virtual machines, a <b>verifier</b> checks the bytecode before the start, because it might come from a stranger.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> What limits the depth of the stack here?</p><div class="opts"><button type="button">The number of variables</button><button type="button">The length of the program</button><button type="button">The nesting of the expressions</button></div><p class="why" aria-live="polite" hidden>After each statement it's empty again. Only something like 1+(1+(1+(… uses more.</p></div>
+<h2 id="what-does-it-cost">What does it cost?</h2>
+<p>Each of your instructions costs about 5 to 10 machine instructions: fetch it, find the case, take values from the stack, put the result back. So an interpreted program is typically 10 to 50 times as slow as a compiled one. That's the reason why Python loops are slow and NumPy is fast, as it leaves the loop to C.</p>
+<p>Three ways of speeding it up, which real interpreters use:</p>
+<ul><li><b>Superinstructions</b>: often <code>LOAD, PUSH, ADD, STORE</code> come one after the other. Make a single instruction of them.</li><li><b>A register machine</b> such as Lua's needs fewer instructions, though longer ones.</li><li><b>Just-in-time compiling</b>: whatever runs often is translated into real machine code while the program is running. JavaScript engines do that, as do Java and PyPy.</li></ul>
+<details class="deep"><summary><span><em>Go deeper</em> From here to a real language</span></summary><div><p>What's missing, in the order in which you could add it:</p>
+<ol class="steps"><li><b>Functions.</b> <code>CALL f</code> puts the return address and a new frame on a second stack, <code>RETURN</code> takes it away. Exactly as you saw it in the real machine.</li><li><b>Local variables</b>: a number relative to the current frame.</li><li><b>Texts and lists</b>: the stack no longer holds ints but tagged unions. And now you need somebody to clean up, since your users don't call free.</li><li><b>Garbage collection</b>: the simplest method is <i>mark and sweep</i>. Start at all variables, mark everything you can reach, and free the rest. About 100 lines.</li><li><b>Good error messages</b>: remember the line number for each instruction.</li></ol>
+<p>Robert Nystrom's book <i>Crafting Interpreters</i> goes exactly this way, in C, and it's free to read on the web (craftinginterpreters.com). After these three lessons you're ready for its second half.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>A program in your language</h3><p>Write a program in the small language that prints all prime numbers up to 30, one per line. It's in the text <code>program</code>. There's no <code>and</code>, no functions and no <code>break</code>, but everything can be done without them.</p><div class="py" data-key="tiny-machine-2"><script type="application/json">{"code": "#include \"tiny.h\"\n\nconst char *program =\n    \"k = 2 \"\n    \"while k <= 30 { \"\n    \"    print k \"\n    \"    k = k + 1 \"\n    \"} \";\n\nint main(void) {\n    run_text(program);\n    return 0;\n}", "tests": "in: => 2\\n3\\n5\\n7\\n11\\n13\\n17\\n19\\n23\\n29", "files": {"tiny.h": "#include <ctype.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\ntypedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;\ntypedef struct { Kind kind; const char *start; int length; int value; } Token;\ntypedef enum { PUSH, LOAD, STORE, ADD, SUB, MUL, DIV, MOD, EQ, NE, LT, GT, LE, GE, JMP, JZ, PRINT, HALT } Op;\ntypedef struct { Op op; int arg; } Instr;\nstatic Token next_token(const char **p) { const char *s = *p; while (isspace((unsigned char)*s)) s++; Token t = {T_END, s, 0, 0}; if (*s == '\\0') { *p = s; return t; } if (isdigit((unsigned char)*s)) { t.kind = T_NUMBER; while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0'); } else if (isalpha((unsigned char)*s)) { t.kind = T_NAME; while (isalnum((unsigned char)*s)) s++; } else if (strchr(\"=!<>\", *s) != NULL && s[1] == '=') { t.kind = T_SIGN; s += 2; } else { t.kind = strchr(\"+-*/%=<>(){}\", *s) != NULL ? T_SIGN : T_ERROR; s++; } t.length = (int)(s - t.start); *p = s; return t; }\nstatic Instr code[1000]; static int n; static char names[50][16]; static int name_count; static const char *src; static Token now;\nstatic void fail(const char *what) { printf(\"error: %s near '%.*s'\\n\", what, now.length, now.start); exit(1); }\nstatic int emit(Op op, int arg) { if (n == 1000) fail(\"program too long\"); code[n] = (Instr){op, arg}; return n++; }\nstatic void advance(void) { now = next_token(&src); }\nstatic int is(const char *t) { return now.length == (int)strlen(t) && strncmp(now.start, t, now.length) == 0; }\nstatic int accept(const char *t) { if (!is(t)) return 0; advance(); return 1; }\nstatic void expect(const char *t) { if (!accept(t)) fail(\"something is missing\"); }\nstatic int variable(void) { for (int i = 0; i < name_count; i++) if (is(names[i])) return i; if (name_count == 50 || now.length > 15) fail(\"too many names, or a name too long\"); memcpy(names[name_count], now.start, now.length); return name_count++; }\nstatic void expression(void);\nstatic void factor(void) { if (now.kind == T_NUMBER) { emit(PUSH, now.value); advance(); } else if (now.kind == T_NAME) { emit(LOAD, variable()); advance(); } else if (accept(\"-\")) { emit(PUSH, 0); factor(); emit(SUB, 0); } else if (accept(\"(\")) { expression(); expect(\")\"); } else fail(\"I expected a value\"); }\nstatic void product(void) { factor(); while (1) { if (accept(\"*\")) { factor(); emit(MUL, 0); } else if (accept(\"/\")) { factor(); emit(DIV, 0); } else if (accept(\"%\")) { factor(); emit(MOD, 0); } else return; } }\nstatic void sum(void) { product(); while (1) { if (accept(\"+\")) { product(); emit(ADD, 0); } else if (accept(\"-\")) { product(); emit(SUB, 0); } else return; } }\nstatic void expression(void) { static const struct { const char *sign; Op op; } cmp[] = { {\"==\", EQ}, {\"!=\", NE}, {\"<=\", LE}, {\">=\", GE}, {\"<\", LT}, {\">\", GT} }; sum(); for (int i = 0; i < 6; i++) if (accept(cmp[i].sign)) { sum(); emit(cmp[i].op, 0); return; } }\nstatic void statement(void);\nstatic void block(void) { expect(\"{\"); while (!is(\"}\") && now.kind != T_END) statement(); expect(\"}\"); }\nstatic void statement(void) { if (accept(\"print\")) { expression(); emit(PRINT, 0); } else if (accept(\"while\")) { int start = n; expression(); int out = emit(JZ, 0); block(); emit(JMP, start); code[out].arg = n; } else if (accept(\"if\")) { expression(); int no = emit(JZ, 0); block(); if (accept(\"else\")) { int over = emit(JMP, 0); code[no].arg = n; block(); code[over].arg = n; } else code[no].arg = n; } else if (now.kind == T_NAME) { int v = variable(); advance(); expect(\"=\"); expression(); emit(STORE, v); } else fail(\"I expected a statement\"); }\nstatic void run_text(const char *text) {\n    src = text; advance(); while (now.kind != T_END) statement(); emit(HALT, 0);\n    int st[100], top = 0, v[50] = {0};\n    for (int ip = 0, k = 0; ; k++) {\n        if (k > 2000000) { printf(\"too many steps\\n\"); return; }\n        Instr i = code[ip++]; int a, b;\n        if (i.op >= ADD && i.op <= GE) { b = st[--top]; a = st[--top]; if ((i.op == DIV || i.op == MOD) && b == 0) { printf(\"division by zero\\n\"); return; } st[top++] = i.op == ADD ? a + b : i.op == SUB ? a - b : i.op == MUL ? a * b : i.op == DIV ? a / b : i.op == MOD ? a % b : i.op == EQ ? a == b : i.op == NE ? a != b : i.op == LT ? a < b : i.op == GT ? a > b : i.op == LE ? a <= b : a >= b; continue; }\n        switch (i.op) { case PUSH: st[top++] = i.arg; break; case LOAD: st[top++] = v[i.arg]; break; case STORE: v[i.arg] = st[--top]; break; case JMP: ip = i.arg; break; case JZ: if (st[--top] == 0) ip = i.arg; break; case PRINT: printf(\"%d\\n\", st[--top]); break; default: return; }\n    }\n}\n"}}</script><noscript><pre>#include &quot;tiny.h&quot;
+
+const char *program =
+    &quot;k = 2 &quot;
+    &quot;while k &lt;= 30 { &quot;
+    &quot;    print k &quot;
+    &quot;    k = k + 1 &quot;
+    &quot;} &quot;;
+
+int main(void) {
+    run_text(program);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "tiny.h"
+
+const char *program =
+    "k = 2 "
+    "while k &lt;= 30 { "
+    "    d = 2 "
+    "    prime = 1 "
+    "    while d * d &lt;= k { "
+    "        if k % d == 0 { prime = 0 } "
+    "        d = d + 1 "
+    "    } "
+    "    if prime { print k } "
+    "    k = k + 1 "
+    "} ";
+
+int main(void) {
+    run_text(program);
+    return 0;
+}</pre><p>Texts in quotes that follow each other are joined by the compiler, so a long text can be spread over several lines. <code>if prime</code> works because 0 is false in your language, just as in C. That wasn't a decision of the grammar, but of the instruction JZ.</p></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Add <code>repeat 5 { … }</code> to the language, where the block is executed as often as the expression says. The expression must be calculated only once. What code is generated, and which problem do you have to solve when two of them are nested?<details><summary>Show solution</summary><div>The number of remaining rounds has to be stored somewhere. Simplest: make a hidden variable for each <code>repeat</code>, with a name that nobody can type, such as <code>#1</code>, <code>#2</code>. Code: expression, <code>STORE h</code>, start: <code>LOAD h</code>, <code>JZ end</code>, block, <code>LOAD h</code>, <code>PUSH 1</code>, <code>SUB</code>, <code>STORE h</code>, <code>JMP start</code>, end. Nested ones need <i>different</i> hidden variables, so count them while compiling. For a negative number, JZ would never fire: compare with <code>PUSH 0</code>, <code>GT</code> first. Alternative without a variable: keep the counter on the stack, with a new instruction <code>DUP</code>, but then the stack isn't empty after each statement any more.</div></details></div></div></details></p>
+<div class="reading"><h3>Read further</h3><ul><li>Robert Nystrom: <i>Crafting Interpreters</i></li><li>Aho, Lam, Sethi and Ullman: <i>Compilers: Principles, Techniques, and Tools</i>, the “dragon book”</li><li><i>The CPython source code</i>: <code>Python/ceval.c</code>, now you can read it</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Fetch, decode, execute: a virtual machine is a loop around a switch</li><li>What the compiler guarantees needn't be checked while running</li><li>Interpreting costs 10 to 50 times as much, and JIT compilers win most of it back</li><li>You've built a programming language</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/tiny-compiler.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>From grammar to bytecode</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-7.html"><span>Final test</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

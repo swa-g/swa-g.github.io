@@ -19,6 +19,9 @@
   [[run Title | error]] expects an error, [[run Title | pytest]] runs the code as a test file.
   [[hint Title]] an answer or a hint that stays closed in both modes [[/hint]]
   [[quiz]] one question per line: question || a | *b | c || why   ("+ " in front: only in Deep Mode) [[/quiz]]
+- Deep Mode has files of its own: deep-1.txt belongs to chapter-1.txt. "=== id" with the id of a lesson adds an "In depth" part before its key points
+  (usually several [[deep Title]] blocks; the time is estimated). "=== new-id | Title | description | 0 | icon | after:id" is a lesson that only Deep Mode has.
+  For a checkpoint: more quiz questions, one per line.
 - Looks: assets/courses.css     Saved progress, quick checks, quiz: assets/courses.js
 - Interactive tools: assets/course-widgets.js and assets/courses.js
 - GitHub Pages does not serve folders that start with "_", so this folder stays off the website.
@@ -30,7 +33,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "14"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "15"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -116,10 +119,16 @@ def items(s):
     return "".join("<li>%s</li>" % x.strip() for x in s.split(" | "))
 
 
+def cut(t, sep):
+    """Split at sep, but not inside `code` or <code>."""
+    safe = re.sub(r"`[^`\n]*`|<code>.*?</code>", lambda m: m.group(0).replace("|", "\x01"), t)
+    return [x.strip().replace("\x01", "|") for x in safe.split(sep)]
+
+
 def check(m):
-    q, opts, why = [x.strip() for x in m.group(1).split("||")]
+    q, opts, why = cut(m.group(1), "||")
     q, why = inline(q), inline(why)
-    opts = [o.strip() for o in opts.split(" | ")]
+    opts = cut(opts, " | ")
     right = [i for i, o in enumerate(opts) if o.startswith("*")]
     assert len(right) == 1, "a quick check needs exactly one right answer: " + q
     return '<div class="check" data-a="%d"><p><b>Quick check.</b> %s</p><div class="opts">%s</div><p class="why" aria-live="polite" hidden>%s</p></div>' % (
@@ -239,8 +248,8 @@ def b_try(title, body):
 
 def b_predict(_, body):
     code, rest = body.strip("\n").split("\n[[opts]]\n")
-    opts, why = [x.strip() for x in rest.split("||")]
-    opts = [o.strip() for o in opts.split(" | ")]
+    opts, why = cut(rest, "||")
+    opts = cut(opts, " | ")
     right = [i for i, o in enumerate(opts) if o.startswith("*")]
     assert len(right) == 1, "predict needs one right answer: " + rest
     BLOCKS.append({"stop": STOP["id"], "kind": "predict", "code": code, "want": opts[right[0]].lstrip("*").replace("`", ""), "flag": "", "maps": None})
@@ -259,8 +268,8 @@ def b_quiz(_, body):
     qs = []
     for line in [x.strip() for x in body.strip().split("\n") if x.strip()]:
         deep = line.startswith("+ ")
-        q, opts, why = [x.strip() for x in line[2 if deep else 0:].split("||")]
-        opts = [o.strip() for o in opts.split(" | ")]
+        q, opts, why = cut(line[2 if deep else 0:], "||")
+        opts = cut(opts, " | ")
         right = [i for i, o in enumerate(opts) if o.startswith("*")]
         assert len(right) == 1, "a question needs one right answer: " + q
         qs.append([inline(q).replace("\\n", "\n"), [inline(o.lstrip("*")) for o in opts], right[0], inline(why), deep])
@@ -295,10 +304,10 @@ def md(s, lead=False):
 
 
 def expand(s):
-    s = re.sub(r"\[\[check: (.*?)\]\](?=[ \t]*(?:\n|$))", check, s)
+    s = re.sub(r"\[\[check: (.*?)\]\](?=[ \t]*(?:\n|$|</div>))", check, s)
     s = re.sub(r"\[\[myth: (.*?) \|\| (.*?)\]\]", r'<div class="myth"><p><b>Common mistake:</b> “\1”</p><p>\2</p></div>', s)
     s = re.sub(r"\[\[sum: (.*?)\]\](?=[ \t]*(?:\n|$))", lambda m: '<div class="summary"><h2>Key points</h2><ul>%s</ul></div>' % items(m.group(1)), s)
-    s = re.sub(r"\[\[read: (.*?)\]\]\s*$", lambda m: '<div class="reading"><h3>Read further</h3><ul>%s</ul></div>' % items(m.group(1)), s)
+    s = re.sub(r"\[\[read: (.*?)\]\](?=[ \t]*(?:\n|$|</div>))", lambda m: '<div class="reading"><h3>Read further</h3><ul>%s</ul></div>' % items(m.group(1)), s)
     def ex(m):
         h = '<div class="ex"><small class="lvl">%s</small>%s<details><summary>Show solution</summary><div>%s</div></details></div>' % m.groups()
         return deeper("A challenge", h) if m.group(1) == "Challenge" else h
@@ -309,8 +318,13 @@ def expand(s):
         heads.append((slug(m.group(1)), m.group(1)))
         return '<h2 id="%s">%s</h2>' % heads[-1]
     s = re.sub(r"<h2>(.*?)</h2>", h2, s)
+    topics, (top, mark, low) = [], s.partition('<h2 id="in-depth">')       # the parts of "In depth" get a place in the list of contents
+    def topic(m):
+        topics.append(("deep-%d" % (len(topics) + 1), re.sub(r"<[^>]+>", "", m.group(1))))
+        return '<details class="deep" id="%s"><summary><span><em>Go deeper</em> %s</span>' % (topics[-1][0], m.group(1))
+    s = top + mark + re.sub(r'<details class="deep"><summary><span><em>Go deeper</em> (.*?)</span>', topic, low)
     s = re.sub(r"\[\[goals: (.*?)\]\]", lambda m: '<div class="goals"><div><h2>After this lesson you can</h2><ul>%s</ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol>%s</ol></nav></div>' % (
-        items(m.group(1)), "".join('<li><a href="#%s">%s</a></li>' % h for h in heads)), s)
+        items(m.group(1)), "".join('<li><a href="#%s">%s</a>%s</li>' % (*h, '<ul class="do">%s</ul>' % "".join('<li><a href="#%s">%s</a></li>' % x for x in topics if not x[1].startswith("A challenge")) if h[0] == "in-depth" else "") for h in heads)), s)
     s = re.sub(r"\[\[icon:(\w+)\]\]", lambda m: icon(m.group(1)), s)
     s = re.sub(r"\[\[art:(\w+)\]\]", lambda m: art(m.group(1)), s)
     s = s.replace("[[heart]]", heart())
@@ -397,6 +411,36 @@ def tiles_page(path, url, title, desc, h1, lede, tiles, back=""):
 MODE = '''<div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div>'''
 
 
+def study_time(t):
+    """Minutes that a piece of lesson text takes, in steps of five."""
+    code = r"^\[\[(run|code|predict|try|order)\b.*?^\[\[/\1\]\]$"
+    words = len(re.findall(r"[^\W\d_]{2,}", re.sub(code, "", t, flags=re.S | re.M)))
+    n = lambda x: len(re.findall(x, t, flags=re.M))
+    m = words / 110 + 3 * n(r"^\[\[(run|widget)\b") + n(r"^\[\[code\b") + 2 * n(r"^\[\[(check|predict)\b") + 6 * n(r"^\[\[(try|ex) Warm-up") + 12 * n(r"^\[\[(try|ex) Core") + 20 * n(r"^\[\[(try|ex) Challenge")
+    return max(5, 5 * round(m / 5))
+
+
+def add_deep(path, chapters):
+    """Mix the Deep Mode file of a chapter into its lessons."""
+    for t in re.split(r"^=== ", path.read_text(encoding="utf-8"), flags=re.M)[1:]:
+        line, _, body = t.partition("\n")
+        x, body = [y.strip() for y in line.split("|")], body.strip("\n")
+        stops = chapters[-1]["stops"]
+        if len(x) > 1:
+            at = [s["id"] for s in stops].index(next(y[6:] for y in x if y.startswith("after:")))
+            stops.insert(at + 1, {"id": x[0], "title": x[1], "desc": x[2], "min": study_time(body), "extra": 0, "icon": x[4], "opt": True, "part": "", "body": body})
+            continue
+        s = next(s for s in stops if s["id"] == x[0])
+        if "[[/quiz]]" in s["body"]:
+            new = ["+ " + y for y in body.split("\n") if y.strip()]
+            s["body"] = s["body"].replace("[[/quiz]]", "\n".join(new) + "\n[[/quiz]]")
+            s["extra"] += 5 * max(1, round(len(new) / 5))
+        else:
+            at = s["body"].rindex("\n[[sum:")
+            s["body"] = s["body"][:at] + "\n## In depth\n\n" + body + "\n" + s["body"][at:]
+            s["extra"] += study_time(body)
+
+
 def load(folder):
     """Read the chapter files of a course."""
     d, chapters = SRC / folder, []
@@ -411,6 +455,9 @@ def load(folder):
             stops.append({"id": x[0], "title": x[1], "desc": x[2], "min": int(m), "extra": int(extra or 0), "icon": x[4], "opt": "opt" in flags,
                           "part": next((y[5:] for y in flags if y.startswith("part:")), ""), "body": body.strip("\n")})
         chapters.append({"n": len(chapters) + 1, "title": head.strip().lstrip("# ").strip(), "stops": stops})
+        extra = d / f.name.replace("chapter", "deep")
+        if extra.exists():
+            add_deep(extra, chapters)
     return chapters
 
 

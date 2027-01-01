@@ -1,0 +1,1021 @@
+=== arrays-in-c
+[[deep Why the index starts at 0]]
+Because the index isn't a number of a place, but a **distance from the start**. The first item has distance 0. The address of a[i] is then simply
+
+address(a) + i · sizeof(item)
+
+If counting began at 1, every access would need an extra subtraction. Dijkstra gave a second, more beautiful reason in 1982. There are four ways of writing the range 2, 3, …, 12: 2 ≤ i < 13, 1 < i ≤ 12, 2 ≤ i ≤ 12, and 1 < i < 13. The first has three advantages: the difference of the limits is the length, neighbouring ranges share their limit (0 ≤ i < 5 and 5 ≤ i < 9), and an empty range is easy to write (5 ≤ i < 5). With “start included, end excluded”, the numbering of n items is most natural from 0 to n − 1.
+
+Python, Java, C++ and JavaScript have taken that over. Whoever mixes the two conventions gets off-by-one errors. So stay with one for your whole program.
+
+[[check: How many items are in the range from index 7 to index 19, end excluded? || 13 | *12 | 11 || 19 − 7. With both ends included it would be 13.]]
+[[/deep]]
+
+[[deep Arrays and the cache: why side by side is so fast]]
+Memory is slow, and so the processor has small, fast copies of it, the **caches**. They don't work with single bytes, but with **lines of 64 bytes**. If you read a[0], a[1] to a[15] come along for free (for 4-byte ints). And if you walk on regularly, the processor notices it and fetches the next lines in advance.
+
+Let's simulate it: a tiny cache that remembers 64 lines. We count how often an access has to wait for the slow memory.
+
+[[run Hits and misses]]
+#include <stdio.h>
+
+int cache[64];
+
+int misses(int items, int step) {
+    for (int i = 0; i < 64; i++) cache[i] = -1;
+    int missed = 0;
+    for (int start = 0; start < step; start++) {
+        for (int i = start; i < items; i += step) {
+            int line = i * 4 / 64;
+            if (cache[line % 64] != line) {
+                cache[line % 64] = line;
+                missed++;
+            }
+        }
+    }
+    return missed;
+}
+
+int main(void) {
+    printf("step   1: %6d of 65536 missed\n", misses(65536, 1));
+    printf("step   4: %6d of 65536 missed\n", misses(65536, 4));
+    printf("step  16: %6d of 65536 missed\n", misses(65536, 16));
+    printf("step 256: %6d of 65536 missed\n", misses(65536, 256));
+    return 0;
+}
+[[/run]]
+
+Each time all 65,536 items are visited exactly once. Only the *order* is different, and it decides whether 6 percent or 100 percent of the accesses are slow. One miss costs about 200 cycles, one hit 4. That's why an array beats a linked list nearly always, even where theory calls them equal.
+[[/deep]]
+
+[[deep Variable-length arrays, and why to be careful]]
+Since C99 you may write `int a[n];` with an n that's only known while the program runs. It looks convenient, and has two catches:
+
+- The array lies on the **stack**, and that's small (8 MB, often less). If n comes from a user who types 10 million, the program crashes, without any way of catching it.
+- It can't be given start values, and C++ doesn't have it.
+
+So for sizes you don't know in advance, take `malloc` (Chapter 5), which can tell you that there isn't enough memory. For small arrays with a fixed upper limit, take a constant:
+
+[[code]]
+#define MAX_PLAYERS 16
+int points[MAX_PLAYERS];
+int players = 0;             // how many are really in use
+[[/code]]
+
+One use of this syntax is excellent, however: as a *parameter*. `double sum(int rows, int cols, double m[rows][cols])` lets you write functions for tables of any size. Nothing is put on the stack there.
+[[/deep]]
+
+[[deep Three patterns that solve half of all array problems]]
+**Prefix sums.** If you often need the sum of a range, prepare the sums from the start: p[0] = 0, p[i + 1] = p[i] + a[i]. Then the sum from index l to before r is p[r] − p[l], in a single step.
+
+**Counting instead of searching.** If the values are small, use them as an index: `count[a[i]]++`.
+
+**Two pointers.** One index from the left, one from the right, and each step excludes something for good.
+
+[[run Prefix sums at work]]
+#include <stdio.h>
+
+int main(void) {
+    int rain[7] = {3, 0, 5, 2, 0, 8, 1};
+    int p[8] = {0};
+    for (int i = 0; i < 7; i++) p[i + 1] = p[i] + rain[i];
+    printf("whole week: %d\n", p[7] - p[0]);
+    printf("Tuesday to Thursday: %d\n", p[4] - p[1]);
+    printf("weekend: %d\n", p[7] - p[5]);
+    return 0;
+}
+[[/run]]
+
+For one question, a simple loop is just as good. For a thousand questions about a million values, the difference is a billion additions against a thousand subtractions.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Rotate]]
+Write `void rotate(int a[], int n, int k)`, which moves everything k places to the left, in place and without a second array: {1, 2, 3, 4, 5} with k = 2 becomes {3, 4, 5, 1, 2}. k can be larger than n. Trick: reverse the first k, reverse the rest, and then reverse everything.
+[[start]]
+void rotate(int a[], int n, int k) {
+
+}
+[[tests]]
+do: int a[] = {1, 2, 3, 4, 5}; rotate(a, 5, 2);
+a[0] == 3
+a[1] == 4
+a[2] == 5
+a[3] == 1
+a[4] == 2
+do: rotate(a, 5, 8);
+a[0] == 1
+a[4] == 5
+do: int one[] = {9}; rotate(one, 1, 3);
+one[0] == 9
+[[sol]]
+static void reverse(int a[], int from, int to) {
+    for (to--; from < to; from++, to--) {
+        int t = a[from];
+        a[from] = a[to];
+        a[to] = t;
+    }
+}
+
+void rotate(int a[], int n, int k) {
+    if (n == 0) return;
+    k %= n;
+    reverse(a, 0, k);
+    reverse(a, k, n);
+    reverse(a, 0, n);
+}
+---
+Why does it work? Write the array as XY. Reversing each part gives X′Y′, and reversing everything turns the order of the parts around and reverses each of them back: (X′Y′)′ = YX. Each item is moved only twice.
+[[/try]]
+
+[[try Core | The missing number]]
+The array contains the numbers 0 to n, each exactly once, but one of them is missing (so there are n items). Write `int missing(const int a[], int n)`, without sorting and without a second array.
+[[start]]
+int missing(const int a[], int n) {
+    return 0;
+}
+[[tests]]
+do: int a[] = {3, 0, 1};
+missing(a, 3) == 2
+do: int b[] = {0};
+missing(b, 1) == 1
+do: int c[] = {1};
+missing(c, 1) == 0
+do: int d[] = {9, 6, 4, 2, 3, 5, 7, 0, 1};
+missing(d, 9) == 8
+[[sol]]
+int missing(const int a[], int n) {
+    int rest = 0;
+    for (int i = 0; i < n; i++) rest += i + 1 - a[i];
+    return rest;
+}
+---
+The sum that should be there minus the sum that is there. Adding the *differences* keeps the numbers small, so nothing overflows, even for large n.
+[[/try]]
+
+[[try Challenge | Rain water]]
+The array contains the heights of walls, each 1 wide. Write `int water(const int h[], int n)`: how much water stays between them after rain? For {3, 0, 2, 0, 4} it's 7. The water above wall i reaches up to the lower one of the two highest walls on its left and right. One pass with two pointers is possible, but prefix maxima are fine as well.
+[[start]]
+int water(const int h[], int n) {
+    return 0;
+}
+[[tests]]
+do: int a[] = {3, 0, 2, 0, 4};
+water(a, 5) == 7
+do: int b[] = {0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1};
+water(b, 12) == 6
+do: int c[] = {1, 2, 3};
+water(c, 3) == 0
+water(c, 0) == 0
+[[sol]]
+int water(const int h[], int n) {
+    int l = 0, r = n - 1, left = 0, right = 0, sum = 0;
+    while (l < r) {
+        if (h[l] < h[r]) {
+            if (h[l] > left) left = h[l];
+            sum += left - h[l];
+            l++;
+        } else {
+            if (h[r] > right) right = h[r];
+            sum += right - h[r];
+            r--;
+        }
+    }
+    return sum;
+}
+---
+If h[l] < h[r], there's surely a wall on the right that's at least as high as `left`, so only the left side limits the water at l. That's the whole argument, and it's what makes one pass enough.
+[[/try]]
+[[/deep]]
+=== grids-in-c
+[[deep Row-major order, and the formula behind it]]
+C stores tables row by row (**row-major**). Fortran, MATLAB and R store them column by column. For `T t[R][C]`:
+
+address of t[r][c] = start + (r · C + c) · sizeof(T)
+
+With three dimensions, `T t[A][B][C]`, it goes on in the same way: ((a · B + b) · C + c). The *last* index changes fastest. That's why the number of rows isn't needed for the calculation, but all others are, and it explains the parameter `int t[][3]`.
+
+Because it's so simple, tables are often stored in *one* flat array, and you calculate the index yourself. Then the size can be decided while the program runs, and the whole table is one block:
+
+[[run A table in one dimension]]
+#include <stdio.h>
+
+void show(int rows, int cols, const int t[]) {
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) printf("%4d", t[r * cols + c]);
+        printf("\n");
+    }
+}
+
+int main(void) {
+    int t[6] = {1, 2, 3, 4, 5, 6};
+    show(2, 3, t);
+    printf("--\n");
+    show(3, 2, t);
+    return 0;
+}
+[[/run]]
+
+The same six numbers, seen as 2 × 3 and as 3 × 2. In NumPy that's called `reshape`, and it's free, since only the interpretation changes.
+[[/deep]]
+
+[[deep Worked problem: multiply matrices, three times as fast]]
+The product of two n × n matrices is C[i][j] = the sum over k of A[i][k] · B[k][j]. The obvious order of loops is i, j, k. In the innermost loop, k runs, and B[k][j] jumps from row to row: a cache miss at nearly every step, for large matrices.
+
+Swap the two inner loops, and everything runs along rows:
+
+[[code]]
+for (int i = 0; i < n; i++)
+    for (int k = 0; k < n; k++) {
+        double f = a[i][k];
+        for (int j = 0; j < n; j++)
+            c[i][j] += f * b[k][j];       // c and b both run along a row
+    }
+[[/code]]
+
+Is the result the same? Each product a[i][k] · b[k][j] is still added to c[i][j] exactly once. Only the order of the summands has changed. So for whole numbers it's identical, and for doubles equal up to rounding.
+
+On a normal computer with n = 1,000, this version typically needs a third of the time or less, as the compiler can also use wide registers for the inner loop. Libraries such as OpenBLAS go further and cut the matrices into blocks that fit into the cache. They reach ten to fifty times the speed of the naive loop, with the same n³ multiplications.
+
+There's also a better *algorithm*: Volker Strassen showed in 1969 how to multiply 2 × 2 blocks with 7 instead of 8 multiplications. Applied recursively, that gives n^2.81 instead of n³.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Transpose]]
+Write `void transpose(int n, int a[n][n])`, which mirrors a square matrix at its main diagonal, in place.
+[[start]]
+void transpose(int n, int a[n][n]) {
+
+}
+[[tests]]
+do: int a[3][3] = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}; transpose(3, a);
+a[0][1] == 4
+a[1][0] == 2
+a[2][0] == 3
+a[1][1] == 5
+a[2][1] == 6
+[[sol]]
+void transpose(int n, int a[n][n]) {
+    for (int r = 0; r < n; r++) {
+        for (int c = r + 1; c < n; c++) {
+            int t = a[r][c];
+            a[r][c] = a[c][r];
+            a[c][r] = t;
+        }
+    }
+}
+---
+Only the upper half is visited. If c started at 0, every pair would be swapped twice, and nothing would have changed in the end.
+[[/try]]
+
+[[try Challenge | Game of Life]]
+On a field of 8 × 8 cells, each cell lives (1) or is dead (0). In the next generation a cell lives if it has exactly 3 living neighbours (of 8), or if it lives now and has exactly 2. Write `void step(int g[8][8])`. Outside the field everything is dead. All cells change *at the same time*.
+[[start]]
+#include <string.h>
+
+void step(int g[8][8]) {
+
+}
+[[tests]]
+do: int g[8][8] = {0}; g[3][2] = g[3][3] = g[3][4] = 1; step(g);
+g[2][3] == 1
+g[3][3] == 1
+g[4][3] == 1
+g[3][2] == 0
+g[3][4] == 0
+do: step(g);
+g[3][2] == 1
+g[2][3] == 0
+do: int b[8][8] = {0}; b[0][0] = b[0][1] = b[1][0] = b[1][1] = 1; step(b);
+b[0][0] + b[0][1] + b[1][0] + b[1][1] == 4
+b[0][2] == 0
+[[sol]]
+#include <string.h>
+
+void step(int g[8][8]) {
+    int next[8][8];
+    for (int r = 0; r < 8; r++) {
+        for (int c = 0; c < 8; c++) {
+            int n = 0;
+            for (int i = r - 1; i <= r + 1; i++) {
+                for (int j = c - 1; j <= c + 1; j++) {
+                    if ((i != r || j != c) && i >= 0 && i < 8 && j >= 0 && j < 8) n += g[i][j];
+                }
+            }
+            next[r][c] = n == 3 || (n == 2 && g[r][c]);
+        }
+    }
+    memcpy(g, next, sizeof next);
+}
+---
+`sizeof next` and not `sizeof g`: g is a parameter, so only a pointer. From these two rules, found by John Conway in 1970, come gliders, oscillators, and even complete computers.
+[[/try]]
+[[/deep]]
+=== strings-in-c
+[[deep A design decision with consequences]]
+Why does C mark the end, instead of storing the length? Other languages of that time, such as Pascal, had the length in the first byte. Then a text could have at most 255 characters. Ritchie wanted to avoid the limit, and with an end mark, a text is simply an address, which fits into one register. The costs have been paid ever since:
+
+| | End mark (C) | Length stored (Python, C++, Rust)
+| length | must be counted, n steps | 1 step
+| a text that contains a 0 byte | impossible | no problem
+| take a part from the middle | must be copied | possible without copying
+| forget the mark, or the room for it | undefined behaviour | can't happen
+
+Poul-Henning Kamp, a Unix developer, called it “the most expensive one-byte mistake” in an article in 2011.
+
+A typical hidden cost is joining in a loop:
+
+[[code]]
+for (int i = 0; i < n; i++)
+    strcat(all, word[i]);        // looks for the end of `all` every time
+[[/code]]
+
+Each `strcat` walks from the beginning to the end. For n words of the same length that's 1 + 2 + … + n, so about n²/2 steps. Remember the end yourself, and it's n:
+
+[[run Keep the end in a variable]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *word[] = {"the", "quick", "brown", "fox"};
+    char all[64];
+    size_t used = 0;
+    for (int i = 0; i < 4; i++) {
+        int n = snprintf(all + used, sizeof all - used, "%s%s", i > 0 ? " " : "", word[i]);
+        if (n < 0 || (size_t)n >= sizeof all - used) break;
+        used += n;
+    }
+    printf("%s (%zu)\n", all, used);
+    return 0;
+}
+[[/run]]
+
+`all + used` is the address of the current end. You'll understand that completely after the next chapter.
+[[/deep]]
+
+[[deep UTF-8 in detail]]
+ASCII from 1963 has 128 characters, enough for English. Unicode gives every character of all writing systems a number, up to 1,114,111. **UTF-8**, designed by Ken Thompson and Rob Pike on a placemat in a diner in 1992, packs these numbers into 1 to 4 bytes:
+
+| Numbers | Bytes
+| up to 127 | `0xxxxxxx`
+| up to 2047 | `110xxxxx 10xxxxxx`
+| up to 65535 | `1110xxxx 10xxxxxx 10xxxxxx`
+| up to 1114111 | `11110xxx 10xxxxxx 10xxxxxx 10xxxxxx`
+
+It's ingenious for several reasons. Every ASCII text is already valid UTF-8. A 0 byte appears only for the character 0, so all of C's text functions still work. And following bytes always start with `10`, so you can find the beginning of a character from anywhere.
+
+[[run Count characters, not bytes]]
+#include <stdio.h>
+#include <string.h>
+
+int characters(const char *s) {
+    int n = 0;
+    for (; *s != '\0'; s++) {
+        if (((unsigned char)*s & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
+int main(void) {
+    const char *t = "Žiga čaka 🙂";
+    printf("%zu bytes, %d characters\n", strlen(t), characters(t));
+    return 0;
+}
+[[/run]]
+
+`& 0xC0` keeps the two highest bits, and `0x80` is the pattern `10`. So we count all bytes that *aren't* following bytes. Even so, “character” is a difficult word: an é may be one Unicode number, or an e followed by an accent, and a family emoji consists of up to seven.
+[[/deep]]
+
+[[deep Comparing and sorting texts]]
+`strcmp` walks along both texts until they differ, and returns the difference there, as bytes. So “Zebra” comes before “apple”, because all capitals have smaller codes than small letters. And `"10"` comes before `"9"`, because the character 1 is less than 9.
+
+What do people expect? That depends on the language. In Swedish, ä comes after z, in German next to a, and in Slovene č stands between c and d. For this there's `strcoll`, which follows the rules of the chosen *locale*. For technical things such as keys and file names, `strcmp` is right: quick, and the same everywhere.
+
+There's a subtle point in the return value. The standard promises only “negative, zero or positive”. Whoever writes `strcmp(a, b) == -1` has a program that works with one library and not with another.
+[[/deep]]
+
+[[deep The dangerous functions, and what to use instead]]
+| Avoid | Because | Use
+| `gets` | can't know how large your array is. Removed from C in 2011 | `fgets`
+| `strcpy`, `strcat` | write without any limit | `snprintf`
+| `strncpy` | may leave out the `'\0'` | `snprintf`
+| `sprintf` | no limit | `snprintf`
+| `scanf("%s")` | no limit | `scanf("%29s")` or `fgets`
+| `atoi` | can't report errors | `strtol`
+| `strtok` | changes the text and has a hidden memory | `strchr`, `strcspn`
+
+`strncpy` is a trap with a good name. It was made for file names of fixed length in the first Unix. If the source is too long, there's **no end mark** in the target, and the next `printf` runs on into foreign memory.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Count words]]
+Write `int words(const char *s)`: how many words does the text have? Words are separated by one or more blanks, tabs or line ends, and there may be some at the beginning and at the end, too.
+[[start]]
+#include <ctype.h>
+
+int words(const char *s) {
+    return 0;
+}
+[[tests]]
+words("the quick  brown fox") == 4
+words("") == 0
+words("   ") == 0
+words("  one ") == 1
+words("a\tb\nc") == 3
+[[sol]]
+#include <ctype.h>
+
+int words(const char *s) {
+    int count = 0, inside = 0;
+    for (; *s != '\0'; s++) {
+        if (isspace((unsigned char)*s)) {
+            inside = 0;
+        } else if (!inside) {
+            inside = 1;
+            count++;
+        }
+    }
+    return count;
+}
+---
+Don't count blanks, count *beginnings* of words. `inside` is the state of a tiny machine with two states. Such **state machines** are the cleanest way to process text.
+[[/try]]
+
+[[try Core | Run-length encoding]]
+Write `void encode(const char *in, char *out)`, which replaces runs of equal characters by the character and its number: `aaabcc` becomes `a3b1c2`. `out` is large enough. Numbers can have several digits.
+[[start]]
+#include <stdio.h>
+
+void encode(const char *in, char *out) {
+    out[0] = '\0';
+}
+[[tests]]
+do: char b[100]; encode("aaabcc", b);
+b == "a3b1c2"
+do: encode("", b);
+b == ""
+do: encode("xxxxxxxxxxxxy", b);
+b == "x12y1"
+[[sol]]
+#include <stdio.h>
+
+void encode(const char *in, char *out) {
+    while (*in != '\0') {
+        char c = *in;
+        int n = 0;
+        while (*in == c) {
+            in++;
+            n++;
+        }
+        out += sprintf(out, "%c%d", c, n);
+    }
+    *out = '\0';
+}
+---
+`sprintf` returns the number of characters it has written, and so `out +=` moves the writing position. Fax machines compress like this, as their lines contain long runs of white. For ordinary text it makes things longer.
+[[/try]]
+
+[[try Challenge | Wildcards]]
+Write `bool matches(const char *pattern, const char *s)`: `?` stands for exactly one character, `*` for any number of them, even none, and everything else for itself. So `*.c` fits `main.c`. Recursively, it takes only a few lines.
+[[start]]
+#include <stdbool.h>
+
+bool matches(const char *pattern, const char *s) {
+    return false;
+}
+[[tests]]
+matches("main.c", "main.c")
+matches("*.c", "main.c")
+!matches("*.c", "main.cpp")
+matches("a?c", "abc")
+!matches("a?c", "ac")
+matches("*", "")
+matches("*a*b*", "xxaxxbxx")
+!matches("*a*b*", "bbaa")
+matches("", "")
+!matches("", "x")
+[[sol]]
+#include <stdbool.h>
+
+bool matches(const char *pattern, const char *s) {
+    if (*pattern == '\0') return *s == '\0';
+    if (*pattern == '*') {
+        return matches(pattern + 1, s) || (*s != '\0' && matches(pattern, s + 1));
+    }
+    return *s != '\0' && (*pattern == '?' || *pattern == *s) && matches(pattern + 1, s + 1);
+}
+---
+The star has two possibilities: it ends here (go on in the pattern), or it swallows one more character (go on in the text). The shell does the same when you type `ls *.c`. With many stars this can become slow, and then you remember results, as in dynamic programming.
+[[/try]]
+[[/deep]]
+=== search-and-sort-in-c | Search and sort | From obvious to fast, with proofs | 0 | sort | after:strings-in-c
+Searching and sorting are the two tasks that programs spend most of their lives with. They're also the best place to practise everything so far: arrays, invariants, recursion, and the question how the work grows.
+
+[[goals: Write binary search without mistakes | Explain and write merge sort | Explain and write quicksort | Know why n log n is the limit]]
+
+## Binary search
+In a *sorted* array you look at the middle, and throw away one half. For a million items, 20 looks are enough. The idea is from school, and yet the first published version, in 1946, was followed by a correct one for all lengths only in 1962. The invariant makes it simple: **if x is in the array at all, it's at an index from lo to before hi.**
+
+[[run With the invariant as a guide]]
+#include <stdio.h>
+
+int find(const int a[], int n, int x) {
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (a[mid] == x) return mid;
+        if (a[mid] < x) lo = mid + 1;
+        else hi = mid;
+    }
+    return -1;
+}
+
+int main(void) {
+    int a[] = {2, 3, 5, 7, 11, 13, 17, 19};
+    printf("%d %d %d\n", find(a, 8, 13), find(a, 8, 2), find(a, 8, 4));
+    return 0;
+}
+[[/run]]
+
+- **Start**: lo = 0 and hi = n include everything.
+- **Step**: if a[mid] < x, then x can't be at mid or before it. So lo = mid **+ 1**. If a[mid] > x, it can't be at mid or behind it. So hi = mid, since hi itself is excluded anyway.
+- **End**: lo == hi means an empty range. So x isn't there.
+- **It ends**, because the range shrinks in every round. With `lo = mid` instead of `mid + 1`, it would stay the same for two items, and the loop would run forever.
+
+**The more useful variant** doesn't ask “where is x?”, but “where does x belong?”: the first index with a[i] ≥ x. It's called `lower_bound` in C++ and `bisect_left` in Python. It also finds the place for inserting, and with it you can count how many items are in a range.
+
+[[check: How many looks does binary search need at most for 1,000 items? || 500 | 32 | *10 || 2¹⁰ = 1024. Twice as many items cost only one look more.]]
+
+## Why simple sorting is slow
+Insertion sort, from the exercises, moves each item to the left until it fits. On average that's half of the sorted part, so about n²/4 steps. There's a deep reason for it: a pair of items in the wrong order is called an **inversion**. Swapping two *neighbours* removes at most one of them. A random order has n(n − 1)/4 on average. So *every* method that only swaps neighbours needs about n²/4 swaps. To be faster, you have to move items over large distances.
+
+But don't despise insertion sort. For a nearly sorted array it takes only about n steps, and for fewer than about 20 items it's the fastest there is. The professional methods use it for small pieces.
+
+## Merge sort: divide, sort, merge
+Cut the array into halves, sort each one (recursively), and merge the two sorted halves into one. Merging is easy: compare the first ones of both, and take the smaller one.
+
+[[run Merge sort]]
+#include <stdio.h>
+#include <string.h>
+
+void merge_sort(int a[], int n, int tmp[]) {
+    if (n < 2) return;
+    int m = n / 2;
+    merge_sort(a, m, tmp);
+    merge_sort(a + m, n - m, tmp);
+    int i = 0, j = m, k = 0;
+    while (i < m && j < n) tmp[k++] = a[j] < a[i] ? a[j++] : a[i++];
+    while (i < m) tmp[k++] = a[i++];
+    while (j < n) tmp[k++] = a[j++];
+    memcpy(a, tmp, n * sizeof a[0]);
+}
+
+int main(void) {
+    int a[] = {38, 27, 43, 3, 9, 82, 10}, tmp[7];
+    merge_sort(a, 7, tmp);
+    for (int i = 0; i < 7; i++) printf("%d ", a[i]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+`a + m` is the address of the second half, so the function gets a part of the array as if it were one of its own.
+
+**How much work?** At each level, all n items are merged once. There are log₂ n levels, since halving n that often leads to 1. Together: **n · log₂ n**. For a million items that's 20 million steps, and not 250 billion. And it's **stable**: equal items keep their order, because with equality the left one is taken. (That's why it says `a[j] < a[i]`, and not `<=`.)
+
+[[predict]]
+#include <stdio.h>
+
+int calls = 0;
+
+void halve(int n) {
+    calls++;
+    if (n < 2) return;
+    halve(n / 2);
+    halve(n - n / 2);
+}
+
+int main(void) {
+    halve(8);
+    printf("%d\n", calls);
+}
+[[opts]]
+8 | 24 | *15 | 16 || 1 + 2 + 4 + 8 = 15 calls, on four levels. The depth is only 4.
+[[/predict]]
+
+## Quicksort: divide cleverly, and nothing is left to merge
+Choose an item as the **pivot**. Bring all smaller ones to the left, all larger ones to the right. Now the pivot is in its final place, and the two sides can be sorted independently. Tony Hoare invented it in 1959, as a student in Moscow.
+
+[[run Quicksort]]
+#include <stdio.h>
+
+void swap(int *a, int *b) {
+    int t = *a;
+    *a = *b;
+    *b = t;
+}
+
+void quick_sort(int a[], int n) {
+    if (n < 2) return;
+    swap(&a[0], &a[n / 2]);
+    int pivot = a[0], last = 0;
+    for (int i = 1; i < n; i++) {
+        if (a[i] < pivot) swap(&a[++last], &a[i]);
+    }
+    swap(&a[0], &a[last]);
+    quick_sort(a, last);
+    quick_sort(a + last + 1, n - last - 1);
+}
+
+int main(void) {
+    int a[] = {38, 27, 43, 3, 9, 82, 10};
+    quick_sort(a, 7);
+    for (int i = 0; i < 7; i++) printf("%d ", a[i]);
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+The invariant of the loop: a[1 … last] is smaller than the pivot, and a[last + 1 … i − 1] isn't. Compare it with the Dutch flag.
+
+If the pivot is always the smallest item, the array shrinks only by 1, and it takes n² steps. With a pivot from the middle or a random one, that's extremely unlikely, and the average is about 1.39 · n · log₂ n. It needs no second array and works along the memory, so in practice it's often the fastest. Good libraries combine: quicksort, insertion sort for small pieces, and a safe method (heapsort) if it goes wrong. That's **introsort**, and `std::sort` in C++ works like that.
+
+| | Worst case | Average | Extra memory | Stable
+| Insertion sort | n² | n² | none | yes
+| Merge sort | n log n | n log n | n | yes
+| Quicksort | n² | n log n | log n (stack) | no
+
+[[deep Why no comparison sort can be faster than n log n]]
+n different items can be arranged in n! ways. The method must tell them all apart, since each needs different moves. One comparison has two possible results, so k comparisons can tell apart at most 2ᵏ cases. Therefore 2ᵏ ≥ n!, so k ≥ log₂(n!).
+
+How large is that? In n! = 1 · 2 · … · n, the upper half of the factors are all at least n/2. So n! ≥ (n/2)^(n/2), and log₂(n!) ≥ (n/2) · log₂(n/2). That's of the order n log n. So merge sort can't be beaten, except by a constant factor.
+
+That's a remarkable statement: not “we don't know anything better”, but “there is nothing better”. It holds only for methods that *compare*, though. If you know more about the values, you can be faster: with **counting sort** for small whole numbers, it takes n + k steps.
+[[/deep]]
+
+## Exercises
+[[try Core | Where does it belong?]]
+Write `int lower_bound(const int a[], int n, int x)`: the first index i with a[i] ≥ x, and n if all are smaller. And with it `int count_between(const int a[], int n, int low, int high)`: how many items are between low and high, both included? Both with about log₂ n steps.
+[[start]]
+int lower_bound(const int a[], int n, int x) {
+    return 0;
+}
+
+int count_between(const int a[], int n, int low, int high) {
+    return 0;
+}
+[[tests]]
+do: int a[] = {1, 3, 3, 3, 8, 10};
+lower_bound(a, 6, 3) == 1
+lower_bound(a, 6, 4) == 4
+lower_bound(a, 6, 0) == 0
+lower_bound(a, 6, 11) == 6
+count_between(a, 6, 3, 8) == 4
+count_between(a, 6, 4, 7) == 0
+count_between(a, 0, 1, 9) == 0
+[[sol]]
+int lower_bound(const int a[], int n, int x) {
+    int lo = 0, hi = n;
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (a[mid] < x) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+int count_between(const int a[], int n, int low, int high) {
+    return lower_bound(a, n, high + 1) - lower_bound(a, n, low);
+}
+---
+Invariant: everything before lo is < x, everything from hi on is ≥ x. At the end both borders meet. (For `high = INT_MAX`, high + 1 would overflow. A second function “first index with a[i] > x” avoids it.)
+[[/try]]
+
+[[try Core | Counting sort]]
+Exam grades from 0 to 10, a million of them. Write `void sort_grades(int a[], int n)` without any comparisons between items, in about n steps.
+[[start]]
+void sort_grades(int a[], int n) {
+
+}
+[[tests]]
+do: int a[] = {9, 3, 10, 3, 0, 7, 3}; sort_grades(a, 7);
+a[0] == 0
+a[1] == 3
+a[3] == 3
+a[4] == 7
+a[6] == 10
+[[sol]]
+void sort_grades(int a[], int n) {
+    int count[11] = {0};
+    for (int i = 0; i < n; i++) count[a[i]]++;
+    int k = 0;
+    for (int g = 0; g <= 10; g++) {
+        for (int c = 0; c < count[g]; c++) a[k++] = g;
+    }
+}
+---
+Two nested loops, and still only n + 11 steps, since the inner one runs n times *in all*. Don't multiply blindly when you count steps.
+[[/try]]
+
+[[try Challenge | The k-th smallest]]
+Write `int kth(int a[], int n, int k)`: the item that would be at index k after sorting. Sorting everything would be n log n. Use the partition of quicksort, and go on only in the *one* side that contains k. On average that's only about n + n/2 + n/4 + … = 2n steps.
+[[start]]
+int kth(int a[], int n, int k) {
+    return a[k];
+}
+[[tests]]
+do: int a[] = {9, 1, 8, 2, 7, 3};
+kth(a, 6, 0) == 1
+kth(a, 6, 5) == 9
+kth(a, 6, 3) == 7
+do: int b[] = {5, 5, 5};
+kth(b, 3, 1) == 5
+[[sol]]
+static void swap(int *a, int *b) {
+    int t = *a;
+    *a = *b;
+    *b = t;
+}
+
+int kth(int a[], int n, int k) {
+    int lo = 0, hi = n;
+    while (1) {
+        swap(&a[lo], &a[lo + (hi - lo) / 2]);
+        int pivot = a[lo], last = lo;
+        for (int i = lo + 1; i < hi; i++) {
+            if (a[i] < pivot) swap(&a[++last], &a[i]);
+        }
+        swap(&a[lo], &a[last]);
+        if (last == k) return a[k];
+        if (last < k) lo = last + 1;
+        else hi = last;
+    }
+}
+---
+This is **quickselect**, also by Hoare. With it you find the median of a million values without sorting them.
+[[/try]]
+
+[[read: Jon Bentley: *Programming Pearls*, Columns 4 and 11 | Robert Sedgewick and Kevin Wayne: *Algorithms*, Chapter 2]]
+
+[[sum: Binary search halves a sorted range, and its invariant tells you where + 1 belongs | Merge sort: n log n always, stable, needs a second array | Quicksort: n log n on average, in place, mind the pivot | By comparing alone, nothing is faster than n log n]]
+=== text-tools | Taking text apart | State machines and a CSV reader | 0 | text | after:search-and-sort-in-c
+Nearly every program reads text that has a structure: configuration files, tables, addresses, programs. In this lesson you build the tools for it, from the searching function to a reader for CSV files that also understands quotes.
+
+[[goals: Search in a text, and know what it costs | Draw and program a state machine | Split text without changing it]]
+
+## Search for a word
+`strstr(text, word)` finds the first occurrence. The simplest way to write it: try every starting position.
+
+[[run Naive search, with counted steps]]
+#include <stdio.h>
+
+long long steps;
+
+int find(const char *t, const char *w) {
+    steps = 0;
+    for (int i = 0; ; i++) {
+        int k = 0;
+        while (steps++, w[k] != '\0' && t[i + k] == w[k]) k++;
+        if (w[k] == '\0') return i;
+        if (t[i + k] == '\0') return -1;
+    }
+}
+
+int main(void) {
+    printf("%d", find("the cat sat on the mat", "sat"));
+    printf(" after %lld steps\n", steps);
+    printf("%d", find("aaaaaaaaaaaaaaaaaaaaaaab", "aaaab"));
+    printf(" after %lld steps\n", steps);
+    return 0;
+}
+[[/run]]
+
+For normal text it takes about n steps, since nearly every attempt fails at the first letter. For nasty texts it's up to n · m. Here's the remarkable point: the second text throws away what it has just learned. After “aaaa” fits and the b doesn't, we *know* already what the next three characters are. The algorithm of **Knuth, Morris and Pratt** (1977) uses that and never goes back in the text. **Boyer and Moore** compare from the *end* of the word and can often jump over a whole word length. Tools such as `grep` are faster than reading every letter because of it.
+
+## State machines
+How do you remove comments `/* … */` from a C program? While reading, your reaction to a `*` depends on what came before. So remember a **state**:
+
+| State | Reads `/` | Reads `*` | Anything else
+| normal | → slash | output | output
+| slash (one / seen) | output `/` | → comment | output both → normal
+| comment | stay | → star | stay
+| star (in a comment, * seen) | → normal | stay | → comment
+
+The table is the whole algorithm. The program just copies it:
+
+[[run Remove comments]]
+#include <stdio.h>
+
+void strip(const char *s) {
+    enum { NORMAL, SLASH, COMMENT, STAR } state = NORMAL;
+    for (; *s != '\0'; s++) {
+        char c = *s;
+        switch (state) {
+            case NORMAL:
+                if (c == '/') state = SLASH;
+                else putchar(c);
+                break;
+            case SLASH:
+                if (c == '*') state = COMMENT;
+                else if (c == '/') putchar('/');
+                else { putchar('/'); putchar(c); state = NORMAL; }
+                break;
+            case COMMENT:
+                if (c == '*') state = STAR;
+                break;
+            case STAR:
+                if (c == '/') state = NORMAL;
+                else if (c != '*') state = COMMENT;
+                break;
+        }
+    }
+    if (state == SLASH) putchar('/');
+}
+
+int main(void) {
+    strip("int a; /* first **/ int b = a / 2; /* x/y */ int c;\n");
+    return 0;
+}
+[[/run]]
+
+Look at the tricky input `**/`. Whoever writes ifs without a table forgets the case “a star after a star” nearly always. In the table there's an empty cell, and you notice it.
+
+[[check: What's missing in our machine for real C programs? || Line numbers | *Texts in quotes: "/* not a comment */" | Blanks || It needs two more states: inside quotes, and after a backslash inside quotes. Draw them into the table.]]
+
+[[deep State machines are everywhere]]
+A machine with finitely many states and a table is called a **finite automaton**. Exactly the languages that such machines recognise can be described by regular expressions. Every regex library translates your pattern into such a table, or something like it.
+
+What they can't do is count without limit. “Are all brackets closed?” can't be answered by a machine with a fixed number of states, because the depth of nesting has no limit. For that you need a stack as well. Then you're with the next larger class, the context-free languages, and programming languages belong there. That's why a compiler has two stages: a scanner (an automaton) for the words, and a parser (with a stack) for the sentences.
+[[/deep]]
+
+## Split without destroying
+The library's `strtok` cuts a text by writing `'\0'` into it, and it swallows empty fields. Better: describe a piece by its start and its length. Nothing is copied or changed.
+
+[[run Pieces of a path]]
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *p = "usr/local//bin";
+    while (1) {
+        size_t n = strcspn(p, "/");
+        printf("[%.*s]", (int)n, p);
+        if (p[n] == '\0') break;
+        p += n + 1;
+    }
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+`strcspn(p, "/")` counts the characters up to the first `/` or to the end. `%.*s` takes two arguments, the maximum length and the text. So you can print a piece without an end mark.
+
+## A real format: CSV
+Tables from Excel come as CSV: `name,city,price`. That sounds like “split at the commas”, until somebody lives in `"Smith, John"`. The rules (RFC 4180): a field may stand in quotes, commas in it don't count, and a quote inside is doubled: `"He said ""hi"""`.
+
+[[run A CSV line, done properly]]
+#include <stdbool.h>
+#include <stdio.h>
+
+// Copies the next field to out. Returns the place behind it, or NULL after the last field.
+const char *next_field(const char *s, char *out, int size) {
+    int n = 0;
+    bool quoted = *s == '"';
+    if (quoted) s++;
+    while (*s != '\0') {
+        if (quoted && *s == '"') {
+            if (s[1] == '"') s++;
+            else { quoted = false; s++; continue; }
+        } else if (!quoted && *s == ',') {
+            break;
+        }
+        if (n < size - 1) out[n++] = *s;
+        s++;
+    }
+    out[n] = '\0';
+    return *s == ',' ? s + 1 : NULL;
+}
+
+int main(void) {
+    const char *p = "\"Smith, John\",42,,\"He said \"\"hi\"\"\"";
+    char field[50];
+    while (p != NULL) {
+        p = next_field(p, field, sizeof field);
+        printf("[%s]\n", field);
+    }
+    return 0;
+}
+[[/run]]
+
+Notice the contract of the function: it changes nothing in the input, respects the size of `out`, keeps empty fields, and says by `NULL` that it was the last one. You could put it into a library just as it is.
+
+## Exercises
+[[try Warm-up | Starts and ends]]
+Write `bool starts_with(const char *s, const char *start)` and `bool ends_with(const char *s, const char *end)`.
+[[start]]
+#include <stdbool.h>
+#include <string.h>
+
+bool starts_with(const char *s, const char *start) {
+    return false;
+}
+
+bool ends_with(const char *s, const char *end) {
+    return false;
+}
+[[tests]]
+starts_with("main.c", "main")
+!starts_with("ma", "main")
+starts_with("x", "")
+ends_with("main.c", ".c")
+!ends_with("main.cpp", ".c")
+!ends_with("c", ".c")
+ends_with("", "")
+[[sol]]
+#include <stdbool.h>
+#include <string.h>
+
+bool starts_with(const char *s, const char *start) {
+    return strncmp(s, start, strlen(start)) == 0;
+}
+
+bool ends_with(const char *s, const char *end) {
+    size_t n = strlen(s), m = strlen(end);
+    return n >= m && strcmp(s + n - m, end) == 0;
+}
+---
+Without `n >= m`, `s + n - m` would be an address before the text.
+[[/try]]
+
+[[try Core | Trim]]
+Write `void trim(char *s)`, which removes blanks, tabs and line ends at both ends, in the array itself. Since the beginning must stay where it is, the rest has to move to the front: `memmove` can do that, even if source and target overlap.
+[[start]]
+#include <ctype.h>
+#include <string.h>
+
+void trim(char *s) {
+
+}
+[[tests]]
+do: char a[] = "  hi there \n"; trim(a);
+a == "hi there"
+do: char b[] = "   "; trim(b);
+b == ""
+do: char c[] = "x"; trim(c);
+c == "x"
+[[sol]]
+#include <ctype.h>
+#include <string.h>
+
+void trim(char *s) {
+    size_t n = strlen(s);
+    while (n > 0 && isspace((unsigned char)s[n - 1])) n--;
+    size_t start = 0;
+    while (start < n && isspace((unsigned char)s[start])) start++;
+    memmove(s, s + start, n - start);
+    s[n - start] = '\0';
+}
+---
+First the end, then the beginning: then a text of only blanks is no special case. The cast to `unsigned char` is necessary because isspace is undefined for negative values, and letters like č have negative bytes on many systems.
+[[/try]]
+
+[[try Challenge | Balanced brackets]]
+Write `int first_error(const char *s)`. It returns −1 if all brackets `()`, `[]` and `{}` are correctly nested, otherwise the index of the first closing bracket that doesn't fit, or the length of the text if something stays open at the end. All other characters are ignored. Nesting is at most 100 deep.
+[[start]]
+int first_error(const char *s) {
+    return -1;
+}
+[[tests]]
+first_error("a(b[c]{d})") == -1
+first_error("") == -1
+first_error("(]") == 1
+first_error("())") == 2
+first_error("((") == 2
+first_error("{[}]") == 2
+[[sol]]
+int first_error(const char *s) {
+    char want[100];
+    int depth = 0, i;
+    for (i = 0; s[i] != '\0'; i++) {
+        switch (s[i]) {
+            case '(': want[depth++] = ')'; break;
+            case '[': want[depth++] = ']'; break;
+            case '{': want[depth++] = '}'; break;
+            case ')': case ']': case '}':
+                if (depth == 0 || want[--depth] != s[i]) return i;
+        }
+    }
+    return depth == 0 ? -1 : i;
+}
+---
+The stack doesn't store the opening bracket but the one we *expect*. That saves comparing pairs later. Your editor does exactly this when it marks a bracket in red.
+[[/try]]
+
+[[sum: Draw the states and fill the whole table before you program | A piece of text is a start and a length, no copy needed | Respect the size of the target, and keep empty fields | Brackets need a stack]]
+=== checkpoint-3
+What's the address of `t[2][1]` for `int t[4][5]` at address 1000? || 1008 | 1012 | *1044 | 1033 || (2 · 5 + 1) · 4 = 44.
+Why can't a linked list compete with an array when walking through? || It has more items | *Its items are scattered, so many accesses miss the cache | Pointers are slow to calculate | It can || Arrays bring 16 ints along with each cache line.
+In binary search, why `lo = mid + 1` and not `lo = mid`? || It's quicker | *a[mid] is ruled out, and otherwise the loop may never end | The index starts at 0 | Both are fine || For a range of two items, lo = mid doesn't shrink it.
+What does merge sort need that quicksort doesn't? || Recursion | *A second array | A sorted input | A pivot || But it's stable and never slower than n log n.
+How many bytes does `strlen` count for "č"? || 1 | *2 | 3 | 4 || In UTF-8, č needs two bytes.
+Why is `strncpy` dangerous? || It's slow | *It may leave out the end mark | It writes past the end | It changes the source || Use snprintf.

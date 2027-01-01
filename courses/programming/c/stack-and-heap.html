@@ -24,7 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=14">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
 </head>
 <body data-course="c" data-stop="stack-and-heap">
   <a class="skip" href="#main">Skip to content</a>
@@ -39,11 +39,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class="now "></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/checkpoint-4.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/memory-bugs.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class="now "></i><i data-stop="memory-bugs" class=""></i><i data-stop="growing-array" class=""></i><i data-stop="my-own-malloc" class="opt"></i><i data-stop="memory-strategies" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/checkpoint-4.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/memory-bugs.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 5: Memory by hand</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>Stack and heap</h1>
 <p class="lead">Until now every variable appeared by itself and disappeared by itself. That's the <b>stack</b>. But what if you learn only while the program runs how much you need? Or if something should outlive its function? For that there's the <b>heap</b>, and there <i>you</i> are in charge.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Tell the stack from the heap</li><li>Take memory with malloc and give it back with free</li><li>Find a memory leak</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-areas">Two areas</a></li><li><a href="#malloc-and-free">malloc and free</a></li><li><a href="#alive-after-the-function">Alive after the function</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Tell the stack from the heap</li><li>Take memory with malloc and give it back with free</li><li>Find a memory leak</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-areas">Two areas</a></li><li><a href="#malloc-and-free">malloc and free</a></li><li><a href="#alive-after-the-function">Alive after the function</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">What malloc costs, and why</a></li><li><a href="#deep-2">Where does malloc get it from?</a></li><li><a href="#deep-3">Who owns it? Write it down</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="two-areas">Two areas</h2>
 <div class="scroll"><table><thead><tr><th></th><th>Stack</th><th>Heap</th></tr></thead><tbody><tr><td>What's there</td><td>local variables, parameters</td><td>what you ask for with <code>malloc</code></td></tr><tr><td>How long</td><td>until the function ends</td><td>until you call <code>free</code></td></tr><tr><td>Size</td><td>fixed when compiling, a few MB in all</td><td>as you like, at any time</td></tr><tr><td>Cost</td><td>nearly nothing</td><td>a little search</td></tr></tbody></table></div>
 <div class="widget" data-widget="stackheap"><h3>Call, take, return, lose</h3></div>
@@ -143,16 +143,126 @@ int main(void) {
     }
     return 0;
 }</pre><p>The free must be inside the loop. After it, <code>a</code> no longer exists, and three blocks would be lost.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> What malloc costs, and why</span></summary><div><p>Taking memory from the stack means subtracting one number from the stack pointer: one cycle, whatever the size. <code>malloc</code> has more to do. It has to <i>find</i> a free piece that's large enough, split it if necessary, and note how large it is, so that <code>free</code> knows later. Typical costs are 20 to 100 nanoseconds, and much more if it has to ask the operating system for new pages.</p>
+<p>It also needs some extra bytes per block, often 8 to 16, and it rounds the size up to a multiple of 16. So a million blocks of 4 bytes each need not 4 MB, but 32.</p>
+<div class="widget"><h3>Count what small blocks waste</h3><div class="py" data-key="stack-and-heap-6"><script type="application/json">{"code": "#include <stdio.h>\n\nint main(void) {\n    int sizes[] = {1, 4, 16, 24, 25, 100, 1000};\n    for (int i = 0; i < 7; i++) {\n        int want = sizes[i];\n        int block = (want + 8 + 15) / 16 * 16;\n        if (block < 32) block = 32;\n        printf(\"%4d wanted, %4d taken, %2d%% used\\n\", want, block, 100 * want / block);\n    }\n    return 0;\n}", "steps": "2263bf8f581be343"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int main(void) {
+    int sizes[] = {1, 4, 16, 24, 25, 100, 1000};
+    for (int i = 0; i &lt; 7; i++) {
+        int want = sizes[i];
+        int block = (want + 8 + 15) / 16 * 16;
+        if (block &lt; 32) block = 32;
+        printf(&quot;%4d wanted, %4d taken, %2d%% used\n&quot;, want, block, 100 * want / block);
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>(These are the rules of glibc, the C library of Linux, on a 64-bit system.)</p>
+<p>What follows: don't call malloc in the innermost loop. One large block is better than many small ones. Reuse blocks if you can.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Where does malloc get it from?</span></summary><div><p>On Linux there are two sources. For small things, the heap area is extended with the system call <code>brk</code>. For large ones (from 128 kB on), a separate area is requested with <code>mmap</code>. In both cases the system hands out <b>pages</b> of 4 kB, and malloc divides them into blocks.</p>
+<p>Three surprises result from that:</p>
+<ul><li><b>free usually doesn't give anything back to the system.</b> The block goes back to malloc, for your next request. So the system monitor shows unchanged memory use, and that isn't a leak.</li><li><b>malloc of 100 GB can succeed.</b> The system only promises the pages. It looks for real memory when you <i>write</i> to them for the first time. If there isn't any, Linux looks for a victim and ends a process (the “OOM killer”). So the <code>NULL</code> check helps against absurd sizes, but isn't a guarantee.</li><li><b>The first access to fresh memory is slow</b>, as every page causes a <i>page fault</i>, in which the system finds a real page and fills it with zeros. (That's for security. Otherwise you'd see data of other programs.)</li></ul></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Who owns it? Write it down</span></summary><div><p>C has no way of expressing ownership in the language. So good programs use <i>names and comments</i> consistently. Three models are enough for nearly everything:</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Example</th><th>Who frees</th></tr></thead><tbody><tr><td>the caller provides the memory</td><td><code>snprintf(buf, size, …)</code></td><td>nobody has to</td></tr><tr><td>the function makes it, the caller takes over</td><td><code>strdup(s)</code></td><td>the caller</td></tr><tr><td>the module keeps it, and lends it out</td><td><code>getenv("HOME")</code></td><td>never the caller</td></tr></tbody></table></div>
+<p>The first is the best whenever the size is known. It works with the stack, with static memory and with the heap, and can't leak. The second needs a clear name such as <code>create_…</code>, <code>copy_…</code> or <code>new_…</code>, and a partner <code>destroy_…</code>. With the third you must say how long the address stays valid.</p>
+<p>For clean code with several resources, the ladder with <code>goto</code> has proved itself. Or you set all pointers to NULL at the beginning, and then free everything at a single place:</p>
+<pre class="pycode">int work(void) {
+    int result = -1;
+    char *a = NULL, *b = NULL;
+    a = malloc(100);
+    if (a == NULL) goto done;
+    b = malloc(200);
+    if (b == NULL) goto done;
+    …
+    result = 0;
+done:
+    free(b);          // free(NULL) is allowed and does nothing
+    free(a);
+    return result;
+}</pre></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Read a line of any length</h3><p>Write <code>char &#42;read_line(void)</code>, which reads from the keyboard up to the line end or the end of the input, and returns the text in a block that's large enough, without the line end. If there's nothing left at all, it returns NULL. Start with a small block and double it.</p><div class="py" data-key="stack-and-heap-7"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nchar *read_line(void) {\n    return NULL;\n}\n\nint main(void) {\n    char *s;\n    while ((s = read_line()) != NULL) {\n        printf(\"%zu\\n\", strlen(s));\n        free(s);\n    }\n    return 0;\n}", "tests": "in: hi | there you | => 2\\n9\\n0\nin: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz => 78\nmemory"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+char *read_line(void) {
+    return NULL;
+}
+
+int main(void) {
+    char *s;
+    while ((s = read_line()) != NULL) {
+        printf(&quot;%zu\n&quot;, strlen(s));
+        free(s);
+    }
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+char *read_line(void) {
+    size_t room = 16, n = 0;
+    char *s = malloc(room);
+    if (s == NULL) return NULL;
+    int c;
+    while ((c = getchar()) != EOF &amp;&amp; c != '\n') {
+        if (n + 1 == room) {
+            char *bigger = realloc(s, 2 * room);
+            if (bigger == NULL) { free(s); return NULL; }
+            s = bigger;
+            room *= 2;
+        }
+        s[n++] = c;
+    }
+    if (n == 0 &amp;&amp; c == EOF) {
+        free(s);
+        return NULL;
+    }
+    s[n] = '\0';
+    return s;
+}
+
+int main(void) {
+    char *s;
+    while ((s = read_line()) != NULL) {
+        printf("%zu\n", strlen(s));
+        free(s);
+    }
+    return 0;
+}</pre><p>Three cases are easy to miss: one byte must always stay free for the end mark, an empty line isn't the end of the input, and at the real end the block must be freed. Linux has this function ready-made, with the name <code>getline</code>.</p></div></details></div>
+<details class="deep" id="deep-5"><summary><span><em>Go deeper</em> A challenge: Join a list of texts</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Join a list of texts</h3><p>Write <code>char &#42;join(const char &#42;const w[], int n, const char &#42;sep)</code>: all texts in a single new block, with the separator between them. Calculate the size first, and call malloc exactly once. No quadratic <code>strcat</code>.</p><div class="py" data-key="stack-and-heap-8"><script type="application/json">{"code": "#include <stdlib.h>\n#include <string.h>\n\nchar *join(const char *const w[], int n, const char *sep) {\n    return NULL;\n}", "tests": "do: const char *w[] = {\"usr\", \"local\", \"bin\"}; char *s = join(w, 3, \"/\");\ns != NULL\ns == \"usr/local/bin\"\ndo: free(s); s = join(w, 1, \", \");\ns == \"usr\"\ndo: free(s); s = join(w, 0, \", \");\ns == \"\"\ndo: free(s);\navoid: strcat"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+char *join(const char *const w[], int n, const char *sep) {
+    return NULL;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+char *join(const char *const w[], int n, const char *sep) {
+    size_t gap = strlen(sep), size = 1;
+    for (int i = 0; i &lt; n; i++) size += strlen(w[i]) + (i &gt; 0 ? gap : 0);
+    char *s = malloc(size);
+    if (s == NULL) return NULL;
+    char *p = s;
+    for (int i = 0; i &lt; n; i++) {
+        if (i &gt; 0) { memcpy(p, sep, gap); p += gap; }
+        size_t len = strlen(w[i]);
+        memcpy(p, w[i], len);
+        p += len;
+    }
+    *p = '\0';
+    return s;
+}</pre><p>Two passes, the first only for counting. The pointer p always stands at the end, so each character is copied only once.</p></div></details></div></div></details></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>The stack cleans up by itself, the heap doesn't</li><li>malloc gives bytes, or NULL</li><li>Each malloc needs exactly one free</li><li>A block that nobody can reach is a leak</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/checkpoint-4.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/memory-bugs.html"><span>The classic mistakes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/c/outline.js?v=14"></script>
-  <script src="/assets/course-widgets.js?v=14"></script>
-  <script src="/assets/course-widgets-3.js?v=14"></script>
-  <script src="/assets/courses.js?v=14"></script>
-  <script src="/assets/course-python.js?v=14"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/course-widgets-3.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
 </body>
 </html>

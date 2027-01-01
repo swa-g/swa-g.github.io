@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recursion in depth, C | Swarnendu Ghosh</title>
+  <meta name="description" content="The stack as a tool.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/recursion-in-c.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="recursion-in-c">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="conditions-in-c" class=""></i><i data-stop="loops-in-c" class=""></i><i data-stop="functions-in-c" class=""></i><i data-stop="loop-invariants" class="opt"></i><i data-stop="recursion-in-c" class="now opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/loop-invariants.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-2.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: Decisions, loops, functions<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Recursion in depth</h1>
+<p class="lead">A function that calls itself looks like a trick at first. In fact it's a way of thinking: <i>assume that the smaller problem is already solved.</i> In this lesson you use the call stack on purpose, see what it costs, and solve problems that would be painful with loops.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Design a recursive function from base case and step</li><li>Estimate its cost and its depth</li><li>Turn recursion into a loop</li><li>Search all possibilities with backtracking</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#trust-the-function">Trust the function</a></li><li><a href="#cost-the-same-work-a-thousand-times">Cost: the same work a thousand times</a></li><li><a href="#recursion-and-loops-can-replace-each-other">Recursion and loops can replace each other</a></li><li><a href="#backtracking-try-everything-cleverly">Backtracking: try everything, cleverly</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="trust-the-function">Trust the function</h2>
+<p>The Towers of Hanoi: n discs lie on peg A, the largest at the bottom. Move them to C, one at a time, and never put a larger one on a smaller one. Try to describe all moves for n = 5, and you're lost. Think recursively instead:</p>
+<ol class="steps"><li>Move the upper n − 1 discs from A to B. (<i>Somebody</i> can do that already.)</li><li>Move the largest from A to C.</li><li>Move the n − 1 discs from B to C. (Again somebody else's problem.)</li></ol>
+<div class="widget"><h3>Hanoi</h3><div class="py" data-key="recursion-in-c-1"><script type="application/json">{"code": "#include <stdio.h>\n\nint moves = 0;\n\nvoid hanoi(int n, char from, char to, char spare) {\n    if (n == 0) return;\n    hanoi(n - 1, from, spare, to);\n    printf(\"disc %d: %c -> %c\\n\", n, from, to);\n    moves++;\n    hanoi(n - 1, spare, to, from);\n}\n\nint main(void) {\n    hanoi(3, 'A', 'C', 'B');\n    printf(\"%d moves\\n\", moves);\n    return 0;\n}", "steps": "86c4dc1705f70037"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int moves = 0;
+
+void hanoi(int n, char from, char to, char spare) {
+    if (n == 0) return;
+    hanoi(n - 1, from, spare, to);
+    printf(&quot;disc %d: %c -&gt; %c\n&quot;, n, from, to);
+    moves++;
+    hanoi(n - 1, spare, to, from);
+}
+
+int main(void) {
+    hanoi(3, &#x27;A&#x27;, &#x27;C&#x27;, &#x27;B&#x27;);
+    printf(&quot;%d moves\n&quot;, moves);
+    return 0;
+}</pre></noscript></div></div>
+<p>The somebody is the function itself. Is that legitimate? The proof is induction: for 0 discs it's right (nothing to do). If it's right for n − 1, the three steps make it right for n. So it's right for all.</p>
+<p><b>How many moves?</b> T(n) = 2 · T(n − 1) + 1, with T(0) = 0. That gives 0, 1, 3, 7, 15 …, so T(n) = 2ⁿ − 1. And it can't be done with fewer: before the largest disc can move, all others must lie on <i>one</i> peg. For 64 discs at one move per second, it's 585 billion years.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What's the depth of the stack for hanoi(10, …)?</p><div class="opts"><button type="button">1023</button><button type="button">About 10 frames</button><button type="button">2¹⁰ frames</button></div><p class="why" aria-live="polite" hidden>There are about 2,000 calls in all, but never more than 11 at the same time. Depth and number of calls are two different things.</p></div>
+<h2 id="cost-the-same-work-a-thousand-times">Cost: the same work a thousand times</h2>
+<p>The definition of the Fibonacci numbers, written directly as a function, is a catastrophe:</p>
+<div class="widget"><h3>How often is fib called?</h3><div class="py" data-key="recursion-in-c-2"><script type="application/json">{"code": "#include <stdio.h>\n\nlong long calls = 0;\n\nlong long fib(int n) {\n    calls++;\n    return n < 2 ? n : fib(n - 1) + fib(n - 2);\n}\n\nint main(void) {\n    for (int n = 10; n <= 30; n += 10) {\n        calls = 0;\n        long long f = fib(n);\n        printf(\"fib(%d) = %lld with %lld calls\\n\", n, f, calls);\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+long long calls = 0;
+
+long long fib(int n) {
+    calls++;
+    return n &lt; 2 ? n : fib(n - 1) + fib(n - 2);
+}
+
+int main(void) {
+    for (int n = 10; n &lt;= 30; n += 10) {
+        calls = 0;
+        long long f = fib(n);
+        printf(&quot;fib(%d) = %lld with %lld calls\n&quot;, n, f, calls);
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p><code>fib(30)</code> calculates <code>fib(28)</code> twice, <code>fib(27)</code> three times, <code>fib(26)</code> five times … The number of calls grows like the Fibonacci numbers themselves, by a factor of 1.618 for each step. The cure is to remember results, or a loop with two variables. So before you write a recursion, ask: <b>do the smaller problems overlap?</b></p>
+<h2 id="recursion-and-loops-can-replace-each-other">Recursion and loops can replace each other</h2>
+<p>If the recursive call is the <i>very last</i> thing a function does, its frame isn't needed any more. That's <b>tail recursion</b>, and it's a loop in disguise:</p>
+<pre class="pycode">int gcd(int a, int b) {                  int gcd(int a, int b) {
+    if (b == 0) return a;                    while (b != 0) {
+    return gcd(b, a % b);                        int r = a % b; a = b; b = r;
+}                                            }
+                                             return a;
+                                         }</pre>
+<p>GCC and Clang do this rewriting by themselves with <code>-O2</code>. The standard doesn't demand it, though, so don't rely on it. <code>return n &#42; factorial(n - 1);</code> is <i>not</i> a tail call, since there's still a multiplication to do after it.</p>
+<p>Without this help, each level costs a frame, usually 32 to 100 bytes. The stack of 8 MB is enough for about 100,000 levels, here in the browser with 1 MB for fewer. So recursion is fine when the depth grows like log n, such as in trees or when halving. It's dangerous when the depth is n, as with “the sum of the rest of the list”.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Any recursion can be written with a stack of your own</span></summary><div><p>The computer does nothing mysterious: it remembers what's still to be done. You can do that yourself, in an array. Here's Hanoi without recursion:</p>
+<div class="widget"><h3>A to-do list instead of calls</h3><div class="py" data-key="recursion-in-c-3"><script type="application/json">{"code": "#include <stdio.h>\n\ntypedef struct { int n; char from, to, spare; } Task;\n\nint main(void) {\n    Task todo[64];\n    int top = 0, moves = 0;\n    todo[top++] = (Task){3, 'A', 'C', 'B'};\n    while (top > 0) {\n        Task t = todo[--top];\n        if (t.n == 1) {\n            printf(\"%c%c \", t.from, t.to);\n            moves++;\n        } else if (t.n > 1) {\n            todo[top++] = (Task){t.n - 1, t.spare, t.to, t.from};\n            todo[top++] = (Task){1, t.from, t.to, t.spare};\n            todo[top++] = (Task){t.n - 1, t.from, t.spare, t.to};\n        }\n    }\n    printf(\"(%d moves)\\n\", moves);\n    return 0;\n}", "steps": "686a559bb176601a"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+typedef struct { int n; char from, to, spare; } Task;
+
+int main(void) {
+    Task todo[64];
+    int top = 0, moves = 0;
+    todo[top++] = (Task){3, &#x27;A&#x27;, &#x27;C&#x27;, &#x27;B&#x27;};
+    while (top &gt; 0) {
+        Task t = todo[--top];
+        if (t.n == 1) {
+            printf(&quot;%c%c &quot;, t.from, t.to);
+            moves++;
+        } else if (t.n &gt; 1) {
+            todo[top++] = (Task){t.n - 1, t.spare, t.to, t.from};
+            todo[top++] = (Task){1, t.from, t.to, t.spare};
+            todo[top++] = (Task){t.n - 1, t.from, t.spare, t.to};
+        }
+    }
+    printf(&quot;(%d moves)\n&quot;, moves);
+    return 0;
+}</pre></noscript></div></div>
+<p>The tasks are pushed in <i>reverse</i> order, since the last one pushed comes out first. This form has two advantages: the depth is limited only by your array, and you can stop and resume at any time. (<code>struct</code> is explained in Chapter 6.)</p></div></details>
+<h2 id="backtracking-try-everything-cleverly">Backtracking: try everything, cleverly</h2>
+<p>Many puzzles are solved with the same pattern: make a choice, solve the rest recursively, take the choice back. In how many ways can you put n queens on an n × n board so that none attacks another?</p>
+<div class="widget"><h3>All solutions for the queens</h3><div class="py" data-key="recursion-in-c-4"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint column[16];\n\nint safe(int row, int c) {\n    for (int r = 0; r < row; r++) {\n        if (column[r] == c || abs(column[r] - c) == row - r) return 0;\n    }\n    return 1;\n}\n\nlong long place(int row, int n) {\n    if (row == n) return 1;\n    long long count = 0;\n    for (int c = 0; c < n; c++) {\n        if (safe(row, c)) {\n            column[row] = c;\n            count += place(row + 1, n);\n        }\n    }\n    return count;\n}\n\nint main(void) {\n    for (int n = 4; n <= 9; n++) {\n        printf(\"%d queens: %lld solutions\\n\", n, place(0, n));\n    }\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int column[16];
+
+int safe(int row, int c) {
+    for (int r = 0; r &lt; row; r++) {
+        if (column[r] == c || abs(column[r] - c) == row - r) return 0;
+    }
+    return 1;
+}
+
+long long place(int row, int n) {
+    if (row == n) return 1;
+    long long count = 0;
+    for (int c = 0; c &lt; n; c++) {
+        if (safe(row, c)) {
+            column[row] = c;
+            count += place(row + 1, n);
+        }
+    }
+    return count;
+}
+
+int main(void) {
+    for (int n = 4; n &lt;= 9; n++) {
+        printf(&quot;%d queens: %lld solutions\n&quot;, n, place(0, n));
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>For n = 8 there are 16.7 million ways to put one queen in each row. Backtracking looks at only about 2,000 positions, as it gives up a branch at the first conflict. That's called <b>pruning</b>, and it makes the difference between “finishes at once” and “never finishes”.</p>
+<p>Taking back is hidden here: the next round of the loop simply overwrites <code>column[row]</code>. In other problems you have to undo the choice explicitly.</p>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Digits, recursively</h3><p>Write <code>void binary(unsigned n)</code>, which prints n in binary, recursively, without an array. Think: to print 13 (1101), first print 6 (110), and then the last digit.</p><div class="py" data-key="recursion-in-c-5"><script type="application/json">{"code": "#include <stdio.h>\n\nvoid binary(unsigned n) {\n\n}\n\nint main(void) {\n    unsigned n;\n    scanf(\"%u\", &n);\n    binary(n);\n    printf(\"\\n\");\n    return 0;\n}", "tests": "in: 13 => 1101\nin: 0 => 0\nin: 1 => 1\nin: 1024 => 10000000000"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+void binary(unsigned n) {
+
+}
+
+int main(void) {
+    unsigned n;
+    scanf(&quot;%u&quot;, &amp;n);
+    binary(n);
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdio.h&gt;
+
+void binary(unsigned n) {
+    if (n &gt; 1) binary(n / 2);
+    printf("%u", n % 2);
+}
+
+int main(void) {
+    unsigned n;
+    scanf("%u", &amp;n);
+    binary(n);
+    printf("\n");
+    return 0;
+}</pre><p>The digits are found from right to left, but must be printed from left to right. The stack turns the order around, for free.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Ways up the stairs</h3><p>You climb n steps, taking 1, 2 or 3 at a time. Write <code>long long ways(int n)</code>: how many different ways are there? For 3 steps there are four (1+1+1, 1+2, 2+1, 3), for 0 steps one (do nothing). It must be quick for n = 60, so avoid the Fibonacci catastrophe.</p><div class="py" data-key="recursion-in-c-6"><script type="application/json">{"code": "long long ways(int n) {\n    if (n < 0) return 0;\n    if (n == 0) return 1;\n    return ways(n - 1) + ways(n - 2) + ways(n - 3);\n}", "tests": "ways(0) == 1\nways(3) == 4\nways(10) == 274\nways(60) == 4680045560037375"}</script><noscript><pre>long long ways(int n) {
+    if (n &lt; 0) return 0;
+    if (n == 0) return 1;
+    return ways(n - 1) + ways(n - 2) + ways(n - 3);
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">long long ways(int n) {
+    long long a = 0, b = 0, c = 1;      // ways(-2), ways(-1), ways(0)
+    for (int i = 1; i &lt;= n; i++) {
+        long long next = a + b + c;
+        a = b;
+        b = c;
+        c = next;
+    }
+    return c;
+}</pre><p>The recursion is the <i>idea</i>: the last jump was 1, 2 or 3 steps, and these cases don't overlap. The loop is the same idea, calculated from below, so that each value is calculated only once.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Pay exactly</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Pay exactly</h3><p>You have n coins with the values in <code>coin[]</code>, each only once. Write <code>int can_pay(const int coin[], int n, int amount)</code>: can some of them add up to exactly <code>amount</code>? Recursively: the last coin is either used or not.</p><div class="py" data-key="recursion-in-c-7"><script type="application/json">{"code": "int can_pay(const int coin[], int n, int amount) {\n    return 0;\n}", "tests": "do: int c[] = {5, 11, 20, 7};\ncan_pay(c, 4, 18)\ncan_pay(c, 4, 43)\n!can_pay(c, 4, 10)\ncan_pay(c, 4, 0)\n!can_pay(c, 0, 5)\n!can_pay(c, 4, 44)\navoid: for\navoid: while"}</script><noscript><pre>int can_pay(const int coin[], int n, int amount) {
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int can_pay(const int coin[], int n, int amount) {
+    if (amount == 0) return 1;
+    if (n == 0 || amount &lt; 0) return 0;
+    return can_pay(coin, n - 1, amount - coin[n - 1]) || can_pay(coin, n - 1, amount);
+}</pre><p>Three lines, and yet it searches all 2ⁿ selections. The <code>||</code> stops at the first success. This is the <b>subset sum</b> problem. Nobody knows a method that's fast for all inputs, and whoever finds one, or proves that there's none, gets a million dollars (P versus NP).</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Base case, smaller problem, and trust that it's solved</li><li>Number of calls and depth of the stack are different things</li><li>If smaller problems overlap, remember their results or use a loop</li><li>Backtracking: choose, go on, take back, and stop early</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/loop-invariants.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Proving that a loop is right</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-2.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

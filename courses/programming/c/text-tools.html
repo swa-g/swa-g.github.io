@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taking text apart, C | Swarnendu Ghosh</title>
+  <meta name="description" content="State machines and a CSV reader.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/text-tools.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="text-tools">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="arrays-in-c" class=""></i><i data-stop="grids-in-c" class="opt"></i><i data-stop="strings-in-c" class=""></i><i data-stop="search-and-sort-in-c" class="opt"></i><i data-stop="text-tools" class="now opt"></i><i data-stop="checkpoint-3" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/search-and-sort-in-c.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-3.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 3: Arrays and text<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Taking text apart</h1>
+<p class="lead">Nearly every program reads text that has a structure: configuration files, tables, addresses, programs. In this lesson you build the tools for it, from the searching function to a reader for CSV files that also understands quotes.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Search in a text, and know what it costs</li><li>Draw and program a state machine</li><li>Split text without changing it</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#search-for-a-word">Search for a word</a></li><li><a href="#state-machines">State machines</a></li><li><a href="#split-without-destroying">Split without destroying</a></li><li><a href="#a-real-format-csv">A real format: CSV</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="search-for-a-word">Search for a word</h2>
+<p><code>strstr(text, word)</code> finds the first occurrence. The simplest way to write it: try every starting position.</p>
+<div class="widget"><h3>Naive search, with counted steps</h3><div class="py" data-key="text-tools-1"><script type="application/json">{"code": "#include <stdio.h>\n\nlong long steps;\n\nint find(const char *t, const char *w) {\n    steps = 0;\n    for (int i = 0; ; i++) {\n        int k = 0;\n        while (steps++, w[k] != '\\0' && t[i + k] == w[k]) k++;\n        if (w[k] == '\\0') return i;\n        if (t[i + k] == '\\0') return -1;\n    }\n}\n\nint main(void) {\n    printf(\"%d\", find(\"the cat sat on the mat\", \"sat\"));\n    printf(\" after %lld steps\\n\", steps);\n    printf(\"%d\", find(\"aaaaaaaaaaaaaaaaaaaaaaab\", \"aaaab\"));\n    printf(\" after %lld steps\\n\", steps);\n    return 0;\n}", "steps": "4b9d8eb3caa58d97"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+long long steps;
+
+int find(const char *t, const char *w) {
+    steps = 0;
+    for (int i = 0; ; i++) {
+        int k = 0;
+        while (steps++, w[k] != &#x27;\0&#x27; &amp;&amp; t[i + k] == w[k]) k++;
+        if (w[k] == &#x27;\0&#x27;) return i;
+        if (t[i + k] == &#x27;\0&#x27;) return -1;
+    }
+}
+
+int main(void) {
+    printf(&quot;%d&quot;, find(&quot;the cat sat on the mat&quot;, &quot;sat&quot;));
+    printf(&quot; after %lld steps\n&quot;, steps);
+    printf(&quot;%d&quot;, find(&quot;aaaaaaaaaaaaaaaaaaaaaaab&quot;, &quot;aaaab&quot;));
+    printf(&quot; after %lld steps\n&quot;, steps);
+    return 0;
+}</pre></noscript></div></div>
+<p>For normal text it takes about n steps, since nearly every attempt fails at the first letter. For nasty texts it's up to n · m. Here's the remarkable point: the second text throws away what it has just learned. After “aaaa” fits and the b doesn't, we <i>know</i> already what the next three characters are. The algorithm of <b>Knuth, Morris and Pratt</b> (1977) uses that and never goes back in the text. <b>Boyer and Moore</b> compare from the <i>end</i> of the word and can often jump over a whole word length. Tools such as <code>grep</code> are faster than reading every letter because of it.</p>
+<h2 id="state-machines">State machines</h2>
+<p>How do you remove comments <code>/&#42; … &#42;/</code> from a C program? While reading, your reaction to a <code>&#42;</code> depends on what came before. So remember a <b>state</b>:</p>
+<div class="scroll"><table><thead><tr><th>State</th><th>Reads <code>/</code></th><th>Reads <code>&#42;</code></th><th>Anything else</th></tr></thead><tbody><tr><td>normal</td><td>→ slash</td><td>output</td><td>output</td></tr><tr><td>slash (one / seen)</td><td>output <code>/</code></td><td>→ comment</td><td>output both → normal</td></tr><tr><td>comment</td><td>stay</td><td>→ star</td><td>stay</td></tr><tr><td>star (in a comment, * seen)</td><td>→ normal</td><td>stay</td><td>→ comment</td></tr></tbody></table></div>
+<p>The table is the whole algorithm. The program just copies it:</p>
+<div class="widget"><h3>Remove comments</h3><div class="py" data-key="text-tools-2"><script type="application/json">{"code": "#include <stdio.h>\n\nvoid strip(const char *s) {\n    enum { NORMAL, SLASH, COMMENT, STAR } state = NORMAL;\n    for (; *s != '\\0'; s++) {\n        char c = *s;\n        switch (state) {\n            case NORMAL:\n                if (c == '/') state = SLASH;\n                else putchar(c);\n                break;\n            case SLASH:\n                if (c == '*') state = COMMENT;\n                else if (c == '/') putchar('/');\n                else { putchar('/'); putchar(c); state = NORMAL; }\n                break;\n            case COMMENT:\n                if (c == '*') state = STAR;\n                break;\n            case STAR:\n                if (c == '/') state = NORMAL;\n                else if (c != '*') state = COMMENT;\n                break;\n        }\n    }\n    if (state == SLASH) putchar('/');\n}\n\nint main(void) {\n    strip(\"int a; /* first **/ int b = a / 2; /* x/y */ int c;\\n\");\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+void strip(const char *s) {
+    enum { NORMAL, SLASH, COMMENT, STAR } state = NORMAL;
+    for (; *s != &#x27;\0&#x27;; s++) {
+        char c = *s;
+        switch (state) {
+            case NORMAL:
+                if (c == &#x27;/&#x27;) state = SLASH;
+                else putchar(c);
+                break;
+            case SLASH:
+                if (c == &#x27;*&#x27;) state = COMMENT;
+                else if (c == &#x27;/&#x27;) putchar(&#x27;/&#x27;);
+                else { putchar(&#x27;/&#x27;); putchar(c); state = NORMAL; }
+                break;
+            case COMMENT:
+                if (c == &#x27;*&#x27;) state = STAR;
+                break;
+            case STAR:
+                if (c == &#x27;/&#x27;) state = NORMAL;
+                else if (c != &#x27;*&#x27;) state = COMMENT;
+                break;
+        }
+    }
+    if (state == SLASH) putchar(&#x27;/&#x27;);
+}
+
+int main(void) {
+    strip(&quot;int a; /* first **/ int b = a / 2; /* x/y */ int c;\n&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>Look at the tricky input <code>&#42;&#42;/</code>. Whoever writes ifs without a table forgets the case “a star after a star” nearly always. In the table there's an empty cell, and you notice it.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What's missing in our machine for real C programs?</p><div class="opts"><button type="button">Line numbers</button><button type="button">Texts in quotes: "/* not a comment */"</button><button type="button">Blanks</button></div><p class="why" aria-live="polite" hidden>It needs two more states: inside quotes, and after a backslash inside quotes. Draw them into the table.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> State machines are everywhere</span></summary><div><p>A machine with finitely many states and a table is called a <b>finite automaton</b>. Exactly the languages that such machines recognise can be described by regular expressions. Every regex library translates your pattern into such a table, or something like it.</p>
+<p>What they can't do is count without limit. “Are all brackets closed?” can't be answered by a machine with a fixed number of states, because the depth of nesting has no limit. For that you need a stack as well. Then you're with the next larger class, the context-free languages, and programming languages belong there. That's why a compiler has two stages: a scanner (an automaton) for the words, and a parser (with a stack) for the sentences.</p></div></details>
+<h2 id="split-without-destroying">Split without destroying</h2>
+<p>The library's <code>strtok</code> cuts a text by writing <code>'\0'</code> into it, and it swallows empty fields. Better: describe a piece by its start and its length. Nothing is copied or changed.</p>
+<div class="widget"><h3>Pieces of a path</h3><div class="py" data-key="text-tools-3"><script type="application/json">{"code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    const char *p = \"usr/local//bin\";\n    while (1) {\n        size_t n = strcspn(p, \"/\");\n        printf(\"[%.*s]\", (int)n, p);\n        if (p[n] == '\\0') break;\n        p += n + 1;\n    }\n    printf(\"\\n\");\n    return 0;\n}", "steps": "bc5326d517f91c35"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+int main(void) {
+    const char *p = &quot;usr/local//bin&quot;;
+    while (1) {
+        size_t n = strcspn(p, &quot;/&quot;);
+        printf(&quot;[%.*s]&quot;, (int)n, p);
+        if (p[n] == &#x27;\0&#x27;) break;
+        p += n + 1;
+    }
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p><code>strcspn(p, "/")</code> counts the characters up to the first <code>/</code> or to the end. <code>%.&#42;s</code> takes two arguments, the maximum length and the text. So you can print a piece without an end mark.</p>
+<h2 id="a-real-format-csv">A real format: CSV</h2>
+<p>Tables from Excel come as CSV: <code>name,city,price</code>. That sounds like “split at the commas”, until somebody lives in <code>"Smith, John"</code>. The rules (RFC 4180): a field may stand in quotes, commas in it don't count, and a quote inside is doubled: <code>"He said ""hi"""</code>.</p>
+<div class="widget"><h3>A CSV line, done properly</h3><div class="py" data-key="text-tools-4"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n\n// Copies the next field to out. Returns the place behind it, or NULL after the last field.\nconst char *next_field(const char *s, char *out, int size) {\n    int n = 0;\n    bool quoted = *s == '\"';\n    if (quoted) s++;\n    while (*s != '\\0') {\n        if (quoted && *s == '\"') {\n            if (s[1] == '\"') s++;\n            else { quoted = false; s++; continue; }\n        } else if (!quoted && *s == ',') {\n            break;\n        }\n        if (n < size - 1) out[n++] = *s;\n        s++;\n    }\n    out[n] = '\\0';\n    return *s == ',' ? s + 1 : NULL;\n}\n\nint main(void) {\n    const char *p = \"\\\"Smith, John\\\",42,,\\\"He said \\\"\\\"hi\\\"\\\"\\\"\";\n    char field[50];\n    while (p != NULL) {\n        p = next_field(p, field, sizeof field);\n        printf(\"[%s]\\n\", field);\n    }\n    return 0;\n}", "steps": "047b6d4b869b31ea"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+// Copies the next field to out. Returns the place behind it, or NULL after the last field.
+const char *next_field(const char *s, char *out, int size) {
+    int n = 0;
+    bool quoted = *s == &#x27;&quot;&#x27;;
+    if (quoted) s++;
+    while (*s != &#x27;\0&#x27;) {
+        if (quoted &amp;&amp; *s == &#x27;&quot;&#x27;) {
+            if (s[1] == &#x27;&quot;&#x27;) s++;
+            else { quoted = false; s++; continue; }
+        } else if (!quoted &amp;&amp; *s == &#x27;,&#x27;) {
+            break;
+        }
+        if (n &lt; size - 1) out[n++] = *s;
+        s++;
+    }
+    out[n] = &#x27;\0&#x27;;
+    return *s == &#x27;,&#x27; ? s + 1 : NULL;
+}
+
+int main(void) {
+    const char *p = &quot;\&quot;Smith, John\&quot;,42,,\&quot;He said \&quot;\&quot;hi\&quot;\&quot;\&quot;&quot;;
+    char field[50];
+    while (p != NULL) {
+        p = next_field(p, field, sizeof field);
+        printf(&quot;[%s]\n&quot;, field);
+    }
+    return 0;
+}</pre></noscript></div></div>
+<p>Notice the contract of the function: it changes nothing in the input, respects the size of <code>out</code>, keeps empty fields, and says by <code>NULL</code> that it was the last one. You could put it into a library just as it is.</p>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Starts and ends</h3><p>Write <code>bool starts_with(const char &#42;s, const char &#42;start)</code> and <code>bool ends_with(const char &#42;s, const char &#42;end)</code>.</p><div class="py" data-key="text-tools-5"><script type="application/json">{"code": "#include <stdbool.h>\n#include <string.h>\n\nbool starts_with(const char *s, const char *start) {\n    return false;\n}\n\nbool ends_with(const char *s, const char *end) {\n    return false;\n}", "tests": "starts_with(\"main.c\", \"main\")\n!starts_with(\"ma\", \"main\")\nstarts_with(\"x\", \"\")\nends_with(\"main.c\", \".c\")\n!ends_with(\"main.cpp\", \".c\")\n!ends_with(\"c\", \".c\")\nends_with(\"\", \"\")"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+bool starts_with(const char *s, const char *start) {
+    return false;
+}
+
+bool ends_with(const char *s, const char *end) {
+    return false;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+bool starts_with(const char *s, const char *start) {
+    return strncmp(s, start, strlen(start)) == 0;
+}
+
+bool ends_with(const char *s, const char *end) {
+    size_t n = strlen(s), m = strlen(end);
+    return n &gt;= m &amp;&amp; strcmp(s + n - m, end) == 0;
+}</pre><p>Without <code>n &gt;= m</code>, <code>s + n - m</code> would be an address before the text.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Trim</h3><p>Write <code>void trim(char &#42;s)</code>, which removes blanks, tabs and line ends at both ends, in the array itself. Since the beginning must stay where it is, the rest has to move to the front: <code>memmove</code> can do that, even if source and target overlap.</p><div class="py" data-key="text-tools-6"><script type="application/json">{"code": "#include <ctype.h>\n#include <string.h>\n\nvoid trim(char *s) {\n\n}", "tests": "do: char a[] = \"  hi there \\n\"; trim(a);\na == \"hi there\"\ndo: char b[] = \"   \"; trim(b);\nb == \"\"\ndo: char c[] = \"x\"; trim(c);\nc == \"x\""}</script><noscript><pre>#include &lt;ctype.h&gt;
+#include &lt;string.h&gt;
+
+void trim(char *s) {
+
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;ctype.h&gt;
+#include &lt;string.h&gt;
+
+void trim(char *s) {
+    size_t n = strlen(s);
+    while (n &gt; 0 &amp;&amp; isspace((unsigned char)s[n - 1])) n--;
+    size_t start = 0;
+    while (start &lt; n &amp;&amp; isspace((unsigned char)s[start])) start++;
+    memmove(s, s + start, n - start);
+    s[n - start] = '\0';
+}</pre><p>First the end, then the beginning: then a text of only blanks is no special case. The cast to <code>unsigned char</code> is necessary because isspace is undefined for negative values, and letters like č have negative bytes on many systems.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Balanced brackets</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Balanced brackets</h3><p>Write <code>int first_error(const char &#42;s)</code>. It returns −1 if all brackets <code>()</code>, <code>[]</code> and <code>{}</code> are correctly nested, otherwise the index of the first closing bracket that doesn't fit, or the length of the text if something stays open at the end. All other characters are ignored. Nesting is at most 100 deep.</p><div class="py" data-key="text-tools-7"><script type="application/json">{"code": "int first_error(const char *s) {\n    return -1;\n}", "tests": "first_error(\"a(b[c]{d})\") == -1\nfirst_error(\"\") == -1\nfirst_error(\"(]\") == 1\nfirst_error(\"())\") == 2\nfirst_error(\"((\") == 2\nfirst_error(\"{[}]\") == 2"}</script><noscript><pre>int first_error(const char *s) {
+    return -1;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int first_error(const char *s) {
+    char want[100];
+    int depth = 0, i;
+    for (i = 0; s[i] != '\0'; i++) {
+        switch (s[i]) {
+            case '(': want[depth++] = ')'; break;
+            case '[': want[depth++] = ']'; break;
+            case '{': want[depth++] = '}'; break;
+            case ')': case ']': case '}':
+                if (depth == 0 || want[--depth] != s[i]) return i;
+        }
+    }
+    return depth == 0 ? -1 : i;
+}</pre><p>The stack doesn't store the opening bracket but the one we <i>expect</i>. That saves comparing pairs later. Your editor does exactly this when it marks a bracket in red.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Draw the states and fill the whole table before you program</li><li>A piece of text is a start and a length, no copy needed</li><li>Respect the size of the target, and keep empty fields</li><li>Brackets need a stack</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/search-and-sort-in-c.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Search and sort</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-3.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

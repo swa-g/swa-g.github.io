@@ -1,0 +1,933 @@
+=== stack-and-heap
+[[deep What malloc costs, and why]]
+Taking memory from the stack means subtracting one number from the stack pointer: one cycle, whatever the size. `malloc` has more to do. It has to *find* a free piece that's large enough, split it if necessary, and note how large it is, so that `free` knows later. Typical costs are 20 to 100 nanoseconds, and much more if it has to ask the operating system for new pages.
+
+It also needs some extra bytes per block, often 8 to 16, and it rounds the size up to a multiple of 16. So a million blocks of 4 bytes each need not 4 MB, but 32.
+
+[[run Count what small blocks waste]]
+#include <stdio.h>
+
+int main(void) {
+    int sizes[] = {1, 4, 16, 24, 25, 100, 1000};
+    for (int i = 0; i < 7; i++) {
+        int want = sizes[i];
+        int block = (want + 8 + 15) / 16 * 16;
+        if (block < 32) block = 32;
+        printf("%4d wanted, %4d taken, %2d%% used\n", want, block, 100 * want / block);
+    }
+    return 0;
+}
+[[/run]]
+
+(These are the rules of glibc, the C library of Linux, on a 64-bit system.)
+
+What follows: don't call malloc in the innermost loop. One large block is better than many small ones. Reuse blocks if you can.
+[[/deep]]
+
+[[deep Where does malloc get it from?]]
+On Linux there are two sources. For small things, the heap area is extended with the system call `brk`. For large ones (from 128 kB on), a separate area is requested with `mmap`. In both cases the system hands out **pages** of 4 kB, and malloc divides them into blocks.
+
+Three surprises result from that:
+
+- **free usually doesn't give anything back to the system.** The block goes back to malloc, for your next request. So the system monitor shows unchanged memory use, and that isn't a leak.
+- **malloc of 100 GB can succeed.** The system only promises the pages. It looks for real memory when you *write* to them for the first time. If there isn't any, Linux looks for a victim and ends a process (the “OOM killer”). So the `NULL` check helps against absurd sizes, but isn't a guarantee.
+- **The first access to fresh memory is slow**, as every page causes a *page fault*, in which the system finds a real page and fills it with zeros. (That's for security. Otherwise you'd see data of other programs.)
+[[/deep]]
+
+[[deep Who owns it? Write it down]]
+C has no way of expressing ownership in the language. So good programs use *names and comments* consistently. Three models are enough for nearly everything:
+
+| Model | Example | Who frees
+| the caller provides the memory | `snprintf(buf, size, …)` | nobody has to
+| the function makes it, the caller takes over | `strdup(s)` | the caller
+| the module keeps it, and lends it out | `getenv("HOME")` | never the caller
+
+The first is the best whenever the size is known. It works with the stack, with static memory and with the heap, and can't leak. The second needs a clear name such as `create_…`, `copy_…` or `new_…`, and a partner `destroy_…`. With the third you must say how long the address stays valid.
+
+For clean code with several resources, the ladder with `goto` has proved itself. Or you set all pointers to NULL at the beginning, and then free everything at a single place:
+
+[[code]]
+int work(void) {
+    int result = -1;
+    char *a = NULL, *b = NULL;
+    a = malloc(100);
+    if (a == NULL) goto done;
+    b = malloc(200);
+    if (b == NULL) goto done;
+    …
+    result = 0;
+done:
+    free(b);          // free(NULL) is allowed and does nothing
+    free(a);
+    return result;
+}
+[[/code]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Read a line of any length]]
+Write `char *read_line(void)`, which reads from the keyboard up to the line end or the end of the input, and returns the text in a block that's large enough, without the line end. If there's nothing left at all, it returns NULL. Start with a small block and double it.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+char *read_line(void) {
+    return NULL;
+}
+
+int main(void) {
+    char *s;
+    while ((s = read_line()) != NULL) {
+        printf("%zu\n", strlen(s));
+        free(s);
+    }
+    return 0;
+}
+[[tests]]
+in: hi | there you | => 2\n9\n0
+in: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz => 78
+memory
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+char *read_line(void) {
+    size_t room = 16, n = 0;
+    char *s = malloc(room);
+    if (s == NULL) return NULL;
+    int c;
+    while ((c = getchar()) != EOF && c != '\n') {
+        if (n + 1 == room) {
+            char *bigger = realloc(s, 2 * room);
+            if (bigger == NULL) { free(s); return NULL; }
+            s = bigger;
+            room *= 2;
+        }
+        s[n++] = c;
+    }
+    if (n == 0 && c == EOF) {
+        free(s);
+        return NULL;
+    }
+    s[n] = '\0';
+    return s;
+}
+
+int main(void) {
+    char *s;
+    while ((s = read_line()) != NULL) {
+        printf("%zu\n", strlen(s));
+        free(s);
+    }
+    return 0;
+}
+---
+Three cases are easy to miss: one byte must always stay free for the end mark, an empty line isn't the end of the input, and at the real end the block must be freed. Linux has this function ready-made, with the name `getline`.
+[[/try]]
+
+[[try Challenge | Join a list of texts]]
+Write `char *join(const char *const w[], int n, const char *sep)`: all texts in a single new block, with the separator between them. Calculate the size first, and call malloc exactly once. No quadratic `strcat`.
+[[start]]
+#include <stdlib.h>
+#include <string.h>
+
+char *join(const char *const w[], int n, const char *sep) {
+    return NULL;
+}
+[[tests]]
+do: const char *w[] = {"usr", "local", "bin"}; char *s = join(w, 3, "/");
+s != NULL
+s == "usr/local/bin"
+do: free(s); s = join(w, 1, ", ");
+s == "usr"
+do: free(s); s = join(w, 0, ", ");
+s == ""
+do: free(s);
+avoid: strcat
+[[sol]]
+#include <stdlib.h>
+#include <string.h>
+
+char *join(const char *const w[], int n, const char *sep) {
+    size_t gap = strlen(sep), size = 1;
+    for (int i = 0; i < n; i++) size += strlen(w[i]) + (i > 0 ? gap : 0);
+    char *s = malloc(size);
+    if (s == NULL) return NULL;
+    char *p = s;
+    for (int i = 0; i < n; i++) {
+        if (i > 0) { memcpy(p, sep, gap); p += gap; }
+        size_t len = strlen(w[i]);
+        memcpy(p, w[i], len);
+        p += len;
+    }
+    *p = '\0';
+    return s;
+}
+---
+Two passes, the first only for counting. The pointer p always stands at the end, so each character is copied only once.
+[[/try]]
+[[/deep]]
+=== memory-bugs
+[[deep How the checking tools work]]
+**AddressSanitizer** (`-fsanitize=address`) changes your program while compiling. For every 8 bytes of memory it keeps one byte of notes, in an area called the *shadow memory*: may these be used? Around every array and every heap block it puts forbidden zones. Before every access, a few added instructions look into the shadow. That doubles the running time, and finds overruns on the stack, on the heap and in globals, as well as use after free and double free.
+
+**Valgrind** changes nothing in the program. It runs it on a simulated processor, and checks every access there. That's 20 to 50 times slower, but it works for programs without source code, and also finds decisions that depend on uninitialised values. **MemorySanitizer** in Clang does the latter too, but faster.
+
+**UndefinedBehaviorSanitizer** checks calculations: overflow, shifts, null pointers, division by zero.
+
+The checks in this course work like a small version of them: 16 guard bytes behind every block with the pattern A5, a list of all blocks with their line numbers, fresh memory filled with CD, and freed memory filled with DD. So if you ever see the number −842150451 in the debugger of Visual Studio, that's CDCDCDCD: heap memory that was never filled.
+
+[[check: A test run with the sanitizers reports nothing. What does that prove? || The program has no memory errors | *There was none on the paths that this run took | Nothing at all || They see only what's executed. That's why you need good tests, or a *fuzzer* that invents inputs automatically.]]
+[[/deep]]
+
+[[deep Anatomy of an attack]]
+Why is “written too far” a security hole, and not only a crash? Look at this function:
+
+[[code]]
+int login(void) {
+    int ok = 0;
+    char password[8];
+    gets(password);                       // no limit
+    if (strcmp(password, "secret") == 0) ok = 1;
+    return ok;
+}
+[[/code]]
+
+On the stack, `ok` may lie right behind `password`. Whoever types 9 characters overwrites the first byte of ok, and with that it isn't 0 any more. You're in, without the password. With more characters you reach the return address, and can send the processor wherever you like.
+
+The defences that have been added since then:
+
+| Defence | What it does
+| stack canary | a secret value before the return address, checked at the end
+| NX bit | stack and heap aren't executable, so smuggled-in code doesn't run
+| ASLR | addresses are different each time, so the attacker must guess
+| control-flow integrity | jumps may only go to places that are intended
+
+Each of them makes attacks harder, none makes them impossible. Heartbleed, in 2014, needed no overwriting at all: a missing length check let anyone *read* 64 kB behind a block, and with it passwords and secret keys from a large part of the web servers of the world. One `if` was missing.
+[[/deep]]
+
+[[deep Finding a mistake, systematically]]
+Trying changes at random takes hours. This procedure takes minutes:
+
+1. **Make it reproducible.** Find an input with which it always happens.
+2. **Make it small.** Remove half of the input or the program. Is the mistake still there? Go on with the half that has it. That's binary search.
+3. **Let a tool look** before you look: compile with all warnings and both sanitizers.
+4. **Make a hypothesis and test it.** “I think n is 0 here.” Print it, or look in the debugger. Write down what you've ruled out.
+5. **Repair the cause, not the symptom.** An added `if (p != NULL)` that makes the crash disappear often only hides the question why p is NULL.
+6. **Keep the input as a test**, so the mistake never comes back unnoticed.
+
+If it happened after a change, `git bisect` finds the guilty change automatically: with 1,000 changes in about 10 steps.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Repair: a copy of a table]]
+`copy_table` copies a table with rows of different lengths, `free_table` frees it. There are four mistakes in the two functions. All tests and the memory check must be fine.
+[[start]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int **copy_table(int **t, const int len[], int rows) {
+    int **c = malloc(rows);
+    for (int r = 0; r < rows; r++) {
+        c[r] = malloc(len[r] * sizeof *c[r]);
+        for (int i = 0; i <= len[r]; i++) c[r][i] = t[r][i];
+    }
+    return t;
+}
+
+void free_table(int **t, int rows) {
+    free(t);
+}
+
+int main(void) {
+    int a[] = {1, 2, 3}, b[] = {4};
+    int *t[] = {a, b}, len[] = {3, 1};
+    int **c = copy_table(t, len, 2);
+    a[0] = 99;
+    printf("%d %d %d %d\n", c[0][0], c[0][1], c[0][2], c[1][0]);
+    free_table(c, 2);
+    return 0;
+}
+[[tests]]
+in: => 1 2 3 4
+memory
+[[sol]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int **copy_table(int **t, const int len[], int rows) {
+    int **c = malloc(rows * sizeof *c);
+    for (int r = 0; r < rows; r++) {
+        c[r] = malloc(len[r] * sizeof *c[r]);
+        for (int i = 0; i < len[r]; i++) c[r][i] = t[r][i];
+    }
+    return c;
+}
+
+void free_table(int **t, int rows) {
+    for (int r = 0; r < rows; r++) free(t[r]);
+    free(t);
+}
+
+int main(void) {
+    int a[] = {1, 2, 3}, b[] = {4};
+    int *t[] = {a, b}, len[] = {3, 1};
+    int **c = copy_table(t, len, 2);
+    a[0] = 99;
+    printf("%d %d %d %d\n", c[0][0], c[0][1], c[0][2], c[1][0]);
+    free_table(c, 2);
+    return 0;
+}
+---
+Bytes instead of items, one round too many, the original returned instead of the copy, and the rows never freed.
+[[/try]]
+
+[[ex Challenge]]This function is meant to return the larger of two texts, in a new block. Find everything that can go wrong, including for unusual arguments: `char *larger(char *a, char *b) { char *r = malloc(strlen(a)); if (strcmp(a, b) > 0) strcpy(r, a); else strcpy(r, b); return r; }`[[sol]]1. The size is missing the byte for the end mark. 2. The size is that of a, even if b is copied, and b can be longer. 3. malloc can return NULL, and then strcpy crashes. 4. If a or b is NULL, strlen crashes. Decide: forbid it (and write it down), or handle it. 5. The parameters should be `const char *`, since nothing is changed. 6. “Larger” isn't explained: strcmp compares alphabetically, not by length. 7. Nothing says that the caller must free the result. Better: `const char *larger(const char *a, const char *b)`, which returns one of the two originals, and no malloc at all.[[/ex]]
+[[/deep]]
+=== growing-array
+[[deep Why doubling is cheap: amortised analysis]]
+A single append can be expensive: if the block is full, all n items are copied. And still we say that append costs “1 step”. What's meant is the average over a long series, and that can be proved.
+
+Starting with capacity 1, the block grows after 1, 2, 4, 8, … items. For n appends, 1 + 2 + 4 + … + 2ᵏ items are copied, where 2ᵏ < n. This sum is 2ᵏ⁺¹ − 1, so less than 2n. Together with the n writes themselves, it's fewer than 3n steps, **3 per append**.
+
+The accountant's picture of it: each append pays 3 coins. One for its own writing. Two are saved. When the block doubles from m to 2m, the m/2 items that have been added since the last time have saved m coins, exactly enough to move all m items.
+
+And with “always 10 more places”? Then n/10 moves are necessary, with 10 + 20 + 30 + … + n copies. That's n²/20. For a million items: 50 billion instead of 2 million.
+
+[[run Three strategies, counted]]
+#include <stdio.h>
+
+long long copies(int n, int percent, int add) {
+    long long moved = 0, room = 1;
+    for (int used = 0; used < n; used++) {
+        if (used == room) {
+            moved += used;
+            long long more = room * percent / 100 + add;
+            room += more > 0 ? more : 1;
+        }
+    }
+    return moved;
+}
+
+int main(void) {
+    int n = 100000;
+    printf("double it:   %10lld\n", copies(n, 100, 0));
+    printf("50%% more:    %10lld\n", copies(n, 50, 1));
+    printf("10 more:     %10lld\n", copies(n, 0, 10));
+    return 0;
+}
+[[/run]]
+
+Any fixed *factor* gives a linear total. Python's list uses about 1.125, Java's ArrayList 1.5, most C++ libraries 2 or 1.5. A small factor wastes less memory and copies more often. With factors below about 1.618, there's another advantage: the blocks that became free earlier can add up to enough room for the next one.
+
+[[check: If a list also shrinks, when should it give back memory? || As soon as it's less than half full | *When it's only a quarter full, halve it | Never || At exactly half full, one append and one pop in turn would cause a move each time. The gap between 1/2 and 1/4 prevents that.]]
+[[/deep]]
+
+[[deep One array for every type]]
+Our list holds ints. For doubles you'd have to write it again. C offers three ways out, and none is perfect:
+
+**1. void * and a size**, as with qsort. Flexible, but without type checks, and each item must be copied with memcpy.
+
+**2. Macros that write the code.** The preprocessor makes one version per type:
+
+[[run A list made by a macro]]
+#include <stdio.h>
+#include <stdlib.h>
+
+#define LIST(T, NAME) \
+    typedef struct { T *items; int length, capacity; } NAME; \
+    static void NAME##_add(NAME *l, T x) { \
+        if (l->length == l->capacity) { \
+            int room = l->capacity ? 2 * l->capacity : 4; \
+            T *p = realloc(l->items, room * sizeof *p); \
+            if (p == NULL) exit(1); \
+            l->items = p; \
+            l->capacity = room; \
+        } \
+        l->items[l->length++] = x; \
+    }
+
+LIST(double, Doubles)
+LIST(const char *, Names)
+
+int main(void) {
+    Doubles d = {0};
+    Names n = {0};
+    Doubles_add(&d, 2.5);
+    Doubles_add(&d, 1.5);
+    Names_add(&n, "Ana");
+    printf("%g %g %s\n", d.items[0], d.items[1], n.items[0]);
+    free(d.items);
+    free(n.items);
+    return 0;
+}
+[[/run]]
+
+`##` glues names together, so `NAME##_add` becomes `Doubles_add`. It's type-safe and fast, but hard to read and to debug.
+
+**3. A generator**: a script writes the C files.
+
+C++ has made the second way into a part of the language, with templates: `std::vector<double>`. Now you know what's behind it.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Remove an item]]
+Write two ways of removing the item at position `at`: `void remove_ordered(struct list *l, int at)`, which keeps the order, and `void remove_fast(struct list *l, int at)`, which needs only one step but may change the order.
+[[start]]
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void remove_ordered(struct list *l, int at) {
+
+}
+
+void remove_fast(struct list *l, int at) {
+
+}
+[[tests]]
+do: int v[] = {1, 2, 3, 4, 5}; struct list l = {v, 5, 5}; remove_ordered(&l, 1);
+l.length == 4
+v[0] == 1
+v[1] == 3
+v[3] == 5
+do: remove_fast(&l, 0);
+l.length == 3
+v[0] == 5
+v[1] == 3
+v[2] == 4
+do: remove_fast(&l, 2);
+l.length == 2
+[[sol]]
+struct list {
+    int *items;
+    int length, capacity;
+};
+
+void remove_ordered(struct list *l, int at) {
+    for (int i = at + 1; i < l->length; i++) {
+        l->items[i - 1] = l->items[i];
+    }
+    l->length--;
+}
+
+void remove_fast(struct list *l, int at) {
+    l->length--;
+    l->items[at] = l->items[l->length];
+}
+---
+The trick with the last item is popular in games, where thousands of particles disappear per second and nobody cares about their order.
+[[/try]]
+
+[[try Challenge | A queue in a ring]]
+A queue takes items at the back and gives them out at the front. In an array, moving everything would be expensive. So let the front walk, and start again at the beginning when the end is reached. Write `enqueue` and `dequeue` for the struct below. `enqueue` returns false if the queue is full, and `dequeue` if it's empty.
+[[start]]
+#include <stdbool.h>
+
+#define SIZE 4
+
+typedef struct {
+    int items[SIZE];
+    int front, count;
+} Queue;
+
+bool enqueue(Queue *q, int x) {
+    return false;
+}
+
+bool dequeue(Queue *q, int *x) {
+    return false;
+}
+[[tests]]
+do: Queue q = {0}; int x = -1;
+!dequeue(&q, &x)
+enqueue(&q, 1)
+enqueue(&q, 2)
+enqueue(&q, 3)
+enqueue(&q, 4)
+!enqueue(&q, 5)
+dequeue(&q, &x)
+x == 1
+enqueue(&q, 5)
+dequeue(&q, &x)
+dequeue(&q, &x)
+dequeue(&q, &x)
+dequeue(&q, &x)
+x == 5
+!dequeue(&q, &x)
+[[sol]]
+#include <stdbool.h>
+
+#define SIZE 4
+
+typedef struct {
+    int items[SIZE];
+    int front, count;
+} Queue;
+
+bool enqueue(Queue *q, int x) {
+    if (q->count == SIZE) return false;
+    q->items[(q->front + q->count) % SIZE] = x;
+    q->count++;
+    return true;
+}
+
+bool dequeue(Queue *q, int *x) {
+    if (q->count == 0) return false;
+    *x = q->items[q->front];
+    q->front = (q->front + 1) % SIZE;
+    q->count--;
+    return true;
+}
+---
+This **ring buffer** is in every sound card, every keyboard driver and every network card. With front and back instead of front and count, “full” and “empty” would look the same.
+[[/try]]
+[[/deep]]
+=== my-own-malloc | Write your own malloc | Look behind the curtain | 0 | memory | after:growing-array
+`malloc` isn't magic, and not part of the operating system either. It's an ordinary C function that manages a large area. You'll now write one, in 60 lines. After that, every strange behaviour of the heap will make sense to you.
+
+[[goals: Explain how an allocator manages free blocks | Write malloc and free with splitting and merging | Describe fragmentation]]
+
+## The plan
+We have an area of bytes. Each block starts with a small **header**, which says how large it is and whether it's free. Behind it comes the part that the user gets.
+
+[[code plain]]
+| size 32, used | 32 bytes for the user | size 200, free | 200 bytes … |
+  header          ^ malloc returns this     header
+[[/code]]
+
+Because each header knows its size, you can jump from block to block. That's a linked list without pointers: the next header is at “this one + header + size”.
+
+- **malloc(n)**: walk through the blocks until a free one with at least n bytes appears (*first fit*). If it's much larger, split it.
+- **free(p)**: the header is right before p. Mark it as free. Then merge neighbours that are both free.
+
+## The code
+[[run An allocator of our own]]
+#include <stddef.h>
+#include <stdio.h>
+
+typedef struct {
+    _Alignas(16) size_t size;
+    size_t used;
+} Header;
+
+static _Alignas(16) unsigned char area[256];
+
+static Header *first(void) { return (Header *)area; }
+static Header *after(Header *h) { return (Header *)((unsigned char *)(h + 1) + h->size); }
+static int inside(Header *h) { return (unsigned char *)h < area + sizeof area; }
+
+void start(void) {
+    first()->size = sizeof area - sizeof(Header);
+    first()->used = 0;
+}
+
+void *my_malloc(size_t n) {
+    n = (n + 15) / 16 * 16;
+    for (Header *h = first(); inside(h); h = after(h)) {
+        if (h->used || h->size < n) continue;
+        if (h->size >= n + sizeof(Header) + 16) {
+            size_t rest = h->size - n - sizeof(Header);
+            h->size = n;
+            after(h)->size = rest;
+            after(h)->used = 0;
+        }
+        h->used = 1;
+        return h + 1;
+    }
+    return NULL;
+}
+
+void my_free(void *p) {
+    if (p == NULL) return;
+    ((Header *)p - 1)->used = 0;
+    for (Header *h = first(); inside(h); h = after(h)) {
+        while (!h->used && inside(after(h)) && !after(h)->used) {
+            h->size += sizeof(Header) + after(h)->size;
+        }
+    }
+}
+
+void show(const char *when) {
+    printf("%-12s", when);
+    for (Header *h = first(); inside(h); h = after(h)) {
+        printf(" %s%d", h->used ? "used:" : "free:", (int)h->size);
+    }
+    printf("\n");
+}
+
+int main(void) {
+    start();
+    void *a = my_malloc(30);
+    void *b = my_malloc(40);
+    void *c = my_malloc(10);
+    show("a b c");
+    my_free(b);
+    show("free b");
+    void *d = my_malloc(16);
+    show("d");
+    my_free(a);
+    my_free(d);
+    show("free a d");
+    my_free(c);
+    show("free c");
+    return 0;
+}
+[[/run]]
+
+Go through the output line by line.
+
+- 30 becomes 32, since sizes are rounded up to 16. So every address stays a multiple of 16, which suits every type (**alignment**).
+- After `free b` there's a hole. d fits into it, and the hole is split.
+- After `free a d`, neighbours are merged, and after the last free there's a single large block again, just like at the beginning. That's also a good test for an allocator.
+
+Two expressions deserve a second look. `h + 1` is the address right behind the header, as one step is one Header. And `(Header *)p - 1` goes back there from the user's pointer.
+
+Now you understand the classic mistakes in a new way. **Written too far**: you destroy the header of the next block, and the crash comes at a later malloc or free, in a completely different place. **free with a wrong address**: what lies before it is read as a header, and it's nonsense. **Freed twice**: the block may belong to somebody else by now, and it's taken away from them.
+
+[[check: How does free(p) know how large the block is? || The compiler knows it | It asks the operating system | *It's noted in the header before p || That's why free needs only the address, and exactly the one that malloc returned.]]
+
+## Fragmentation
+Take blocks of 16, 16, 16, 16 bytes … and free every second one. Half of the memory is free, and still a request for 32 bytes fails: no hole is large enough. That's **external fragmentation**. Programs that run for months can die of it.
+
+Moving blocks together would help, but C can't do that: your pointers would lead to the old places. Languages with garbage collection, such as Java, can, because they know all pointers and can correct them.
+
+[[deep How real allocators do it]]
+Searching through all blocks would be far too slow with millions of them. Real ones (glibc's ptmalloc, jemalloc, tcmalloc, mimalloc) use these ideas:
+
+- **Size classes.** For 16, 32, 48, … bytes there's a list of free blocks each. malloc takes the first one, done. That's a handful of instructions.
+- **The list lives in the free blocks themselves.** A free block isn't used, so there's room in it for a pointer to the next free one. It costs no extra memory.
+- **Each thread has its own small supply**, so that threads don't have to wait for each other.
+- **Large blocks go directly to the system** and are given back at free.
+- **A boundary tag** at the end of each block, a second copy of the size, makes merging with the block *before* it possible in a single step. Our version walks through the whole list for it. Donald Knuth described this trick in 1973.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]Our area has 256 bytes. What's the largest block you can get, and how many blocks of 16 bytes?[[sol]]A Header takes 16 bytes, as `_Alignas(16)` rounds it up. So the first block has 240 bytes, and that's also the largest request. Each block of 16 costs 32 bytes with its header, so 8 blocks fit. Half of the memory goes into headers: small blocks are expensive.[[/ex]]
+
+[[try Core | Best fit]]
+First fit takes the first hole that's large enough. **Best fit** takes the *smallest* one that's large enough. Write `int best_fit(const int hole[], int n, int want)`, which returns the index of the best hole or −1, and for comparison `first_fit`.
+[[start]]
+int first_fit(const int hole[], int n, int want) {
+    return -1;
+}
+
+int best_fit(const int hole[], int n, int want) {
+    return -1;
+}
+[[tests]]
+do: int h[] = {100, 20, 50, 32, 50};
+first_fit(h, 5, 30) == 0
+best_fit(h, 5, 30) == 3
+best_fit(h, 5, 50) == 2
+best_fit(h, 5, 101) == -1
+first_fit(h, 5, 101) == -1
+best_fit(h, 5, 1) == 1
+[[sol]]
+int first_fit(const int hole[], int n, int want) {
+    for (int i = 0; i < n; i++) {
+        if (hole[i] >= want) return i;
+    }
+    return -1;
+}
+
+int best_fit(const int hole[], int n, int want) {
+    int best = -1;
+    for (int i = 0; i < n; i++) {
+        if (hole[i] >= want && (best < 0 || hole[i] < hole[best])) best = i;
+    }
+    return best;
+}
+---
+Best fit sounds better, but it leaves many tiny splinters that nobody can use. In measurements both are about equally good, and first fit is quicker.
+[[/try]]
+
+[[try Challenge | A pool]]
+If all blocks have the same size, it's radically simpler: a **pool**. Free places form a linked list, and the pointers lie *in the free places themselves*. Write `pool_take` and `pool_give`. Both need only a few steps, without any loop.
+[[start]]
+#include <stddef.h>
+
+#define PLACES 3
+
+typedef union place {
+    union place *next;       // if it's free
+    double data[2];          // if it's in use
+} Place;
+
+typedef struct {
+    Place places[PLACES];
+    Place *free;
+} Pool;
+
+void pool_init(Pool *p) {
+    p->free = NULL;
+    for (int i = PLACES - 1; i >= 0; i--) {
+        p->places[i].next = p->free;
+        p->free = &p->places[i];
+    }
+}
+
+void *pool_take(Pool *p) {
+    return NULL;
+}
+
+void pool_give(Pool *p, void *x) {
+
+}
+[[tests]]
+do: static Pool p; pool_init(&p); void *a = pool_take(&p), *b = pool_take(&p), *c = pool_take(&p);
+a == (void *)&p.places[0]
+b == (void *)&p.places[1]
+c == (void *)&p.places[2]
+pool_take(&p) == NULL
+do: pool_give(&p, b);
+pool_take(&p) == b
+do: pool_give(&p, a); pool_give(&p, c);
+pool_take(&p) == c
+pool_take(&p) == a
+pool_take(&p) == NULL
+avoid: malloc
+[[sol]]
+#include <stddef.h>
+
+#define PLACES 3
+
+typedef union place {
+    union place *next;       // if it's free
+    double data[2];          // if it's in use
+} Place;
+
+typedef struct {
+    Place places[PLACES];
+    Place *free;
+} Pool;
+
+void pool_init(Pool *p) {
+    p->free = NULL;
+    for (int i = PLACES - 1; i >= 0; i--) {
+        p->places[i].next = p->free;
+        p->free = &p->places[i];
+    }
+}
+
+void *pool_take(Pool *p) {
+    Place *x = p->free;
+    if (x != NULL) p->free = x->next;
+    return x;
+}
+
+void pool_give(Pool *p, void *x) {
+    Place *place = x;
+    place->next = p->free;
+    p->free = place;
+}
+---
+(A `union` is a box that holds *either* one thing *or* the other, see the next chapter.) Pools have no fragmentation and no headers, and all items lie close together. Operating systems manage their own objects like that.
+[[/try]]
+
+[[read: Brian Kernighan and Dennis Ritchie: *The C Programming Language*, Section 8.7, an allocator by the inventors | Wilson and others: “Dynamic Storage Allocation: A Survey and Critical Review”, 1995]]
+
+[[sum: A header before each block stores its size and whether it's free | malloc searches and splits, free marks and merges | Writing too far destroys the next header, and the crash comes later | Many small holes are fragmentation, and C can't move blocks]]
+=== memory-strategies | Memory with a strategy | Arenas, or how to free nothing | 0 | layers | after:my-own-malloc
+Experienced C programmers write surprisingly few calls of `free`. They don't think about single blocks but about **lifetimes**: what's needed together, and disappears together? In this lesson you learn the most important strategy, and measure what the order in memory does for speed.
+
+[[goals: Group memory by lifetime | Write an arena allocator | Lay out data so that the cache likes it]]
+
+## The arena
+A web server answers a request. For that it needs hundreds of small blocks: names, lists, pieces of text. When the answer is sent, *all* of them are superfluous. So why free them one by one?
+
+An **arena** is a large block and a position. Taking memory means moving the position forward. Freeing everything means setting it back to 0.
+
+[[run An arena in 20 lines]]
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    unsigned char *base;
+    size_t used, size;
+} Arena;
+
+void *arena_take(Arena *a, size_t n) {
+    n = (n + 15) / 16 * 16;
+    if (a->size - a->used < n) return NULL;
+    void *p = a->base + a->used;
+    a->used += n;
+    return p;
+}
+
+char *arena_text(Arena *a, const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = arena_take(a, n);
+    return p ? memcpy(p, s, n) : NULL;
+}
+
+int main(void) {
+    Arena a = {malloc(1000), 0, 1000};
+    if (a.base == NULL) return 1;
+    for (int request = 1; request <= 3; request++) {
+        char *name = arena_text(&a, "Ana Novak");
+        int *numbers = arena_take(&a, 20 * sizeof *numbers);
+        numbers[0] = request;
+        printf("request %d for %s: %zu bytes\n", numbers[0], name, a.used);
+        a.used = 0;
+    }
+    free(a.base);
+    return 0;
+}
+[[/run]]
+
+What you gain:
+
+- **Fast**: an addition and a comparison, and no search.
+- **No leaks** inside a request, and no double free. There's only one `free` in the whole program.
+- **No fragmentation**, and the data lies close together in the order of use.
+
+The price: you can't free a single block early, and nothing may outlive the arena. So it suits everything with a clear end: a request, an image in a game, a source file in a compiler. Clang, the compiler that you're using here, stores its whole syntax tree in arenas.
+
+[[check: Which of these does *not* fit into an arena per request? || The words of a search query | *A list of logged-in users | The text of the answer || It outlives the single request. It needs its own memory with its own lifetime.]]
+
+## Four lifetimes
+| Lifetime | Where
+| one function | stack
+| one task (request, file, frame) | arena
+| the whole program | static, or malloc without free
+| irregular, each for itself | malloc and free
+
+Go through your data and ask for each thing when it dies. Most belong to the first three rows. Only for the last one do you need the full apparatus, with owners and destroy functions.
+
+## Order for the cache
+The second strategy is about *reading*. A simulation has 100,000 particles with position, speed, colour and name. In each step, only the positions and speeds are needed.
+
+[[code]]
+// array of structs: everything about one particle together
+struct particle { double x, v; int colour; char name[44]; } p[N];      // 64 bytes each
+
+// struct of arrays: everything of one kind together
+struct particles { double x[N], v[N]; int colour[N]; char name[N][44]; } s;
+[[/code]]
+
+With the first form, one cache line (64 bytes) contains exactly one particle, and 48 of its 64 bytes are loaded for nothing. With the second, a line contains 8 positions. Let's count with our small cache simulation:
+
+[[run AoS against SoA]]
+#include <stdio.h>
+
+long tag[512];
+long missed;
+
+void touch(long address) {
+    long line = address / 64 + 1;
+    if (tag[line % 512] != line) {
+        tag[line % 512] = line;
+        missed++;
+    }
+}
+
+int main(void) {
+    int n = 100000;
+    missed = 0;
+    for (int i = 0; i < n; i++) {
+        touch(i * 64L);
+        touch(i * 64L + 8);
+    }
+    printf("array of structs: %6ld lines loaded\n", missed);
+    missed = 0;
+    for (int i = 0; i < n; i++) {
+        touch(10000000L + i * 8L);
+        touch(20000000L + i * 8L + 64 * 100);
+    }
+    printf("struct of arrays: %6ld lines loaded\n", missed);
+    return 0;
+}
+[[/run]]
+
+A quarter of the loads, and then the compiler can also calculate four to eight particles at once with vector instructions. Games and physics programs are built like that (“data-oriented design”). pandas and modern databases store tables by column for the same reason.
+
+But if you mostly work with *one whole* particle, the first form is the better one. So first ask: **which data is used together?**
+
+[[deep Measure before you optimise]]
+Donald Knuth wrote in 1974 that in about 97 percent of the cases we should forget about small efficiencies: “premature optimization is the root of all evil.” He went on that we shouldn't pass up our opportunities in the critical 3 percent.
+
+How do you find these 3 percent? By measuring, never by guessing:
+
+- **A profiler** shows in which functions the time is spent. On Linux: `perf record ./prog`, then `perf report`. On a Mac: Instruments.
+- **Compile with `-O2`**, or you're measuring something that nobody will use.
+- **Measure several times** and take the smallest value. Disturbances only ever make it slower.
+- **Use realistic data.** Something that fits into the cache behaves completely differently from something that doesn't.
+- **Make sure the result is used.** Otherwise the compiler removes your whole loop, and you measure 0 seconds.
+
+**Amdahl's law** tells you what's possible at all. If a part with the share p of the time becomes s times as fast, the whole becomes 1 / ((1 − p) + p / s) times as fast. Make half of the program *infinitely* fast, and the whole is only twice as fast.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]A program spends 80% of its time in `sort` and 20% reading a file. You replace the sorting by a version that's 4 times as fast. How much faster is the whole? And what would be the limit?[[sol]]1 / (0.2 + 0.8 / 4) = 1 / 0.4 = 2.5 times as fast. Even with infinitely fast sorting it's at most 1 / 0.2 = 5 times.[[/ex]]
+
+[[try Core | Marks in the arena]]
+Sometimes you want to give back only the last part. Write `size_t arena_mark(const Arena *a)` and `void arena_reset(Arena *a, size_t mark)`: everything that was taken after the mark is free again. And write `arena_take` itself, with rounding to 16 and NULL if there's not enough room.
+[[start]]
+#include <stddef.h>
+
+typedef struct {
+    unsigned char *base;
+    size_t used, size;
+} Arena;
+
+void *arena_take(Arena *a, size_t n) {
+    return NULL;
+}
+
+size_t arena_mark(const Arena *a) {
+    return 0;
+}
+
+void arena_reset(Arena *a, size_t mark) {
+
+}
+[[tests]]
+do: static unsigned char m[100]; Arena a = {m, 0, 100}; void *x = arena_take(&a, 10);
+x == (void *)m
+do: size_t k = arena_mark(&a); void *y = arena_take(&a, 33);
+y == (void *)(m + 16)
+arena_take(&a, 60) == NULL
+do: arena_reset(&a, k);
+arena_take(&a, 60) == (void *)(m + 16)
+a.used == 80
+[[sol]]
+#include <stddef.h>
+
+typedef struct {
+    unsigned char *base;
+    size_t used, size;
+} Arena;
+
+void *arena_take(Arena *a, size_t n) {
+    n = (n + 15) / 16 * 16;
+    if (a->size - a->used < n) return NULL;
+    void *p = a->base + a->used;
+    a->used += n;
+    return p;
+}
+
+size_t arena_mark(const Arena *a) {
+    return a->used;
+}
+
+void arena_reset(Arena *a, size_t mark) {
+    a->used = mark;
+}
+---
+With marks, the arena behaves like a stack of your own. Note the comparison: `size - used < n` can't overflow, `used + n > size` could.
+[[/try]]
+
+[[sum: Ask for each piece of data when it dies | An arena gives memory by moving a position, and frees everything at once | Data that's used together should lie together | Measure first, with -O2 and real data]]
+=== checkpoint-5
+Why is one append to a doubling array cheap on average? || realloc never copies | *For n appends, fewer than 2n items are copied in all | The blocks are small | The stack is used || 1 + 2 + 4 + … stays below 2n. That's amortised analysis.
+Where does free find the size of the block? || In the pointer's type | In a file | *In a header that malloc wrote before the block | It doesn't need it || So it needs exactly the address that malloc returned.
+What's external fragmentation? || Broken memory chips | *Enough free memory in all, but only in small holes | Memory that's never freed | Unused bytes inside a block || C can't move blocks, as your pointers lead to them.
+What's the advantage of an arena? || It's larger | It checks the limits | *Everything with the same lifetime is freed at once | It uses no memory || And taking memory is only an addition.
+What does a silent run with AddressSanitizer prove? || The program is free of errors | *No memory error happened in this run | The tests are complete | The memory was enough || Other inputs may take other paths.
+By how much can a program get faster if a part with 50% of the time is made infinitely fast? || Infinitely | 50 times | *Twice | 1.5 times || Amdahl's law.

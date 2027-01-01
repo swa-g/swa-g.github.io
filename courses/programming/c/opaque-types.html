@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hide the inside, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Design a module like a professional.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/opaque-types.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="opaque-types">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="structs-in-c" class=""></i><i data-stop="unions-and-tags" class="opt"></i><i data-stop="linked-list-in-c" class=""></i><i data-stop="binary-tree-in-c" class="opt"></i><i data-stop="files-in-c" class=""></i><i data-stop="many-files" class=""></i><i data-stop="opaque-types" class="now opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/many-files.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/checkpoint-6.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Structs, files, larger programs<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Hide the inside</h1>
+<p class="lead">In C++ and Python there are classes. C has none, but it has something that's sometimes even stricter: a type whose inside <i>nobody outside can see</i>. <code>FILE</code> is one. In this lesson you build such a module completely: interface, implementation, tests.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Define an opaque type</li><li>Write an interface with clear ownership and errors</li><li>Test a module systematically</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#announce-a-struct-without-describing-it">Announce a struct without describing it</a></li><li><a href="#report-errors-but-how">Report errors, but how?</a></li><li><a href="#test-it">Test it</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="announce-a-struct-without-describing-it">Announce a struct without describing it</h2>
+<p>In the header there's only the name. The parts are in the <code>.c</code> file:</p>
+<pre class="pycode">// stack.h
+typedef struct stack Stack;            // it exists, and that's all you learn
+
+Stack *stack_new(void);                // NULL if there's no memory. Free it with stack_free
+void   stack_free(Stack *s);           // s may be NULL
+bool   stack_push(Stack *s, int x);    // false if there's no memory, s is unchanged then
+bool   stack_pop(Stack *s, int *x);    // false if it's empty, *x is unchanged then
+int    stack_size(const Stack *s);</pre>
+<p>Users can only have <i>pointers</i> to a Stack, since the compiler doesn't know its size. They can neither look at nor change the parts. <code>s-&gt;length = -1</code> simply doesn't compile outside. So:</p>
+<ul><li>The module alone is responsible for its <b>invariants</b>, such as 0 ≤ length ≤ capacity.</li><li>You can change the inside at any time, from an array to a linked list, say. The others don't even have to be recompiled.</li></ul>
+<p>The price: every object needs a malloc, and every access a function call. For a small, simple type such as <code>Point</code> it isn't worth it.</p>
+<div class="widget"><h3>The whole module in use</h3><div class="py" data-key="opaque-types-1"><script type="application/json">{"code": "#include <stdio.h>\n#include \"stack.h\"\n\nint main(void) {\n    Stack *s = stack_new();\n    if (s == NULL) return 1;\n    for (int i = 1; i <= 20; i++) stack_push(s, i * i);\n    int x, sum = 0;\n    while (stack_pop(s, &x)) sum += x;\n    printf(\"sum %d, size %d\\n\", sum, stack_size(s));\n    stack_free(s);\n    return 0;\n}", "files": {"stack.h": "#ifndef STACK_H\n#define STACK_H\n#include <stdbool.h>\n\ntypedef struct stack Stack;\n\nStack *stack_new(void);\nvoid stack_free(Stack *s);\nbool stack_push(Stack *s, int x);\nbool stack_pop(Stack *s, int *x);\nint stack_size(const Stack *s);\n\n#endif\n", "stack.c": "#include \"stack.h\"\n#include <stdlib.h>\n\nstruct stack {\n    int *items;\n    int length, capacity;\n};\n\nStack *stack_new(void) {\n    return calloc(1, sizeof(Stack));\n}\n\nvoid stack_free(Stack *s) {\n    if (s == NULL) return;\n    free(s->items);\n    free(s);\n}\n\nbool stack_push(Stack *s, int x) {\n    if (s->length == s->capacity) {\n        int room = s->capacity == 0 ? 8 : 2 * s->capacity;\n        int *bigger = realloc(s->items, room * sizeof *bigger);\n        if (bigger == NULL) return false;\n        s->items = bigger;\n        s->capacity = room;\n    }\n    s->items[s->length++] = x;\n    return true;\n}\n\nbool stack_pop(Stack *s, int *x) {\n    if (s->length == 0) return false;\n    *x = s->items[--s->length];\n    return true;\n}\n\nint stack_size(const Stack *s) {\n    return s->length;\n}\n"}}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &quot;stack.h&quot;
+
+int main(void) {
+    Stack *s = stack_new();
+    if (s == NULL) return 1;
+    for (int i = 1; i &lt;= 20; i++) stack_push(s, i * i);
+    int x, sum = 0;
+    while (stack_pop(s, &amp;x)) sum += x;
+    printf(&quot;sum %d, size %d\n&quot;, sum, stack_size(s));
+    stack_free(s);
+    return 0;
+}</pre></noscript></div></div>
+<div class="check" data-a="1"><p><b>Quick check.</b> In main, what does <code>Stack t;</code> do?</p><div class="opts"><button type="button">It makes an empty stack</button><button type="button">It doesn't compile: the type is incomplete</button><button type="button">It makes one with random content</button></div><p class="why" aria-live="polite" hidden>main only knows that the struct exists, not how large it is.</p></div>
+<h2 id="report-errors-but-how">Report errors, but how?</h2>
+<p>C has no exceptions. These forms are common. Choose <i>one</i> per project, and stick to it:</p>
+<div class="scroll"><table><thead><tr><th>Form</th><th>Example</th><th>Suits</th></tr></thead><tbody><tr><td><code>bool</code>, result through a pointer</td><td><code>stack_pop(s, &amp;x)</code></td><td>there's only one kind of failure</td></tr><tr><td>special value</td><td><code>NULL</code>, <code>-1</code>, <code>EOF</code></td><td>it can never be a real result</td></tr><tr><td>error code as an enum</td><td><code>OK, NO_MEMORY, BAD_INPUT</code></td><td>the caller must distinguish causes</td></tr><tr><td><code>errno</code></td><td>system functions</td><td>only for the library itself</td></tr></tbody></table></div>
+<p>For mistakes <i>in the program itself</i>, such as <code>stack_pop(NULL, &amp;x)</code>, don't use any of them. That's what <code>assert(s != NULL);</code> is for. An error that shouldn't be possible can't be handled sensibly by the caller. It must be found and repaired.</p>
+<h2 id="test-it">Test it</h2>
+<p>In C a test is simply a program. This small macro is enough for a surprisingly long time:</p>
+<div class="widget"><h3>Tests with a macro of ten lines</h3><div class="py" data-key="opaque-types-2"><script type="application/json">{"code": "#include <stdio.h>\n\nstatic int run, failed;\n\n#define CHECK(condition) do { \\\n    run++; \\\n    if (!(condition)) { \\\n        failed++; \\\n        printf(\"line %d: %s\\n\", __LINE__, #condition); \\\n    } \\\n} while (0)\n\nint clamp(int x, int low, int high) {\n    return x < low ? low : x > high ? x : x;\n}\n\nint main(void) {\n    CHECK(clamp(5, 0, 10) == 5);\n    CHECK(clamp(-3, 0, 10) == 0);\n    CHECK(clamp(99, 0, 10) == 10);\n    CHECK(clamp(0, 0, 0) == 0);\n    printf(\"%d checks, %d failed\\n\", run, failed);\n    return failed > 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+static int run, failed;
+
+#define CHECK(condition) do { \
+    run++; \
+    if (!(condition)) { \
+        failed++; \
+        printf(&quot;line %d: %s\n&quot;, __LINE__, #condition); \
+    } \
+} while (0)
+
+int clamp(int x, int low, int high) {
+    return x &lt; low ? low : x &gt; high ? x : x;
+}
+
+int main(void) {
+    CHECK(clamp(5, 0, 10) == 5);
+    CHECK(clamp(-3, 0, 10) == 0);
+    CHECK(clamp(99, 0, 10) == 10);
+    CHECK(clamp(0, 0, 0) == 0);
+    printf(&quot;%d checks, %d failed\n&quot;, run, failed);
+    return failed &gt; 0;
+}</pre></noscript></div></div>
+<p>The third check finds a mistake in <code>clamp</code>. Repair it. <code>#condition</code> turns the code into a text, and <code>do { … } while (0)</code> makes the macro behave like a single statement, even after an if without brackets.</p>
+<p><b>What should be tested?</b> Think about the <i>borders</i>, as that's where the mistakes live:</p>
+<ul><li>nothing, one, many (empty stack, one item, more than the capacity)</li><li>just before, at and just after every limit</li><li>the same thing twice (pop on empty, free of NULL)</li><li>what's forbidden but happens (negative numbers, NULL)</li></ul>
+<details class="deep"><summary><span><em>Go deeper</em> Test against a simple model</span></summary><div><p>For data structures there's an extremely effective method: do thousands of <i>random</i> operations at the same time on your clever structure and on a stupid, obviously correct version (here: a large fixed array). After each step both must say the same. If they don't, print the seed of the random generator, and you can repeat the case exactly.</p>
+<pre class="pycode">for (int step = 0; step &lt; 100000; step++) {
+    if (rand() % 3 &gt; 0) {
+        int x = rand();
+        stack_push(s, x);
+        model[n++] = x;
+    } else {
+        int x = 0;
+        bool ok = stack_pop(s, &amp;x);
+        CHECK(ok == (n &gt; 0));
+        if (ok) CHECK(x == model[--n]);
+    }
+    CHECK(stack_size(s) == n);
+}</pre>
+<p>Together with the sanitizers, this finds mistakes that nobody would have thought of in a test written by hand. <b>Fuzzers</b> such as AFL or libFuzzer develop the idea further. They observe which parts of the code an input reaches, and invent new inputs on purpose that go further. They've found tens of thousands of mistakes in open-source software.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>A hidden counter of words</h3><p>Write the module for this header: a set of texts. <code>set_add</code> stores a <i>copy</i> and returns true if the text is new. A simple growing array is enough. Mind the memory: after <code>set_free</code>, nothing may be left.</p><div class="py" data-key="opaque-types-3"><script type="application/json">{"code": "#include \"set.h\"\n#include <stdlib.h>\n#include <string.h>", "tests": "do: Set *s = set_new(); char w[20] = \"sea\";\nset_add(s, w)\ndo: w[0] = 't';\nset_has(s, \"sea\")\n!set_has(s, \"tea\")\nset_add(s, w)\n!set_add(s, \"sea\")\nset_size(s) == 2\ndo: for (int i = 0; i < 100; i++) { sprintf(w, \"w%d\", i % 50); set_add(s, w); }\nset_size(s) == 52\nset_has(s, \"w49\")\ndo: set_free(s); set_free(NULL);", "files": {"set.h": "#ifndef SET_H\n#define SET_H\n#include <stdbool.h>\ntypedef struct set Set;\nSet *set_new(void);\nvoid set_free(Set *s);\nbool set_add(Set *s, const char *text);\nbool set_has(const Set *s, const char *text);\nint set_size(const Set *s);\n#endif\n"}}</script><noscript><pre>#include &quot;set.h&quot;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include "set.h"
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+struct set {
+    char **items;
+    int n, room;
+};
+
+Set *set_new(void) {
+    return calloc(1, sizeof(Set));
+}
+
+void set_free(Set *s) {
+    if (s == NULL) return;
+    for (int i = 0; i &lt; s-&gt;n; i++) free(s-&gt;items[i]);
+    free(s-&gt;items);
+    free(s);
+}
+
+bool set_has(const Set *s, const char *text) {
+    for (int i = 0; i &lt; s-&gt;n; i++) {
+        if (strcmp(s-&gt;items[i], text) == 0) return true;
+    }
+    return false;
+}
+
+bool set_add(Set *s, const char *text) {
+    if (set_has(s, text)) return false;
+    if (s-&gt;n == s-&gt;room) {
+        int room = s-&gt;room == 0 ? 8 : 2 * s-&gt;room;
+        char **bigger = realloc(s-&gt;items, room * sizeof *bigger);
+        if (bigger == NULL) return false;
+        s-&gt;items = bigger;
+        s-&gt;room = room;
+    }
+    char *copy = malloc(strlen(text) + 1);
+    if (copy == NULL) return false;
+    strcpy(copy, text);
+    s-&gt;items[s-&gt;n++] = copy;
+    return true;
+}
+
+int set_size(const Set *s) {
+    return s-&gt;n;
+}</pre><p>Because everything inside is hidden, you could replace the array by the hash table from Chapter 7 tomorrow, and no user would have to change a line. One weakness of the interface: <code>false</code> from <code>set_add</code> can mean “was there already” or “no memory”. An enum would be more honest.</p></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>Criticise this interface, and design a better one: <code>void&#42; open(char&#42; name, int mode); int get(void&#42; h, char&#42; buf); void done();</code><details><summary>Show solution</summary><div>Among other things: <code>void &#42;</code> accepts every pointer, so an opaque type <code>typedef struct reader Reader;</code> is better. The names are too general, and <code>open</code> even exists in the system already: use <code>reader_open</code>, <code>reader_get</code>, <code>reader_close</code>. <code>name</code> should be const. What does mode 2 mean? Take an enum, or two functions. <code>get</code> doesn't know how large buf is, so add <code>size_t size</code>. What does its int mean: length, success, end? Say so. <code>done()</code> has no parameter, so there must be a global state, and only one can be open at a time: <code>void reader_close(Reader &#42;r)</code>. And nowhere does it say who owns what, and what happens with errors.</div></details></div></div></details></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>typedef struct x X; in the header, the parts in the .c file</li><li>The module guards its invariants, and its inside can be changed</li><li>One way of reporting errors per project, assert for mistakes in the program</li><li>Test the borders, and test against a simple model</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/many-files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Programs of many files</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/checkpoint-6.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

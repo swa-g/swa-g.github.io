@@ -1,0 +1,1441 @@
+=== preprocessor
+[[deep The preprocessor's own little language]]
+Besides replacing, there are two special signs in macros: `#x` makes a text out of the argument, and `a##b` glues two names together. In combination they can keep lists in step that otherwise drift apart. The trick is called **X-macro**: the list stands in one place, and is used several times.
+
+[[run An enum that can print its names]]
+#include <stdio.h>
+
+#define COLOURS(X) X(RED) X(GREEN) X(BLUE)
+
+#define AS_ENUM(name) name,
+#define AS_TEXT(name) #name,
+
+enum colour { COLOURS(AS_ENUM) COLOUR_COUNT };
+static const char *colour_name[] = { COLOURS(AS_TEXT) };
+
+int main(void) {
+    for (int i = 0; i < COLOUR_COUNT; i++) {
+        printf("%d = %s\n", i, colour_name[i]);
+    }
+    return 0;
+}
+[[/run]]
+
+If you add `X(YELLOW)`, the enum, the names and the number all change together. Compilers and databases use this for lists of instructions and error messages.
+
+With `gcc -E main.c` you can look at what's left after preprocessing. That's the first step whenever a macro behaves mysteriously.
+[[/deep]]
+
+[[deep Macros, done safely]]
+If you need a macro, follow these rules:
+
+1. Brackets around each parameter and around the whole.
+2. Use each parameter only once. `MAX2(i++, j)` increases i twice, otherwise.
+3. Pack several statements into `do { … } while (0)`. Without it, `if (x) SWAP(a, b); else …` breaks.
+4. Names in capitals, so that everyone sees that it's a macro.
+
+And prefer these alternatives, which the compiler checks:
+
+| Instead of | Better
+| `#define MAX 100` | `enum { MAX = 100 };`, also fine for array lengths
+| `#define SQUARE(x) …` | `static inline int square(int x) { return x * x; }`
+| `#if sizeof(int) == 4` (doesn't work) | `_Static_assert(sizeof(int) == 4, "int must have 32 bits");`
+
+Since C11 there's also `_Generic`, which chooses by the type of an expression. With it, `<tgmath.h>` makes a single `sqrt` for float and double.
+
+[[run One name, several types]]
+#include <stdio.h>
+
+#define KIND(x) _Generic((x), int: "int", double: "double", char *: "text", default: "something else")
+
+int main(void) {
+    printf("%s %s %s %s\n", KIND(3), KIND(2.5), KIND("hi"), KIND(3L));
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A safe SWAP]]
+Write a macro `SWAP(T, a, b)` that exchanges two variables of type T. It must also work as the only statement after an `if` with an `else`, and even if one of the variables is called `t` or `tmp`.
+[[start]]
+#define SWAP(T, a, b) T tmp = a; a = b; b = tmp;
+[[tests]]
+do: int x = 1, tmp = 2; if (x == 1) SWAP(int, x, tmp); else x = 99;
+x == 2
+tmp == 1
+do: double p = 1.5, q = 2.5; SWAP(double, p, q);
+p == 2.5
+do: int a[2] = {7, 8}; SWAP(int, a[0], a[1]);
+a[0] == 8
+[[sol]]
+#define SWAP(T, a, b) do { T swap_tmp_ = (a); (a) = (b); (b) = swap_tmp_; } while (0)
+---
+The variable inside needs a name that nobody else uses. A macro has no walls around it: names inside can collide with yours. In languages with *hygienic* macros, such as Rust, that can't happen.
+[[/try]]
+[[/deep]]
+=== bits-in-c
+[[deep Why XOR is so special]]
+`^` has three properties that together make small miracles possible: x ^ x = 0, x ^ 0 = x, and the order doesn't matter. So everything that appears an even number of times cancels out.
+
+**Find the lonely one.** In an array every number appears twice, except one. XOR all of them, and it's left over:
+
+[[run The one without a partner]]
+#include <stdio.h>
+
+int main(void) {
+    int a[] = {7, 3, 9, 3, 7};
+    int x = 0;
+    for (int i = 0; i < 5; i++) x ^= a[i];
+    printf("%d\n", x);
+    return 0;
+}
+[[/run]]
+
+**Repair lost data.** Store blocks on three disks, and on a fourth the XOR of all three. If any one of them breaks, the XOR of the others gives back exactly its content. That's how RAID 5 works, in millions of servers.
+
+**Encrypt.** text ^ key = secret, and secret ^ key = text. With a truly random key that's as long as the text and is never used twice, this can't be broken, in principle and for ever (Claude Shannon proved it in 1949). Modern ciphers such as ChaCha20 produce a long, random-looking key from a short one, and then do just this XOR.
+[[/deep]]
+
+[[deep Tricks with the lowest 1]]
+Write x in binary as `…1000`: some bits, then the lowest 1, then only zeros. What does x − 1 do? It turns the lowest 1 into 0, and all the zeros behind it into 1. Everything to the left stays. From this follow:
+
+| Expression | Result
+| `x & (x - 1)` | x without its lowest 1
+| `x & -x` | only the lowest 1
+| `x && !(x & (x - 1))` | is x a power of two?
+| `(x + 7) & ~7u` | rounded up to a multiple of 8
+
+The second row, by calculation: −x = ~x + 1. In ~x, the zeros at the end become ones, and adding 1 carries through them to the place of the lowest 1. So on the right they agree, and on the left all bits are opposite.
+
+[[run Set, list, count]]
+#include <stdio.h>
+
+int main(void) {
+    unsigned set = 0;
+    set |= 1u << 3;
+    set |= 1u << 7;
+    set |= 1u << 20;
+    for (unsigned s = set; s != 0; s &= s - 1) {
+        unsigned low = s & -s;
+        int n = 0;
+        while (low >>= 1) n++;
+        printf("%d ", n);
+    }
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+A whole set of up to 64 numbers in one variable, with union (<code>|</code>) and intersection (`&`) in a single instruction. Chess programs store the board in this way: 64 squares, 64 bits. Processors have their own instructions for counting ones and finding the lowest one. In C you reach them with `__builtin_popcount` and `__builtin_ctz`, and since C23 with `<stdbit.h>`.
+[[/deep]]
+
+[[deep Shifts: the small print]]
+- `x << n` for unsigned x is x · 2ⁿ, modulo 2³².
+- `x >> n` for unsigned x is x / 2ⁿ, without the remainder.
+- For *negative* signed numbers, `>>` is left to the compiler. Practically all of them copy the sign bit (*arithmetic shift*). So −7 >> 1 is −4, and −7 / 2 is −3: shifting rounds down, division towards zero.
+- `1 << 31` and shifts by 32 or more are undefined. On x86 processors, `x << 32` even gives x, as only the lowest five bits of the distance are used.
+- Small types become int first: `uint8_t b = 0xFF; b << 24` is calculated as an int, and overflows. Write `(uint32_t)b << 24`.
+
+Compilers divide by constants without dividing: x / 8 becomes a shift, and even x / 10 becomes a multiplication by 3435973837 and a shift by 35. Look for it on godbolt.org. It's 5 to 10 times as fast.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | IP addresses]]
+An IPv4 address such as `192.168.1.10` is a 32-bit number, with 192 in the highest byte. Write `uint32_t ip_parse(const char *s)` (the input is always valid), `void ip_text(uint32_t ip, char out[16])`, and `bool same_network(uint32_t a, uint32_t b, int prefix)`: do both agree in the first `prefix` bits (0 to 32)?
+[[start]]
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+uint32_t ip_parse(const char *s) {
+    return 0;
+}
+
+void ip_text(uint32_t ip, char out[16]) {
+    out[0] = '\0';
+}
+
+bool same_network(uint32_t a, uint32_t b, int prefix) {
+    return false;
+}
+[[tests]]
+ip_parse("192.168.1.10") == 0xC0A8010Au
+ip_parse("255.255.255.255") == 0xFFFFFFFFu
+do: char t[16]; ip_text(0xC0A8010Au, t);
+t == "192.168.1.10"
+same_network(ip_parse("10.0.1.5"), ip_parse("10.0.1.200"), 24)
+!same_network(ip_parse("10.0.1.5"), ip_parse("10.0.2.5"), 24)
+same_network(ip_parse("10.0.1.5"), ip_parse("10.0.2.5"), 16)
+same_network(ip_parse("1.2.3.4"), ip_parse("200.1.1.1"), 0)
+!same_network(ip_parse("10.0.1.5"), ip_parse("10.0.1.4"), 32)
+[[sol]]
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+uint32_t ip_parse(const char *s) {
+    unsigned a, b, c, d;
+    if (sscanf(s, "%u.%u.%u.%u", &a, &b, &c, &d) != 4) return 0;
+    return (uint32_t)a << 24 | (uint32_t)b << 16 | (uint32_t)c << 8 | (uint32_t)d;
+}
+
+void ip_text(uint32_t ip, char out[16]) {
+    snprintf(out, 16, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255), (unsigned)(ip >> 8 & 255), (unsigned)(ip & 255));
+}
+
+bool same_network(uint32_t a, uint32_t b, int prefix) {
+    if (prefix == 0) return true;
+    return (a ^ b) >> (32 - prefix) == 0;
+}
+---
+`a ^ b` has a 1 wherever they differ. The first `prefix` bits agree if nothing is left after shifting. Prefix 0 needs its own line, as a shift by 32 is undefined. Your router makes this decision for each packet.
+[[/try]]
+
+[[try Challenge | All subsets]]
+Given n ≤ 20 weights, which selection fills a rucksack with the limit `cap` best? Write `int best_load(const int w[], int n, int cap)`: the largest sum that isn't greater than cap. Use the numbers 0 to 2ⁿ − 1 as masks: bit i says whether item i is packed.
+[[start]]
+int best_load(const int w[], int n, int cap) {
+    return 0;
+}
+[[tests]]
+do: int w[] = {7, 5, 9, 4};
+best_load(w, 4, 15) == 14
+best_load(w, 4, 25) == 25
+best_load(w, 4, 3) == 0
+best_load(w, 4, 100) == 25
+best_load(w, 0, 10) == 0
+best_load(w, 4, 20) == 20
+[[sol]]
+int best_load(const int w[], int n, int cap) {
+    int best = 0;
+    for (unsigned mask = 0; mask < 1u << n; mask++) {
+        int sum = 0;
+        for (int i = 0; i < n; i++) {
+            if (mask >> i & 1) sum += w[i];
+        }
+        if (sum <= cap && sum > best) best = sum;
+    }
+    return best;
+}
+---
+Counting from 0 to 2ⁿ − 1 visits every subset exactly once, without any recursion. For n = 20 that's a million masks, for n = 40 it would be a trillion. Then you need dynamic programming, in Algorithms.
+[[/try]]
+[[/deep]]
+=== undefined-behaviour
+[[deep Three shades: undefined, unspecified, implementation-defined]]
+The standard distinguishes exactly:
+
+| Kind | Meaning | Example
+| implementation-defined | every compiler chooses, and must document it | size of int, sign of char
+| unspecified | one of several possibilities, undocumented | order in which arguments are evaluated
+| undefined | no demand at all | overflow, out of bounds
+
+With the first, you can look it up. With the second, every possibility must be fine for you. Only the third is poison.
+
+Why are there so many undefined things? For three reasons. In 1989 there were very different machines, and for a fixed rule some would have had to do expensive extra work. Some mistakes can't be found cheaply. And the freedom makes programs faster. An example: in `for (int i = 0; i <= n; i++)`, the compiler may assume that i never overflows. So it knows that the loop ends, can count the rounds in advance, and can calculate several at once. With `unsigned` it can't.
+[[/deep]]
+
+[[deep The compiler travels back in time]]
+This is a shortened form of a real hole in the Linux kernel from 2009:
+
+[[code]]
+int f(struct device *d) {
+    int *x = &d->value;
+    int v = *x;                   // (1) follow d
+    if (d == NULL) return -1;     // (2) check d
+    …
+}
+[[/code]]
+
+The compiler's reasoning: at (1), d is followed. If d were NULL, that would be undefined. So d isn't NULL. So the check at (2) is always false, and can be *removed*. From a mistake that would perhaps only have crashed, a hole was made that attackers could use. Since then the kernel has been compiled with `-fno-delete-null-pointer-checks`.
+
+Notice that the undefined behaviour has an effect on code that runs *later*, and it can equally affect code *before* it. “It only happens in the line with the mistake” isn't true.
+
+[[check: Which order is right? || Use the pointer, then check it | *Check the pointer, then use it | It doesn't matter || After a use, the compiler may regard the check as superfluous.]]
+[[/deep]]
+
+[[deep What a careful project does]]
+- **All warnings as errors**: `-Wall -Wextra -Wshadow -Wconversion -Werror`.
+- **Tests with sanitizers** at every change, automatically.
+- **Several compilers.** GCC and Clang notice different things.
+- **Static analysis**: `gcc -fanalyzer`, `clang-tidy`, `cppcheck`. They look for paths to a mistake without running the program.
+- **Coding rules.** In cars and aircraft, MISRA C applies, with about 150 rules, such as “no malloc after the start” and “no recursion”. NASA's ten rules for safety-critical code fit on one page, and are worth reading.
+- **Functions that check.** C23 has `ckd_add`, `ckd_sub` and `ckd_mul` in `<stdckdint.h>`. They calculate and report whether it has overflowed. Before that, GCC and Clang had `__builtin_add_overflow`:
+
+[[run Overflow, but checked]]
+#include <limits.h>
+#include <stdio.h>
+
+int main(void) {
+    int r;
+    if (__builtin_mul_overflow(50000, 50000, &r)) printf("too large\n");
+    if (!__builtin_add_overflow(INT_MAX, -1, &r)) printf("fine: %d\n", r);
+    return 0;
+}
+[[/run]]
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]Which of these lines contain undefined behaviour, which are implementation-defined, and which are harmless? a) `unsigned u = 0; u--;` b) `int i = 5; i = i++ + 1;` c) `char c = 200;` d) `int a[5]; int *p = a + 5;` e) `int a[5]; int *p = a + 6;` f) `char *s = "abc"; s[0] = 'x';` g) `int x = 1 << 31;` h) `free(NULL);`[[sol]]a) Harmless, u becomes the largest value. b) Undefined until C17: two changes of i without an order. c) Implementation-defined: if char has a sign, 200 doesn't fit, and the result depends on the compiler (usually −56). d) Harmless: one behind the end may be calculated. e) Undefined, even without access. f) Undefined: a fixed text. g) Undefined: 2³¹ doesn't fit into an int. h) Harmless.[[/ex]]
+
+[[try Challenge | Parse a number safely]]
+Write `bool parse_int(const char *s, int *out)`: an optional sign, then at least one digit, then the end of the text. Everything that doesn't fit into an int is an error, and must be noticed **before** it overflows. INT_MIN is valid.
+[[start]]
+#include <limits.h>
+#include <stdbool.h>
+
+bool parse_int(const char *s, int *out) {
+    int n = 0;
+    for (; *s != '\0'; s++) n = n * 10 + (*s - '0');
+    *out = n;
+    return true;
+}
+[[tests]]
+do: int x = 7;
+parse_int("123", &x)
+x == 123
+parse_int("-2147483648", &x)
+x == INT_MIN
+parse_int("+2147483647", &x)
+x == INT_MAX
+!parse_int("2147483648", &x)
+!parse_int("-2147483649", &x)
+!parse_int("99999999999999999999", &x)
+!parse_int("", &x)
+!parse_int("-", &x)
+!parse_int("12a", &x)
+x == INT_MAX
+avoid: long
+avoid: strto
+[[sol]]
+#include <limits.h>
+#include <stdbool.h>
+
+bool parse_int(const char *s, int *out) {
+    bool negative = *s == '-';
+    if (*s == '-' || *s == '+') s++;
+    if (*s == '\0') return false;
+    int n = 0;
+    for (; *s != '\0'; s++) {
+        if (*s < '0' || *s > '9') return false;
+        int digit = *s - '0';
+        if (n < (INT_MIN + digit) / 10) return false;
+        n = n * 10 - digit;
+    }
+    if (!negative && n == INT_MIN) return false;
+    *out = negative ? n : -n;
+    return true;
+}
+---
+The trick is to calculate in the *negative* numbers, because there's one more of them. With positive ones, INT_MIN would need a special case. And the check is turned around: instead of “does n · 10 − digit overflow?” it asks “is n already too small for it?”.
+[[/try]]
+[[/deep]]
+=== word-counter
+[[deep From the vague wish to the specification]]
+“Count the words” sounds clear. Before you program, look for everything that the sentence *doesn't* say:
+
+| Question | Our decision
+| Are “The” and “the” the same word? | yes, small letters
+| What about “don't”, “e-mail”, “3rd”? | a letter begins and ends a word
+| What about č, ü, é? | not handled: `isalpha` knows only English
+| How long may a word be? | 63 letters, the rest is cut off
+| How are equal counts ordered? | alphabetically
+| What if the file is missing? | message on stderr, exit code 1
+
+The list is more valuable than it looks. Each line is a place where two programmers would have built different programs, and every one becomes a test. Write such decisions down *before* the code, and the code will be half as long.
+
+The third line is an honest limitation. With UTF-8, each byte of č is ≥ 128. A simple improvement: count all bytes ≥ 128 as letters. Then č, ü and é stay in the word, although they aren't turned into small letters.
+[[/deep]]
+
+[[deep Estimate before you build]]
+Is a hash table worth it at all? A novel has around 100,000 words, of them 8,000 different ones. With a simple list, each word is compared with 4,000 entries on average: 400 million text comparisons, about 2 to 4 seconds. With a hash table it's one or two comparisons each: a few milliseconds. For Wikipedia (about 5 billion words in English), the list would take years, the table about ten minutes.
+
+And memory? Per entry: the node (24 bytes), the word (say 8), and twice 8 to 16 bytes of malloc overhead, together about 64 bytes. For 8,000 words that's 0.5 MB. Fine. For a million different words 64 MB. Then an arena for the words would be worthwhile.
+
+Such rough calculations take two minutes, and they decide on the structure of the whole program.
+[[/deep]]
+=== hash-table-in-c
+[[deep What makes a good hash function?]]
+It must be **fast**, always give the same for the same key, and **spread** the keys evenly. The function from the lesson is called djb2, by Daniel Bernstein: h = h · 33 + c. Why not simply add up the letters? Let's measure:
+
+[[run Three functions, 1,000 keys, 256 buckets]]
+#include <stdio.h>
+
+unsigned add_up(const char *s) { unsigned h = 0; for (; *s; s++) h += (unsigned char)*s; return h; }
+unsigned djb2(const char *s) { unsigned h = 5381; for (; *s; s++) h = h * 33 + (unsigned char)*s; return h; }
+unsigned fnv(const char *s) { unsigned h = 2166136261u; for (; *s; s++) h = (h ^ (unsigned char)*s) * 16777619u; return h; }
+
+void measure(const char *name, unsigned (*hash)(const char *)) {
+    int count[256] = {0}, worst = 0, empty = 0;
+    for (int i = 0; i < 1000; i++) {
+        char key[16];
+        snprintf(key, sizeof key, "item%d", i);
+        count[hash(key) % 256]++;
+    }
+    for (int b = 0; b < 256; b++) {
+        if (count[b] > worst) worst = count[b];
+        if (count[b] == 0) empty++;
+    }
+    printf("%-7s longest chain %3d, empty buckets %3d\n", name, worst, empty);
+}
+
+int main(void) {
+    measure("add up", add_up);
+    measure("djb2", djb2);
+    measure("fnv-1a", fnv);
+    return 0;
+}
+[[/run]]
+
+With adding, “item12” and “item21” land in the same bucket, and nearly all buckets stay empty. With truly random spreading you'd expect about 5 empty buckets (256 · e^(−1000/256)) and a longest chain of about 10.
+
+In 2011 an attack became known that affected nearly all web languages: whoever knows the hash function can send thousands of form fields that all land in *one* bucket. The server then needs n² steps, and stands still. Since then Python, Ruby and Rust have mixed a secret random number into the hash (**SipHash**). That's why the order of a `set` of texts is different at every start of Python.
+[[/deep]]
+
+[[deep The birthday paradox: why collisions are normal]]
+How many people must be in a room for two of them to have the same birthday with more than 50 percent probability? Only 23. There are 23 · 22 / 2 = 253 *pairs*, and each has a chance of 1 in 365.
+
+In general: with b buckets, the first collision is to be expected after about 1.25 · √b keys. With a million buckets that's after about 1,250 words. So a hash table can't avoid collisions, it has to live with them.
+
+[[run Birthday, by experiment]]
+#include <stdio.h>
+
+int main(void) {
+    unsigned r = 1;
+    long long total = 0;
+    int rounds = 2000;
+    for (int k = 0; k < rounds; k++) {
+        int seen[365] = {0}, people = 0;
+        while (1) {
+            r = r * 1103515245u + 12345u;
+            int day = (int)(r / 65536 % 365);
+            people++;
+            if (seen[day]) break;
+            seen[day] = 1;
+        }
+        total += people;
+    }
+    printf("first pair after %.1f people on average\n", (double)total / rounds);
+    return 0;
+}
+[[/run]]
+
+Theory says 24.6 for the average. With “cryptographic” hashes such as SHA-256 there are 2²⁵⁶ values, and the first collision is to be expected after 2¹²⁸ attempts. That's never, and so Git identifies contents by their hash.
+[[/deep]]
+
+[[deep Without lists: open addressing]]
+Linked lists scatter the entries across the memory. Many modern tables store everything in *one* array. If the place is taken, take the next free one (**linear probing**):
+
+[[run Everything in one array]]
+#include <stdio.h>
+#include <string.h>
+
+#define SIZE 8
+
+typedef struct { const char *word; int count; } Slot;
+
+unsigned hash(const char *s) {
+    unsigned h = 5381;
+    for (; *s; s++) h = h * 33 + (unsigned char)*s;
+    return h;
+}
+
+Slot *find(Slot t[], const char *word) {
+    unsigned i = hash(word) % SIZE;
+    while (t[i].word != NULL && strcmp(t[i].word, word) != 0) {
+        i = (i + 1) % SIZE;
+    }
+    return &t[i];
+}
+
+int main(void) {
+    Slot t[SIZE] = {0};
+    const char *w[] = {"sea", "moon", "sea", "wind", "star", "sea"};
+    for (int i = 0; i < 6; i++) {
+        Slot *s = find(t, w[i]);
+        s->word = w[i];
+        s->count++;
+    }
+    for (int i = 0; i < SIZE; i++) {
+        if (t[i].word) printf("%d: %s %d\n", i, t[i].word, t[i].count);
+        else printf("%d:\n", i);
+    }
+    return 0;
+}
+[[/run]]
+
+It's short and friendly to the cache. Two conditions come with it. The table must never be full, or `find` runs forever. In practice it's doubled when it's two thirds full. And you can't simply empty a slot when deleting, because then the search would stop too early. You leave a marker (“was used once”). Python's `dict` works with open addressing.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | A table that grows]]
+Write `void table_resize(Table *t, int buckets)`, which moves all entries into a new array of buckets. No entry and no word is copied, only pointers are changed. And change `count`, so that it doubles the table as soon as there are more entries than buckets. The struct now has its array on the heap.
+[[file table.h]]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct entry { char *word; int count; struct entry *next; } Entry;
+typedef struct { Entry **bucket; int buckets, size; } Table;
+static unsigned hash(const char *s) { unsigned h = 5381; for (; *s != '\0'; s++) h = h * 33 + (unsigned char)*s; return h; }
+static int get(const Table *t, const char *w) { for (Entry *e = t->bucket[hash(w) % (unsigned)t->buckets]; e; e = e->next) if (strcmp(e->word, w) == 0) return e->count; return 0; }
+static void table_init(Table *t) { t->bucket = calloc(2, sizeof *t->bucket); if (!t->bucket) exit(1); t->buckets = 2; t->size = 0; }
+static int longest(const Table *t) { int top = 0; for (int b = 0; b < t->buckets; b++) { int n = 0; for (Entry *e = t->bucket[b]; e; e = e->next) n++; if (n > top) top = n; } return top; }
+[[start]]
+#include "table.h"
+
+void table_resize(Table *t, int buckets) {
+
+}
+
+void count(Table *t, const char *word) {
+    unsigned b = hash(word) % (unsigned)t->buckets;
+    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {
+        if (strcmp(e->word, word) == 0) { e->count++; return; }
+    }
+    Entry *e = malloc(sizeof *e);
+    char *copy = malloc(strlen(word) + 1);
+    if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word);
+    *e = (Entry){copy, 1, t->bucket[b]};
+    t->bucket[b] = e;
+    t->size++;
+}
+[[tests]]
+do: Table t; table_init(&t); char w[16]; for (int i = 0; i < 500; i++) { sprintf(w, "w%d", i % 250); count(&t, w); }
+t.size == 250
+t.buckets >= 250
+get(&t, "w0") == 2
+get(&t, "w249") == 2
+get(&t, "w250") == 0
+longest(&t) < 12
+[[sol]]
+#include "table.h"
+
+void table_resize(Table *t, int buckets) {
+    Entry **fresh = calloc(buckets, sizeof *fresh);
+    if (fresh == NULL) return;
+    for (int b = 0; b < t->buckets; b++) {
+        Entry *e = t->bucket[b];
+        while (e != NULL) {
+            Entry *next = e->next;
+            unsigned n = hash(e->word) % (unsigned)buckets;
+            e->next = fresh[n];
+            fresh[n] = e;
+            e = next;
+        }
+    }
+    free(t->bucket);
+    t->bucket = fresh;
+    t->buckets = buckets;
+}
+
+void count(Table *t, const char *word) {
+    unsigned b = hash(word) % (unsigned)t->buckets;
+    for (Entry *e = t->bucket[b]; e != NULL; e = e->next) {
+        if (strcmp(e->word, word) == 0) { e->count++; return; }
+    }
+    if (t->size >= t->buckets) {
+        table_resize(t, 2 * t->buckets);
+        b = hash(word) % (unsigned)t->buckets;
+    }
+    Entry *e = malloc(sizeof *e);
+    char *copy = malloc(strlen(word) + 1);
+    if (e == NULL || copy == NULL) exit(1);
+    strcpy(copy, word);
+    *e = (Entry){copy, 1, t->bucket[b]};
+    t->bucket[b] = e;
+    t->size++;
+}
+---
+After resizing, the bucket must be calculated anew, as the modulus has changed. That's the mistake nearly everyone makes here. And if there's no memory for the larger table, we simply go on with the old one: slower, but right.
+[[/try]]
+[[/deep]]
+=== finish-the-counter
+[[deep Only the top ten: a heap instead of sorting]]
+We sort all 8,000 words in order to print 10. Sorting costs about n · log₂ n ≈ 100,000 comparisons. If you need only the k largest, it's enough to keep a small list of the best k so far. Each new word is compared with the *worst* of them. Usually it isn't better, and that's it: about n comparisons.
+
+For k = 10, a sorted array of 10 is fine. For k = 1,000, take a **heap**, in which the smallest item is always at the top, and an exchange costs only log₂ k steps. So in all it's n · log₂ k at most.
+
+Is it worth it here? Hardly: sorting 8,000 pointers takes one millisecond. It's worth it with a billion entries, which don't even fit into memory: the list of the best k is all you have to keep. So first measure, then decide.
+[[/deep]]
+
+[[deep How good is our program?]]
+Look at a finished program with these questions, like at somebody else's:
+
+- **Is it right?** Count a small text by hand. Compare with other tools: `tr -cs 'A-Za-z' '\n' < novel.txt | tr 'A-Z' 'a-z' | sort | uniq -c | sort -rn | head` does the same with six small Unix programs. Doug McIlroy wrote this famous line in 1986, in reply to a solution by Donald Knuth of more than ten pages.
+- **Does it survive strange input?** An empty file, a file without words, a picture, a word with a million letters, a directory instead of a file.
+- **Is it clean?** Compile with `-Wall -Wextra -fsanitize=address,undefined`, and run everything again.
+- **Is it fast enough?** `time ./words novel.txt`.
+- **Can someone else understand it?** Let a friend read it, or read it yourself in a month.
+
+Zipf's law gives you another check: in natural texts, the second most frequent word is about half as frequent as the first, the third a third, and so on. If your output looks completely different, something's probably wrong.
+[[/deep]]
+=== tiny-language | A language of your own | Part 1: from text to tokens | 0 | letters | after:finish-the-counter
+Now comes the masterpiece. In three lessons you write an **interpreter** for a small programming language, in about 200 lines of C. It understands variables, calculations, `while`, `if` and `print`. Nothing in it is a toy: Python, Lua and JavaScript engines are built from the same parts.
+
+[[goals: Describe the parts of an interpreter | Write a scanner | Decide on a grammar]]
+
+## What it'll be able to do
+[[code plain]]
+n = 27
+steps = 0
+while n != 1 {
+    if n % 2 == 0 { n = n / 2 } else { n = 3 * n + 1 }
+    steps = steps + 1
+}
+print steps
+[[/code]]
+
+## Three stages
+| Stage | Input | Output | Like
+| **Scanner** | characters | tokens: words and signs | letters to words
+| **Compiler** | tokens | bytecode: simple instructions | words to meaning
+| **Machine** | bytecode | the running program | acting on it
+
+Each stage knows only its neighbours. That's how a large task becomes three medium ones, and each of them can be tested alone.
+
+Python does just this. `python3 -m dis file.py` shows you its bytecode, and the files in `__pycache__` contain it.
+
+## The scanner
+A token has a kind, a place in the source text and a length. For numbers, also a value. We don't copy anything out of the text. A pointer and a length are enough.
+
+[[run From characters to tokens]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+
+typedef struct {
+    Kind kind;
+    const char *start;
+    int length;
+    int value;
+} Token;
+
+Token next_token(const char **p) {
+    const char *s = *p;
+    while (isspace((unsigned char)*s)) s++;
+    Token t = {T_END, s, 0, 0};
+    if (*s == '\0') {
+        *p = s;
+        return t;
+    }
+    if (isdigit((unsigned char)*s)) {
+        t.kind = T_NUMBER;
+        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0');
+    } else if (isalpha((unsigned char)*s)) {
+        t.kind = T_NAME;
+        while (isalnum((unsigned char)*s)) s++;
+    } else if (strchr("=!<>", *s) != NULL && s[1] == '=') {
+        t.kind = T_SIGN;
+        s += 2;
+    } else if (strchr("+-*/%=<>(){}", *s) != NULL) {
+        t.kind = T_SIGN;
+        s++;
+    } else {
+        t.kind = T_ERROR;
+        s++;
+    }
+    t.length = (int)(s - t.start);
+    *p = s;
+    return t;
+}
+
+int main(void) {
+    const char *names[] = {"end", "number", "name", "sign", "error"};
+    const char *p = "while n >= 10 { n = n-1 }";
+    Token t;
+    do {
+        t = next_token(&p);
+        printf("%-7s %.*s\n", names[t.kind], t.length, t.start);
+    } while (t.kind != T_END);
+    return 0;
+}
+[[/run]]
+
+Details that matter:
+
+- **The longest match wins.** `>=` is checked before `>`. Otherwise it would be `>` and `=`.
+- **Keywords** such as `while` are names for the scanner. The next stage looks at which name it is. That keeps this one small.
+- **`n-1`**: the minus is a sign of its own, and never a part of the number. Whether it means “subtract” or “negative” can only be decided by the grammar.
+- **There's always an answer**: even at the end and for unknown signs a token is returned. So the next stage never has to check for NULL.
+
+[[check: Into how many tokens is `x1=x1==2` divided? || 4 | *5 | 6 || x1, =, x1, ==, 2. The longest match makes one token of ==.]]
+
+## The grammar
+Before the next stage we need exact rules. This is the complete language:
+
+[[code plain]]
+program    =  { statement }
+statement  =  "print" expression
+           |  "while" expression block
+           |  "if" expression block [ "else" block ]
+           |  name "=" expression
+block      =  "{" { statement } "}"
+expression =  sum [ ( "==" | "!=" | "<" | ">" | "<=" | ">=" ) sum ]
+sum        =  product { ( "+" | "-" ) product }
+product    =  factor { ( "*" | "/" | "%" ) factor }
+factor     =  number | name | "-" factor | "(" expression ")"
+[[/code]]
+
+`{ … }` without quotes means “any number of times”, `[ … ]` “maybe”, `|` “or”. This notation is called **EBNF**. You find it in the reference of every programming language, Python's too.
+
+Look at how the precedence is *in the rules*: a sum consists of products, so a product is always finished before it's added. And `block` contains statements, which contain blocks. It's this recursion that makes nesting possible, with any depth.
+
+[[deep What the grammar doesn't say]]
+Grammars describe the form, not the meaning. That `print x` needs an x that already has a value can't be expressed like this. These *semantic* rules are checked by the compiler in addition. We decide: a variable that was never assigned is 0. Simple, if not particularly kind to people who make typing mistakes.
+
+Other open questions: Are there line ends? No, statements simply follow each other. Is `a < b < c` allowed? No, since the rule permits only one comparison. What's `7 / 2`? We calculate with ints, so 3.
+
+Languages are made of hundreds of such small decisions. Now you know who makes them: whoever writes the grammar.
+[[/deep]]
+
+## Your turn
+[[try Core | Comments]]
+Extend the scanner: from `#` to the end of the line everything is a comment, and is skipped like white space. There can be several in a row, and the last one can end with the text.
+[[start]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+typedef struct { Kind kind; const char *start; int length; int value; } Token;
+
+Token next_token(const char **p) {
+    const char *s = *p;
+    while (isspace((unsigned char)*s)) s++;
+    Token t = {T_END, s, 0, 0};
+    if (*s == '\0') { *p = s; return t; }
+    if (isdigit((unsigned char)*s)) {
+        t.kind = T_NUMBER;
+        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0');
+    } else if (isalpha((unsigned char)*s)) {
+        t.kind = T_NAME;
+        while (isalnum((unsigned char)*s)) s++;
+    } else if (strchr("=!<>", *s) != NULL && s[1] == '=') {
+        t.kind = T_SIGN;
+        s += 2;
+    } else {
+        t.kind = strchr("+-*/%=<>(){}", *s) != NULL ? T_SIGN : T_ERROR;
+        s++;
+    }
+    t.length = (int)(s - t.start);
+    *p = s;
+    return t;
+}
+[[tests]]
+do: const char *p = "# first\n  # second\nx = 1 # end"; Token a = next_token(&p), b = next_token(&p), c = next_token(&p), d = next_token(&p);
+a.kind == T_NAME
+*a.start == 'x'
+b.kind == T_SIGN
+c.value == 1
+d.kind == T_END
+do: const char *q = "#";
+next_token(&q).kind == T_END
+[[sol]]
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+typedef struct { Kind kind; const char *start; int length; int value; } Token;
+
+Token next_token(const char **p) {
+    const char *s = *p;
+    while (1) {
+        while (isspace((unsigned char)*s)) s++;
+        if (*s != '#') break;
+        while (*s != '\0' && *s != '\n') s++;
+    }
+    Token t = {T_END, s, 0, 0};
+    if (*s == '\0') { *p = s; return t; }
+    if (isdigit((unsigned char)*s)) {
+        t.kind = T_NUMBER;
+        while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0');
+    } else if (isalpha((unsigned char)*s)) {
+        t.kind = T_NAME;
+        while (isalnum((unsigned char)*s)) s++;
+    } else if (strchr("=!<>", *s) != NULL && s[1] == '=') {
+        t.kind = T_SIGN;
+        s += 2;
+    } else {
+        t.kind = strchr("+-*/%=<>(){}", *s) != NULL ? T_SIGN : T_ERROR;
+        s++;
+    }
+    t.length = (int)(s - t.start);
+    *p = s;
+    return t;
+}
+---
+White space and comments can alternate as often as they like, so it's a loop around both.
+[[/try]]
+
+[[sum: Scanner, compiler, machine: each stage knows only its neighbours | A token is a kind, a place and a length | The longest match wins | The grammar fixes precedence and nesting]]
+=== tiny-compiler | From grammar to bytecode | Part 2: the compiler | 0 | translate | after:tiny-language
+The heart of the project: a program that reads tokens and writes instructions. Each rule of the grammar becomes a function. And `while` and `if` turn out to be surprisingly easy, once you know a trick for jumps.
+
+[[goals: Design a stack machine | Turn each grammar rule into a function | Generate jumps with backpatching]]
+
+## The target: a stack machine
+Our machine from Chapter 1 had registers, and somebody had to plan which number goes where. A **stack machine** makes that unnecessary. Every instruction takes its operands from the top of a stack, and puts the result back there. `2 + 3 * 4` becomes:
+
+| Instruction | Stack afterwards
+| PUSH 2 | 2
+| PUSH 3 | 2 3
+| PUSH 4 | 2 3 4
+| MUL | 2 12
+| ADD | 14
+
+That's just the order in which you'd calculate it by hand. It can be generated without any planning: *first the code for the left side, then the code for the right side, then the operation.* The virtual machines of Java and Python work like this, and so does WebAssembly, which is running your C programs on this page right now.
+
+[[check: What does `PUSH 8, PUSH 3, SUB, PUSH 2, MUL` leave on the stack? || 2 | *10 | 13 || 8 − 3 = 5, and 5 · 2 = 10.]]
+
+## Jumps to places that don't exist yet
+For `while condition { body }` we need:
+
+[[code plain]]
+start:  … code for the condition …
+        JZ    end          jump to the end if the top of the stack is 0
+        … code for the body …
+        JMP   start
+end:
+[[/code]]
+
+When we write `JZ`, we don't know yet where the end will be. The solution is called **backpatching**: write the jump with an empty target, remember the place, and fill it in as soon as the body is finished.
+
+[[run The compiler]]
+[[file scan.h]]
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+typedef struct { Kind kind; const char *start; int length; int value; } Token;
+static Token next_token(const char **p) {
+    const char *s = *p;
+    while (isspace((unsigned char)*s)) s++;
+    Token t = {T_END, s, 0, 0};
+    if (*s == '\0') { *p = s; return t; }
+    if (isdigit((unsigned char)*s)) { t.kind = T_NUMBER; while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0'); }
+    else if (isalpha((unsigned char)*s)) { t.kind = T_NAME; while (isalnum((unsigned char)*s)) s++; }
+    else if (strchr("=!<>", *s) != NULL && s[1] == '=') { t.kind = T_SIGN; s += 2; }
+    else { t.kind = strchr("+-*/%=<>(){}", *s) != NULL ? T_SIGN : T_ERROR; s++; }
+    t.length = (int)(s - t.start); *p = s; return t;
+}
+[[start]]
+#include "scan.h"
+
+typedef enum { PUSH, LOAD, STORE, ADD, SUB, MUL, DIV, MOD, EQ, NE, LT, GT, LE, GE, JMP, JZ, PRINT, HALT } Op;
+typedef struct { Op op; int arg; } Instr;
+
+static Instr code[1000];
+static int n;
+static char names[50][16];
+static int name_count;
+static const char *src;
+static Token now;
+
+static void fail(const char *what) {
+    printf("error: %s near '%.*s'\n", what, now.length, now.start);
+    exit(1);
+}
+
+static int emit(Op op, int arg) {
+    if (n == 1000) fail("program too long");
+    code[n] = (Instr){op, arg};
+    return n++;
+}
+
+static void advance(void) { now = next_token(&src); }
+
+static int is(const char *text) {
+    return now.length == (int)strlen(text) && strncmp(now.start, text, now.length) == 0;
+}
+
+static int accept(const char *text) {
+    if (!is(text)) return 0;
+    advance();
+    return 1;
+}
+
+static void expect(const char *text) {
+    if (!accept(text)) fail("something is missing");
+}
+
+static int variable(void) {
+    for (int i = 0; i < name_count; i++) {
+        if (is(names[i])) return i;
+    }
+    if (name_count == 50 || now.length > 15) fail("too many names, or a name too long");
+    memcpy(names[name_count], now.start, now.length);
+    return name_count++;
+}
+
+static void expression(void);
+
+static void factor(void) {
+    if (now.kind == T_NUMBER) {
+        emit(PUSH, now.value);
+        advance();
+    } else if (now.kind == T_NAME) {
+        emit(LOAD, variable());
+        advance();
+    } else if (accept("-")) {
+        emit(PUSH, 0);
+        factor();
+        emit(SUB, 0);
+    } else if (accept("(")) {
+        expression();
+        expect(")");
+    } else {
+        fail("I expected a value");
+    }
+}
+
+static void product(void) {
+    factor();
+    while (1) {
+        if (accept("*")) { factor(); emit(MUL, 0); }
+        else if (accept("/")) { factor(); emit(DIV, 0); }
+        else if (accept("%")) { factor(); emit(MOD, 0); }
+        else return;
+    }
+}
+
+static void sum(void) {
+    product();
+    while (1) {
+        if (accept("+")) { product(); emit(ADD, 0); }
+        else if (accept("-")) { product(); emit(SUB, 0); }
+        else return;
+    }
+}
+
+static void expression(void) {
+    static const struct { const char *sign; Op op; } cmp[] = {
+        {"==", EQ}, {"!=", NE}, {"<=", LE}, {">=", GE}, {"<", LT}, {">", GT},
+    };
+    sum();
+    for (int i = 0; i < 6; i++) {
+        if (accept(cmp[i].sign)) {
+            sum();
+            emit(cmp[i].op, 0);
+            return;
+        }
+    }
+}
+
+static void statement(void);
+
+static void block(void) {
+    expect("{");
+    while (!is("}") && now.kind != T_END) statement();
+    expect("}");
+}
+
+static void statement(void) {
+    if (accept("print")) {
+        expression();
+        emit(PRINT, 0);
+    } else if (accept("while")) {
+        int start = n;
+        expression();
+        int out = emit(JZ, 0);
+        block();
+        emit(JMP, start);
+        code[out].arg = n;
+    } else if (accept("if")) {
+        expression();
+        int no = emit(JZ, 0);
+        block();
+        if (accept("else")) {
+            int over = emit(JMP, 0);
+            code[no].arg = n;
+            block();
+            code[over].arg = n;
+        } else {
+            code[no].arg = n;
+        }
+    } else if (now.kind == T_NAME) {
+        int v = variable();
+        advance();
+        expect("=");
+        expression();
+        emit(STORE, v);
+    } else {
+        fail("I expected a statement");
+    }
+}
+
+static void compile(const char *text) {
+    src = text;
+    advance();
+    while (now.kind != T_END) statement();
+    emit(HALT, 0);
+}
+
+int main(void) {
+    static const char *op_name[] = {"PUSH", "LOAD", "STORE", "ADD", "SUB", "MUL", "DIV", "MOD", "EQ", "NE", "LT", "GT", "LE", "GE", "JMP", "JZ", "PRINT", "HALT"};
+    compile("i = 3 while i > 0 { print i * 10 i = i - 1 }");
+    for (int i = 0; i < n; i++) {
+        printf("%2d  %-5s", i, op_name[code[i].op]);
+        if (code[i].op <= STORE || code[i].op == JMP || code[i].op == JZ) printf(" %d", code[i].arg);
+        printf("\n");
+    }
+    return 0;
+}
+[[/run]]
+
+Take your time with this program. Follow the output line by line with the source text, and then change the text in `main`, for instance to `print 1 + 2 * 3` or to an `if` with an `else`.
+
+What to look out for:
+
+- **Each rule is one function**, and it has the same form as the rule. `{ … }` became a loop, `[ … ]` an if, `|` a chain of else ifs.
+- **`accept` and `expect`** are the two basic tools: “if it's there, take it” and “it has to be there”.
+- **The functions return nothing.** Their effect is the code they append. The invariant that holds it all together: *after `expression()`, code has been added that puts exactly one value on the stack.* If every function keeps its promise, the whole is right, whatever the nesting.
+- **Variables become numbers** while compiling. At runtime nobody looks for names any more. CPython does the same with local variables, and that's why they're faster than global ones.
+- **`while`** uses backpatching for `out`, and for `start` it isn't necessary, as we already know the place.
+
+[[check: Why does the compiler emit the code of the condition *after* saving `start`? || To save memory | *Because the condition must be calculated anew in each round | It doesn't matter || JMP start leads back to the condition, not to the JZ.]]
+
+[[deep One pass or a tree?]]
+Our compiler writes code while it's still reading. The first C compiler did the same, and it's the reason why C demands declarations before use. It's short and fast, but it can't look ahead. “This variable is never used” or “this calculation can move out of the loop” needs a view of the whole.
+
+So larger compilers first build a **syntax tree** (with tagged unions, as in Chapter 6), and then walk over it several times: check types, simplify, generate code. The functions of the parser stay the same. Only `emit(ADD, 0)` is replaced by `return new_node(ADD, left, right)`.
+
+Recursive descent isn't only for small languages, by the way. GCC, Clang, and the official parsers of Go, Rust and C# are written in this way, by hand, since it allows the best error messages.
+[[/deep]]
+
+## Your turn
+[[ex Core]]Write down by hand the code for `if a < 5 { print a } else { print 0 }`, with the numbers of the places. a is variable 0, and the code starts at 0.[[sol]]0 LOAD 0, 1 PUSH 5, 2 LT, 3 JZ 7, 4 LOAD 0, 5 PRINT, 6 JMP 9, 7 PUSH 0, 8 PRINT, 9 …. The JZ jumps to the beginning of the else part, *behind* the JMP. The JMP at the end of the first block skips the else part. Check it with the program above.[[/ex]]
+
+[[ex Challenge]]How would you add `and` and `or` with short-circuit evaluation, so that in `a != 0 and 10 / a > 2` nothing is divided if a is 0? Which instructions, and where in the grammar?[[sol]]A new rule above the comparison: `condition = comparison { "and" comparison }`, and above that one for `or`, so that `and` binds more strongly. The code for `x and y`: code for x, then a new instruction `JZ_KEEP end`, which jumps if the top is 0 but *leaves it there*, then `POP`, then code for y, and then end. So on both ways exactly one value is on the stack, and the invariant is kept. For `or` the same with `JNZ_KEEP`. That's how CPython does it, too (`JUMP_IF_FALSE_OR_POP` in older versions).[[/ex]]
+
+[[sum: A stack machine needs no planning: left, right, operation | Each grammar rule becomes one function | The promise of expression(): exactly one value on the stack | Jumps forward are filled in later: backpatching]]
+=== tiny-machine | The machine that runs it | Part 3: your language lives | 0 | play | after:tiny-compiler
+Only the last stage is missing: the loop that executes the bytecode. After that you can write programs in a language that you've made yourself.
+
+[[goals: Write the loop of a virtual machine | Check what can go wrong at runtime | Measure and understand the cost of interpreting]]
+
+## The whole interpreter
+The machine is the smallest of the three parts. It needs a stack, the variables, and a place in the code:
+
+[[run Your own programming language]]
+[[file compiler.h]]
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+typedef struct { Kind kind; const char *start; int length; int value; } Token;
+typedef enum { PUSH, LOAD, STORE, ADD, SUB, MUL, DIV, MOD, EQ, NE, LT, GT, LE, GE, JMP, JZ, PRINT, HALT } Op;
+typedef struct { Op op; int arg; } Instr;
+static Token next_token(const char **p) {
+    const char *s = *p;
+    while (isspace((unsigned char)*s)) s++;
+    Token t = {T_END, s, 0, 0};
+    if (*s == '\0') { *p = s; return t; }
+    if (isdigit((unsigned char)*s)) { t.kind = T_NUMBER; while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0'); }
+    else if (isalpha((unsigned char)*s)) { t.kind = T_NAME; while (isalnum((unsigned char)*s)) s++; }
+    else if (strchr("=!<>", *s) != NULL && s[1] == '=') { t.kind = T_SIGN; s += 2; }
+    else { t.kind = strchr("+-*/%=<>(){}", *s) != NULL ? T_SIGN : T_ERROR; s++; }
+    t.length = (int)(s - t.start); *p = s; return t;
+}
+static Instr code[1000]; static int n; static char names[50][16]; static int name_count; static const char *src; static Token now;
+static void fail(const char *what) { printf("error: %s near '%.*s'\n", what, now.length, now.start); exit(1); }
+static int emit(Op op, int arg) { if (n == 1000) fail("program too long"); code[n] = (Instr){op, arg}; return n++; }
+static void advance(void) { now = next_token(&src); }
+static int is(const char *t) { return now.length == (int)strlen(t) && strncmp(now.start, t, now.length) == 0; }
+static int accept(const char *t) { if (!is(t)) return 0; advance(); return 1; }
+static void expect(const char *t) { if (!accept(t)) fail("something is missing"); }
+static int variable(void) { for (int i = 0; i < name_count; i++) if (is(names[i])) return i; if (name_count == 50 || now.length > 15) fail("too many names, or a name too long"); memcpy(names[name_count], now.start, now.length); return name_count++; }
+static void expression(void);
+static void factor(void) {
+    if (now.kind == T_NUMBER) { emit(PUSH, now.value); advance(); }
+    else if (now.kind == T_NAME) { emit(LOAD, variable()); advance(); }
+    else if (accept("-")) { emit(PUSH, 0); factor(); emit(SUB, 0); }
+    else if (accept("(")) { expression(); expect(")"); }
+    else fail("I expected a value");
+}
+static void product(void) { factor(); while (1) { if (accept("*")) { factor(); emit(MUL, 0); } else if (accept("/")) { factor(); emit(DIV, 0); } else if (accept("%")) { factor(); emit(MOD, 0); } else return; } }
+static void sum(void) { product(); while (1) { if (accept("+")) { product(); emit(ADD, 0); } else if (accept("-")) { product(); emit(SUB, 0); } else return; } }
+static void expression(void) {
+    static const struct { const char *sign; Op op; } cmp[] = { {"==", EQ}, {"!=", NE}, {"<=", LE}, {">=", GE}, {"<", LT}, {">", GT} };
+    sum(); for (int i = 0; i < 6; i++) if (accept(cmp[i].sign)) { sum(); emit(cmp[i].op, 0); return; }
+}
+static void statement(void);
+static void block(void) { expect("{"); while (!is("}") && now.kind != T_END) statement(); expect("}"); }
+static void statement(void) {
+    if (accept("print")) { expression(); emit(PRINT, 0); }
+    else if (accept("while")) { int start = n; expression(); int out = emit(JZ, 0); block(); emit(JMP, start); code[out].arg = n; }
+    else if (accept("if")) { expression(); int no = emit(JZ, 0); block(); if (accept("else")) { int over = emit(JMP, 0); code[no].arg = n; block(); code[over].arg = n; } else code[no].arg = n; }
+    else if (now.kind == T_NAME) { int v = variable(); advance(); expect("="); expression(); emit(STORE, v); }
+    else fail("I expected a statement");
+}
+static void compile(const char *text) { src = text; n = 0; name_count = 0; memset(names, 0, sizeof names); advance(); while (now.kind != T_END) statement(); emit(HALT, 0); }
+[[file program.txt]]
+n = 27
+steps = 0
+while n != 1 {
+    if n % 2 == 0 { n = n / 2 } else { n = 3 * n + 1 }
+    steps = steps + 1
+}
+print steps
+
+a = 0
+b = 1
+while a < 100 {
+    print a
+    next = a + b
+    a = b
+    b = next
+}
+[[start]]
+#include "compiler.h"
+
+static void stop(const char *what, int place) {
+    printf("runtime error at %d: %s\n", place, what);
+    exit(1);
+}
+
+long long run(void) {
+    int stack[100], top = 0, vars[50] = {0};
+    long long steps = 0;
+    for (int ip = 0; ; steps++) {
+        Instr i = code[ip++];
+        if (i.op >= ADD && i.op <= GE) {
+            int b = stack[--top], a = stack[--top], r = 0;
+            switch (i.op) {
+                case ADD: r = a + b; break;
+                case SUB: r = a - b; break;
+                case MUL: r = a * b; break;
+                case DIV: if (b == 0) stop("division by zero", ip - 1); r = a / b; break;
+                case MOD: if (b == 0) stop("division by zero", ip - 1); r = a % b; break;
+                case EQ: r = a == b; break;
+                case NE: r = a != b; break;
+                case LT: r = a < b; break;
+                case GT: r = a > b; break;
+                case LE: r = a <= b; break;
+                case GE: r = a >= b; break;
+                default: break;
+            }
+            stack[top++] = r;
+            continue;
+        }
+        switch (i.op) {
+            case PUSH:
+            case LOAD:
+                if (top == 100) stop("the stack is full", ip - 1);
+                stack[top++] = i.op == PUSH ? i.arg : vars[i.arg];
+                break;
+            case STORE: vars[i.arg] = stack[--top]; break;
+            case JMP:   ip = i.arg; break;
+            case JZ:    if (stack[--top] == 0) ip = i.arg; break;
+            case PRINT: printf("%d\n", stack[--top]); break;
+            case HALT:  return steps;
+            default:    stop("unknown instruction", ip - 1);
+        }
+    }
+}
+
+int main(void) {
+    FILE *f = fopen("program.txt", "r");
+    if (f == NULL) return 1;
+    static char text[10000];
+    size_t size = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[size] = '\0';
+    compile(text);
+    long long steps = run();
+    printf("(%d instructions, %lld steps)\n", n, steps);
+    return 0;
+}
+[[/run]]
+
+That's it. The program on top is *your* language, and it runs. The Collatz sequence from Chapter 2 needs 111 steps for 27, and your interpreter agrees.
+
+Why does it need so few checks? The compiler guarantees that there are always enough values on the stack, because every rule keeps its promise. Only what can't be known in advance has to be checked while running: division by zero, and the depth of the stack. In real virtual machines, a **verifier** checks the bytecode before the start, because it might come from a stranger.
+
+[[check: What limits the depth of the stack here? || The number of variables | The length of the program | *The nesting of the expressions || After each statement it's empty again. Only something like 1+(1+(1+(… uses more.]]
+
+## What does it cost?
+Each of your instructions costs about 5 to 10 machine instructions: fetch it, find the case, take values from the stack, put the result back. So an interpreted program is typically 10 to 50 times as slow as a compiled one. That's the reason why Python loops are slow and NumPy is fast, as it leaves the loop to C.
+
+Three ways of speeding it up, which real interpreters use:
+
+- **Superinstructions**: often `LOAD, PUSH, ADD, STORE` come one after the other. Make a single instruction of them.
+- **A register machine** such as Lua's needs fewer instructions, though longer ones.
+- **Just-in-time compiling**: whatever runs often is translated into real machine code while the program is running. JavaScript engines do that, as do Java and PyPy.
+
+[[deep From here to a real language]]
+What's missing, in the order in which you could add it:
+
+1. **Functions.** `CALL f` puts the return address and a new frame on a second stack, `RETURN` takes it away. Exactly as you saw it in the real machine.
+2. **Local variables**: a number relative to the current frame.
+3. **Texts and lists**: the stack no longer holds ints but tagged unions. And now you need somebody to clean up, since your users don't call free.
+4. **Garbage collection**: the simplest method is *mark and sweep*. Start at all variables, mark everything you can reach, and free the rest. About 100 lines.
+5. **Good error messages**: remember the line number for each instruction.
+
+Robert Nystrom's book *Crafting Interpreters* goes exactly this way, in C, and it's free to read on the web (craftinginterpreters.com). After these three lessons you're ready for its second half.
+[[/deep]]
+
+## Exercises
+[[try Core | A program in your language]]
+Write a program in the small language that prints all prime numbers up to 30, one per line. It's in the text `program`. There's no `and`, no functions and no `break`, but everything can be done without them.
+[[file tiny.h]]
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef enum { T_END, T_NUMBER, T_NAME, T_SIGN, T_ERROR } Kind;
+typedef struct { Kind kind; const char *start; int length; int value; } Token;
+typedef enum { PUSH, LOAD, STORE, ADD, SUB, MUL, DIV, MOD, EQ, NE, LT, GT, LE, GE, JMP, JZ, PRINT, HALT } Op;
+typedef struct { Op op; int arg; } Instr;
+static Token next_token(const char **p) { const char *s = *p; while (isspace((unsigned char)*s)) s++; Token t = {T_END, s, 0, 0}; if (*s == '\0') { *p = s; return t; } if (isdigit((unsigned char)*s)) { t.kind = T_NUMBER; while (isdigit((unsigned char)*s)) t.value = t.value * 10 + (*s++ - '0'); } else if (isalpha((unsigned char)*s)) { t.kind = T_NAME; while (isalnum((unsigned char)*s)) s++; } else if (strchr("=!<>", *s) != NULL && s[1] == '=') { t.kind = T_SIGN; s += 2; } else { t.kind = strchr("+-*/%=<>(){}", *s) != NULL ? T_SIGN : T_ERROR; s++; } t.length = (int)(s - t.start); *p = s; return t; }
+static Instr code[1000]; static int n; static char names[50][16]; static int name_count; static const char *src; static Token now;
+static void fail(const char *what) { printf("error: %s near '%.*s'\n", what, now.length, now.start); exit(1); }
+static int emit(Op op, int arg) { if (n == 1000) fail("program too long"); code[n] = (Instr){op, arg}; return n++; }
+static void advance(void) { now = next_token(&src); }
+static int is(const char *t) { return now.length == (int)strlen(t) && strncmp(now.start, t, now.length) == 0; }
+static int accept(const char *t) { if (!is(t)) return 0; advance(); return 1; }
+static void expect(const char *t) { if (!accept(t)) fail("something is missing"); }
+static int variable(void) { for (int i = 0; i < name_count; i++) if (is(names[i])) return i; if (name_count == 50 || now.length > 15) fail("too many names, or a name too long"); memcpy(names[name_count], now.start, now.length); return name_count++; }
+static void expression(void);
+static void factor(void) { if (now.kind == T_NUMBER) { emit(PUSH, now.value); advance(); } else if (now.kind == T_NAME) { emit(LOAD, variable()); advance(); } else if (accept("-")) { emit(PUSH, 0); factor(); emit(SUB, 0); } else if (accept("(")) { expression(); expect(")"); } else fail("I expected a value"); }
+static void product(void) { factor(); while (1) { if (accept("*")) { factor(); emit(MUL, 0); } else if (accept("/")) { factor(); emit(DIV, 0); } else if (accept("%")) { factor(); emit(MOD, 0); } else return; } }
+static void sum(void) { product(); while (1) { if (accept("+")) { product(); emit(ADD, 0); } else if (accept("-")) { product(); emit(SUB, 0); } else return; } }
+static void expression(void) { static const struct { const char *sign; Op op; } cmp[] = { {"==", EQ}, {"!=", NE}, {"<=", LE}, {">=", GE}, {"<", LT}, {">", GT} }; sum(); for (int i = 0; i < 6; i++) if (accept(cmp[i].sign)) { sum(); emit(cmp[i].op, 0); return; } }
+static void statement(void);
+static void block(void) { expect("{"); while (!is("}") && now.kind != T_END) statement(); expect("}"); }
+static void statement(void) { if (accept("print")) { expression(); emit(PRINT, 0); } else if (accept("while")) { int start = n; expression(); int out = emit(JZ, 0); block(); emit(JMP, start); code[out].arg = n; } else if (accept("if")) { expression(); int no = emit(JZ, 0); block(); if (accept("else")) { int over = emit(JMP, 0); code[no].arg = n; block(); code[over].arg = n; } else code[no].arg = n; } else if (now.kind == T_NAME) { int v = variable(); advance(); expect("="); expression(); emit(STORE, v); } else fail("I expected a statement"); }
+static void run_text(const char *text) {
+    src = text; advance(); while (now.kind != T_END) statement(); emit(HALT, 0);
+    int st[100], top = 0, v[50] = {0};
+    for (int ip = 0, k = 0; ; k++) {
+        if (k > 2000000) { printf("too many steps\n"); return; }
+        Instr i = code[ip++]; int a, b;
+        if (i.op >= ADD && i.op <= GE) { b = st[--top]; a = st[--top]; if ((i.op == DIV || i.op == MOD) && b == 0) { printf("division by zero\n"); return; } st[top++] = i.op == ADD ? a + b : i.op == SUB ? a - b : i.op == MUL ? a * b : i.op == DIV ? a / b : i.op == MOD ? a % b : i.op == EQ ? a == b : i.op == NE ? a != b : i.op == LT ? a < b : i.op == GT ? a > b : i.op == LE ? a <= b : a >= b; continue; }
+        switch (i.op) { case PUSH: st[top++] = i.arg; break; case LOAD: st[top++] = v[i.arg]; break; case STORE: v[i.arg] = st[--top]; break; case JMP: ip = i.arg; break; case JZ: if (st[--top] == 0) ip = i.arg; break; case PRINT: printf("%d\n", st[--top]); break; default: return; }
+    }
+}
+[[start]]
+#include "tiny.h"
+
+const char *program =
+    "k = 2 "
+    "while k <= 30 { "
+    "    print k "
+    "    k = k + 1 "
+    "} ";
+
+int main(void) {
+    run_text(program);
+    return 0;
+}
+[[tests]]
+in: => 2\n3\n5\n7\n11\n13\n17\n19\n23\n29
+[[sol]]
+#include "tiny.h"
+
+const char *program =
+    "k = 2 "
+    "while k <= 30 { "
+    "    d = 2 "
+    "    prime = 1 "
+    "    while d * d <= k { "
+    "        if k % d == 0 { prime = 0 } "
+    "        d = d + 1 "
+    "    } "
+    "    if prime { print k } "
+    "    k = k + 1 "
+    "} ";
+
+int main(void) {
+    run_text(program);
+    return 0;
+}
+---
+Texts in quotes that follow each other are joined by the compiler, so a long text can be spread over several lines. `if prime` works because 0 is false in your language, just as in C. That wasn't a decision of the grammar, but of the instruction JZ.
+[[/try]]
+
+[[ex Challenge]]Add `repeat 5 { … }` to the language, where the block is executed as often as the expression says. The expression must be calculated only once. What code is generated, and which problem do you have to solve when two of them are nested?[[sol]]The number of remaining rounds has to be stored somewhere. Simplest: make a hidden variable for each `repeat`, with a name that nobody can type, such as `#1`, `#2`. Code: expression, `STORE h`, start: `LOAD h`, `JZ end`, block, `LOAD h`, `PUSH 1`, `SUB`, `STORE h`, `JMP start`, end. Nested ones need *different* hidden variables, so count them while compiling. For a negative number, JZ would never fire: compare with `PUSH 0`, `GT` first. Alternative without a variable: keep the counter on the stack, with a new instruction `DUP`, but then the stack isn't empty after each statement any more.[[/ex]]
+
+[[read: Robert Nystrom: *Crafting Interpreters* | Aho, Lam, Sethi and Ullman: *Compilers: Principles, Techniques, and Tools*, the “dragon book” | *The CPython source code*: `Python/ceval.c`, now you can read it]]
+
+[[sum: Fetch, decode, execute: a virtual machine is a loop around a switch | What the compiler guarantees needn't be checked while running | Interpreting costs 10 to 50 times as much, and JIT compilers win most of it back | You've built a programming language]]
+=== threads-in-c | Several things at once | Threads, races, atomics | 0 | fork | after:undefined-behaviour
+Processors have had several cores for 20 years. C11 added threads to the language, and on Linux and Mac there's the older POSIX interface (pthreads), which nearly everyone uses. This lesson explains the ideas. In the browser only one core is available to the course, so the programs with threads are shown here, for you to run on your own computer. The traps can be *simulated* here, and even more clearly than in reality.
+
+[[goals: Start threads and wait for them | Explain why count++ isn't safe | Use a mutex, an atomic and a condition variable | Recognise a deadlock]]
+
+## Start and wait
+[[code]]
+#include <pthread.h>
+#include <stdio.h>
+
+struct job { const int *a; int n; long long sum; };
+
+void *add_up(void *arg) {
+    struct job *j = arg;
+    for (int i = 0; i < j->n; i++) j->sum += j->a[i];
+    return NULL;
+}
+
+int main(void) {
+    static int a[1000000];
+    for (int i = 0; i < 1000000; i++) a[i] = i % 10;
+    struct job jobs[4];
+    pthread_t t[4];
+    for (int k = 0; k < 4; k++) {
+        jobs[k] = (struct job){a + k * 250000, 250000, 0};
+        pthread_create(&t[k], NULL, add_up, &jobs[k]);
+    }
+    long long total = 0;
+    for (int k = 0; k < 4; k++) {
+        pthread_join(t[k], NULL);
+        total += jobs[k].sum;
+    }
+    printf("%lld\n", total);
+}
+[[/code]]
+
+Build it with `gcc -O2 -pthread sum.c`. `pthread_create` gets a function pointer and a `void *` with the context. That's exactly the pattern from Chapter 4. `pthread_join` waits until the thread has finished.
+
+Threads share globals and the heap. Each has its own stack. This program is correct because **each thread writes only to its own job**. That's the best kind of parallel program: divide, calculate separately, combine at the end.
+
+## The race
+Now two threads count in the *same* variable. `count++` consists of three steps: load, add, store. Between any two of them, the other thread can get its turn. Let's simulate all possible interleavings:
+
+[[run Every way in which two count++ can mix]]
+#include <stdio.h>
+
+int results[3];
+
+void play(int done_a, int done_b, int count, int reg_a, int reg_b) {
+    if (done_a == 3 && done_b == 3) {
+        results[count]++;
+        return;
+    }
+    if (done_a < 3) {
+        int c = count, r = reg_a;
+        if (done_a == 0) r = c;
+        if (done_a == 1) r = r + 1;
+        if (done_a == 2) c = r;
+        play(done_a + 1, done_b, c, r, reg_b);
+    }
+    if (done_b < 3) {
+        int c = count, r = reg_b;
+        if (done_b == 0) r = c;
+        if (done_b == 1) r = r + 1;
+        if (done_b == 2) c = r;
+        play(done_a, done_b + 1, c, reg_a, r);
+    }
+}
+
+int main(void) {
+    play(0, 0, 0, 0, 0);
+    printf("count is 2: %d ways\n", results[2]);
+    printf("count is 1: %d ways\n", results[1]);
+    return 0;
+}
+[[/run]]
+
+Of the 20 possible orders only 2 are right, namely one completely before the other. In the others, one increase is lost. In reality the steps are so quick that it *usually* goes well. That's just what makes it so nasty: a mistake that appears once in a million runs, and never while you're watching.
+
+According to the standard, this is a **data race**, and undefined behaviour: two threads access the same place, at least one writes, and nothing orders them.
+
+[[check: Would `volatile int count` help? || Yes, that's what it's for | *No, volatile makes nothing indivisible | Only on one core || volatile only says that each access really takes place. It's for hardware registers, not for threads.]]
+
+## Three tools
+**Atomics** for single numbers. `#include <stdatomic.h>`, `atomic_int count;`, and then `count++` is indivisible.
+
+**A mutex** (“mutual exclusion”) for everything larger. Only one thread at a time can hold it:
+
+[[code]]
+pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+void deposit(Account *a, int amount) {
+    pthread_mutex_lock(&lock);
+    a->balance += amount;
+    a->entries++;
+    pthread_mutex_unlock(&lock);       // on every way out of the function!
+}
+[[/code]]
+
+Both lines must be protected *together*. Otherwise somebody could see a balance that doesn't fit the number of entries. A mutex protects an **invariant**, not a variable. Write next to it what it protects.
+
+**A condition variable** for waiting. “Wait until something is in the queue”, without asking in an endless loop:
+
+[[code]]
+pthread_mutex_lock(&lock);
+while (queue_empty()) pthread_cond_wait(&not_empty, &lock);   // releases the lock while it sleeps
+int x = take();
+pthread_mutex_unlock(&lock);
+[[/code]]
+
+It must be `while`, not `if`: after waking up, somebody else may have been faster.
+
+## Deadlock
+Two threads, two locks. Thread 1 takes A and wants B. Thread 2 takes B and wants A. Both wait for ever. A deadlock needs four things at the same time: locks that exclude each other, somebody who holds one while waiting for another, no way of taking a lock away, and a **circle** of waiting. Break one of them and it can't happen. The simplest rule: **everybody takes the locks in the same order.**
+
+[[deep Why memory is stranger than you think]]
+Even without interleaving, there's a surprise. Every core has its own cache, and compilers and processors change the order of memory accesses if *one thread alone* doesn't notice it. Another thread can notice:
+
+[[code]]
+data = 42;            // thread 1          while (!ready) { }     // thread 2
+ready = true;                              printf("%d\n", data);  // can print 0!
+[[/code]]
+
+With normal variables, thread 2 may see `ready` before `data`. Or the compiler may pull the check out of the loop, and it runs forever. If `ready` is an `atomic_bool`, all of it is in order: everything that thread 1 wrote *before* it is visible to thread 2 *after* it has read true. This “happens before” relation is the core of the **memory model** that C11 introduced. Mutexes provide the same order.
+
+The practical rule: share as little as possible, and protect everything that's shared with a mutex or an atomic. Then you never have to think about memory models.
+[[/deep]]
+
+[[deep False sharing: slow without a mistake]]
+Four threads each count in their own variable: `int count[4];`. No race, and yet it may be slower than a single thread! All four variables lie in the *same cache line* of 64 bytes. When a core writes, it must take the line away from all others, and so it wanders back and forth without a pause. The remedy: count in a local variable, and write it only once at the end. That's why the example above would be better with a local `sum` in `add_up`. (With `-O2`, the compiler often does it by itself.)
+[[/deep]]
+
+## Exercises
+[[try Core | Divide the work]]
+Write `void part(int n, int threads, int k, int *from, int *to)`: which range [from, to) does thread number k (from 0) get, if n items are divided among `threads`? The parts must cover everything without overlapping, and their sizes may differ by at most 1, with the larger ones first.
+[[start]]
+void part(int n, int threads, int k, int *from, int *to) {
+    *from = k * (n / threads);
+    *to = *from + n / threads;
+}
+[[tests]]
+do: int a, b; part(10, 4, 0, &a, &b);
+(a == 0 && b == 3)
+do: part(10, 4, 1, &a, &b);
+(a == 3 && b == 6)
+do: part(10, 4, 2, &a, &b);
+(a == 6 && b == 8)
+do: part(10, 4, 3, &a, &b);
+(a == 8 && b == 10)
+do: part(2, 4, 3, &a, &b);
+(a == 2 && b == 2)
+do: part(8, 4, 3, &a, &b);
+(a == 6 && b == 8)
+[[sol]]
+void part(int n, int threads, int k, int *from, int *to) {
+    int size = n / threads, extra = n % threads;
+    *from = k * size + (k < extra ? k : extra);
+    *to = *from + size + (k < extra ? 1 : 0);
+}
+---
+The first `extra` threads get one item more. With the start version the last two items of 10 would be processed by nobody, a mistake that you'll often find in parallel programs.
+[[/try]]
+
+[[ex Challenge]]The philosophers: five sit around a table, with one fork between each two. To eat, one needs both neighbouring forks. Each takes the left one first and then the right one. What can happen, and how do you prevent it? Give two different solutions.[[sol]]If all five take the left fork at the same time, everybody waits for the right one: a circle of five, a deadlock. Solution 1: number the forks, and everybody takes the one with the *smaller* number first. Then the fifth reaches for fork 0 first instead of fork 4, and the circle is broken. Solution 2: at most four may sit at the table at the same time (a semaphore with the value 4). Then at least one gets both forks. Solution 3: take both or none, under a common mutex. The problem is by Dijkstra, from 1965. Fairness is a further question: nobody should starve although there's no deadlock.[[/ex]]
+
+[[sum: Threads share the heap and globals, and each has its own stack | count++ is three steps, and they can mix | Atomic for one number, mutex for an invariant, condition variable for waiting | Always take several locks in the same order]]
+=== checkpoint-7
+What's left if you XOR all numbers of an array in which each appears twice except one? || 0 | *The lonely one | The sum | The largest || Equal numbers cancel each other, and the order doesn't matter.
+What does `x & (x - 1)` do? || Doubles x | *Removes the lowest 1 | Tests whether x is odd | Gives the lowest 1 || It's 0 exactly if x is 0 or a power of two.
+After how many keys do you expect the first collision in a table with 1,000,000 buckets? || About 1,000,000 | About 500,000 | *About 1,250 | Never || The birthday paradox: about 1.25 · √b.
+How does a recursive descent parser know that * binds more strongly than +? || From a table of numbers | It reads from right to left | *The rule for sums asks for finished products | It tries both || The precedence is in the structure of the grammar.
+What's backpatching? || Repairing a program while it runs | *Filling in the target of a jump once it's known | Undoing changes | Testing backwards || Needed for every jump forwards.
+Two threads execute `count++` on the same int. Why can one increase be lost? || The variable is too small | *Load, add and store of both can mix | Threads don't share globals | The compiler forbids it || Use an atomic or a mutex.
+What does a mutex protect? || A thread | One variable | *An invariant, so all data that belongs together | The stack || Everything that must fit together is changed under the same lock.

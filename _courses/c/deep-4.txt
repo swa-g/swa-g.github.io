@@ -1,0 +1,857 @@
+=== addresses
+[[deep Your addresses aren't real]]
+If you start the same program twice, both can have a variable at address 0x7ffc1000, with different contents. How's that possible? Because programs never see the real memory. Each **process** gets its own *virtual* address space, and the processor translates every address at each access.
+
+The translation works in **pages** of 4096 bytes (16 kB on Apple chips). A table says for each virtual page in which real place it lies, and what's allowed there: read, write, execute. The last results are in a small, fast memory, the TLB, so the translation usually costs nothing.
+
+Much of what you've learned follows from it:
+
+- **Protection.** A program can't touch the memory of another one. Its table simply has no entry for it.
+- **Segmentation fault.** If a page isn't in the table, or writing isn't allowed, the processor reports it to the operating system, which ends the program.
+- **Why NULL crashes.** The first page, with address 0, is left out on purpose, so a null pointer always hits an empty place. But `p[100000]` with a null p lands 400 kB further on, and there something might be.
+- **Why small overruns often go unnoticed.** One item past the end usually lies in the same page, and the processor has no reason to complain.
+
+A typical process, from low to high addresses:
+
+| Area | Contents | Allowed
+| text | the machine code | read, execute
+| rodata | fixed texts such as "Hello" | read
+| data, bss | global and static variables | read, write
+| heap | from malloc, grows upwards | read, write
+| (a large gap) | nothing | nothing
+| stack | local variables, grows downwards | read, write
+
+Now you also see why `char *s = "hi"; s[0] = 'H';` crashes: the text is in an area that may only be read.
+[[/deep]]
+
+[[deep The same byte order isn't used everywhere]]
+An int has four bytes. Which of them comes first in memory? On nearly all computers today the *lowest* one. That's called **little endian**. In network protocols and some file formats it's the other way round, **big endian**, like we write numbers.
+
+[[run Look at the bytes of an int]]
+#include <stdio.h>
+
+int main(void) {
+    unsigned n = 0x0A0B0C0D;
+    unsigned char *p = (unsigned char *)&n;
+    for (int i = 0; i < 4; i++) {
+        printf("%02X ", p[i]);
+    }
+    printf("\n");
+    return 0;
+}
+[[/run]]
+
+The names are from *Gulliver's Travels*, where two peoples fight a war over the question at which end an egg should be opened. As long as you work with ints, you don't notice any of it. As soon as you write bytes to a file or a network, it matters, and then you take the number apart yourself with shifts (Chapter 7), which gives the same result on every machine.
+
+Looking at any object through an `unsigned char *` is explicitly allowed. Looking at an int through a `float *` isn't. It breaks the **strict aliasing rule**: the compiler may assume that pointers of different types lead to different objects. That's why `memcpy` was used in Chapter 1.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[ex Core]]What's printed, and why? `int a = 1, b = 2; int *p = &a; int **q = &p; **q = 5; *q = &b; **q = 6;` and then a and b.[[sol]]a is 5, b is 6. q leads to p. `**q = 5` goes two steps, over p to a. `*q = &b` goes one step, and so it changes p, which now leads to b. `**q = 6` again goes two steps, and now arrives at b. Draw it: three boxes, and only p's arrow moves.[[/ex]]
+
+[[try Core | Is this machine little endian?]]
+Write `int little_endian(void)`, which returns 1 if the lowest byte of an int comes first in memory, and with it `unsigned swap_bytes(unsigned n)`, which turns the order of the four bytes around: 0x0A0B0C0D becomes 0x0D0C0B0A. Use pointers to `unsigned char`.
+[[start]]
+int little_endian(void) {
+    return 0;
+}
+
+unsigned swap_bytes(unsigned n) {
+    return n;
+}
+[[tests]]
+little_endian() == 1
+swap_bytes(0x0A0B0C0Du) == 0x0D0C0B0Au
+swap_bytes(1) == 0x01000000u
+swap_bytes(swap_bytes(123456789u)) == 123456789u
+[[sol]]
+int little_endian(void) {
+    int n = 1;
+    return *(unsigned char *)&n == 1;
+}
+
+unsigned swap_bytes(unsigned n) {
+    unsigned char *p = (unsigned char *)&n;
+    for (int i = 0, j = 3; i < j; i++, j--) {
+        unsigned char t = p[i];
+        p[i] = p[j];
+        p[j] = t;
+    }
+    return n;
+}
+---
+The local copy n may be changed freely. Network programs use the ready-made functions `htonl` and `ntohl` for this (“host to network long”).
+[[/try]]
+[[/deep]]
+=== pointers-and-functions
+[[deep Call by value, always]]
+C knows only one way to hand something over: a copy. Other languages have two or three, and so there's much confusion about it. With pointers it's the same rule: the *pointer* is copied. That explains a mistake that nearly everybody makes once:
+
+[[run Why does this print 1?]]
+#include <stdio.h>
+
+int big = 100;
+
+void redirect(int *p) {
+    p = &big;
+}
+
+void redirect2(int **p) {
+    *p = &big;
+}
+
+int main(void) {
+    int small = 1;
+    int *q = &small;
+    redirect(q);
+    printf("%d\n", *q);
+    redirect2(&q);
+    printf("%d\n", *q);
+    return 0;
+}
+[[/run]]
+
+`redirect` moves the arrow of its own copy. The general rule: **to change a variable of type T in the caller, a function needs a pointer to T.** If the variable is itself a pointer, T is `int *`, and the function needs an `int **`. The rule has no exceptions, and so you never have to learn “pointers to pointers” by heart.
+
+What about Python? There, too, everything is handed over by copying, but what's copied are always references. So a function can change the list you give it, but it can't make your variable point to another one. Just like `redirect`.
+[[/deep]]
+
+[[deep restrict: a promise for speed]]
+Look at this function with the eyes of the compiler:
+
+[[code]]
+void add(int *a, const int *b, int n) {
+    for (int i = 0; i < n; i++) a[i] += *b;
+}
+[[/code]]
+
+May `*b` be read once, before the loop? No! `b` might lead to one of the items of a, and then it changes on the way. Somebody could call `add(x, &x[2], 5)`. So the compiler has to read `*b` again in every round. This problem is called **aliasing**: two names for one place.
+
+`restrict` (C99) is your promise that it doesn't happen: `void add(int *restrict a, const int *restrict b, int n)`. Now the compiler may read it once and calculate eight items at a time. If you break the promise, it's undefined behaviour.
+
+In the standard library you see the difference: `memcpy` has restrict and mustn't be used for overlapping areas, `memmove` hasn't and may. Fortran forbids such overlaps in general, and that's one reason why it's still used for scientific calculations.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Parse a colour]]
+Write `bool parse_colour(const char *s, int *r, int *g, int *b)` for texts such as `#FF8800`. On success it returns true and sets all three. If the form is wrong, it returns false and changes **nothing**. Both large and small letters are allowed.
+[[start]]
+#include <stdbool.h>
+#include <ctype.h>
+
+bool parse_colour(const char *s, int *r, int *g, int *b) {
+    return false;
+}
+[[tests]]
+do: int r = -1, g = -1, b = -1;
+parse_colour("#FF8800", &r, &g, &b)
+r == 255
+g == 136
+b == 0
+!parse_colour("#12345", &r, &g, &b)
+!parse_colour("#12345G", &r, &g, &b)
+!parse_colour("FF8800", &r, &g, &b)
+!parse_colour("#1234567", &r, &g, &b)
+r == 255
+parse_colour("#0a0b0c", &r, &g, &b)
+b == 12
+[[sol]]
+#include <stdbool.h>
+#include <ctype.h>
+
+static int digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    c = tolower((unsigned char)c);
+    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+bool parse_colour(const char *s, int *r, int *g, int *b) {
+    if (s[0] != '#') return false;
+    int part[3];
+    for (int i = 0; i < 3; i++) {
+        int high = digit(s[1 + 2 * i]);
+        if (high < 0) return false;
+        int low = digit(s[2 + 2 * i]);
+        if (low < 0) return false;
+        part[i] = 16 * high + low;
+    }
+    if (s[7] != '\0') return false;
+    *r = part[0];
+    *g = part[1];
+    *b = part[2];
+    return true;
+}
+---
+First calculate everything in variables of your own, and hand it over only at the end. So the caller never gets a half result. And because `'\0'` isn't a digit, the function stops in time for short texts and never reads past the end.
+[[/try]]
+
+[[try Challenge | Statistics in one call]]
+Write `int stats(const double x[], int n, double *mean, double *median)`. It returns the number of values, and sets the results only where the caller wants them: a `NULL` instead of an address means “I don't need this”. `x` mustn't be changed, n is at most 100. For n = 0 nothing is set.
+[[start]]
+#include <stddef.h>
+
+int stats(const double x[], int n, double *mean, double *median) {
+    return n;
+}
+[[tests]]
+do: double x[] = {5, 1, 9, 2}; double m = -1, d = -1;
+stats(x, 4, &m, &d) == 4
+m == 4.25
+d == 3.5
+x[0] == 5.0
+stats(x, 3, NULL, &d) == 3
+d == 5.0
+do: m = -1;
+stats(x, 0, &m, NULL) == 0
+m == -1.0
+[[sol]]
+#include <stddef.h>
+
+int stats(const double x[], int n, double *mean, double *median) {
+    if (n == 0) return 0;
+    if (mean != NULL) {
+        double sum = 0;
+        for (int i = 0; i < n; i++) sum += x[i];
+        *mean = sum / n;
+    }
+    if (median != NULL) {
+        double a[100];
+        for (int i = 0; i < n; i++) {
+            int k = i;
+            for (; k > 0 && a[k - 1] > x[i]; k--) a[k] = a[k - 1];
+            a[k] = x[i];
+        }
+        *median = n % 2 == 1 ? a[n / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+    }
+    return n;
+}
+---
+“NULL means: not needed” is a widespread convention in C libraries. The copy is sorted while it's being made, with insertion sort.
+[[/try]]
+[[/deep]]
+=== pointers-and-arrays
+[[deep The exact rule, and its three exceptions]]
+“An array is a pointer” is wrong, and it causes mistakes. The precise rule: an expression of the type “array of T” **is converted** to a pointer to its first item, *except*
+
+1. as the operand of `sizeof`: `sizeof a` is the size of the whole array,
+2. as the operand of `&`: `&a` is a pointer to the whole array,
+3. when a text in quotes fills a char array: `char s[] = "hi";`.
+
+`a` and `&a` have the same address, but different types, and that shows up when you calculate with them:
+
+[[run Plus one what?]]
+#include <stdio.h>
+
+int main(void) {
+    int a[4] = {0};
+    int *p = a;
+    int (*q)[4] = &a;
+    printf("%d\n", (int)((char *)(p + 1) - (char *)p));
+    printf("%d\n", (int)((char *)(q + 1) - (char *)q));
+    printf("%d %d\n", (int)(sizeof a / sizeof(int)), (int)(sizeof *q / sizeof(int)));
+    return 0;
+}
+[[/run]]
+
+`p + 1` is one int further on, `q + 1` one whole array. With `int t[3][4]`, t turns into a pointer to its first *row*, of the type `int (*)[4]`. So `t[1]` is the second row, and there you've got the reason why a parameter must be called `int t[][4]`.
+
+And since `a[i]` is defined as `*(a + i)`, and addition can be turned around, `i[a]` is the same thing. `2["hello"]` is `'l'`. That's correct C, and nobody should write it.
+[[/deep]]
+
+[[deep What you may do with pointers, and what not]]
+| Allowed | Undefined
+| p + i within the array, and *one* behind the end | further out, even without reading there
+| p − q in the same array | p − q in different ones
+| p < q in the same array | p < q in different ones
+| p == q always | 
+| convert to `void *` and back | convert to another type and read it there
+
+“One behind the end” is allowed so that loops can be written like this:
+
+[[code]]
+for (const int *p = a, *end = a + n; p != end; p++) sum += *p;
+[[/code]]
+
+C++ has made its whole library out of this pattern, with `begin()` and `end()`.
+
+Why is already *calculating* an address outside forbidden? Because there have been machines, and with CHERI there are again, on which a pointer isn't simply a number but knows its limits. On them, an address that's out of range can't even be represented. And the compiler uses the rule for optimising: `p + n < p` as a test for an overflow can be simplified to “false”.
+[[/deep]]
+
+[[deep Worked example: read a command line]]
+`main` gets the words of the command line as an array of pointers, which ends with `NULL`. Options such as `-n 5` or `-v` are evaluated by walking along:
+
+[[run Options and names]]
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int run(int argc, char *argv[]) {
+    int n = 10;
+    bool loud = false;
+    int i = 1;
+    for (; i < argc && argv[i][0] == '-'; i++) {
+        if (strcmp(argv[i], "-v") == 0) {
+            loud = true;
+        } else if (strcmp(argv[i], "-n") == 0 && i + 1 < argc) {
+            n = atoi(argv[++i]);
+        } else {
+            printf("usage: %s [-v] [-n lines] file ...\n", argv[0]);
+            return 2;
+        }
+    }
+    printf("n=%d loud=%d files:", n, loud);
+    for (; i < argc; i++) printf(" %s", argv[i]);
+    printf("\n");
+    return 0;
+}
+
+int main(void) {
+    char *test1[] = {"head", "-n", "3", "-v", "a.txt", "b.txt", NULL};
+    char *test2[] = {"head", "-x", NULL};
+    run(6, test1);
+    run(2, test2);
+    return 0;
+}
+[[/run]]
+
+A nice side effect: as `run` is a function of its own, it can be tested with invented command lines, like here. In the real program `main` only says `return run(argc, argv);`. For larger programs there's `getopt`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Merge two sorted arrays]]
+Write `void merge(const int *a, const int *a_end, const int *b, const int *b_end, int *out)`, which merges two sorted ranges into one. Use only pointers, no index and no square brackets.
+[[start]]
+void merge(const int *a, const int *a_end, const int *b, const int *b_end, int *out) {
+
+}
+[[tests]]
+do: int x[] = {1, 4, 9}, y[] = {2, 3, 10, 11}, r[7]; merge(x, x + 3, y, y + 4, r);
+r[0] == 1
+r[1] == 2
+r[2] == 3
+r[3] == 4
+r[4] == 9
+r[6] == 11
+do: merge(x, x, y, y + 2, r);
+r[0] == 2
+r[1] == 3
+avoid: [
+[[sol]]
+void merge(const int *a, const int *a_end, const int *b, const int *b_end, int *out) {
+    while (a != a_end && b != b_end) {
+        *out++ = *b < *a ? *b++ : *a++;
+    }
+    while (a != a_end) *out++ = *a++;
+    while (b != b_end) *out++ = *b++;
+}
+---
+`*out++ = x` is a fixed idiom: store x where out leads, and then move out on. The `++` belongs to the pointer, not to its target.
+[[/try]]
+
+[[try Challenge | Sort by several criteria]]
+A list of runners is sorted by time, and with the same time by name. Write the compare function for `qsort`. And write `int find_runner(const Runner r[], int n, const char *name)`, which returns the index, or −1.
+[[start]]
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { char name[16]; double time; } Runner;
+
+int by_result(const void *a, const void *b) {
+    return 0;
+}
+
+int find_runner(const Runner r[], int n, const char *name) {
+    return -1;
+}
+[[tests]]
+do: Runner r[] = {{"Zoe", 10.5}, {"Max", 9.8}, {"Ana", 10.5}, {"Lea", 9.75}}; qsort(r, 4, sizeof r[0], by_result);
+r[0].name == "Lea"
+r[1].name == "Max"
+r[2].name == "Ana"
+r[3].name == "Zoe"
+find_runner(r, 4, "Ana") == 2
+find_runner(r, 4, "Bob") == -1
+[[sol]]
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { char name[16]; double time; } Runner;
+
+int by_result(const void *a, const void *b) {
+    const Runner *x = a, *y = b;
+    if (x->time < y->time) return -1;
+    if (x->time > y->time) return 1;
+    return strcmp(x->name, y->name);
+}
+
+int find_runner(const Runner r[], int n, const char *name) {
+    for (int i = 0; i < n; i++) {
+        if (strcmp(r[i].name, name) == 0) return i;
+    }
+    return -1;
+}
+---
+`return x->time - y->time;` would be wrong: the result is cut to an int, and 9.8 − 9.75 becomes 0, “equal”. For ints, the subtraction can overflow. So compare, and don't subtract.
+[[/try]]
+[[/deep]]
+=== function-pointers | Functions as values | Callbacks, tables, generic code | 0 | fn | after:pointers-and-arrays
+Code lies in memory, just like data. So a function has an address, too, and you can store it, hand it over and call it. With that, functions can be *configured with behaviour*. It's the C way to what other languages call lambdas, interfaces or plug-ins.
+
+[[goals: Declare and use pointers to functions | Write a function that takes a callback | Replace a switch by a table | Write a generic function with void *]]
+
+## Declare, store, call
+[[run One variable, two functions]]
+#include <stdio.h>
+
+double half(double x) { return x / 2; }
+double square(double x) { return x * x; }
+
+int main(void) {
+    double (*f)(double) = half;
+    printf("%g\n", f(10));
+    f = square;
+    printf("%g\n", f(10));
+    return 0;
+}
+[[/run]]
+
+Read `double (*f)(double)` from the inside: f is a pointer (`*f`) to a function that takes a double and returns a double. The brackets around `*f` are necessary. `double *f(double)` would be a function that returns a pointer.
+
+With `typedef` it becomes readable:
+
+[[code]]
+typedef double (*Function)(double);
+Function f = half;
+[[/code]]
+
+The name of a function without brackets turns into its address, just like the name of an array. `half` is the address, `half(10)` is the call.
+
+## Hand over behaviour: callbacks
+How do you find the zero of a function, where it crosses the axis? If f(a) and f(b) have different signs (and f is continuous), there's a zero between them. Halve the interval, and keep the half where the signs still differ. That's **bisection**, and it works for *any* function:
+
+[[run One method, many functions]]
+#include <math.h>
+#include <stdio.h>
+
+typedef double (*Function)(double);
+
+double zero(Function f, double a, double b) {
+    for (int i = 0; i < 60; i++) {
+        double m = a + (b - a) / 2;
+        if ((f(a) < 0) == (f(m) < 0)) a = m;
+        else b = m;
+    }
+    return a;
+}
+
+double p(double x) { return x * x - 2; }
+double q(double x) { return cos(x) - x; }
+
+int main(void) {
+    printf("%.10f\n", zero(p, 0, 2));
+    printf("%.10f\n", zero(q, 0, 1));
+    printf("%.10f\n", zero(sin, 3, 4));
+    return 0;
+}
+[[/run]]
+
+√2, the so-called Dottie number, and π: three results, one method. `sin` comes from the library and fits, as it has the right form. Each round halves the error, so after 60 rounds it's as exact as a double can be.
+
+A function that's handed over and then called by the other side is a **callback**. `qsort` with its compare function is one, and every graphical program consists of them: “when this button is clicked, call that.”
+
+## Tables of functions
+[[run A calculator without a switch]]
+#include <stdio.h>
+
+int add(int a, int b) { return a + b; }
+int sub(int a, int b) { return a - b; }
+int mul(int a, int b) { return a * b; }
+
+struct { char sign; int (*run)(int, int); } ops[] = {
+    {'+', add}, {'-', sub}, {'*', mul},
+};
+
+int main(void) {
+    for (int i = 0; i < 3; i++) {
+        printf("12 %c 5 = %d\n", ops[i].sign, ops[i].run(12, 5));
+    }
+    return 0;
+}
+[[/run]]
+
+A new operation is a new line in the table. The code that uses it doesn't change. In the same way, the Linux kernel describes every file system and every device driver by a struct full of function pointers: here's how to open, read and write. That's object-oriented programming, without any support from the language. C++'s virtual functions do the same thing behind the scenes.
+
+[[check: In `int (*t[3])(int)`, what's t? || A pointer to three functions | *An array of 3 pointers to functions | A function that returns an array || From the inside: t[3] is an array, * of pointers, (int) to functions.]]
+
+[[deep Callbacks need a memory: the context pointer]]
+Our `zero` has a weakness: how do you find the zero of x² − c, when c is only known while running? The callback gets only x. In Python, a closure would remember c. In C you hand over an extra pointer to anything, which is passed on to the callback unchanged:
+
+[[run With a context]]
+#include <stdio.h>
+
+typedef double (*Function)(double x, void *context);
+
+double zero(Function f, void *context, double a, double b) {
+    for (int i = 0; i < 60; i++) {
+        double m = a + (b - a) / 2;
+        if ((f(a, context) < 0) == (f(m, context) < 0)) a = m;
+        else b = m;
+    }
+    return a;
+}
+
+double square_minus(double x, void *context) {
+    double c = *(double *)context;
+    return x * x - c;
+}
+
+int main(void) {
+    for (double c = 2; c <= 4; c++) {
+        printf("%.6f\n", zero(square_minus, &c, 0, 4));
+    }
+    return 0;
+}
+[[/run]]
+
+Every well-designed C library offers such a `void *` with its callbacks. `qsort` doesn't, and that's regarded as a mistake in its design.
+[[/deep]]
+
+## Generic functions with void *
+`qsort` sorts ints, structs and texts, without knowing their type. How? It sees only bytes. It needs the address, the number, the **size of one item**, and a function that compares two of them. Let's write a function like that:
+
+[[run The largest of anything]]
+#include <stdio.h>
+#include <string.h>
+
+typedef int (*Compare)(const void *, const void *);
+
+const void *largest(const void *base, size_t n, size_t size, Compare cmp) {
+    const char *p = base;
+    const char *best = p;
+    for (size_t i = 1; i < n; i++) {
+        const char *item = p + i * size;
+        if (cmp(item, best) > 0) best = item;
+    }
+    return best;
+}
+
+int by_int(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+int by_length(const void *a, const void *b) {
+    size_t x = strlen(*(const char *const *)a), y = strlen(*(const char *const *)b);
+    return (x > y) - (x < y);
+}
+
+int main(void) {
+    int v[] = {4, 19, 7};
+    const char *w[] = {"fig", "banana", "kiwi"};
+    printf("%d\n", *(const int *)largest(v, 3, sizeof v[0], by_int));
+    printf("%s\n", *(const char *const *)largest(w, 3, sizeof w[0], by_length));
+    return 0;
+}
+[[/run]]
+
+You can't calculate with a `void *`, because its items have no size. So it's converted to `char *`, where one step is one byte, and then `i * size` leads to item number i.
+
+The price is the loss of all type checks. If you hand over the wrong compare function, the compiler says nothing. C++ templates solve that, and the C++ course begins there.
+
+## Exercises
+[[try Warm-up | Apply to all]]
+Write `void map(int a[], int n, int (*f)(int))`, which replaces each item by f(item), and `int count_if(const int a[], int n, int (*test)(int))`.
+[[start]]
+void map(int a[], int n, int (*f)(int)) {
+
+}
+
+int count_if(const int a[], int n, int (*test)(int)) {
+    return 0;
+}
+[[tests]]
+do: int a[] = {1, -2, 3, -4};
+count_if(a, 4, abs) == 4
+do: map(a, 4, abs);
+a[1] == 2
+a[3] == 4
+a[0] == 1
+[[sol]]
+void map(int a[], int n, int (*f)(int)) {
+    for (int i = 0; i < n; i++) a[i] = f(a[i]);
+}
+
+int count_if(const int a[], int n, int (*test)(int)) {
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        if (test(a[i])) count++;
+    }
+    return count;
+}
+---
+`abs` from `<stdlib.h>` has just the right form, and as a test it means “isn't 0”.
+[[/try]]
+
+[[try Core | Integrate]]
+Write `double integral(double (*f)(double), double a, double b, int n)` with the **trapezoidal rule**: divide [a, b] into n strips of width h = (b − a)/n. The area is h · (f(a)/2 + f(a + h) + … + f(b − h) + f(b)/2).
+[[start]]
+double integral(double (*f)(double), double a, double b, int n) {
+    return 0;
+}
+[[tests]]
+do: double one = integral(cos, 0, 1.5707963267948966, 1000);
+one > 0.999999 && one < 1.000001
+do: double e = integral(exp, 0, 1, 1000);
+e > 1.718281 && e < 1.718283
+integral(fabs, -1, 1, 2) == 1.0
+[[sol]]
+double integral(double (*f)(double), double a, double b, int n) {
+    double h = (b - a) / n;
+    double sum = (f(a) + f(b)) / 2;
+    for (int i = 1; i < n; i++) sum += f(a + i * h);
+    return sum * h;
+}
+---
+`a + i * h` and not `x += h`, so that the rounding errors don't add up. The error of the rule falls with h²: ten times as many strips give two more right digits.
+[[/try]]
+
+[[try Challenge | A generic linear search]]
+Write `void *find(const void *base, size_t n, size_t size, const void *key, int (*same)(const void *, const void *))`. It returns the address of the first item for which `same(item, key)` isn't 0, or NULL.
+[[start]]
+#include <stddef.h>
+#include <string.h>
+
+typedef struct { int id; char name[12]; } Person;
+
+int same_id(const void *item, const void *key) {
+    return ((const Person *)item)->id == *(const int *)key;
+}
+
+int same_name(const void *item, const void *key) {
+    return strcmp(((const Person *)item)->name, key) == 0;
+}
+
+void *find(const void *base, size_t n, size_t size, const void *key, int (*same)(const void *, const void *)) {
+    return NULL;
+}
+[[tests]]
+do: Person p[] = {{7, "Ana"}, {3, "Bor"}, {9, "Cene"}}; int id = 9, no = 4;
+find(p, 3, sizeof p[0], &id, same_id) == &p[2]
+find(p, 3, sizeof p[0], "Bor", same_name) == &p[1]
+find(p, 3, sizeof p[0], &no, same_id) == NULL
+find(p, 0, sizeof p[0], "Ana", same_name) == NULL
+[[sol]]
+#include <stddef.h>
+#include <string.h>
+
+typedef struct { int id; char name[12]; } Person;
+
+int same_id(const void *item, const void *key) {
+    return ((const Person *)item)->id == *(const int *)key;
+}
+
+int same_name(const void *item, const void *key) {
+    return strcmp(((const Person *)item)->name, key) == 0;
+}
+
+void *find(const void *base, size_t n, size_t size, const void *key, int (*same)(const void *, const void *)) {
+    const char *p = base;
+    for (size_t i = 0; i < n; i++, p += size) {
+        if (same(p, key)) return (void *)p;
+    }
+    return NULL;
+}
+---
+The key doesn't have to have the type of the items: once it's an int, once a text. Only the callback knows. The cast at the end takes the const away, as `bsearch` of the library does, since the function can't know whether the original was const.
+[[/try]]
+
+[[sum: `double (*f)(double)` is a pointer to a function | Callbacks let the caller decide what happens | A table of function pointers replaces a switch | void * plus size plus compare function: that's generic code in C]]
+=== read-declarations | Reading declarations | Untangle any type | 0 | search | after:function-pointers
+`char *(*(*x[3])(void))[5]`: there are declarations that look like a typing mistake. Yet they follow one rule, and after this lesson you can read all of them. You also learn when two or three stars make sense.
+
+[[goals: Read any declaration with the right-left rule | Use const at the right place | Work with pointers to pointers]]
+
+## Declaration imitates use
+Ritchie's idea: a declaration looks like the expression in which you later use the name. `int *p` says “`*p` is an int”. `int a[3]` says “`a[i]` is an int”. `int f(void)` says “`f()` is an int”. Combined forms follow the precedence of the operators: `[]` and `()` bind more strongly than `*`.
+
+The method for reading is the **right-left rule**:
+
+1. Start at the name.
+2. Go to the right as long as you can: `[n]` is “array of n”, `(…)` is “function returning”.
+3. At a closing bracket (or the end) turn around and go left: `*` is “pointer to”.
+4. At the opening bracket, turn around again. Go on until everything is used.
+
+| Declaration | Read
+| `int *a[3]` | a is an array of 3 pointers to int
+| `int (*a)[3]` | a is a pointer to an array of 3 ints
+| `int *f(void)` | f is a function returning a pointer to int
+| `int (*f)(void)` | f is a pointer to a function returning int
+| `int (*f[3])(void)` | f is an array of 3 pointers to functions returning int
+
+And now the monster, `char *(*(*x[3])(void))[5]`: x is an array of 3 → pointers to → functions returning → a pointer to → an array of 5 → pointers to char. The website **cdecl.org** translates in both directions.
+
+[[check: What's `char (*p)[20]`? || An array of 20 pointers | *A pointer to an array of 20 chars | A function || The brackets make the star belong to p first. Without them it would be an array of pointers.]]
+
+Nobody should have to write the monster. Build it with typedef, step by step:
+
+[[code]]
+typedef char *Row[5];          // an array of 5 pointers to char
+typedef Row *(*Maker)(void);   // a pointer to a function that returns a Row *
+Maker x[3];
+[[/code]]
+
+A famous case is the function `signal` from the standard library: `void (*signal(int sig, void (*func)(int)))(int);`. With `typedef void (*Handler)(int);` it turns into `Handler signal(int sig, Handler func);`, a function that gets a handler and returns the old one.
+
+## Where const belongs
+`const` refers to what stands directly to its left. Only if there's nothing there does it refer to the right.
+
+| Declaration | The arrow | The target
+| `const int *p` (same as `int const *p`) | can move | read only
+| `int *const p` | fixed | can change
+| `const int *const p` | fixed | read only
+
+A pointer to something changeable may become a pointer to const at any time, since the promise only gets stricter. The other direction needs a cast, and is usually a mistake.
+
+[[run Who may change what? | error]]
+#include <stdio.h>
+
+int main(void) {
+    int x = 1, y = 2;
+    const int *a = &x;
+    int *const b = &x;
+    a = &y;
+    *b = 5;
+    printf("%d %d\n", *a, x);
+    *a = 9;
+    return 0;
+}
+[[/run]]
+
+Remove the last assignment, and it runs. Note: a `const int *` doesn't mean that the value never changes. Somebody else may have a changeable way to it, as here with b. It only means: *not through this pointer*.
+
+## Two stars
+A pointer to a pointer appears in three situations.
+
+**1. A function should change a pointer of its caller.** You know that.
+
+**2. An array of pointers**, such as `argv`. As a parameter, `char *argv[]` is a `char **argv`.
+
+**3. A table with rows of different lengths.** Every row is a block of its own:
+
+[[run Pascal's triangle with rows that fit]]
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int n = 5;
+    int **row = malloc(n * sizeof *row);
+    if (row == NULL) return 1;
+    for (int r = 0; r < n; r++) {
+        row[r] = malloc((r + 1) * sizeof *row[r]);
+        if (row[r] == NULL) return 1;
+        row[r][0] = row[r][r] = 1;
+        for (int c = 1; c < r; c++) {
+            row[r][c] = row[r - 1][c - 1] + row[r - 1][c];
+        }
+    }
+    for (int r = 0; r < n; r++) {
+        for (int c = 0; c <= r; c++) printf("%d ", row[r][c]);
+        printf("\n");
+        free(row[r]);
+    }
+    free(row);
+    return 0;
+}
+[[/run]]
+
+(`malloc` is explained in the next chapter. Come back then, and use **Step through**.)
+
+`row[r][c]` looks the same as with a real 2D array, but something else happens: first the address of the row is read from memory, and then the item from there. So that's two accesses, and the rows are scattered. `int t[3][4]` is *one* block, and `int **` can't be handed over where `int (*)[4]` is expected. They're different things with the same syntax at use.
+
+| | `int t[R][C]` | `int **t`
+| in memory | one block | an array of pointers, plus R blocks
+| access | 1 calculation, 1 access | 2 accesses
+| rows | all of the same length | any length
+| swap two rows | C steps | 1 step
+
+[[deep void and its two meanings]]
+`void f(void)` has “nothing” twice: no result and no parameters. `void *p` in contrast means “an address, but I don't say of what”. You can convert any pointer to an object to `void *` and back without a cast. Following it isn't possible before it has a type again.
+
+In old programs you see `int f()` with empty brackets. Until C17 that means “any parameters”, so the compiler doesn't check the calls. Only since C23 does it mean the same as `(void)`. So write `(void)`.
+[[/deep]]
+
+## Exercises
+[[ex Warm-up]]Read aloud: a) `double *d[10]` b) `double (*d)[10]` c) `const char *const names[]` d) `int (*cmp)(const void *, const void *)` e) `char **argv`[[sol]]a) An array of 10 pointers to double. b) A pointer to an array of 10 doubles. c) An array of constant pointers to constant chars, so neither the arrows nor the texts can be changed. d) A pointer to a function that takes two pointers to const anything and returns an int. e) A pointer to a pointer to char.[[/ex]]
+
+[[try Core | Sort by swapping pointers]]
+Write `void sort_texts(const char **w, int n)`, which sorts an array of texts alphabetically, with any method. Only the pointers are moved. The texts themselves are constant.
+[[start]]
+#include <string.h>
+
+void sort_texts(const char **w, int n) {
+
+}
+[[tests]]
+do: const char *pear = "pear"; const char *w[] = {pear, "fig", "apple", "kiwi"}; sort_texts(w, 4);
+w[0] == "apple"
+w[1] == "fig"
+w[2] == "kiwi"
+w[3] == "pear"
+(const void *)w[3] == (const void *)pear
+[[sol]]
+#include <string.h>
+
+void sort_texts(const char **w, int n) {
+    for (int i = 1; i < n; i++) {
+        const char *x = w[i];
+        int k = i;
+        for (; k > 0 && strcmp(w[k - 1], x) > 0; k--) w[k] = w[k - 1];
+        w[k] = x;
+    }
+}
+---
+Swapping two pointers costs the same for texts of three letters or three million. The last test shows that it's still the same text in the same place.
+[[/try]]
+
+[[try Challenge | The next word]]
+Write `int next_word(const char **s, char *out, int size)`. It skips blanks, copies the next word to out (at most size − 1 characters), moves the caller's pointer behind the word, and returns 1, or 0 if there's no word left. So the caller can write `while (next_word(&p, word, 20))`.
+[[start]]
+int next_word(const char **s, char *out, int size) {
+    return 0;
+}
+[[tests]]
+do: const char *p = "  to be  or not "; char w[4];
+next_word(&p, w, 4)
+w == "to"
+next_word(&p, w, 4)
+w == "be"
+next_word(&p, w, 3)
+w == "or"
+next_word(&p, w, 3)
+w == "no"
+!next_word(&p, w, 4)
+[[sol]]
+int next_word(const char **s, char *out, int size) {
+    const char *p = *s;
+    while (*p == ' ') p++;
+    int n = 0, found = *p != '\0';
+    for (; *p != '\0' && *p != ' '; p++) {
+        if (n < size - 1) out[n++] = *p;
+    }
+    if (found) out[n] = '\0';
+    *s = p;
+    return found;
+}
+---
+The state “where am I in the text?” belongs to the caller. So two texts can be read at the same time, which isn't possible with `strtok`. Working with a local copy `p` and writing it back at the end saves many `(*s)`.
+[[/try]]
+
+[[sum: Start at the name, go right, then left, and mind the brackets | const refers to what's on its left | A pointer to T changes a T of the caller, and that also holds if T is a pointer | `int **t` and `int t[3][4]` only look alike at use]]
+=== checkpoint-4
+Why does following a null pointer crash reliably on a PC? || C checks it | *The page at address 0 isn't mapped, so the processor reports it | 0 is an odd address | malloc forbids it || C itself promises nothing.
+What's `sizeof a` inside `void f(int a[10])`? || 40 | 10 | *The size of a pointer | 0 || The parameter is a pointer, whatever number stands there.
+`int *const p = &x;` What's not allowed? || `*p = 5` | *`p = &y` | `x = 5` | `y = *p` || The arrow is fixed, the target isn't.
+What's `int (*f[4])(int)`? || A function that returns 4 ints | A pointer to an array | *An array of 4 pointers to functions | An error || Start at f, go right: array of 4, then left: pointers, then right: to functions.
+What does a generic function such as qsort need the item size for? || To allocate memory | *To find the address of item i from a void * | To print | For speed || base + i * size, in bytes.
+A function should let the caller's `char *` point somewhere else. Which parameter? || `char *p` | `char p[]` | *`char **p` | `const char *p` || To change a T, it needs a T *.

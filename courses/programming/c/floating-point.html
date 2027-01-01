@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Numbers with a point, C | Swarnendu Ghosh</title>
+  <meta name="description" content="How a double really works.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/floating-point.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="floating-point">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="hello-c" class=""></i><i data-stop="types-in-c" class=""></i><i data-stop="input-in-c" class=""></i><i data-stop="numbers-in-c" class=""></i><i data-stop="floating-point" class="now opt"></i><i data-stop="machine-code" class="opt"></i><i data-stop="checkpoint-1" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/numbers-in-c.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/machine-code.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 1: First steps in C<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Numbers with a point</h1>
+<p class="lead">Every calculation in science, graphics and machine learning runs on <code>double</code> or <code>float</code>. They're excellent, and they aren't the real numbers from mathematics. In this lesson you look inside, and learn which mistakes they cause and how to keep them small.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain sign, exponent and fraction</li><li>Recognise absorption and cancellation</li><li>Add many numbers accurately</li><li>Compare floating-point numbers sensibly</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-form-like-scientific-notation-in-binary">The form: like scientific notation, in binary</a></li><li><a href="#the-gaps-grow-with-the-numbers">The gaps grow with the numbers</a></li><li><a href="#cancellation-where-good-digits-disappear">Cancellation: where good digits disappear</a></li><li><a href="#adding-a-million-numbers">Adding a million numbers</a></li><li><a href="#special-values">Special values</a></li><li><a href="#how-to-compare">How to compare</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-form-like-scientific-notation-in-binary">The form: like scientific notation, in binary</h2>
+<p>6.022 · 10²³ has a sign, a few digits and an exponent. A double does the same to the base 2, in 64 bits:</p>
+<div class="scroll"><table><thead><tr><th>Part</th><th>Bits in a double</th><th>Bits in a float</th></tr></thead><tbody><tr><td>sign</td><td>1</td><td>1</td></tr><tr><td>exponent</td><td>11</td><td>8</td></tr><tr><td>fraction</td><td>52</td><td>23</td></tr></tbody></table></div>
+<p>value = (−1)ˢ · 1.fraction₂ · 2ᵉ⁻¹⁰²³</p>
+<p>The leading 1 isn't stored, as it's always there. So a double has 53 significant binary digits, that's nearly 16 decimal ones. The exponent is stored with 1023 added, so that it's never negative.</p>
+<div class="widget"><h3>Take a double apart</h3><div class="py" data-key="floating-point-1"><script type="application/json">{"code": "#include <stdint.h>\n#include <stdio.h>\n#include <string.h>\n\nvoid show(double x) {\n    uint64_t b;\n    memcpy(&b, &x, 8);\n    int sign = (int)(b >> 63);\n    int e = (int)(b >> 52 & 0x7FF);\n    uint64_t f = b & 0xFFFFFFFFFFFFF;\n    printf(\"%-8g sign %d  exponent %5d  fraction %013llx\\n\", x, sign, e - 1023, (unsigned long long)f);\n}\n\nint main(void) {\n    show(1);\n    show(2);\n    show(-6.5);\n    show(0.1);\n    show(0.5);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+void show(double x) {
+    uint64_t b;
+    memcpy(&amp;b, &amp;x, 8);
+    int sign = (int)(b &gt;&gt; 63);
+    int e = (int)(b &gt;&gt; 52 &amp; 0x7FF);
+    uint64_t f = b &amp; 0xFFFFFFFFFFFFF;
+    printf(&quot;%-8g sign %d  exponent %5d  fraction %013llx\n&quot;, x, sign, e - 1023, (unsigned long long)f);
+}
+
+int main(void) {
+    show(1);
+    show(2);
+    show(-6.5);
+    show(0.1);
+    show(0.5);
+    return 0;
+}</pre></noscript></div></div>
+<p>Check −6.5 by hand: 6.5 = 110.1₂ = 1.101₂ · 2². So the exponent is 2, and the fraction begins with 101 = hexadecimal a. And look at 0.1: <code>999…9a</code>. In binary, 0.1 is the endless 0.000110011001…, just as 1/3 is endless in decimal. After 52 digits it's rounded. <b>The mistake happens when the number is stored, before you've calculated anything.</b></p>
+<div class="check" data-a="2"><p><b>Quick check.</b> Which of these is stored exactly in a double?</p><div class="opts"><button type="button">0.1</button><button type="button">0.3</button><button type="button">0.375</button></div><p class="why" aria-live="polite" hidden>0.375 = 3/8 = 0.011 in binary. Only fractions whose denominator is a power of two come out exactly.</p></div>
+<h2 id="the-gaps-grow-with-the-numbers">The gaps grow with the numbers</h2>
+<p>With 53 digits, there are equally many doubles between 1 and 2, between 2 and 4, and between 2⁵² and 2⁵³. So the distance to the next number grows. At 1 it's 2⁻⁵² ≈ 2.2 · 10⁻¹⁶, called <code>DBL_EPSILON</code>. At 10¹⁶ it's already 2.</p>
+<div class="widget"><h3>When adding 1 does nothing</h3><div class="py" data-key="floating-point-2"><script type="application/json">{"code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double big = 1e16;\n    printf(\"%d\\n\", big + 1 == big);\n    printf(\"%g\\n\", nextafter(1.0, 2.0) - 1.0);\n    printf(\"%g\\n\", nextafter(1e16, 2e16) - 1e16);\n    printf(\"%d\\n\", DBL_EPSILON == nextafter(1.0, 2.0) - 1.0);\n    return 0;\n}", "steps": "6233be3961fb1212"}</script><noscript><pre>#include &lt;float.h&gt;
+#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void) {
+    double big = 1e16;
+    printf(&quot;%d\n&quot;, big + 1 == big);
+    printf(&quot;%g\n&quot;, nextafter(1.0, 2.0) - 1.0);
+    printf(&quot;%g\n&quot;, nextafter(1e16, 2e16) - 1e16);
+    printf(&quot;%d\n&quot;, DBL_EPSILON == nextafter(1.0, 2.0) - 1.0);
+    return 0;
+}</pre></noscript></div></div>
+<p>This is <b>absorption</b>: a small number disappears next to a large one. Each single operation in itself is as good as it can be. The result is the exact one, rounded to the nearest double. So the <i>relative</i> error of one operation is at most 2⁻⁵³ ≈ 1.1 · 10⁻¹⁶. The art is to keep many of these small errors from piling up.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">#include &lt;stdio.h&gt;
+
+int main(void) {
+    double a = 1e16, b = -1e16, c = 1;
+    printf("%g %g\n", (a + b) + c, a + (b + c));
+}</pre><div class="opts"><button type="button">1 1</button><button type="button">1 0</button><button type="button">0 1</button><button type="button">0 0</button></div><p class="why" aria-live="polite" hidden>b + c is rounded back to −1e16, so the 1 is lost. Addition isn't associative for doubles, and that's why the compiler may not simply change the order.</p></div>
+<h2 id="cancellation-where-good-digits-disappear">Cancellation: where good digits disappear</h2>
+<p>Subtract two nearly equal numbers, and the leading digits cancel each other. What's left are the last digits, and those are the uncertain ones. The textbook example is the quadratic equation x² + 10⁸x + 1 = 0:</p>
+<div class="widget"><h3>The formula from school, and a better one</h3><div class="py" data-key="floating-point-3"><script type="application/json">{"code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double a = 1, b = 1e8, c = 1;\n    double d = sqrt(b * b - 4 * a * c);\n    double school = (-b + d) / (2 * a);\n    double q = -(b + copysign(d, b)) / 2;\n    double better = c / q;\n    printf(\"school formula: %.10e\\n\", school);\n    printf(\"better:         %.10e\\n\", better);\n    return 0;\n}", "steps": "100a20ab3f5659d8"}</script><noscript><pre>#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void) {
+    double a = 1, b = 1e8, c = 1;
+    double d = sqrt(b * b - 4 * a * c);
+    double school = (-b + d) / (2 * a);
+    double q = -(b + copysign(d, b)) / 2;
+    double better = c / q;
+    printf(&quot;school formula: %.10e\n&quot;, school);
+    printf(&quot;better:         %.10e\n&quot;, better);
+    return 0;
+}</pre></noscript></div></div>
+<p>The true solution is −1.0000000000·10⁻⁸. The school formula is wrong by 25 percent, since <code>-b + d</code> subtracts two numbers that agree in 15 digits. The way out is to avoid the subtraction. Calculate the <i>other</i> solution, where the signs agree, and use that the product of both solutions is c / a.</p>
+<p>This is how numerical analysts think: mathematically equal formulas aren't equally good.</p>
+<h2 id="adding-a-million-numbers">Adding a million numbers</h2>
+<p>If you add 0.1 ten million times, each step makes a tiny error, and as the sum grows, absorption gets worse. <b>Kahan's algorithm</b> remembers what was cut off and gives it back in the next round:</p>
+<div class="widget"><h3>Naive, and with a memory</h3><div class="py" data-key="floating-point-4"><script type="application/json">{"code": "#include <stdio.h>\n\nint main(void) {\n    int n = 10000000;\n    float naive = 0, sum = 0, lost = 0;\n    for (int i = 0; i < n; i++) {\n        naive += 0.1f;\n        float y = 0.1f - lost;\n        float t = sum + y;\n        lost = (t - sum) - y;\n        sum = t;\n    }\n    printf(\"naive: %.1f\\n\", naive);\n    printf(\"Kahan: %.1f\\n\", sum);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int main(void) {
+    int n = 10000000;
+    float naive = 0, sum = 0, lost = 0;
+    for (int i = 0; i &lt; n; i++) {
+        naive += 0.1f;
+        float y = 0.1f - lost;
+        float t = sum + y;
+        lost = (t - sum) - y;
+        sum = t;
+    }
+    printf(&quot;naive: %.1f\n&quot;, naive);
+    printf(&quot;Kahan: %.1f\n&quot;, sum);
+    return 0;
+}</pre></noscript></div></div>
+<p>Look at <code>lost</code>: in algebra, (t − sum) − y is exactly 0. In floating point it's just the part of y that didn't make it into t. (If you build with <code>-ffast-math</code>, the compiler believes in the algebra and deletes it. So read about such options before you use them.)</p>
+<h2 id="special-values">Special values</h2>
+<div class="scroll"><table><thead><tr><th>Value</th><th>Comes from</th><th>Behaves like</th></tr></thead><tbody><tr><td><code>inf</code></td><td><code>1.0 / 0.0</code>, overflow</td><td>larger than everything</td></tr><tr><td><code>-0.0</code></td><td><code>-1.0 / inf</code></td><td>equal to 0.0</td></tr><tr><td><code>nan</code></td><td><code>0.0 / 0.0</code>, <code>sqrt(-1)</code></td><td>not equal to anything, <b>not even to itself</b></td></tr></tbody></table></div>
+<div class="widget"><h3>A value that isn't itself</h3><div class="py" data-key="floating-point-5"><script type="application/json">{"code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double x = sqrt(-1.0);\n    printf(\"%d %d %d\\n\", x == x, x < 1, x > 1);\n    printf(\"%d\\n\", isnan(x) != 0);\n    printf(\"%g\\n\", 1e308 * 10);\n    return 0;\n}", "steps": "d16b8cb453669368"}</script><noscript><pre>#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void) {
+    double x = sqrt(-1.0);
+    printf(&quot;%d %d %d\n&quot;, x == x, x &lt; 1, x &gt; 1);
+    printf(&quot;%d\n&quot;, isnan(x) != 0);
+    printf(&quot;%g\n&quot;, 1e308 * 10);
+    return 0;
+}</pre></noscript></div></div>
+<p>A single NaN infects everything that's calculated with it. So if a simulation suddenly prints nan, look for the <i>first</i> place, and check inputs with <code>isnan</code>.</p>
+<h2 id="how-to-compare">How to compare</h2>
+<p><code>==</code> is right only if you know that both sides are exact. Otherwise use a tolerance, but which? <code>fabs(a - b) &lt; 1e-9</code> is useless for numbers around 10²⁰ (the gaps are larger than that) and for numbers around 10⁻²⁰ (everything is “equal”). A tolerance should be <i>relative</i>, with an absolute limit for values near 0:</p>
+<pre class="pycode">bool close_to(double a, double b) {
+    double larger = fmax(fabs(a), fabs(b));
+    return fabs(a - b) &lt;= fmax(1e-9 * larger, 1e-12);
+}</pre>
+<p>And for money: no double at all. Count cents in a <code>long long</code>.</p>
+<h2 id="exercises">Exercises</h2>
+<p><div class="ex"><small class="lvl">Warm-up</small>Write as a float by hand: 0.75. What are sign, exponent and fraction?<details><summary>Show solution</summary><div>0.75 = 0.11₂ = 1.1₂ · 2⁻¹. Sign 0, exponent −1 (stored as −1 + 127 = 126), fraction 1000…0. Hexadecimal: <code>3f400000</code>.</div></details></div></p>
+<div class="ex"><small class="lvl">Core</small><h3>The mean without an overflow</h3><p>The mean of two doubles seems easy, but <code>(a + b) / 2</code> overflows for very large ones. Write <code>double middle(double a, double b)</code> that works for 1e308 and 1.5e308, and for numbers of different sign.</p><div class="py" data-key="floating-point-6"><script type="application/json">{"code": "double middle(double a, double b) {\n    return (a + b) / 2;\n}", "tests": "middle(1, 2) == 1.5\nmiddle(1e308, 1.5e308) == 1.25e308\nmiddle(-1e308, 1e308) == 0.0\nmiddle(-3, 5) == 1.0"}</script><noscript><pre>double middle(double a, double b) {
+    return (a + b) / 2;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">double middle(double a, double b) {
+    return a / 2 + b / 2;
+}</pre><p>For normal sizes, halving is exact, as only the exponent changes. Only for the very smallest numbers would digits be lost.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Variance in one pass</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Variance in one pass</h3><p>The variance is the mean of (x − m)². The formula “mean of the squares minus the square of the mean” needs only one pass, but suffers from cancellation. <b>Welford's method</b> is stable. For the k-th value x: d = x − m, then m += d / k, then s += d · (x − m) with the <i>new</i> m. At the end the variance is s / n. Write <code>double variance(const double x[], int n)</code>.</p><div class="py" data-key="floating-point-7"><script type="application/json">{"code": "double variance(const double x[], int n) {\n    double sum = 0, squares = 0;\n    for (int i = 0; i < n; i++) {\n        sum += x[i];\n        squares += x[i] * x[i];\n    }\n    return squares / n - (sum / n) * (sum / n);\n}", "tests": "do: double a[] = {2, 4, 4, 4, 5, 5, 7, 9};\nvariance(a, 8) == 4.0\ndo: double b[] = {1e9 + 1, 1e9 + 2, 1e9 + 3, 1e9 + 4};\nvariance(b, 4) == 1.25\ndo: double c[] = {5};\nvariance(c, 1) == 0.0"}</script><noscript><pre>double variance(const double x[], int n) {
+    double sum = 0, squares = 0;
+    for (int i = 0; i &lt; n; i++) {
+        sum += x[i];
+        squares += x[i] * x[i];
+    }
+    return squares / n - (sum / n) * (sum / n);
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">double variance(const double x[], int n) {
+    double m = 0, s = 0;
+    for (int i = 0; i &lt; n; i++) {
+        double d = x[i] - m;
+        m += d / (i + 1);
+        s += d * (x[i] - m);
+    }
+    return s / n;
+}</pre><p>With the simple formula, 10⁹ becomes squares of 10¹⁸, and of the small differences nothing remains. The result can even be negative. Libraries such as NumPy avoid this trap as well.</p></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li>David Goldberg: “What Every Computer Scientist Should Know About Floating-Point Arithmetic”, 1991, still the classic</li><li>Nicholas Higham: <i>Accuracy and Stability of Numerical Algorithms</i></li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A double has 53 binary digits and an exponent, and most decimals are rounded when they're stored</li><li>Small numbers disappear next to large ones</li><li>Subtracting nearly equal numbers destroys digits, so rearrange the formula</li><li>NaN isn't equal to itself, and comparisons need a relative tolerance</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/numbers-in-c.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Calculating</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/machine-code.html"><span>Down to the machine</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

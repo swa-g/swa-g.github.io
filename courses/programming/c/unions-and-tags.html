@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Either, or: unions, C | Swarnendu Ghosh</title>
+  <meta name="description" content="One box for different types.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/unions-and-tags.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="unions-and-tags">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="structs-in-c" class=""></i><i data-stop="unions-and-tags" class="now opt"></i><i data-stop="linked-list-in-c" class=""></i><i data-stop="binary-tree-in-c" class="opt"></i><i data-stop="files-in-c" class=""></i><i data-stop="many-files" class=""></i><i data-stop="opaque-types" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/structs-in-c.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/linked-list-in-c.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Structs, files, larger programs<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Either, or: unions</h1>
+<p class="lead">A struct has all its parts at the same time. Sometimes something is <i>either</i> this <i>or</i> that: a value in a settings file is a number, a text or yes/no. For this there's <code>union</code>, and together with an enum it becomes one of the most useful patterns in C.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Use a union</li><li>Build a tagged union and handle all its cases</li><li>Know what bit-fields are good for</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#all-parts-in-the-same-place">All parts in the same place</a></li><li><a href="#the-tagged-union">The tagged union</a></li><li><a href="#trees-of-expressions">Trees of expressions</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="all-parts-in-the-same-place">All parts in the same place</h2>
+<div class="widget"><h3>One place, two readings</h3><div class="py" data-key="unions-and-tags-1"><script type="application/json">{"code": "#include <stdio.h>\n\nunion value {\n    int number;\n    char text[8];\n};\n\nint main(void) {\n    union value v;\n    printf(\"%zu\\n\", sizeof v);\n    v.number = 65;\n    printf(\"%d\\n\", v.number);\n    snprintf(v.text, sizeof v.text, \"hi\");\n    printf(\"%s\\n\", v.text);\n    return 0;\n}", "steps": "b12abf32f838894e"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+union value {
+    int number;
+    char text[8];
+};
+
+int main(void) {
+    union value v;
+    printf(&quot;%zu\n&quot;, sizeof v);
+    v.number = 65;
+    printf(&quot;%d\n&quot;, v.number);
+    snprintf(v.text, sizeof v.text, &quot;hi&quot;);
+    printf(&quot;%s\n&quot;, v.text);
+    return 0;
+}</pre></noscript></div></div>
+<p>All parts of a union begin at the same address, and it's as large as its largest part. Writing one overwrites the others. So a union has no idea which part is the valid one. <b>You have to remember it.</b></p>
+<h2 id="the-tagged-union">The tagged union</h2>
+<p>So put a label next to it: an enum for the kind, and a union for the content.</p>
+<div class="widget"><h3>A value that knows what it is</h3><div class="py" data-key="unions-and-tags-2"><script type="application/json">{"code": "#include <stdbool.h>\n#include <stdio.h>\n\ntypedef struct {\n    enum { NUMBER, TEXT, BOOL } kind;\n    union {\n        double number;\n        const char *text;\n        bool yes;\n    };\n} Value;\n\nvoid show(Value v) {\n    switch (v.kind) {\n        case NUMBER: printf(\"%g\", v.number); break;\n        case TEXT:   printf(\"\\\"%s\\\"\", v.text); break;\n        case BOOL:   printf(v.yes ? \"true\" : \"false\"); break;\n    }\n}\n\nint main(void) {\n    Value list[] = {\n        {NUMBER, .number = 3.5},\n        {TEXT, .text = \"hello\"},\n        {BOOL, .yes = true},\n    };\n    printf(\"[\");\n    for (int i = 0; i < 3; i++) {\n        if (i > 0) printf(\", \");\n        show(list[i]);\n    }\n    printf(\"]\\n\");\n    return 0;\n}", "steps": "193c139bbc50f272"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;stdio.h&gt;
+
+typedef struct {
+    enum { NUMBER, TEXT, BOOL } kind;
+    union {
+        double number;
+        const char *text;
+        bool yes;
+    };
+} Value;
+
+void show(Value v) {
+    switch (v.kind) {
+        case NUMBER: printf(&quot;%g&quot;, v.number); break;
+        case TEXT:   printf(&quot;\&quot;%s\&quot;&quot;, v.text); break;
+        case BOOL:   printf(v.yes ? &quot;true&quot; : &quot;false&quot;); break;
+    }
+}
+
+int main(void) {
+    Value list[] = {
+        {NUMBER, .number = 3.5},
+        {TEXT, .text = &quot;hello&quot;},
+        {BOOL, .yes = true},
+    };
+    printf(&quot;[&quot;);
+    for (int i = 0; i &lt; 3; i++) {
+        if (i &gt; 0) printf(&quot;, &quot;);
+        show(list[i]);
+    }
+    printf(&quot;]\n&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>The union inside has no name (an <i>anonymous</i> union, C11), so you write <code>v.number</code> directly. An array can now hold different kinds of things, as in a Python list. CPython does something very similar: every object begins with a pointer to its type, and that's the label.</p>
+<p>Leave out the <code>default</code> in the switch. Then the compiler warns you with <code>-Wall</code> at every place that you've forgotten when a fourth kind is added.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> What happens if kind is NUMBER but somebody reads v.text?</p><div class="opts"><button type="button">The compiler notices it</button><button type="button">The number is converted to a text</button><button type="button">The bytes of the number are taken as an address, and the program probably crashes</button></div><p class="why" aria-live="polite" hidden>That's why access should go through functions that check the label.</p></div>
+<h2 id="trees-of-expressions">Trees of expressions</h2>
+<p>Tagged unions can contain pointers to their own kind, and then they become trees. Here's <code>(2 + 3) &#42; 4</code> as a data structure, and a function that calculates it:</p>
+<div class="widget"><h3>A formula as a tree</h3><div class="py" data-key="unions-and-tags-3"><script type="application/json">{"code": "#include <stdio.h>\n\ntypedef struct expr {\n    enum { NUM, ADD, MUL } kind;\n    union {\n        double value;\n        struct { const struct expr *left, *right; };\n    };\n} Expr;\n\ndouble eval(const Expr *e) {\n    switch (e->kind) {\n        case NUM: return e->value;\n        case ADD: return eval(e->left) + eval(e->right);\n        case MUL: return eval(e->left) * eval(e->right);\n    }\n    return 0;\n}\n\nint main(void) {\n    Expr two = {NUM, .value = 2}, three = {NUM, .value = 3}, four = {NUM, .value = 4};\n    Expr sum = {ADD, .left = &two, .right = &three};\n    Expr product = {MUL, .left = &sum, .right = &four};\n    printf(\"%g\\n\", eval(&product));\n    return 0;\n}", "steps": "a4bd20fd74963a9b"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+typedef struct expr {
+    enum { NUM, ADD, MUL } kind;
+    union {
+        double value;
+        struct { const struct expr *left, *right; };
+    };
+} Expr;
+
+double eval(const Expr *e) {
+    switch (e-&gt;kind) {
+        case NUM: return e-&gt;value;
+        case ADD: return eval(e-&gt;left) + eval(e-&gt;right);
+        case MUL: return eval(e-&gt;left) * eval(e-&gt;right);
+    }
+    return 0;
+}
+
+int main(void) {
+    Expr two = {NUM, .value = 2}, three = {NUM, .value = 3}, four = {NUM, .value = 4};
+    Expr sum = {ADD, .left = &amp;two, .right = &amp;three};
+    Expr product = {MUL, .left = &amp;sum, .right = &amp;four};
+    printf(&quot;%g\n&quot;, eval(&amp;product));
+    return 0;
+}</pre></noscript></div></div>
+<p>Compilers represent your whole program in this way. In the last project of this course you'll use it.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Bit-fields: parts smaller than a byte</span></summary><div><p>In a struct you can say how many bits a part should have:</p>
+<pre class="pycode">struct date {
+    unsigned day : 5;         // 0 … 31
+    unsigned month : 4;       // 0 … 15
+    unsigned year : 7;        // 0 … 127, counted from 1980
+};</pre>
+<p>Together 16 bits, and that's how dates were stored on MS-DOS disks. (That's why a date before 1980 or after 2107 isn't possible there, or in old zip files.) Bit-fields save memory when there are millions of them. But in which order the bits are laid out is up to the compiler. So for files, networks and hardware registers, it's safer to use masks and shifts, as in Chapter 7.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> May you read the other part?</span></summary><div><p>Write one part of a union, and read another: in C (since C99, with a later clarification) that's allowed, and it reinterprets the bytes. Many programs look at the bits of a float this way. In C++ it's undefined behaviour. <code>memcpy</code> is correct in both languages and just as fast, since every good compiler turns it into a single instruction. So use memcpy for reinterpreting, and unions for “either, or”.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Shapes</h3><p>Write <code>double area(Shape s)</code> for circles (with radius), rectangles (width, height) and triangles (base, height). Use 3.14159265358979 for π.</p><div class="py" data-key="unions-and-tags-4"><script type="application/json">{"code": "typedef struct {\n    enum { CIRCLE, RECT, TRIANGLE } kind;\n    union {\n        double radius;\n        struct { double width, height; };\n    };\n} Shape;\n\ndouble area(Shape s) {\n    return 0;\n}", "tests": "area((Shape){RECT, .width = 3, .height = 4}) == 12.0\narea((Shape){TRIANGLE, .width = 3, .height = 4}) == 6.0\ndo: double c = area((Shape){CIRCLE, .radius = 1});\nc > 3.14159 && c < 3.1416"}</script><noscript><pre>typedef struct {
+    enum { CIRCLE, RECT, TRIANGLE } kind;
+    union {
+        double radius;
+        struct { double width, height; };
+    };
+} Shape;
+
+double area(Shape s) {
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">typedef struct {
+    enum { CIRCLE, RECT, TRIANGLE } kind;
+    union {
+        double radius;
+        struct { double width, height; };
+    };
+} Shape;
+
+double area(Shape s) {
+    switch (s.kind) {
+        case CIRCLE:   return 3.14159265358979 * s.radius * s.radius;
+        case RECT:     return s.width * s.height;
+        case TRIANGLE: return s.width * s.height / 2;
+    }
+    return 0;
+}</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Equal or not?</h3><p>Write <code>bool equal(Value a, Value b)</code> for the kinds NUMBER, TEXT and BOOL. Values of different kinds are never equal. Texts are equal if their content is.</p><div class="py" data-key="unions-and-tags-5"><script type="application/json">{"code": "#include <stdbool.h>\n#include <string.h>\n\ntypedef struct {\n    enum { NUMBER, TEXT, BOOL } kind;\n    union { double number; const char *text; bool yes; };\n} Value;\n\nbool equal(Value a, Value b) {\n    return memcmp(&a, &b, sizeof a) == 0;\n}", "tests": "do: char x[] = \"abc\"; Value t1 = {TEXT, .text = x}, t2 = {TEXT, .text = \"abc\"}, n1 = {NUMBER, .number = 1}, n2 = {NUMBER, .number = 1}, y = {BOOL, .yes = true};\nequal(t1, t2)\nequal(n1, n2)\n!equal(n1, y)\n!equal(t1, n1)\nequal(y, y)"}</script><noscript><pre>#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct {
+    enum { NUMBER, TEXT, BOOL } kind;
+    union { double number; const char *text; bool yes; };
+} Value;
+
+bool equal(Value a, Value b) {
+    return memcmp(&amp;a, &amp;b, sizeof a) == 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdbool.h&gt;
+#include &lt;string.h&gt;
+
+typedef struct {
+    enum { NUMBER, TEXT, BOOL } kind;
+    union { double number; const char *text; bool yes; };
+} Value;
+
+bool equal(Value a, Value b) {
+    if (a.kind != b.kind) return false;
+    switch (a.kind) {
+        case NUMBER: return a.number == b.number;
+        case TEXT:   return strcmp(a.text, b.text) == 0;
+        case BOOL:   return a.yes == b.yes;
+    }
+    return false;
+}</pre><p><code>memcmp</code> compares addresses instead of texts, the padding, and the unused bytes of the union. All three can differ although the values are equal.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Simplify a formula</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Simplify a formula</h3><p>Write <code>const Expr &#42;simplify(const Expr &#42;e, Expr &#42;room)</code>, which applies four rules <i>at the top level</i>: x + 0 = x, 0 + x = x, x · 1 = x, 1 · x = x. And if both sides are numbers, the result is a number, which you store in <code>&#42;room</code>, and return its address. If no rule fits, return e.</p><div class="py" data-key="unions-and-tags-6"><script type="application/json">{"code": "typedef struct expr {\n    enum { NUM, VAR, ADD, MUL } kind;\n    union {\n        double value;\n        struct { const struct expr *left, *right; };\n    };\n} Expr;\n\nconst Expr *simplify(const Expr *e, Expr *room) {\n    return e;\n}", "tests": "do: Expr x = {VAR}, zero = {NUM, .value = 0}, one = {NUM, .value = 1}, five = {NUM, .value = 5}, r; Expr a = {ADD, .left = &x, .right = &zero}, b = {MUL, .left = &one, .right = &x}, c = {MUL, .left = &five, .right = &five}, d = {ADD, .left = &x, .right = &one};\nsimplify(&a, &r) == &x\nsimplify(&b, &r) == &x\nsimplify(&c, &r) == &r\nr.value == 25.0\nsimplify(&d, &r) == &d\nsimplify(&x, &r) == &x"}</script><noscript><pre>typedef struct expr {
+    enum { NUM, VAR, ADD, MUL } kind;
+    union {
+        double value;
+        struct { const struct expr *left, *right; };
+    };
+} Expr;
+
+const Expr *simplify(const Expr *e, Expr *room) {
+    return e;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">typedef struct expr {
+    enum { NUM, VAR, ADD, MUL } kind;
+    union {
+        double value;
+        struct { const struct expr *left, *right; };
+    };
+} Expr;
+
+static int is_number(const Expr *e, double v) {
+    return e-&gt;kind == NUM &amp;&amp; e-&gt;value == v;
+}
+
+const Expr *simplify(const Expr *e, Expr *room) {
+    if (e-&gt;kind != ADD &amp;&amp; e-&gt;kind != MUL) return e;
+    const Expr *l = e-&gt;left, *r = e-&gt;right;
+    if (l-&gt;kind == NUM &amp;&amp; r-&gt;kind == NUM) {
+        room-&gt;kind = NUM;
+        room-&gt;value = e-&gt;kind == ADD ? l-&gt;value + r-&gt;value : l-&gt;value * r-&gt;value;
+        return room;
+    }
+    double neutral = e-&gt;kind == ADD ? 0 : 1;
+    if (is_number(l, neutral)) return r;
+    if (is_number(r, neutral)) return l;
+    return e;
+}</pre><p>That's <b>constant folding</b>, one of the optimisations from Chapter 1. The neutral element (0 for plus, 1 for times) makes one rule out of two.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>All parts of a union share the same place</li><li>A tagged union remembers which part is valid</li><li>switch without default lets the compiler find forgotten cases</li><li>With pointers to their own kind, they become trees</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/structs-in-c.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Structs</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/linked-list-in-c.html"><span>A linked list</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

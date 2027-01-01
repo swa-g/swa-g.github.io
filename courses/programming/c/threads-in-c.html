@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Several things at once, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Threads, races, atomics.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/threads-in-c.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="threads-in-c">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="preprocessor" class="opt"></i><i data-stop="bits-in-c" class=""></i><i data-stop="undefined-behaviour" class=""></i><i data-stop="threads-in-c" class="now opt"></i><i data-stop="word-counter" class=""></i><i data-stop="hash-table-in-c" class=""></i><i data-stop="finish-the-counter" class=""></i><i data-stop="tiny-language" class="opt"></i><i data-stop="tiny-compiler" class="opt"></i><i data-stop="tiny-machine" class="opt"></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/undefined-behaviour.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/word-counter.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Close to the machine, and two projects<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Several things at once</h1>
+<p class="lead">Processors have had several cores for 20 years. C11 added threads to the language, and on Linux and Mac there's the older POSIX interface (pthreads), which nearly everyone uses. This lesson explains the ideas. In the browser only one core is available to the course, so the programs with threads are shown here, for you to run on your own computer. The traps can be <i>simulated</i> here, and even more clearly than in reality.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Start threads and wait for them</li><li>Explain why count++ isn't safe</li><li>Use a mutex, an atomic and a condition variable</li><li>Recognise a deadlock</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#start-and-wait">Start and wait</a></li><li><a href="#the-race">The race</a></li><li><a href="#three-tools">Three tools</a></li><li><a href="#deadlock">Deadlock</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="start-and-wait">Start and wait</h2>
+<pre class="pycode">#include &lt;pthread.h&gt;
+#include &lt;stdio.h&gt;
+
+struct job { const int *a; int n; long long sum; };
+
+void *add_up(void *arg) {
+    struct job *j = arg;
+    for (int i = 0; i &lt; j-&gt;n; i++) j-&gt;sum += j-&gt;a[i];
+    return NULL;
+}
+
+int main(void) {
+    static int a[1000000];
+    for (int i = 0; i &lt; 1000000; i++) a[i] = i % 10;
+    struct job jobs[4];
+    pthread_t t[4];
+    for (int k = 0; k &lt; 4; k++) {
+        jobs[k] = (struct job){a + k * 250000, 250000, 0};
+        pthread_create(&amp;t[k], NULL, add_up, &amp;jobs[k]);
+    }
+    long long total = 0;
+    for (int k = 0; k &lt; 4; k++) {
+        pthread_join(t[k], NULL);
+        total += jobs[k].sum;
+    }
+    printf("%lld\n", total);
+}</pre>
+<p>Build it with <code>gcc -O2 -pthread sum.c</code>. <code>pthread_create</code> gets a function pointer and a <code>void &#42;</code> with the context. That's exactly the pattern from Chapter 4. <code>pthread_join</code> waits until the thread has finished.</p>
+<p>Threads share globals and the heap. Each has its own stack. This program is correct because <b>each thread writes only to its own job</b>. That's the best kind of parallel program: divide, calculate separately, combine at the end.</p>
+<h2 id="the-race">The race</h2>
+<p>Now two threads count in the <i>same</i> variable. <code>count++</code> consists of three steps: load, add, store. Between any two of them, the other thread can get its turn. Let's simulate all possible interleavings:</p>
+<div class="widget"><h3>Every way in which two count++ can mix</h3><div class="py" data-key="threads-in-c-1"><script type="application/json">{"code": "#include <stdio.h>\n\nint results[3];\n\nvoid play(int done_a, int done_b, int count, int reg_a, int reg_b) {\n    if (done_a == 3 && done_b == 3) {\n        results[count]++;\n        return;\n    }\n    if (done_a < 3) {\n        int c = count, r = reg_a;\n        if (done_a == 0) r = c;\n        if (done_a == 1) r = r + 1;\n        if (done_a == 2) c = r;\n        play(done_a + 1, done_b, c, r, reg_b);\n    }\n    if (done_b < 3) {\n        int c = count, r = reg_b;\n        if (done_b == 0) r = c;\n        if (done_b == 1) r = r + 1;\n        if (done_b == 2) c = r;\n        play(done_a, done_b + 1, c, reg_a, r);\n    }\n}\n\nint main(void) {\n    play(0, 0, 0, 0, 0);\n    printf(\"count is 2: %d ways\\n\", results[2]);\n    printf(\"count is 1: %d ways\\n\", results[1]);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+int results[3];
+
+void play(int done_a, int done_b, int count, int reg_a, int reg_b) {
+    if (done_a == 3 &amp;&amp; done_b == 3) {
+        results[count]++;
+        return;
+    }
+    if (done_a &lt; 3) {
+        int c = count, r = reg_a;
+        if (done_a == 0) r = c;
+        if (done_a == 1) r = r + 1;
+        if (done_a == 2) c = r;
+        play(done_a + 1, done_b, c, r, reg_b);
+    }
+    if (done_b &lt; 3) {
+        int c = count, r = reg_b;
+        if (done_b == 0) r = c;
+        if (done_b == 1) r = r + 1;
+        if (done_b == 2) c = r;
+        play(done_a, done_b + 1, c, reg_a, r);
+    }
+}
+
+int main(void) {
+    play(0, 0, 0, 0, 0);
+    printf(&quot;count is 2: %d ways\n&quot;, results[2]);
+    printf(&quot;count is 1: %d ways\n&quot;, results[1]);
+    return 0;
+}</pre></noscript></div></div>
+<p>Of the 20 possible orders only 2 are right, namely one completely before the other. In the others, one increase is lost. In reality the steps are so quick that it <i>usually</i> goes well. That's just what makes it so nasty: a mistake that appears once in a million runs, and never while you're watching.</p>
+<p>According to the standard, this is a <b>data race</b>, and undefined behaviour: two threads access the same place, at least one writes, and nothing orders them.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Would <code>volatile int count</code> help?</p><div class="opts"><button type="button">Yes, that's what it's for</button><button type="button">No, volatile makes nothing indivisible</button><button type="button">Only on one core</button></div><p class="why" aria-live="polite" hidden>volatile only says that each access really takes place. It's for hardware registers, not for threads.</p></div>
+<h2 id="three-tools">Three tools</h2>
+<p><b>Atomics</b> for single numbers. <code>#include &lt;stdatomic.h&gt;</code>, <code>atomic_int count;</code>, and then <code>count++</code> is indivisible.</p>
+<p><b>A mutex</b> (“mutual exclusion”) for everything larger. Only one thread at a time can hold it:</p>
+<pre class="pycode">pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+void deposit(Account *a, int amount) {
+    pthread_mutex_lock(&amp;lock);
+    a-&gt;balance += amount;
+    a-&gt;entries++;
+    pthread_mutex_unlock(&amp;lock);       // on every way out of the function!
+}</pre>
+<p>Both lines must be protected <i>together</i>. Otherwise somebody could see a balance that doesn't fit the number of entries. A mutex protects an <b>invariant</b>, not a variable. Write next to it what it protects.</p>
+<p><b>A condition variable</b> for waiting. “Wait until something is in the queue”, without asking in an endless loop:</p>
+<pre class="pycode">pthread_mutex_lock(&amp;lock);
+while (queue_empty()) pthread_cond_wait(&amp;not_empty, &amp;lock);   // releases the lock while it sleeps
+int x = take();
+pthread_mutex_unlock(&amp;lock);</pre>
+<p>It must be <code>while</code>, not <code>if</code>: after waking up, somebody else may have been faster.</p>
+<h2 id="deadlock">Deadlock</h2>
+<p>Two threads, two locks. Thread 1 takes A and wants B. Thread 2 takes B and wants A. Both wait for ever. A deadlock needs four things at the same time: locks that exclude each other, somebody who holds one while waiting for another, no way of taking a lock away, and a <b>circle</b> of waiting. Break one of them and it can't happen. The simplest rule: <b>everybody takes the locks in the same order.</b></p>
+<details class="deep"><summary><span><em>Go deeper</em> Why memory is stranger than you think</span></summary><div><p>Even without interleaving, there's a surprise. Every core has its own cache, and compilers and processors change the order of memory accesses if <i>one thread alone</i> doesn't notice it. Another thread can notice:</p>
+<pre class="pycode">data = 42;            // thread 1          while (!ready) { }     // thread 2
+ready = true;                              printf("%d\n", data);  // can print 0!</pre>
+<p>With normal variables, thread 2 may see <code>ready</code> before <code>data</code>. Or the compiler may pull the check out of the loop, and it runs forever. If <code>ready</code> is an <code>atomic_bool</code>, all of it is in order: everything that thread 1 wrote <i>before</i> it is visible to thread 2 <i>after</i> it has read true. This “happens before” relation is the core of the <b>memory model</b> that C11 introduced. Mutexes provide the same order.</p>
+<p>The practical rule: share as little as possible, and protect everything that's shared with a mutex or an atomic. Then you never have to think about memory models.</p></div></details>
+<details class="deep"><summary><span><em>Go deeper</em> False sharing: slow without a mistake</span></summary><div><p>Four threads each count in their own variable: <code>int count[4];</code>. No race, and yet it may be slower than a single thread! All four variables lie in the <i>same cache line</i> of 64 bytes. When a core writes, it must take the line away from all others, and so it wanders back and forth without a pause. The remedy: count in a local variable, and write it only once at the end. That's why the example above would be better with a local <code>sum</code> in <code>add_up</code>. (With <code>-O2</code>, the compiler often does it by itself.)</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Divide the work</h3><p>Write <code>void part(int n, int threads, int k, int &#42;from, int &#42;to)</code>: which range [from, to) does thread number k (from 0) get, if n items are divided among <code>threads</code>? The parts must cover everything without overlapping, and their sizes may differ by at most 1, with the larger ones first.</p><div class="py" data-key="threads-in-c-2"><script type="application/json">{"code": "void part(int n, int threads, int k, int *from, int *to) {\n    *from = k * (n / threads);\n    *to = *from + n / threads;\n}", "tests": "do: int a, b; part(10, 4, 0, &a, &b);\n(a == 0 && b == 3)\ndo: part(10, 4, 1, &a, &b);\n(a == 3 && b == 6)\ndo: part(10, 4, 2, &a, &b);\n(a == 6 && b == 8)\ndo: part(10, 4, 3, &a, &b);\n(a == 8 && b == 10)\ndo: part(2, 4, 3, &a, &b);\n(a == 2 && b == 2)\ndo: part(8, 4, 3, &a, &b);\n(a == 6 && b == 8)"}</script><noscript><pre>void part(int n, int threads, int k, int *from, int *to) {
+    *from = k * (n / threads);
+    *to = *from + n / threads;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">void part(int n, int threads, int k, int *from, int *to) {
+    int size = n / threads, extra = n % threads;
+    *from = k * size + (k &lt; extra ? k : extra);
+    *to = *from + size + (k &lt; extra ? 1 : 0);
+}</pre><p>The first <code>extra</code> threads get one item more. With the start version the last two items of 10 would be processed by nobody, a mistake that you'll often find in parallel programs.</p></div></details></div>
+<p><details class="deep"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>The philosophers: five sit around a table, with one fork between each two. To eat, one needs both neighbouring forks. Each takes the left one first and then the right one. What can happen, and how do you prevent it? Give two different solutions.<details><summary>Show solution</summary><div>If all five take the left fork at the same time, everybody waits for the right one: a circle of five, a deadlock. Solution 1: number the forks, and everybody takes the one with the <i>smaller</i> number first. Then the fifth reaches for fork 0 first instead of fork 4, and the circle is broken. Solution 2: at most four may sit at the table at the same time (a semaphore with the value 4). Then at least one gets both forks. Solution 3: take both or none, under a common mutex. The problem is by Dijkstra, from 1965. Fairness is a further question: nobody should starve although there's no deadlock.</div></details></div></div></details></p>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Threads share the heap and globals, and each has its own stack</li><li>count++ is three steps, and they can mix</li><li>Atomic for one number, mutex for an invariant, condition variable for waiting</li><li>Always take several locks in the same order</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/undefined-behaviour.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Undefined behaviour</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/word-counter.html"><span>Project: word counter</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

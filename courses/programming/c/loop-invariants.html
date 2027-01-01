@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proving that a loop is right, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Invariants, the tool of professionals.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/loop-invariants.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="loop-invariants">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="conditions-in-c" class=""></i><i data-stop="loops-in-c" class=""></i><i data-stop="functions-in-c" class=""></i><i data-stop="loop-invariants" class="now opt"></i><i data-stop="recursion-in-c" class="opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/functions-in-c.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/recursion-in-c.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: Decisions, loops, functions<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Proving that a loop is right</h1>
+<p class="lead">Testing shows that a program works for the cases you've tried. A proof shows it for all of them. For loops there's a tool that's simple enough for everyday use: the <b>invariant</b>. Whoever thinks in invariants writes loops that are right the first time.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>State the invariant of a loop</li><li>Use it to prove a loop right</li><li>Derive code from an invariant</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#what-s-an-invariant">What's an invariant?</a></li><li><a href="#your-computer-can-check-it">Your computer can check it</a></li><li><a href="#writing-code-from-the-invariant">Writing code from the invariant</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="what-s-an-invariant">What's an invariant?</h2>
+<p>It's a statement that's true <b>before every check of the condition</b>. Take the simplest loop there is:</p>
+<pre class="pycode">int s = 0, i = 0;
+while (i &lt; n) {          // invariant: s is the sum of a[0] … a[i-1]
+    s += a[i];
+    i++;
+}</pre>
+<p>To prove it, three questions are enough:</p>
+<ol class="steps"><li><b>Start</b>: is it true before the first round? i is 0, and the sum of no items is 0. Yes.</li><li><b>Step</b>: if it's true before a round, is it true afterwards? <code>s += a[i]</code> makes s the sum up to and including a[i]. Then i grows by 1, and “up to a[i − 1]” fits again. Yes.</li><li><b>End</b>: the loop ends when i == n. Put that into the invariant: s is the sum of a[0] … a[n−1]. That's just what we wanted.</li></ol>
+<p>This is mathematical induction, with rounds instead of numbers. A fourth question belongs to it: <b>does the loop end at all?</b> For that you need a quantity that gets smaller in every round and can't fall below zero. Here it's n − i.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Which of these is an invariant of the loop above?</p><div class="opts"><button type="button">i < n</button><button type="button">0 ≤ i ≤ n (for n ≥ 0)</button><button type="button">s > 0</button></div><p class="why" aria-live="polite" hidden>i < n is false at the end. The invariant must hold at the last check, too.</p></div>
+<h2 id="your-computer-can-check-it">Your computer can check it</h2>
+<p><code>assert</code> stops the program if a condition is false. During development, you can let the invariant be checked in each round:</p>
+<div class="widget"><h3>Power by squaring, with its invariant</h3><div class="py" data-key="loop-invariants-1"><script type="application/json">{"code": "#include <assert.h>\n#include <stdio.h>\n\nlong long slow_power(long long x, int n) {\n    long long r = 1;\n    while (n-- > 0) r *= x;\n    return r;\n}\n\nlong long power(long long x, int n) {\n    long long result = 1, base = x;\n    int left = n;\n    while (left > 0) {\n        assert(result * slow_power(base, left) == slow_power(x, n));\n        if (left % 2 == 1) result *= base;\n        left /= 2;\n        if (left > 0) base *= base;\n    }\n    return result;\n}\n\nint main(void) {\n    printf(\"%lld\\n\", power(3, 13));\n    printf(\"%lld\\n\", power(2, 62));\n    return 0;\n}"}</script><noscript><pre>#include &lt;assert.h&gt;
+#include &lt;stdio.h&gt;
+
+long long slow_power(long long x, int n) {
+    long long r = 1;
+    while (n-- &gt; 0) r *= x;
+    return r;
+}
+
+long long power(long long x, int n) {
+    long long result = 1, base = x;
+    int left = n;
+    while (left &gt; 0) {
+        assert(result * slow_power(base, left) == slow_power(x, n));
+        if (left % 2 == 1) result *= base;
+        left /= 2;
+        if (left &gt; 0) base *= base;
+    }
+    return result;
+}
+
+int main(void) {
+    printf(&quot;%lld\n&quot;, power(3, 13));
+    printf(&quot;%lld\n&quot;, power(2, 62));
+    return 0;
+}</pre></noscript></div></div>
+<p>Without the invariant this function looks like magic. With it, it's transparent: <b>result · base^left = xⁿ, always.</b> If left is even, base² with half the exponent gives the same. If it's odd, one factor moves over into the result. At the end left is 0, and then the result is xⁿ. For n = 1,000,000 that takes 20 rounds instead of a million.</p>
+<h2 id="writing-code-from-the-invariant">Writing code from the invariant</h2>
+<p>Now the other way round, and that's the real strength: first the invariant, then the code. The task is the <b>Dutch national flag</b>, set by Dijkstra. An array contains only 0, 1 and 2. Sort it in one pass, without a second array.</p>
+<p>We imagine the array in the middle of the work, divided into four areas:</p>
+<pre class="pycode plain">| 0 0 0 | 1 1 1 1 | ? ? ? ? ? | 2 2 |
+0       lo        mid         hi     n</pre>
+<p>The invariant in words: everything before <code>lo</code> is 0, from <code>lo</code> to before <code>mid</code> it's 1, from <code>hi</code> on it's 2, and between <code>mid</code> and <code>hi</code> it's unknown. Now the code almost writes itself. At the start everything is unknown: lo = 0, mid = 0, hi = n. We're done when the unknown area is empty: mid == hi. In each round we look at a[mid] and <i>restore the invariant</i>:</p>
+<div class="widget"><h3>The flag</h3><div class="py" data-key="loop-invariants-2"><script type="application/json">{"code": "#include <stdio.h>\n\nvoid swap(int *a, int *b) {\n    int t = *a;\n    *a = *b;\n    *b = t;\n}\n\nvoid flag(int a[], int n) {\n    int lo = 0, mid = 0, hi = n;\n    while (mid < hi) {\n        if (a[mid] == 0) {\n            swap(&a[lo], &a[mid]);\n            lo++;\n            mid++;\n        } else if (a[mid] == 1) {\n            mid++;\n        } else {\n            hi--;\n            swap(&a[mid], &a[hi]);\n        }\n    }\n}\n\nint main(void) {\n    int a[] = {2, 0, 1, 2, 0, 1, 0};\n    flag(a, 7);\n    for (int i = 0; i < 7; i++) printf(\"%d \", a[i]);\n    printf(\"\\n\");\n    return 0;\n}", "steps": "0222e11ef2b583f2"}</script><noscript><pre>#include &lt;stdio.h&gt;
+
+void swap(int *a, int *b) {
+    int t = *a;
+    *a = *b;
+    *b = t;
+}
+
+void flag(int a[], int n) {
+    int lo = 0, mid = 0, hi = n;
+    while (mid &lt; hi) {
+        if (a[mid] == 0) {
+            swap(&amp;a[lo], &amp;a[mid]);
+            lo++;
+            mid++;
+        } else if (a[mid] == 1) {
+            mid++;
+        } else {
+            hi--;
+            swap(&amp;a[mid], &amp;a[hi]);
+        }
+    }
+}
+
+int main(void) {
+    int a[] = {2, 0, 1, 2, 0, 1, 0};
+    flag(a, 7);
+    for (int i = 0; i &lt; 7; i++) printf(&quot;%d &quot;, a[i]);
+    printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<p>Why does <code>mid</code> <i>not</i> grow in the last case? Because an unknown item has come to a[mid] from the back. And why may it grow in the first case? Because the item that comes from a[lo] was in the area of the ones (or is the 0 itself). Whoever tries to guess such details gets them wrong. Whoever asks the invariant gets them right.</p>
+<p>(The <code>&#42;</code> and <code>&amp;</code> in <code>swap</code> are explained in Chapter 4. It exchanges two boxes.)</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> Which quantity proves that this loop ends?</p><div class="opts"><button type="button">lo</button><button type="button">mid</button><button type="button">hi − mid</button></div><p class="why" aria-live="polite" hidden>In every round either mid grows or hi falls. So the unknown area shrinks by exactly 1 each time, and there are n rounds.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Which invariants are useful?</span></summary><div><p>“0 ≤ 1” is an invariant of every loop, and useless. A good one, together with the end condition, gives the result. You often find it like this: take the goal, and <b>weaken</b> it.</p>
+<div class="scroll"><table><thead><tr><th>Goal</th><th>Weakened to</th></tr></thead><tbody><tr><td>s is the sum of <i>all</i> items</td><td>s is the sum of the <i>first i</i> items</td></tr><tr><td>a is sorted</td><td>the first i items are sorted among each other</td></tr><tr><td>m is the largest of all</td><td>m is the largest of the first i</td></tr><tr><td>x is at position p</td><td><i>if</i> x is there at all, it's between lo and hi</td></tr></tbody></table></div>
+<p>The last one is binary search, in the next chapter. Tools such as Frama-C or Dafny take your invariants and prove automatically that the program is right. They're used for aircraft, railways and cryptography.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<p><div class="ex"><small class="lvl">Warm-up</small>What's the invariant? <code>int m = a[0]; for (int i = 1; i &lt; n; i++) if (a[i] &gt; m) m = a[i];</code> Check start, step and end.<details><summary>Show solution</summary><div>Invariant: m is the largest of a[0] … a[i−1]. Start: i = 1, and the largest of a single item is that item. Step: if a[i] is larger, it becomes m, otherwise m stays. Both times m is the largest up to a[i]. End: i = n, so m is the largest of all. It needs n ≥ 1, and that's the precondition.</div></details></div></p>
+<div class="ex"><small class="lvl">Core</small><h3>Remove, in place</h3><p>Write <code>int remove_all(int a[], int n, int x)</code>, which removes all x from the array, keeps the order of the others, and returns the new length. One pass, no second array. Invariant: a[0 … w−1] contains exactly those of the first i items that aren't x.</p><div class="py" data-key="loop-invariants-3"><script type="application/json">{"code": "int remove_all(int a[], int n, int x) {\n    int w = 0;\n\n    return w;\n}", "tests": "do: int a[] = {3, 1, 3, 4, 3, 5};\nremove_all(a, 6, 3) == 3\na[0] == 1\na[1] == 4\na[2] == 5\ndo: int b[] = {7, 7};\nremove_all(b, 2, 7) == 0\nremove_all(b, 2, 9) == 2"}</script><noscript><pre>int remove_all(int a[], int n, int x) {
+    int w = 0;
+
+    return w;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int remove_all(int a[], int n, int x) {
+    int w = 0;
+    for (int i = 0; i &lt; n; i++) {
+        if (a[i] != x) {
+            a[w] = a[i];
+            w++;
+        }
+    }
+    return w;
+}</pre><p>It always holds that w ≤ i, so we never overwrite anything we still have to read. That's a second invariant, and it's the reason why the method works in place.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Sorted without doubles</h3><p>In a <i>sorted</i> array, equal items are side by side. Write <code>int unique(int a[], int n)</code>, which leaves each value only once, in place, and returns the new length. State the invariant first.</p><div class="py" data-key="loop-invariants-4"><script type="application/json">{"code": "int unique(int a[], int n) {\n    return n;\n}", "tests": "do: int a[] = {1, 1, 2, 5, 5, 5, 9};\nunique(a, 7) == 4\na[0] == 1\na[1] == 2\na[2] == 5\na[3] == 9\nunique(a, 0) == 0\nunique(a, 1) == 1"}</script><noscript><pre>int unique(int a[], int n) {
+    return n;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int unique(int a[], int n) {
+    if (n == 0) return 0;
+    int w = 1;
+    for (int i = 1; i &lt; n; i++) {
+        if (a[i] != a[w - 1]) {
+            a[w] = a[i];
+            w++;
+        }
+    }
+    return w;
+}</pre><p>Invariant: a[0 … w−1] contains each different value of the first i items exactly once, in ascending order. That's why it's enough to compare with the last one kept.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: The largest sum of neighbours</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>The largest sum of neighbours</h3><p>Write <code>int best_run(const int a[], int n)</code>: the largest sum of items that are next to each other, at least one. For {−2, 1, −3, 4, −1, 2, 1, −5, 4} it's 6 (4 − 1 + 2 + 1). One pass is enough, with two variables. Their invariants: <code>here</code> is the best sum of a run that <i>ends</i> at position i − 1, and <code>best</code> is the best sum of any run so far.</p><div class="py" data-key="loop-invariants-5"><script type="application/json">{"code": "int best_run(const int a[], int n) {\n    int best = a[0];\n    for (int i = 0; i < n; i++) {\n        int sum = 0;\n        for (int j = i; j < n; j++) {\n            sum += a[j];\n            if (sum > best) best = sum;\n        }\n    }\n    return best;\n}", "tests": "do: int a[] = {-2, 1, -3, 4, -1, 2, 1, -5, 4};\nbest_run(a, 9) == 6\ndo: int b[] = {-3, -1, -7};\nbest_run(b, 3) == -1\ndo: int c[] = {5};\nbest_run(c, 1) == 5\ndo: static int big[300000]; for (int i = 0; i < 300000; i++) big[i] = i % 3 - 1;\nbest_run(big, 300000) == 1"}</script><noscript><pre>int best_run(const int a[], int n) {
+    int best = a[0];
+    for (int i = 0; i &lt; n; i++) {
+        int sum = 0;
+        for (int j = i; j &lt; n; j++) {
+            sum += a[j];
+            if (sum &gt; best) best = sum;
+        }
+    }
+    return best;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">int best_run(const int a[], int n) {
+    int here = a[0], best = a[0];
+    for (int i = 1; i &lt; n; i++) {
+        here = here &gt; 0 ? here + a[i] : a[i];
+        if (here &gt; best) best = here;
+    }
+    return best;
+}</pre><p>A run that ends at i either continues the best run that ends at i − 1, or it starts anew. Continuing is worthwhile exactly if that sum is positive. It's known as <b>Kadane's algorithm</b>. The start version is right, too, but needs n²/2 steps, and the last test is too slow for it.</p></div></details></div></div></details>
+<div class="reading"><h3>Read further</h3><ul><li>David Gries: <i>The Science of Programming</i>, the whole book on this idea</li><li>Jon Bentley: <i>Programming Pearls</i>, Column 4</li></ul></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>An invariant is true before every check of the condition</li><li>Start, step, end, and a quantity that shrinks: that's the proof</li><li>Write the invariant first, and the code follows from it</li><li>assert can check it while the program runs</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/functions-in-c.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Functions</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/recursion-in-c.html"><span>Recursion in depth</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>

@@ -24,7 +24,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/courses.css?v=14">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
 </head>
 <body data-course="c" data-stop="memory-bugs">
   <a class="skip" href="#main">Skip to content</a>
@@ -39,11 +39,11 @@
   </header>
   <main id="main" class="c-lesson">
     <div class="wrap lesson">
-      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class="now "></i><i data-stop="growing-array" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/stack-and-heap.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/growing-array.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="stack-and-heap" class=""></i><i data-stop="memory-bugs" class="now "></i><i data-stop="growing-array" class=""></i><i data-stop="my-own-malloc" class="opt"></i><i data-stop="memory-strategies" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/stack-and-heap.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/growing-array.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
       <div class="l-mode"><small>Chapter 5: Memory by hand</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
       <h1>The classic mistakes</h1>
 <p class="lead">Five mistakes cause most of the trouble in C programs. You should have seen each of them once, in a safe place. Here they're caught and named. In the wild they often show up far away from the line that caused them.</p>
-<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Recognise the five classic mistakes</li><li>Read the message of a checking tool</li><li>Use habits that prevent them</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#1-too-far">1. Too far</a></li><li><a href="#2-used-after-it-was-freed">2. Used after it was freed</a></li><li><a href="#3-freed-twice">3. Freed twice</a></li><li><a href="#4-never-freed">4. Never freed</a></li><li><a href="#5-never-filled">5. Never filled</a></li><li><a href="#your-tools">Your tools</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Recognise the five classic mistakes</li><li>Read the message of a checking tool</li><li>Use habits that prevent them</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#1-too-far">1. Too far</a></li><li><a href="#2-used-after-it-was-freed">2. Used after it was freed</a></li><li><a href="#3-freed-twice">3. Freed twice</a></li><li><a href="#4-never-freed">4. Never freed</a></li><li><a href="#5-never-filled">5. Never filled</a></li><li><a href="#your-tools">Your tools</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">How the checking tools work</a></li><li><a href="#deep-2">Anatomy of an attack</a></li><li><a href="#deep-3">Finding a mistake, systematically</a></li><li><a href="#deep-4">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
 <h2 id="1-too-far">1. Too far</h2>
 <div class="widget"><h3>One item too many</h3><div class="py" data-key="memory-bugs-1"><script type="application/json">{"code": "#include <stdlib.h>\n\nint main(void) {\n    int *a = malloc(3 * sizeof *a);\n    for (int i = 0; i <= 3; i++) {\n        a[i] = 0;\n    }\n    free(a);\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdlib.h&gt;
 
@@ -171,15 +171,87 @@ int main(void) {
     return 0;
 }</pre><p>The intermediate result needs a name of its own, otherwise nobody can free it.</p></div></details></div>
 <p><div class="ex"><small class="lvl">Core</small>Which of the five mistakes is it? a) <code>int &#42;p; &#42;p = 3;</code> b) <code>free(p); p = NULL; free(p);</code> c) <code>char s[3]; strcpy(s, "abc");</code><details><summary>Show solution</summary><div>a) Number 5: p was never filled and leads anywhere. b) None. <code>free(NULL)</code> is allowed and does nothing. c) Number 1: "abc" needs four bytes.</div></details></div></p>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> How the checking tools work</span></summary><div><p><b>AddressSanitizer</b> (<code>-fsanitize=address</code>) changes your program while compiling. For every 8 bytes of memory it keeps one byte of notes, in an area called the <i>shadow memory</i>: may these be used? Around every array and every heap block it puts forbidden zones. Before every access, a few added instructions look into the shadow. That doubles the running time, and finds overruns on the stack, on the heap and in globals, as well as use after free and double free.</p>
+<p><b>Valgrind</b> changes nothing in the program. It runs it on a simulated processor, and checks every access there. That's 20 to 50 times slower, but it works for programs without source code, and also finds decisions that depend on uninitialised values. <b>MemorySanitizer</b> in Clang does the latter too, but faster.</p>
+<p><b>UndefinedBehaviorSanitizer</b> checks calculations: overflow, shifts, null pointers, division by zero.</p>
+<p>The checks in this course work like a small version of them: 16 guard bytes behind every block with the pattern A5, a list of all blocks with their line numbers, fresh memory filled with CD, and freed memory filled with DD. So if you ever see the number −842150451 in the debugger of Visual Studio, that's CDCDCDCD: heap memory that was never filled.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> A test run with the sanitizers reports nothing. What does that prove?</p><div class="opts"><button type="button">The program has no memory errors</button><button type="button">There was none on the paths that this run took</button><button type="button">Nothing at all</button></div><p class="why" aria-live="polite" hidden>They see only what's executed. That's why you need good tests, or a <i>fuzzer</i> that invents inputs automatically.</p></div></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Anatomy of an attack</span></summary><div><p>Why is “written too far” a security hole, and not only a crash? Look at this function:</p>
+<pre class="pycode">int login(void) {
+    int ok = 0;
+    char password[8];
+    gets(password);                       // no limit
+    if (strcmp(password, "secret") == 0) ok = 1;
+    return ok;
+}</pre>
+<p>On the stack, <code>ok</code> may lie right behind <code>password</code>. Whoever types 9 characters overwrites the first byte of ok, and with that it isn't 0 any more. You're in, without the password. With more characters you reach the return address, and can send the processor wherever you like.</p>
+<p>The defences that have been added since then:</p>
+<div class="scroll"><table><thead><tr><th>Defence</th><th>What it does</th></tr></thead><tbody><tr><td>stack canary</td><td>a secret value before the return address, checked at the end</td></tr><tr><td>NX bit</td><td>stack and heap aren't executable, so smuggled-in code doesn't run</td></tr><tr><td>ASLR</td><td>addresses are different each time, so the attacker must guess</td></tr><tr><td>control-flow integrity</td><td>jumps may only go to places that are intended</td></tr></tbody></table></div>
+<p>Each of them makes attacks harder, none makes them impossible. Heartbleed, in 2014, needed no overwriting at all: a missing length check let anyone <i>read</i> 64 kB behind a block, and with it passwords and secret keys from a large part of the web servers of the world. One <code>if</code> was missing.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Finding a mistake, systematically</span></summary><div><p>Trying changes at random takes hours. This procedure takes minutes:</p>
+<ol class="steps"><li><b>Make it reproducible.</b> Find an input with which it always happens.</li><li><b>Make it small.</b> Remove half of the input or the program. Is the mistake still there? Go on with the half that has it. That's binary search.</li><li><b>Let a tool look</b> before you look: compile with all warnings and both sanitizers.</li><li><b>Make a hypothesis and test it.</b> “I think n is 0 here.” Print it, or look in the debugger. Write down what you've ruled out.</li><li><b>Repair the cause, not the symptom.</b> An added <code>if (p != NULL)</code> that makes the crash disappear often only hides the question why p is NULL.</li><li><b>Keep the input as a test</b>, so the mistake never comes back unnoticed.</li></ol>
+<p>If it happened after a change, <code>git bisect</code> finds the guilty change automatically: with 1,000 changes in about 10 steps.</p></div></details>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Repair: a copy of a table</h3><p><code>copy_table</code> copies a table with rows of different lengths, <code>free_table</code> frees it. There are four mistakes in the two functions. All tests and the memory check must be fine.</p><div class="py" data-key="memory-bugs-7"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\nint **copy_table(int **t, const int len[], int rows) {\n    int **c = malloc(rows);\n    for (int r = 0; r < rows; r++) {\n        c[r] = malloc(len[r] * sizeof *c[r]);\n        for (int i = 0; i <= len[r]; i++) c[r][i] = t[r][i];\n    }\n    return t;\n}\n\nvoid free_table(int **t, int rows) {\n    free(t);\n}\n\nint main(void) {\n    int a[] = {1, 2, 3}, b[] = {4};\n    int *t[] = {a, b}, len[] = {3, 1};\n    int **c = copy_table(t, len, 2);\n    a[0] = 99;\n    printf(\"%d %d %d %d\\n\", c[0][0], c[0][1], c[0][2], c[1][0]);\n    free_table(c, 2);\n    return 0;\n}", "tests": "in: => 1 2 3 4\nmemory"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int **copy_table(int **t, const int len[], int rows) {
+    int **c = malloc(rows);
+    for (int r = 0; r &lt; rows; r++) {
+        c[r] = malloc(len[r] * sizeof *c[r]);
+        for (int i = 0; i &lt;= len[r]; i++) c[r][i] = t[r][i];
+    }
+    return t;
+}
+
+void free_table(int **t, int rows) {
+    free(t);
+}
+
+int main(void) {
+    int a[] = {1, 2, 3}, b[] = {4};
+    int *t[] = {a, b}, len[] = {3, 1};
+    int **c = copy_table(t, len, 2);
+    a[0] = 99;
+    printf(&quot;%d %d %d %d\n&quot;, c[0][0], c[0][1], c[0][2], c[1][0]);
+    free_table(c, 2);
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+int **copy_table(int **t, const int len[], int rows) {
+    int **c = malloc(rows * sizeof *c);
+    for (int r = 0; r &lt; rows; r++) {
+        c[r] = malloc(len[r] * sizeof *c[r]);
+        for (int i = 0; i &lt; len[r]; i++) c[r][i] = t[r][i];
+    }
+    return c;
+}
+
+void free_table(int **t, int rows) {
+    for (int r = 0; r &lt; rows; r++) free(t[r]);
+    free(t);
+}
+
+int main(void) {
+    int a[] = {1, 2, 3}, b[] = {4};
+    int *t[] = {a, b}, len[] = {3, 1};
+    int **c = copy_table(t, len, 2);
+    a[0] = 99;
+    printf("%d %d %d %d\n", c[0][0], c[0][1], c[0][2], c[1][0]);
+    free_table(c, 2);
+    return 0;
+}</pre><p>Bytes instead of items, one round too many, the original returned instead of the copy, and the rows never freed.</p></div></details></div>
+<p><details class="deep" id="deep-5"><summary><span><em>Go deeper</em> A challenge</span></summary><div><div class="ex"><small class="lvl">Challenge</small>This function is meant to return the larger of two texts, in a new block. Find everything that can go wrong, including for unusual arguments: <code>char &#42;larger(char &#42;a, char &#42;b) { char &#42;r = malloc(strlen(a)); if (strcmp(a, b) &gt; 0) strcpy(r, a); else strcpy(r, b); return r; }</code><details><summary>Show solution</summary><div>1. The size is missing the byte for the end mark. 2. The size is that of a, even if b is copied, and b can be longer. 3. malloc can return NULL, and then strcpy crashes. 4. If a or b is NULL, strlen crashes. Decide: forbid it (and write it down), or handle it. 5. The parameters should be <code>const char &#42;</code>, since nothing is changed. 6. “Larger” isn't explained: strcmp compares alphabetically, not by length. 7. Nothing says that the caller must free the result. Better: <code>const char &#42;larger(const char &#42;a, const char &#42;b)</code>, which returns one of the two originals, and no malloc at all.</div></details></div></div></details></p></div></details>
 <div class="summary"><h2 id="key-points">Key points</h2><ul><li>Too far, too late, twice, never, and never filled</li><li>The crash often comes long after the mistake</li><li>Build with -fsanitize=address,undefined while you develop</li><li>Decide who owns each block</li></ul></div>
       <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/stack-and-heap.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Stack and heap</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/growing-array.html"><span>An array that grows</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
     </div>
   </main>
   <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
-  <script src="/courses/programming/c/outline.js?v=14"></script>
-  <script src="/assets/course-widgets.js?v=14"></script>
-  <script src="/assets/courses.js?v=14"></script>
-  <script src="/assets/course-python.js?v=14"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
 </body>
 </html>

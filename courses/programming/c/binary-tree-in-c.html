@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A search tree, C | Swarnendu Ghosh</title>
+  <meta name="description" content="Find, insert, delete, free.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/c/binary-tree-in-c.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=15">
+</head>
+<body data-course="c" data-stop="binary-tree-in-c">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/c/">C</a></nav><div class="segs" aria-hidden="true"><i data-stop="structs-in-c" class=""></i><i data-stop="unions-and-tags" class="opt"></i><i data-stop="linked-list-in-c" class=""></i><i data-stop="binary-tree-in-c" class="now opt"></i><i data-stop="files-in-c" class=""></i><i data-stop="many-files" class=""></i><i data-stop="opaque-types" class="opt"></i><i data-stop="checkpoint-6" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/c/linked-list-in-c.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/c/files-in-c.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 6: Structs, files, larger programs<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A search tree</h1>
+<p class="lead">A linked list needs n steps to find something, a sorted array needs n steps to insert something. A <b>binary search tree</b> does both in about log₂ n steps, if it's well balanced. And it's the best exercise for pointers and recursion that there is.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Insert into and search a binary search tree</li><li>Walk through it in order</li><li>Delete a node, in all three cases</li><li>Free it in the right order</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-rule">The rule</a></li><li><a href="#delete-three-cases">Delete: three cases</a></li><li><a href="#how-deep-does-it-get">How deep does it get?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-rule">The rule</h2>
+<p>Each node has up to two children. <b>Everything in the left subtree is smaller, everything in the right one is larger.</b> That holds for <i>every</i> node, and the whole strength of the structure follows from it: at each node you know which side to go on with, and the other one is ruled out.</p>
+<div class="widget"><h3>Build and walk</h3><div class="py" data-key="binary-tree-in-c-1"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} Node;\n\nNode *insert(Node *t, int key) {\n    if (t == NULL) {\n        Node *n = malloc(sizeof *n);\n        if (n == NULL) exit(1);\n        *n = (Node){key, NULL, NULL};\n        return n;\n    }\n    if (key < t->key) t->left = insert(t->left, key);\n    else if (key > t->key) t->right = insert(t->right, key);\n    return t;\n}\n\nvoid in_order(const Node *t) {\n    if (t == NULL) return;\n    in_order(t->left);\n    printf(\"%d \", t->key);\n    in_order(t->right);\n}\n\nvoid free_tree(Node *t) {\n    if (t == NULL) return;\n    free_tree(t->left);\n    free_tree(t->right);\n    free(t);\n}\n\nint main(void) {\n    int keys[] = {50, 30, 70, 20, 40};\n    Node *t = NULL;\n    for (int i = 0; i < 5; i++) t = insert(t, keys[i]);\n    in_order(t);\n    printf(\"\\n\");\n    free_tree(t);\n    return 0;\n}", "steps": "3674114b120f3490"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *insert(Node *t, int key) {
+    if (t == NULL) {
+        Node *n = malloc(sizeof *n);
+        if (n == NULL) exit(1);
+        *n = (Node){key, NULL, NULL};
+        return n;
+    }
+    if (key &lt; t-&gt;key) t-&gt;left = insert(t-&gt;left, key);
+    else if (key &gt; t-&gt;key) t-&gt;right = insert(t-&gt;right, key);
+    return t;
+}
+
+void in_order(const Node *t) {
+    if (t == NULL) return;
+    in_order(t-&gt;left);
+    printf(&quot;%d &quot;, t-&gt;key);
+    in_order(t-&gt;right);
+}
+
+void free_tree(Node *t) {
+    if (t == NULL) return;
+    free_tree(t-&gt;left);
+    free_tree(t-&gt;right);
+    free(t);
+}
+
+int main(void) {
+    int keys[] = {50, 30, 70, 20, 40};
+    Node *t = NULL;
+    for (int i = 0; i &lt; 5; i++) t = insert(t, keys[i]);
+    in_order(t);
+    printf(&quot;\n&quot;);
+    free_tree(t);
+    return 0;
+}</pre></noscript></div></div>
+<p>Step through it, and watch the heap. Three things are worth pointing out:</p>
+<ul><li><code>t-&gt;left = insert(t-&gt;left, key)</code> looks wasteful, since nearly always the same pointer is stored again. But it makes the empty place no special case: the new node is simply returned and hung up there.</li><li><b>In order</b> means left, self, right, and it gives the keys <i>sorted</i>. Proof by induction: the left part comes out sorted and is smaller than the key, the right one is sorted and larger.</li><li><b>Freeing</b> must go children first. After <code>free(t)</code>, t->left may not be read any more. So the order of walking isn't a matter of taste.</li></ul>
+<div class="check" data-a="2"><p><b>Quick check.</b> In which order does free_tree free the tree above?</p><div class="opts"><button type="button">50 30 20 40 70</button><button type="button">20 30 40 50 70</button><button type="button">20 40 30 70 50</button></div><p class="why" aria-live="polite" hidden>Left, right, self. The root goes last.</p></div>
+<h2 id="delete-three-cases">Delete: three cases</h2>
+<ol class="steps"><li><b>A leaf</b>: take it away.</li><li><b>One child</b>: the child moves up into its place.</li><li><b>Two children</b>: put the <i>next larger</i> key in its place (the smallest one in the right subtree), and delete that one there. It has no left child, so that's case 1 or 2.</li></ol>
+<p>With a pointer to the arrow (<code>Node &#42;&#42;</code>), as in the linked list, all cases become short:</p>
+<div class="widget"><h3>Delete</h3><div class="py" data-key="binary-tree-in-c-2"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} Node;\n\nNode *make(int key, Node *l, Node *r) {\n    Node *n = malloc(sizeof *n);\n    if (n == NULL) exit(1);\n    *n = (Node){key, l, r};\n    return n;\n}\n\nvoid drop(Node **link, int key) {\n    while (*link != NULL && (*link)->key != key) {\n        link = key < (*link)->key ? &(*link)->left : &(*link)->right;\n    }\n    Node *t = *link;\n    if (t == NULL) return;\n    if (t->left != NULL && t->right != NULL) {\n        Node **next = &t->right;\n        while ((*next)->left != NULL) next = &(*next)->left;\n        t->key = (*next)->key;\n        link = next;\n        t = *next;\n    }\n    *link = t->left != NULL ? t->left : t->right;\n    free(t);\n}\n\nvoid show(const Node *t) {\n    if (t == NULL) { printf(\".\"); return; }\n    printf(\"(\");\n    show(t->left);\n    printf(\"%d\", t->key);\n    show(t->right);\n    printf(\")\");\n}\n\nint main(void) {\n    Node *t = make(50, make(30, make(20, NULL, NULL), make(40, NULL, NULL)), make(70, NULL, NULL));\n    show(t); printf(\"\\n\");\n    drop(&t, 30);\n    show(t); printf(\"\\n\");\n    drop(&t, 50);\n    show(t); printf(\"\\n\");\n    drop(&t, 20); drop(&t, 40); drop(&t, 70);\n    show(t); printf(\"\\n\");\n    return 0;\n}", "steps": "d8d8862680a3c36e"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *make(int key, Node *l, Node *r) {
+    Node *n = malloc(sizeof *n);
+    if (n == NULL) exit(1);
+    *n = (Node){key, l, r};
+    return n;
+}
+
+void drop(Node **link, int key) {
+    while (*link != NULL &amp;&amp; (*link)-&gt;key != key) {
+        link = key &lt; (*link)-&gt;key ? &amp;(*link)-&gt;left : &amp;(*link)-&gt;right;
+    }
+    Node *t = *link;
+    if (t == NULL) return;
+    if (t-&gt;left != NULL &amp;&amp; t-&gt;right != NULL) {
+        Node **next = &amp;t-&gt;right;
+        while ((*next)-&gt;left != NULL) next = &amp;(*next)-&gt;left;
+        t-&gt;key = (*next)-&gt;key;
+        link = next;
+        t = *next;
+    }
+    *link = t-&gt;left != NULL ? t-&gt;left : t-&gt;right;
+    free(t);
+}
+
+void show(const Node *t) {
+    if (t == NULL) { printf(&quot;.&quot;); return; }
+    printf(&quot;(&quot;);
+    show(t-&gt;left);
+    printf(&quot;%d&quot;, t-&gt;key);
+    show(t-&gt;right);
+    printf(&quot;)&quot;);
+}
+
+int main(void) {
+    Node *t = make(50, make(30, make(20, NULL, NULL), make(40, NULL, NULL)), make(70, NULL, NULL));
+    show(t); printf(&quot;\n&quot;);
+    drop(&amp;t, 30);
+    show(t); printf(&quot;\n&quot;);
+    drop(&amp;t, 50);
+    show(t); printf(&quot;\n&quot;);
+    drop(&amp;t, 20); drop(&amp;t, 40); drop(&amp;t, 70);
+    show(t); printf(&quot;\n&quot;);
+    return 0;
+}</pre></noscript></div></div>
+<h2 id="how-deep-does-it-get">How deep does it get?</h2>
+<p>A tree of height h has room for 2ʰ − 1 nodes. So the best case is h ≈ log₂ n. Random order gives about 2 · ln n ≈ 1.39 · log₂ n on average, which is fine. But insert 1, 2, 3, 4, … in this order, and each node only has a right child: a linked list in disguise, with n steps per search. And sorted input is anything but rare.</p>
+<div class="widget"><h3>Sorted input against shuffled</h3><div class="py" data-key="binary-tree-in-c-3"><script type="application/json">{"code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct node { int key; struct node *left, *right; } Node;\n\nstatic Node pool[2000];\nstatic int used;\n\nint depth_after(const int keys[], int n) {\n    Node *root = NULL;\n    int deepest = 0;\n    used = 0;\n    for (int i = 0; i < n; i++) {\n        Node **link = &root;\n        int d = 1;\n        while (*link != NULL) {\n            link = keys[i] < (*link)->key ? &(*link)->left : &(*link)->right;\n            d++;\n        }\n        pool[used] = (Node){keys[i], NULL, NULL};\n        *link = &pool[used++];\n        if (d > deepest) deepest = d;\n    }\n    return deepest;\n}\n\nint main(void) {\n    int n = 2000, keys[2000];\n    for (int i = 0; i < n; i++) keys[i] = i;\n    printf(\"sorted:   depth %d\\n\", depth_after(keys, n));\n    unsigned r = 7;\n    for (int i = n - 1; i > 0; i--) {\n        r = r * 1103515245u + 12345u;\n        int j = (int)(r / 65536 % (unsigned)(i + 1)), t = keys[i];\n        keys[i] = keys[j];\n        keys[j] = t;\n    }\n    printf(\"shuffled: depth %d\\n\", depth_after(keys, n));\n    return 0;\n}"}</script><noscript><pre>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+typedef struct node { int key; struct node *left, *right; } Node;
+
+static Node pool[2000];
+static int used;
+
+int depth_after(const int keys[], int n) {
+    Node *root = NULL;
+    int deepest = 0;
+    used = 0;
+    for (int i = 0; i &lt; n; i++) {
+        Node **link = &amp;root;
+        int d = 1;
+        while (*link != NULL) {
+            link = keys[i] &lt; (*link)-&gt;key ? &amp;(*link)-&gt;left : &amp;(*link)-&gt;right;
+            d++;
+        }
+        pool[used] = (Node){keys[i], NULL, NULL};
+        *link = &amp;pool[used++];
+        if (d &gt; deepest) deepest = d;
+    }
+    return deepest;
+}
+
+int main(void) {
+    int n = 2000, keys[2000];
+    for (int i = 0; i &lt; n; i++) keys[i] = i;
+    printf(&quot;sorted:   depth %d\n&quot;, depth_after(keys, n));
+    unsigned r = 7;
+    for (int i = n - 1; i &gt; 0; i--) {
+        r = r * 1103515245u + 12345u;
+        int j = (int)(r / 65536 % (unsigned)(i + 1)), t = keys[i];
+        keys[i] = keys[j];
+        keys[j] = t;
+    }
+    printf(&quot;shuffled: depth %d\n&quot;, depth_after(keys, n));
+    return 0;
+}</pre></noscript></div></div>
+<details class="deep"><summary><span><em>Go deeper</em> Trees that balance themselves</span></summary><div><p>The cure is a <b>rotation</b>: it lifts a child above its parent and keeps the order.</p>
+<pre class="pycode plain">      y                x
+     / \              / \
+    x   C    &lt;--&gt;    A   y
+   / \                  / \
+  A   B                B   C</pre>
+<p>In both pictures the order is A, x, B, y, C. Only three pointers are changed. <b>AVL trees</b> (1962, the first of their kind) allow a difference in height of at most 1 at each node, and <b>red-black trees</b> are a bit more relaxed. Both rotate after inserting, and guarantee a height of at most about 1.44 · log₂ n and 2 · log₂ n. <code>std::map</code> in C++ and the process scheduler of Linux use red-black trees.</p>
+<p>Databases use <b>B-trees</b>: nodes with hundreds of keys instead of one, since one access to the disk always brings a whole page. Three or four levels are enough for billions of entries.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Size and height</h3><p>Write <code>int size(const Node &#42;t)</code> (number of nodes) and <code>int height(const Node &#42;t)</code> (levels, 0 for the empty tree).</p><div class="py" data-key="binary-tree-in-c-4"><script type="application/json">{"code": "#include <stddef.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} Node;\n\nint size(const Node *t) {\n    return 0;\n}\n\nint height(const Node *t) {\n    return 0;\n}", "tests": "do: Node a = {1}, c = {3}, b = {2, &a, &c}, e = {9}, d = {8, &b, &e};\nsize(&d) == 5\nheight(&d) == 3\nsize(NULL) == 0\nheight(NULL) == 0\nheight(&a) == 1"}</script><noscript><pre>#include &lt;stddef.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+int size(const Node *t) {
+    return 0;
+}
+
+int height(const Node *t) {
+    return 0;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stddef.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+int size(const Node *t) {
+    return t == NULL ? 0 : size(t-&gt;left) + 1 + size(t-&gt;right);
+}
+
+int height(const Node *t) {
+    if (t == NULL) return 0;
+    int l = height(t-&gt;left), r = height(t-&gt;right);
+    return 1 + (l &gt; r ? l : r);
+}</pre><p>Nearly every function for trees looks like this: the answer for the empty tree, and the combination of both children.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Is it really a search tree?</h3><p>Write <code>bool is_search_tree(const Node &#42;t)</code>. Careful: it's not enough to compare each node with its children. Give a range along on the way down: all keys must lie between a lower and an upper limit.</p><div class="py" data-key="binary-tree-in-c-5"><script type="application/json">{"code": "#include <limits.h>\n#include <stdbool.h>\n#include <stddef.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} Node;\n\nbool is_search_tree(const Node *t) {\n    if (t == NULL) return true;\n    if (t->left && t->left->key >= t->key) return false;\n    if (t->right && t->right->key <= t->key) return false;\n    return is_search_tree(t->left) && is_search_tree(t->right);\n}", "tests": "do: Node n20 = {20}, n60 = {60}, l = {30, &n20, &n60}, r = {70}, bad = {50, &l, &r};\n!is_search_tree(&bad)\ndo: n60.key = 40;\nis_search_tree(&bad)\nis_search_tree(NULL)\ndo: Node a = {INT_MAX}, b = {INT_MIN, NULL, &a};\nis_search_tree(&b)"}</script><noscript><pre>#include &lt;limits.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stddef.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+bool is_search_tree(const Node *t) {
+    if (t == NULL) return true;
+    if (t-&gt;left &amp;&amp; t-&gt;left-&gt;key &gt;= t-&gt;key) return false;
+    if (t-&gt;right &amp;&amp; t-&gt;right-&gt;key &lt;= t-&gt;key) return false;
+    return is_search_tree(t-&gt;left) &amp;&amp; is_search_tree(t-&gt;right);
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;limits.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stddef.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+static bool between(const Node *t, const int *low, const int *high) {
+    if (t == NULL) return true;
+    if (low != NULL &amp;&amp; t-&gt;key &lt;= *low) return false;
+    if (high != NULL &amp;&amp; t-&gt;key &gt;= *high) return false;
+    return between(t-&gt;left, low, &amp;t-&gt;key) &amp;&amp; between(t-&gt;right, &amp;t-&gt;key, high);
+}
+
+bool is_search_tree(const Node *t) {
+    return between(t, NULL, NULL);
+}</pre><p>In the first tree, 60 is in the left subtree of 50, though it fits its own parent, 30. Pointers as limits, with NULL for “none”, avoid the trouble with INT_MIN and INT_MAX.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Balanced from a sorted array</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Balanced from a sorted array</h3><p>Write <code>Node &#42;build(const int a[], int n)</code>: a tree of minimal height from a sorted array, with nodes from <code>malloc</code>. The middle becomes the root.</p><div class="py" data-key="binary-tree-in-c-6"><script type="application/json">{"code": "#include <stdlib.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} Node;\n\nNode *build(const int a[], int n) {\n    return NULL;\n}", "tests": "do: int a[] = {1, 2, 3, 4, 5, 6, 7}; Node *t = build(a, 7);\nt != NULL\nt->key == 4\nt->left->key == 2\nt->right->right->key == 7\nt->right->right->right == NULL\nbuild(a, 0) == NULL\ndo: Node *one = build(a, 1);\none->key == 1 && one->left == NULL"}</script><noscript><pre>#include &lt;stdlib.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *build(const int a[], int n) {
+    return NULL;
+}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">#include &lt;stdlib.h&gt;
+
+typedef struct node {
+    int key;
+    struct node *left, *right;
+} Node;
+
+Node *build(const int a[], int n) {
+    if (n == 0) return NULL;
+    Node *t = malloc(sizeof *t);
+    if (t == NULL) exit(1);
+    int m = n / 2;
+    t-&gt;key = a[m];
+    t-&gt;left = build(a, m);
+    t-&gt;right = build(a + m + 1, n - m - 1);
+    return t;
+}</pre><p>It's binary search, turned into a structure. <code>a + m + 1</code> hands over the right half without copying it.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Left smaller, right larger, for every node</li><li>In order gives the keys sorted, children first is the order for freeing</li><li>Two children: replace by the next larger key</li><li>Sorted input makes a plain tree degenerate, balanced trees prevent it</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/c/linked-list-in-c.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>A linked list</span></a><a class="btn primary" data-finish href="/courses/programming/c/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/c/files-in-c.html"><span>Files</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/c/outline.js?v=15"></script>
+  <script src="/assets/course-widgets.js?v=15"></script>
+  <script src="/assets/courses.js?v=15"></script>
+  <script src="/assets/course-python.js?v=15"></script>
+</body>
+</html>
