@@ -343,5 +343,72 @@
     }
     make();
   };
+  /* ---------- Chapters 3 to 9 ---------- */
+  function slider(name, min, max, v, fn) { var l = el("label", "range"), r = el("input"), b = el("b"); r.type = "range"; r.min = min; r.max = max; r.value = v; r.setAttribute("aria-label", name); add(l, document.createTextNode(name + " "), b, r); l.sync = function () { b.textContent = String(r.value).replace("-", "−"); }; l.sync(); r.addEventListener("input", function () { l.sync(); fn(+r.value); }); l.get = function () { return +r.value; }; l.input = r; return l; }
+  W.ladder = function (w) {
+    var R = [["if points >= 90:", 90, "excellent"], ["elif points >= 70:", 70, "good"], ["elif points >= 50:", 50, "passed"], ["else:", -1, "failed"]], box = el("div", "rungs"), s = say(), sl = slider("points", 0, 100, 76, show); add(w, sl, box, s);
+    function show() {
+      var p = sl.get(), hit = -1; R.forEach(function (x, i) { if (hit < 0 && p >= x[1]) hit = i; });
+      box.innerHTML = R.map(function (x, i) { var st = i < hit ? "false" : i === hit ? (i === 3 ? "runs" : "true") : "not checked"; return "<div class='" + (i === hit ? "hit" : i > hit ? "off" : "") + "'><code>" + esc(x[0]) + "\n    print(\"" + x[2] + "\")</code><b>" + st + "</b></div>"; }).join(""); s.textContent = "Prints “" + R[hit][2] + "”. Python checked " + Math.min(hit + 1, 3) + (hit ? " conditions" : " condition") + " and ran one block.";
+    } show();
+  };
+  W.logic = function (w) {
+    var v = [true, false], row = el("div", "bitrow"), out = el("div"), bs = ["a", "b"].map(function (n, i) { var b = btn("", function () { v[i] = !v[i]; show(); }, "bitb"); row.appendChild(b); return b; }); add(w, row, out);
+    function show() {
+      bs.forEach(function (b, i) { b.innerHTML = "<small>" + "ab"[i] + "</small><b>" + (v[i] ? "True" : "False") + "</b>"; b.setAttribute("aria-pressed", String(v[i])); }); var a = v[0], b = v[1];
+      out.innerHTML = "<table class='logic'><tbody>" + [["a and b", a && b, "both must be true"], ["a or b", a || b, "one is enough"], ["not a", !a, "turned round"], ["a and not b", a && !b, "a, but without b"], ["not (a or b)", !(a || b), "neither of them"]].map(function (x) { return "<tr><td><code>" + x[0] + "</code></td><td><b class='" + (x[1] ? "t" : "f") + "'>" + (x[1] ? "True" : "False") + "</b></td><td>" + x[2] + "</td></tr>"; }).join("") + "</tbody></table>";
+    } show();
+  };
+  W.rangeline = function (w) {
+    var a = slider("start", 0, 20, 2, show), b = slider("stop", 0, 20, 14, show), c = slider("step", -5, 5, 3, show), line = el("div", "nline"), s = say(), box = el("div", "sliders"); add(box, a, b, c); add(w, box, line, s);
+    function show() {
+      var st = c.get(), on = [], i; if (st === 0) { line.innerHTML = ""; s.textContent = "The step can't be 0. Python would stop with a ValueError."; return; }
+      for (i = a.get(); st > 0 ? i < b.get() : i > b.get(); i += st) on.push(i); var h = ""; for (i = 0; i <= 20; i++) h += "<span class='" + (on.indexOf(i) >= 0 ? "on " : "") + (i === b.get() ? "stop" : "") + "'>" + i + "</span>"; line.innerHTML = h;
+      s.innerHTML = "<code>range(" + a.get() + ", " + b.get() + (st === 1 ? "" : ", " + st) + ")</code> gives " + (on.length ? "<b>" + on.join(", ") + "</b>, so " + on.length + (on.length === 1 ? " round." : " rounds.") : "nothing, so the loop has no rounds.") + " The dashed number is the stop value.";
+    } show();
+  };
+  W.slicer = function (w) {
+    var T = "programming", a = slider("start", 0, 11, 3, show), b = slider("stop", 0, 11, 7, show), g = el("div", "slice"), s = say(), box = el("div", "sliders"); add(box, a, b); add(w, box, g, s);
+    function show() { var i = a.get(), j = b.get(), h = "<i>0</i>"; T.split("").forEach(function (c, k) { h += "<span class='" + (k >= i && k < j ? "on" : "") + "'>" + c + "</span><i class='" + (k + 1 === i || k + 1 === j ? "cut" : "") + "'>" + (k + 1) + "</i>"; }); g.innerHTML = h; if (i === 0 || j === 0) $("i", g).className = "cut"; s.innerHTML = "<code>\"" + T + "\"[" + i + ":" + j + "]</code> is <code>\"" + T.slice(i, Math.max(i, j)) + "\"</code>" + (j <= i ? ", an empty text, because the stop isn't after the start." : ", " + (j - i) + (j - i === 1 ? " character." : " characters.")); }
+    show();
+  };
+  W.searching = function (w) {
+    var A = [3, 7, 9, 12, 15, 18, 21, 26, 30, 34, 37, 41, 45, 48, 52, 57], m = 1, want = 41, row = el("div", "cellsrow sm"), s = say(); add(w, options(["Linear", "Binary"], 1, function (i) { m = i; make(); }, "Method"), add(el("div", "row"), field("Look for", want, { type: "number" }, function (v) { want = +v; make(); })), row, s);
+    var P = player(w, function (f) { row.innerHTML = A.map(function (x, i) { return "<span class='" + (i === f.i ? f.ok ? "best" : "cur" : "") + (i < f.a || i > f.b ? " gone" : "") + "'>" + x + "</span>"; }).join(""); s.textContent = f.t; }, 900);
+    function make() {
+      var F = [{ i: -1, a: 0, b: 15, t: "16 sorted numbers. Where is " + want + "?" }], n = 0, a = 0, b = 15, c;
+      if (m === 0) { for (c = 0; c < 16; c++) { n++; if (A[c] === want) { F.push({ i: c, a: c, b: 15, ok: 1, t: "Found at position " + c + " after " + n + (n === 1 ? " look." : " looks.") }); break; } F.push({ i: c, a: c, b: 15, t: A[c] + " isn't " + want + ". Next." }); } if (c === 16) F.push({ i: -1, a: 99, b: 0, t: want + " isn't in the list. That took 16 looks." }); }
+      else { while (a <= b) { c = (a + b) >> 1; n++; if (A[c] === want) { F.push({ i: c, a: a, b: b, ok: 1, t: "Found at position " + c + " after " + n + (n === 1 ? " look." : " looks.") }); break; } F.push({ i: c, a: a, b: b, t: "The middle is " + A[c] + ", which is too " + (A[c] < want ? "small. Forget everything up to it." : "large. Forget everything from it on.") }); if (A[c] < want) a = c + 1; else b = c - 1; } if (a > b) F.push({ i: -1, a: 99, b: 0, t: "Nothing is left, so " + want + " isn't in the list. That took " + n + " looks." }); }
+      P.load(F);
+    } make();
+  };
+  W.sorting = function (w) {
+    var M = ["Selection", "Insertion"].concat(w.hasAttribute("merge") ? ["Merge"] : []), D = [[7, 3, 9, 2, 12, 5, 10, 1, 8, 4, 11, 6], [1, 2, 3, 5, 4, 6, 7, 8, 10, 9, 11, 12], [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]], m = M.length - 1 === 2 ? 2 : 0, d = 0, g = el("div", "sortbars"), s = say();
+    add(w, options(M, m, function (i) { m = i; make(); }, "Method"), options(["Random", "Nearly sorted", "Reversed"], 0, function (i) { d = i; make(); }, "Data"), g, s);
+    var P = player(w, function (f) { g.innerHTML = f.a.map(function (x, i) { return "<span class='" + (f.c.indexOf(i) >= 0 ? "cur " : "") + (f.d(i) ? "ok" : "") + "' style='height:" + (14 + x * 11) + "px'><b>" + x + "</b></span>"; }).join(""); s.textContent = f.t + " Comparisons: " + f.n + "."; }, 260);
+    function make() {
+      var a = D[d].slice(), n = 0, F = [], N = a.length, snap = function (c, done, t) { F.push({ a: a.slice(), c: c, d: done, n: n, t: t }); }, no = function () { return false; }; snap([], no, "Ready."); var i, j, k, t;
+      if (m === 0) { for (i = 0; i < N - 1; i++) { k = i; var dn = (function (q) { return function (x) { return x < q; }; })(i); for (j = i + 1; j < N; j++) { n++; if (a[j] < a[k]) k = j; snap([j, k], dn, "Smallest so far: " + a[k] + "."); } t = a[i]; a[i] = a[k]; a[k] = t; snap([i], (function (q) { return function (x) { return x <= q; }; })(i), a[i] + " goes to place " + (i + 1) + "."); } }
+      else if (m === 1) { for (i = 1; i < N; i++) { j = i; var v = a[i]; while (j > 0) { n++; if (a[j - 1] <= v) { snap([j - 1, j], no, v + " is in its place."); break; } t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; j--; snap([j], no, "Push " + v + " to the left."); } } }
+      else { for (var z = 1; z < N; z *= 2) for (i = 0; i < N; i += 2 * z) { var mid = Math.min(i + z, N), e = Math.min(i + 2 * z, N), L = a.slice(i, mid), R = a.slice(mid, e); if (!R.length) continue; k = i; while (L.length || R.length) { if (L.length && R.length) { n++; a[k] = L[0] <= R[0] ? L.shift() : R.shift(); } else a[k] = L.length ? L.shift() : R.shift(); for (j = 0; j < L.length; j++) a[k + 1 + j] = L[j]; for (j = 0; j < R.length; j++) a[k + 1 + L.length + j] = R[j]; snap([k], no, "Merge places " + (i + 1) + " to " + e + "."); k++; } } }
+      snap([], function () { return true; }, "Sorted."); P.load(F);
+    } make();
+  };
+  W.growthrace = function (w) {
+    var l = el("label", "range"), r = el("input"), b = el("b"), bars = el("table", "logic"), s = say(); r.type = "range"; r.min = 3; r.max = 24; r.value = 10; r.setAttribute("aria-label", "Items"); add(l, document.createTextNode("n "), b, r); add(w, l, bars, s); r.addEventListener("input", show);
+    function time(x) { var t = x / 1e7; return t < 1e-3 ? "under 1 ms" : t < 1 ? Math.round(t * 1000) + " ms" : t < 90 ? t.toFixed(1) + " s" : t < 5400 ? Math.round(t / 60) + " min" : t < 172800 ? Math.round(t / 3600) + " hours" : t < 6.3e7 ? fmt(Math.round(t / 86400)) + " days" : fmt(Math.round(t / 31556952)) + " years"; }
+    function show() { var p = +r.value, n = Math.pow(2, p); b.textContent = fmt(n); bars.innerHTML = "<thead><tr><th>Growth</th><th>Steps</th><th>Time</th></tr></thead><tbody>" + [["O(1)", 1], ["O(log n)", p], ["O(n)", n], ["O(n log n)", n * p], ["O(n²)", n * n]].map(function (x) { var t = x[1] / 1e7; return "<tr><td><b>" + x[0] + "</b></td><td>" + fmt(x[1]) + "</td><td class='" + (t > 60 ? "slow" : "") + "'>" + time(x[1]) + "</td></tr>"; }).join("") + "</tbody>"; s.textContent = "At 10 million steps per second, roughly what Python manages."; } show();
+  };
+  W.fibtree = function (w) {
+    var sl = slider("n", 1, 6, 5, show), pic = el("div", "scroll pic tree"), s = say(); add(w, sl, pic, s);
+    function show() { var seen = {}, calls = 0, mk = function (n) { calls++; seen[n] = (seen[n] || 0) + 1; return n < 2 ? { v: "fib(" + n + ")" } : { v: "fib(" + n + ")", a: mk(n - 1), b: mk(n - 2) }; }, t = mk(sl.get()), fib = [0, 1, 1, 2, 3, 5, 8][sl.get()]; pic.innerHTML = tree(t); s.textContent = calls + (calls === 1 ? " call" : " calls") + " to find out that fib(" + sl.get() + ") = " + fib + "." + (seen[2] > 1 ? " fib(2) alone was worked out " + seen[2] + " times." : ""); } show();
+  };
+  W.flood = function (w) {
+    var C = ["S..#....", "#.#...#.", "..#.#.#.", ".##.#...", "....##.G"], H = C.length, WW = C[0].length, g = el("div", "flood"), s = say(); g.style.gridTemplateColumns = "repeat(" + WW + ", 1fr)"; add(w, g, s); var dist = { 0: 0 }, from = {}, q = [0], max = 0, goal;
+    while (q.length) { var k = q.shift(), r = Math.floor(k / WW), c = k % WW; max = Math.max(max, dist[k]); [[-1, 0], [0, 1], [1, 0], [0, -1]].forEach(function (d) { var y = r + d[0], x = c + d[1], n = y * WW + x; if (y < 0 || x < 0 || y >= H || x >= WW || C[y][x] === "#" || dist[n] != null) return; dist[n] = dist[k] + 1; from[n] = k; q.push(n); if (C[y][x] === "G") goal = n; }); }
+    var way = [], z = goal; while (z != null) { way.push(z); z = from[z]; } var F = []; for (var i = 0; i <= dist[goal]; i++) F.push({ d: i, t: i === 0 ? "The water starts at S." : i === dist[goal] ? "The water has reached the goal after " + i + " steps." : "After " + i + (i === 1 ? " step" : " steps") + ", the water covers every square marked " + i + " or less." }); F.push({ d: dist[goal], way: 1, t: "Walk back from the goal, always to where the water came from. That's the shortest way." });
+    player(w, function (f) { var h = ""; for (var y = 0; y < H; y++) for (var x = 0; x < WW; x++) { var n = y * WW + x, c = C[y][x], on = dist[n] != null && dist[n] <= f.d; h += "<span class='" + (c === "#" ? "b" : on ? (dist[n] === f.d && !f.way ? "wet new" : "wet") : "") + (f.way && way.indexOf(n) >= 0 ? " way" : "") + "'>" + (c === "S" || c === "G" ? c : on ? dist[n] : "") + "</span>"; } g.innerHTML = h; s.textContent = f.t; }, 600).load(F);
+  };
+  W._ui = { el: el, add: add, btn: btn, chips: chips, player: player, say: say, esc: esc, options: options, field: field, lines: lines, light: light, fmt: fmt };
   W._test = { lex: lex, parse: parse, fold: fold, tac: tac, assemble: assemble, decode: decode };
 })();

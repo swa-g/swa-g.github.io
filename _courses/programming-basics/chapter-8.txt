@@ -1,0 +1,1058 @@
+# Algorithms
+=== linear-search | Linear search | Look at one thing after another | 25+10 | search
+An **algorithm** is a method for solving a problem in exact steps. You've already written dozens. In this chapter you'll meet the classics, and you'll learn to say which of two correct methods is better, and why.
+
+[[goals: Write a linear search | Count the steps in the best, worst and average case | Say when nothing better is possible]]
+
+## The simplest search
+You're looking for a number in a list. Start at the front and compare, until you've found it or reached the end.
+
+[[run Linear search]]
+def find(items, wanted):
+    for i in range(len(items)):
+        if items[i] == wanted:
+            return i
+    return -1
+
+numbers = [17, 4, 42, 8, 23]
+print(find(numbers, 42))
+print(find(numbers, 99))
+[[/run]]
+
+The function returns the **position**, or −1 if the item isn't there. −1 can't be confused with a real result here, because the loop only returns positions from 0 up. Python's own `.find()` does the same.
+
+## How much work is it?
+We count **comparisons**, because their number doesn't depend on how fast your computer is. For a list with n items:
+
+- **Best case:** it's the first one. 1 comparison.
+- **Worst case:** it's the last one, or not there at all. n comparisons.
+- **Average**, if it's in the list and every place is equally likely: about n/2.
+
+Usually the worst case matters most, because it's a promise: it will never take longer than this.
+
+[[check: A list has 1,000,000 items. One comparison takes a tenth of a microsecond. How long does an unsuccessful search take? || 0.1 microseconds | *0.1 seconds | 100 seconds || A million times a tenth of a microsecond is a tenth of a second. That's fine for one search, but not for 10,000 searches.]]
+
+## Can it be done faster?
+Not if the list is **in no particular order**. Suppose a method skipped one item. The wanted value might be exactly there, and the method would miss it. So every correct method has to look at all items in the worst case. This little argument is a proof, and it holds for all methods, even those that nobody has invented yet.
+
+To be faster, you need to know something more about the list. For instance, that it's sorted. That's the next lesson.
+
+[[myth: A faster computer makes the algorithm unimportant. || A computer that's twice as fast halves the time. A better algorithm can reduce a million steps to twenty.]]
+
+## Exercises
+[[try Warm-up | Count the comparisons]]
+Write `comparisons(items, wanted)`. It returns how many items a linear search has to look at until it's finished.
+[[start]]
+def comparisons(items, wanted):
+    return 0
+[[tests]]
+comparisons([5, 3, 8], 5) == 1
+comparisons([5, 3, 8], 8) == 3
+comparisons([5, 3, 8], 9) == 3
+comparisons([], 1) == 0
+[[sol]]
+def comparisons(items, wanted):
+    count = 0
+    for item in items:
+        count += 1
+        if item == wanted:
+            break
+    return count
+[[/try]]
+
+[[try Core | The last one]]
+Write `find_last(items, wanted)`, which returns the position of the **last** match, or −1. It should stop as early as possible.
+[[start]]
+def find_last(items, wanted):
+    return -1
+[[tests]]
+find_last([1, 2, 1, 3], 1) == 2
+find_last([1, 2, 3], 1) == 0
+find_last([1, 2, 3], 7) == -1
+find_last([], 7) == -1
+[[sol]]
+def find_last(items, wanted):
+    for i in range(len(items) - 1, -1, -1):
+        if items[i] == wanted:
+            return i
+    return -1
+---
+Go backwards, and the first match is the last one. `range(n - 1, -1, -1)` counts down to 0.
+[[/try]]
+
+[[sum: Linear search looks at one item after another | In the worst case it needs n comparisons | Without any order in the list, no method can do better | Count steps, not seconds]]
+=== binary-search | Binary search | Halve the problem every time | 35+10 | search
+In Chapter 4 the computer guessed your number in seven tries. The same idea finds one name among a billion in about thirty steps. It's one of the most beautiful algorithms there is, and one of the easiest to get slightly wrong.
+
+[[goals: Explain why the list must be sorted | Trace and write a binary search | Explain why the number of steps grows so slowly]]
+
+## Look in the middle
+The list must be **sorted**. Look at the item in the middle:
+
+- It's the wanted one: done.
+- It's too large: the wanted one can only be to the left. Forget the right half.
+- It's too small: forget the left half.
+
+Then do the same with what's left. Choose a number, and compare both methods:
+
+[[widget searching | Linear and binary search]]
+
+[[run Binary search]]
+def find(items, wanted):
+    low = 0
+    high = len(items) - 1
+    while low <= high:
+        middle = (low + high) // 2
+        if items[middle] == wanted:
+            return middle
+        if items[middle] < wanted:
+            low = middle + 1
+        else:
+            high = middle - 1
+    return -1
+
+numbers = [4, 8, 15, 16, 23, 42, 50, 61]
+print(find(numbers, 42))
+print(find(numbers, 9))
+[[/run]]
+
+Step through the second search and watch `low` and `high` move towards each other. When `low` is greater than `high`, nothing is left, and the number isn't in the list.
+
+[[check: Why is it middle + 1 and not just middle? || To be quicker | *The middle has been checked already, and otherwise the loop may never end | It makes no difference || If low = 3 and high = 4, then middle is 3. With low = middle, low would stay 3 forever.]]
+
+## Why so few steps?
+Each step halves what's left. 1,000 items become 500, 250, 125, and after 10 steps 1. So we ask: how often can you halve n until 1 is left? This number is called the **logarithm** of n to base 2.
+
+| Items | Linear, worst case | Binary, worst case |
+| 100 | 100 | 7 |
+| 1,000 | 1,000 | 10 |
+| 1,000,000 | 1,000,000 | 20 |
+| 1,000,000,000 | 1,000,000,000 | 30 |
+
+Twice as many items cost only **one more step**.
+
+[[deep Why is it right? The invariant]]
+The sentence that stays true: **if the wanted item is in the list, its position is between low and high.**
+
+- Start: low and high cover the whole list.
+- Keep: because the list is sorted, we only drop positions where the item can't be.
+- End: either we find it, or low > high. Then there's no position left between them, so it isn't in the list.
+
+The sorted order is used in the second step. Without it, the proof falls apart, and so does the program.
+[[/deep]]
+
+[[myth: Binary search is always better. || Sorting costs time too. For a single search in an unsorted list, linear search is quicker. Binary search pays off when you search the same list many times.]]
+
+[[deep Python's own version]]
+The module `bisect` contains a tested binary search. `bisect_left` returns the place where a value is, or where it would have to go to keep the list sorted:
+
+[[run]]
+from bisect import bisect_left
+numbers = [4, 8, 15, 16, 23, 42]
+print(bisect_left(numbers, 15))
+print(bisect_left(numbers, 20))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | How many steps?]]
+Write `halvings(n)`: how often must you halve n, rounding down, until you get to 1? For 1,000 it's 9.
+[[start]]
+def halvings(n):
+    return 0
+[[tests]]
+halvings(1) == 0
+halvings(2) == 1
+halvings(1000) == 9
+halvings(1024) == 10
+halvings(1000000) == 19
+[[sol]]
+def halvings(n):
+    steps = 0
+    while n > 1:
+        n = n // 2
+        steps += 1
+    return steps
+[[/try]]
+
+[[try Core | Write it yourself]]
+Write binary search without looking above. Return the position, or −1. The last test uses a list with a million items, and a linear search would take too long for the 2,000 searches in it.
+[[start]]
+def find(items, wanted):
+    return -1
+[[tests]]
+find([1, 3, 5, 7], 7) == 3
+find([1, 3, 5, 7], 1) == 0
+find([1, 3, 5, 7], 4) == -1
+find([], 4) == -1
+find([2], 2) == 0
+sum(find(range(1000000), n) for n in range(0, 1000000, 500)) == sum(range(0, 1000000, 500))
+avoid: index
+avoid: in
+[[sol]]
+def find(items, wanted):
+    low, high = 0, len(items) - 1
+    while low <= high:
+        middle = (low + high) // 2
+        if items[middle] == wanted:
+            return middle
+        if items[middle] < wanted:
+            low = middle + 1
+        else:
+            high = middle - 1
+    return -1
+[[/try]]
+
+[[try Challenge | The first bad version]]
+Versions 1 to n of a program were released. From one version on, all of them are faulty. `is_bad(v)` tells you whether version v is faulty, but each call is expensive. Write `first_bad(n)`, which finds the first faulty version with few calls. At least one is faulty.
+[[start]]
+BAD_FROM = 7013
+calls = 0
+
+def is_bad(version):
+    global calls
+    calls += 1
+    return version >= BAD_FROM
+
+def first_bad(n):
+    return n
+
+answer = first_bad(10000)
+[[tests]]
+answer == 7013
+calls <= 14
+[[sol]]
+BAD_FROM = 7013
+calls = 0
+
+def is_bad(version):
+    global calls
+    calls += 1
+    return version >= BAD_FROM
+
+def first_bad(n):
+    low, high = 1, n
+    while low < high:
+        middle = (low + high) // 2
+        if is_bad(middle):
+            high = middle          # middle may be the first one
+        else:
+            low = middle + 1       # middle is fine, so look later
+    return low
+
+answer = first_bad(10000)
+---
+The version-control tool Git has a command that does just this. It's called `git bisect`, and it finds the change that broke a program.
+[[/try]]
+
+[[sum: Binary search needs a sorted list and halves it in each step | The number of steps grows with the logarithm of n | low = middle + 1 and high = middle - 1 make sure that the loop ends | It pays off when you search often]]
+=== simple-sorting | Simple sorting | Selection sort and insertion sort | 35+10 | sort
+Sorted data is easier to search, to compare and to read. Computers sort all the time. You'll learn two simple methods, which you already use when you hold a hand of cards.
+
+[[goals: Explain selection sort and insertion sort | Write at least one of them | Count their comparisons]]
+
+## Watch them work
+Choose a method and press Play. Keep an eye on the number of comparisons, and try the nearly sorted list as well.
+
+[[widget sorting | Sorting step by step]]
+
+## Selection sort
+Find the smallest item and swap it to the front. Then find the smallest of the rest and swap it to second place. And so on.
+
+[[run Selection sort]]
+def selection_sort(items):
+    for i in range(len(items) - 1):
+        smallest = i
+        for j in range(i + 1, len(items)):
+            if items[j] < items[smallest]:
+                smallest = j
+        items[i], items[smallest] = items[smallest], items[i]
+
+numbers = [5, 2, 9, 1, 7]
+selection_sort(numbers)
+print(numbers)
+[[/run]]
+
+The invariant: after round i, the first i items are the smallest ones, in the right order.
+
+## Insertion sort
+Take one item after the other and push it to the left until it's in the right place. That's how most people sort their cards.
+
+[[run Insertion sort]]
+def insertion_sort(items):
+    for i in range(1, len(items)):
+        card = items[i]
+        j = i
+        while j > 0 and items[j - 1] > card:
+            items[j] = items[j - 1]
+            j -= 1
+        items[j] = card
+
+numbers = [5, 2, 9, 1, 7]
+insertion_sort(numbers)
+print(numbers)
+[[/run]]
+
+[[check: The list is already sorted. What's the difference between the two methods? || There's none | *Insertion sort needs only one comparison per item, while selection sort does all its comparisons anyway | Selection sort stops at once || Insertion sort sees at once that each card is in its place. Selection sort still has to look for the smallest item every time.]]
+
+## How many comparisons?
+Selection sort compares n − 1 items in the first round, then n − 2, and so on down to 1. By Gauss's formula from Chapter 4, that's n × (n − 1) / 2.
+
+| n | Comparisons |
+| 10 | 45 |
+| 100 | 4,950 |
+| 1,000 | 499,500 |
+| 100,000 | about 5 billion |
+
+Ten times as many items cost a **hundred times** as much work. We call this **quadratic**. For small lists it doesn't matter, but for large ones it's hopeless.
+
+[[myth: In practice I'll have to write my own sorting. || Almost never. Use sorted(items) or items.sort(), which are excellent. You learn these methods because they teach you to think about work, and because the same patterns appear in many other problems.]]
+
+[[deep Sorting by something else]]
+`sorted` accepts a function that says what to compare:
+
+[[run]]
+words = ["pear", "fig", "banana", "kiwi"]
+print(sorted(words, key=len))
+players = [("Ana", 12), ("Luka", 7), ("Maja", 19)]
+
+def points(player):
+    return player[1]
+
+print(sorted(players, key=points, reverse=True))
+[[/run]]
+
+`pear` stays before `kiwi`, although both have four letters. Python's sorting is **stable**: equal items keep their order. So you can sort by points first and then by team, and within each team the order by points remains.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | The smallest position]]
+Write `position_of_smallest(items, start)`. It returns the position of the smallest item from position `start` on.
+[[start]]
+def position_of_smallest(items, start):
+    return start
+[[tests]]
+position_of_smallest([5, 2, 9, 1, 7], 0) == 3
+position_of_smallest([1, 2, 9, 5, 7], 2) == 3
+position_of_smallest([4], 0) == 0
+[[sol]]
+def position_of_smallest(items, start):
+    smallest = start
+    for j in range(start + 1, len(items)):
+        if items[j] < items[smallest]:
+            smallest = j
+    return smallest
+[[/try]]
+
+[[try Core | Sort it]]
+Write `my_sort(items)`, which sorts the list itself with either of the two methods. You may use the function from the warm-up.
+[[start]]
+def my_sort(items):
+    pass
+
+data = [5, 2, 9, 1, 7, 2]
+my_sort(data)
+[[tests]]
+data == [1, 2, 2, 5, 7, 9]
+avoid: sorted
+avoid: sort
+avoid: min
+[[sol]]
+def my_sort(items):
+    for i in range(1, len(items)):
+        j = i
+        while j > 0 and items[j - 1] > items[j]:
+            items[j - 1], items[j] = items[j], items[j - 1]
+            j -= 1
+
+data = [5, 2, 9, 1, 7, 2]
+my_sort(data)
+[[/try]]
+
+[[try Core | Merge two queues]]
+Two lists are already sorted. Write `merge(a, b)`, which joins them into one sorted list by always taking the smaller of the two front items. Don't sort the result.
+[[start]]
+def merge(a, b):
+    return a + b
+[[tests]]
+merge([1, 4, 6], [2, 3, 9]) == [1, 2, 3, 4, 6, 9]
+merge([], [1, 2]) == [1, 2]
+merge([5], [1, 2]) == [1, 2, 5]
+merge([1, 1], [1]) == [1, 1, 1]
+avoid: sorted
+avoid: sort
+[[sol]]
+def merge(a, b):
+    result = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            result.append(a[i])
+            i += 1
+        else:
+            result.append(b[j])
+            j += 1
+    return result + a[i:] + b[j:]
+---
+When one list is empty, the rest of the other is simply attached. This function is the heart of merge sort, a much faster method.
+[[/try]]
+
+[[sum: Selection sort always looks for the smallest item in the rest | Insertion sort pushes each item to its place | Both need about n²/2 comparisons in the worst case | In real programs, use sorted() or .sort()]]
+=== measuring-cost | Measuring cost | Predict the speed of a program | 35+10 | clock
+Will your program still be quick with a thousand times more data? You can find out without running it. You only have to look at its loops.
+
+[[goals: Count the steps of a program | Tell apart constant, logarithmic, linear and quadratic growth | Use Big-O notation]]
+
+## Count, don't time
+Seconds depend on your computer, on what else it's doing, and on the language. The **number of steps** doesn't. And what really matters isn't the exact number but how it **grows** when the input gets larger.
+
+Move the slider and compare:
+
+[[widget growthrace | How the work grows]]
+
+## Four important types
+| Name | Notation | Twice as much data costs | Example |
+| Constant | O(1) | the same | look up a key in a dictionary |
+| Logarithmic | O(log n) | one step more | binary search |
+| Linear | O(n) | twice as much | add up a list |
+| Quadratic | O(n²) | four times as much | compare each with each |
+
+The O is called **Big-O notation**. It leaves out constant factors and smaller terms. 3n + 20 steps are O(n), because for large n only the n counts.
+
+## How to read it from the code
+- No loop that depends on n: **O(1)**.
+- One loop over n items: **O(n)**.
+- A loop inside a loop, both over n: **O(n²)**.
+- The rest is halved in each round: **O(log n)**.
+- Two loops **one after the other**: O(n) + O(n), and that's still **O(n)**.
+
+[[check: A function goes through a list once to find the largest value and then a second time to count how often it occurs. What's its cost? || O(1) | *O(n) | O(n²) || The loops are one after the other, so 2n steps. The factor 2 is left out.]]
+
+[[run Count the steps]]
+def has_doubles(items):
+    steps = 0
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            steps += 1
+            if items[i] == items[j]:
+                return True, steps
+    return False, steps
+
+for n in (10, 100, 1000):
+    print(n, has_doubles(list(range(n))))
+[[/run]]
+
+Ten times as many items, a hundred times as many steps: quadratic.
+
+## Hidden loops
+Some short expressions contain a loop that you don't see:
+
+| Expression | Cost |
+| `x in a_list` | O(n) |
+| `x in a_set`, `x in a_dictionary` | O(1) on average |
+| `a_list.append(x)`, `a_list.pop()` | O(1) on average |
+| `a_list.insert(0, x)`, `a_list.pop(0)` | O(n), because all the others move |
+| `sorted(a_list)` | O(n log n) |
+
+So `if x in other_list` inside a loop is already quadratic. Turn `other_list` into a set first, and it's linear.
+
+[[predict]]
+n = 8
+steps = 0
+while n > 1:
+    n = n // 2
+    for _ in range(3):
+        steps += 1
+print(steps)
+[[opts]]
+24 | 8 | *9 || n is halved three times, and each round makes 3 steps. In general: 3 × log n, so O(log n).
+[[/predict]]
+
+[[myth: O(n) is always faster than O(n²). || Only for large n. With 5 items, a quadratic method with little overhead may well win. That's why real sorting programs switch to insertion sort for very short pieces.]]
+
+[[deep Time isn't the only cost]]
+Memory counts as well. `has_doubles` above uses hardly any extra memory but O(n²) time. The version with a set takes O(n) time but needs O(n) extra memory. This is a typical trade: **time for memory**.
+
+There are worse growth rates. O(2ⁿ) doubles with each *single* extra item. Trying out all possible routes or all passwords grows like this. At n = 60, a billion steps per second would take more than 36 years.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Count them]]
+Without running it: how many steps does this program make for n = 100? Set `answer`.
+[[start]]
+# n = 100
+# for i in range(n):
+#     steps += 1
+#     for j in range(10):
+#         steps += 1
+answer = 0
+[[tests]]
+answer == 1100
+avoid: for
+[[sol]]
+answer = 1100
+---
+100 rounds with 1 + 10 steps each. The inner loop doesn't depend on n, so the whole thing is O(n), although there are two nested loops.
+[[/try]]
+
+[[try Core | From quadratic to linear]]
+`common(a, b)` returns all items of a that also occur in b. Make it linear. The result must stay the same.
+[[start]]
+def common(a, b):
+    result = []
+    for x in a:
+        if x in b:
+            result.append(x)
+    return result
+[[tests]]
+common([1, 2, 3], [3, 1]) == [1, 3]
+common([5, 5], [5]) == [5, 5]
+common([1], []) == []
+len(common(list(range(20000)), list(range(10000, 30000)))) == 10000
+uses: set
+[[sol]]
+def common(a, b):
+    known = set(b)
+    result = []
+    for x in a:
+        if x in known:
+            result.append(x)
+    return result
+[[/try]]
+
+[[try Core | Pair with a sum]]
+Write `has_pair(numbers, target)`: are there two different positions whose numbers add up to target? Two nested loops would be simple, but do it in one. Idea: for each number, ask whether its partner has already been seen.
+[[start]]
+def has_pair(numbers, target):
+    return False
+[[tests]]
+has_pair([2, 7, 11, 15], 9) == True
+has_pair([2, 7, 11, 15], 10) == False
+has_pair([5], 10) == False
+has_pair([5, 5], 10) == True
+has_pair(list(range(50000)), -1) == False
+[[sol]]
+def has_pair(numbers, target):
+    seen = set()
+    for n in numbers:
+        if target - n in seen:
+            return True
+        seen.add(n)
+    return False
+---
+The partner is checked before n is added, so a number can't be paired with itself.
+[[/try]]
+
+[[sum: What matters is how the work grows with the input | O(1), O(log n), O(n) and O(n²) are the most common types | Nested loops multiply and consecutive ones add up | x in a list is a hidden loop, and a set avoids it]]
+=== recursion | Recursion | Functions that call themselves | 30+15 | copy | opt
+How do you empty a box that contains boxes that contain boxes? "Open a box. If there's a box inside, do the same with it." The instruction refers to itself. That's **recursion**, and for some problems it's by far the shortest way.
+
+[[goals: Name the two parts of every recursive function | Trace a recursive call | Recognise when recursion is a bad choice]]
+
+## Two parts
+[[run Factorial]]
+def factorial(n):
+    if n <= 1:
+        return 1                     # base case
+    return n * factorial(n - 1)      # a smaller problem
+
+print(factorial(4))
+[[/run]]
+
+Step through it and watch the call stack grow to four boxes, and then shrink again. Each box waits for the result of the next one.
+
+Every recursive function needs:
+
+1. A **base case** that's answered directly. Without it, the calls never end.
+2. A **step** that leads to a *smaller* problem of the same kind.
+
+## Trust the smaller call
+Beginners try to follow all levels in their heads. Don't! Ask only: "**if** the smaller call gives the right answer, is mine right too?" If so, and if the base case is right, everything is. You know this way of thinking from the loop invariant: start, and keep.
+
+[[run Sum of a list]]
+def total(numbers):
+    if numbers == []:
+        return 0
+    return numbers[0] + total(numbers[1:])
+
+print(total([3, 5, 2]))
+[[/run]]
+
+[[predict]]
+def f(n):
+    if n == 0:
+        return ""
+    return f(n // 2) + str(n % 2)
+
+print(f(6))
+[[opts]]
+011 | *110 | 6 || The function writes n in binary. The digits before the last come from the smaller call.
+[[/predict]]
+
+[[check: What's wrong with def f(n): return n + f(n - 1)? || Nothing | It gives the wrong sum | *The base case is missing || It goes on with 0, −1, −2 and so on, until Python stops it with a RecursionError.]]
+
+## Where recursion shines
+Some things are built recursively: folders that contain folders, the syntax trees from Chapter 1, family trees, lists in lists. There a loop is awkward, and recursion is natural:
+
+[[run Count everything inside]]
+def count(box):
+    total = 0
+    for item in box:
+        if isinstance(item, list):
+            total += count(item)
+        else:
+            total += 1
+    return total
+
+print(count(["ring", ["pen", ["coin", "key"]], "card"]))
+[[/run]]
+
+## Where it hurts
+The Fibonacci numbers start with 0 and 1, and each further number is the sum of the two before it. The definition is recursive, so the program seems obvious. Look at the calls it makes:
+
+[[widget fibtree | All the calls for fib(n)]]
+
+`fib(3)` is worked out again and again. The number of calls nearly doubles with each step, and `fib(50)` would take hours. A loop needs 50 additions.
+
+[[deep Remembering results]]
+You can rescue the recursion by storing each result the first time. This is called **memoisation**:
+
+[[run]]
+known = {0: 0, 1: 1}
+
+def fib(n):
+    if n not in known:
+        known[n] = fib(n - 1) + fib(n - 2)
+    return known[n]
+
+print(fib(50))
+[[/run]]
+
+Now each value is worked out only once. This idea, solving overlapping small problems only once, is the basis of **dynamic programming**, which is used in route planning, speech recognition and the comparison of DNA.
+[[/deep]]
+
+[[myth: Recursion is more elegant, so it's better. || In Python, every call costs time and memory, and the stack is limited to about 1,000 calls. Use a loop for a simple series, and recursion for things that are nested.]]
+
+## Exercises
+[[try Warm-up | Countdown]]
+Write `countdown(n)` without a loop. It prints n, n − 1, and so on down to 1, and then `Go`.
+[[start]]
+def countdown(n):
+    print(n)
+
+countdown(3)
+[[tests]]
+in: => 3\n2\n1\nGo
+avoid: for
+avoid: while
+[[sol]]
+def countdown(n):
+    if n == 0:
+        print("Go")
+        return
+    print(n)
+    countdown(n - 1)
+
+countdown(3)
+[[/try]]
+
+[[try Core | Reverse]]
+Write `reverse(text)` recursively: the reverse of a text is the reverse of everything after the first character, followed by the first character.
+[[start]]
+def reverse(text):
+    return text
+[[tests]]
+reverse("car") == "rac"
+reverse("") == ""
+reverse("a") == "a"
+avoid: for
+avoid: while
+avoid: reversed
+[[sol]]
+def reverse(text):
+    if text == "":
+        return ""
+    return reverse(text[1:]) + text[0]
+[[/try]]
+
+[[try Challenge | The Towers of Hanoi]]
+A tower of n discs stands on peg A, with the largest disc at the bottom. Move it to peg C. Move one disc at a time, and never put a larger one on a smaller one. Write `hanoi(n, start, goal, spare)`, which returns the list of moves as pairs, such as `("A", "C")`.
+[[start]]
+def hanoi(n, start, goal, spare):
+    return []
+[[tests]]
+hanoi(1, "A", "C", "B") == [("A", "C")]
+hanoi(2, "A", "C", "B") == [("A", "B"), ("A", "C"), ("B", "C")]
+len(hanoi(3, "A", "C", "B")) == 7
+len(hanoi(10, "A", "C", "B")) == 1023
+[[sol]]
+def hanoi(n, start, goal, spare):
+    if n == 0:
+        return []
+    return (hanoi(n - 1, start, spare, goal)
+            + [(start, goal)]
+            + hanoi(n - 1, spare, goal, start))
+---
+To move n discs, first move n − 1 out of the way, then the large one, then the n − 1 on top of it. That takes 2ⁿ − 1 moves. In the legend there are 64 discs, and at one move per second it would take about 585 billion years.
+[[/try]]
+
+[[sum: A recursive function calls itself with a smaller problem | It needs a base case that's answered directly | Trust the smaller call instead of following every level | It suits nested structures, while a loop suits a simple series]]
+=== merge-sort | Merge sort | Divide and conquer | 30+10 | sort | opt
+Insertion sort needs about 5 billion comparisons for 100,000 items in the worst case. Merge sort needs fewer than 1.7 million. The idea is from 1945, it's by John von Neumann, and it fits on one page.
+
+[[goals: Explain divide and conquer | Write merge sort | Explain why it needs about n log n steps]]
+
+## The idea
+Merging two **sorted** lists is easy: always take the smaller of the two front items. So:
+
+1. Split the list into two halves.
+2. Sort each half, with the same method.
+3. Merge the two sorted halves.
+
+A list with one item is already sorted. That's the base case.
+
+[[run Merge sort]]
+def merge(a, b):
+    result = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            result.append(a[i])
+            i += 1
+        else:
+            result.append(b[j])
+            j += 1
+    return result + a[i:] + b[j:]
+
+def merge_sort(items):
+    if len(items) <= 1:
+        return items
+    middle = len(items) // 2
+    return merge(merge_sort(items[:middle]), merge_sort(items[middle:]))
+
+print(merge_sort([5, 2, 9, 1, 7, 3]))
+[[/run]]
+
+In the widget below, watch how sorted pieces of 1, 2 and 4 grow together. Compare its number of comparisons with the other two methods.
+
+[[widget sorting merge | Merge sort against the others]]
+
+## Why is it so fast?
+Imagine the levels: one list of n, two of n/2, four of n/4, and so on down to n lists with one item. How many levels are there? As many as you can halve n: **log n**. On each level, all n items are merged once, which takes at most n comparisons. Together that's at most **n × log n**.
+
+| n | n²/2 | n log n |
+| 100 | 5,000 | 660 |
+| 10,000 | 50 million | 133,000 |
+| 1,000,000 | 500 billion | 20 million |
+
+[[check: How many levels does merge sort have for 1,024 items? || 512 | *10 | 1,024 || 1,024 is 2 to the power 10, so you can halve it ten times.]]
+
+[[deep Can it get any faster?]]
+For methods that only **compare** items, no. Here's why. n items can be in n! different orders. Each comparison has two outcomes, so k comparisons can tell apart at most 2ᵏ orders. We need 2ᵏ ≥ n!, so k ≥ log(n!), and that's about n log n.
+
+So merge sort is as good as possible, up to a constant factor. It's a rare and satisfying moment when a method meets a proven limit.
+
+Python's `sorted()` uses a clever mixture of merge sort and insertion sort. It finds pieces that are already sorted and only merges those, so a sorted list costs just O(n).
+[[/deep]]
+
+[[myth: Merge sort is always the best choice. || It needs extra memory for the merged lists. For very short lists, insertion sort is quicker because it has less overhead.]]
+
+## Exercises
+[[try Core | Sort by age]]
+Change `merge` so that it merges lists of pairs `(name, age)` by age. People of the same age must keep their order, with those from `a` first.
+[[start]]
+def merge(a, b):
+    result = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] < b[j]:
+            result.append(a[i])
+            i += 1
+        else:
+            result.append(b[j])
+            j += 1
+    return result + a[i:] + b[j:]
+[[tests]]
+merge([("Zoe", 20), ("Ana", 30)], [("Ben", 25)]) == [("Zoe", 20), ("Ben", 25), ("Ana", 30)]
+merge([("Zoe", 20)], [("Ana", 20)]) == [("Zoe", 20), ("Ana", 20)]
+[[sol]]
+def merge(a, b):
+    result = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i][1] <= b[j][1]:
+            result.append(a[i])
+            i += 1
+        else:
+            result.append(b[j])
+            j += 1
+    return result + a[i:] + b[j:]
+---
+Compare only the ages, and use `<=`. With `<`, Ana would overtake Zoe, and the sorting would no longer be stable.
+[[/try]]
+
+[[try Challenge | Count the inversions]]
+How unsorted is a list? Count the pairs that are in the wrong order. [3, 1, 2] has two: 3 before 1 and 3 before 2. Checking every pair is O(n²). Write `inversions(items)` with merge sort's idea, so that it copes with 20,000 items.
+[[start]]
+def inversions(items):
+    count = 0
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            if items[i] > items[j]:
+                count += 1
+    return count
+[[tests]]
+inversions([3, 1, 2]) == 2
+inversions([1, 2, 3]) == 0
+inversions([4, 3, 2, 1]) == 6
+inversions([1, 1]) == 0
+inversions(list(range(20000, 0, -1))) == 199990000
+uses: def
+avoid: enumerate
+uses: //
+[[sol]]
+def inversions(items):
+    return sort_and_count(items)[1]
+
+def sort_and_count(items):
+    if len(items) <= 1:
+        return items, 0
+    middle = len(items) // 2
+    a, left = sort_and_count(items[:middle])
+    b, right = sort_and_count(items[middle:])
+    result, count = [], left + right
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            result.append(a[i])
+            i += 1
+        else:
+            result.append(b[j])
+            j += 1
+            count += len(a) - i      # everything left in a is larger
+    return result + a[i:] + b[j:], count
+[[/try]]
+
+[[sum: Divide and conquer: split, solve the parts, combine | Merging two sorted lists takes only n steps | There are log n levels, so the whole takes about n log n | No method that only compares can do fundamentally better]]
+=== choosing-an-algorithm | Choosing an algorithm | Good enough beats perfect | 25+10 | scale
+You now know several methods for the same job. How do you decide in real life? Usually it's simpler than you'd think.
+
+[[goals: Estimate whether a program will be fast enough | Choose between a simple and a fast method | Measure before you optimise]]
+
+## The estimate
+Python manages very roughly **10 million simple steps per second**. So work out the number of steps, and divide.
+
+[[example Worked example: will it be quick enough?]]
+A shop has 20,000 customers and 5,000 new orders. For each order, the program searches for the customer in a list.
+
+1. Steps: 5,000 × 20,000 = 100 million in the worst case.
+2. Time: 100 million ÷ 10 million = about 10 seconds.
+3. With a dictionary: 20,000 steps to build it and 5,000 to look up, so 25,000 steps. That's a few milliseconds.
+
+Ten seconds once a night? It doesn't matter. Ten seconds for each click? Then change it.
+[[/example]]
+
+[[check: You sort 50 names once a day. Which method do you choose? || Merge sort, because it's the fastest | Your own insertion sort | *sorted(), because it exists and works || 50 names take microseconds with any method. Your own time is worth more than the computer's.]]
+
+## Three rules
+1. **First make it right.** A fast program with wrong results is worthless.
+2. **Then measure.** Most programs spend most of their time in a few lines, and rarely where you'd expect.
+3. **Only then make it faster,** and only there. Better data structures usually help most.
+
+[[run Measure it]]
+import time
+
+def slow(n):
+    total = 0
+    for i in range(1, n + 1):
+        total += i
+    return total
+
+def fast(n):
+    return n * (n + 1) // 2
+
+for f in (slow, fast):
+    start = time.time()
+    f(1000000)
+    print(f.__name__, round(time.time() - start, 4), "s")
+[[/run]]
+
+Here the winner isn't a better loop, but no loop at all.
+
+[[myth: Good programmers optimise everything. || Donald Knuth, one of the great computer scientists, called premature optimisation the root of all evil. Clear code first. It's also easier to speed up later.]]
+
+[[deep When exact is too expensive: heuristics]]
+A delivery van has to visit 20 addresses. Which order gives the shortest route? There are 20! orders, more than 2 quintillion. Trying them all would take a computer decades.
+
+So you use a **heuristic**: a rule of thumb that gives a good solution quickly, without a guarantee that it's the best.
+
+[[run Always go to the nearest]]
+places = {"Depot": (0, 0), "A": (2, 1), "B": (5, 5), "C": (1, 4), "D": (6, 1)}
+
+def distance(p, q):
+    return ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5
+
+here, route, length = "Depot", ["Depot"], 0
+open_places = {"A", "B", "C", "D"}
+while open_places:
+    nearest = min(sorted(open_places), key=lambda p: distance(places[here], places[p]))
+    length += distance(places[here], places[nearest])
+    open_places.remove(nearest)
+    route.append(nearest)
+    here = nearest
+print(" -> ".join(route), round(length, 1))
+[[/run]]
+
+Nobody knows a method that always finds the best route quickly. Whether one can exist is part of the most famous open question in computer science: **P versus NP**.
+[[/deep]]
+
+## Exercises
+[[try Core | Estimate]]
+How many seconds do these programs need at 10 million steps per second? Set both variables.
+[[start]]
+# A: compares every pair of 10,000 cars, about n * n / 2 steps
+a_seconds = 0
+# B: binary search, 1,000,000 times, in a list with 1,000,000 items, 20 steps each
+b_seconds = 0
+[[tests]]
+a_seconds == 5
+b_seconds == 2
+[[sol]]
+a_seconds = 10000 * 10000 / 2 / 10000000
+b_seconds = 1000000 * 20 / 10000000
+[[/try]]
+
+[[try Core | The top three]]
+Write `top_three(numbers)`, which returns the three largest numbers, largest first. Choose the simplest method that's right, including for short lists.
+[[start]]
+def top_three(numbers):
+    return []
+[[tests]]
+top_three([5, 1, 9, 7, 3]) == [9, 7, 5]
+top_three([2, 2, 2, 1]) == [2, 2, 2]
+top_three([4]) == [4]
+top_three([]) == []
+[[sol]]
+def top_three(numbers):
+    return sorted(numbers, reverse=True)[:3]
+---
+Sorting does more than necessary: O(n log n) instead of O(n). But it's one clear line. Change it only if you've measured that it matters.
+[[/try]]
+
+[[sum: Estimate the steps and divide by 10 million per second | Right first, then measure, then faster | Use what the language already offers | Good data structures usually help more than clever tricks]]
+=== checkpoint-8 | Checkpoint and project | Sorting race | 50+15 | flag
+Three out of four correct answers complete the chapter. Then your algorithms compete with each other.
+
+[[quiz]]
+How many comparisons does linear search need in the worst case for n items? || 1 | log n | *n | n² || The item may be at the very end, or missing.
+What does binary search require? || Whole numbers | *A sorted list | An even number of items | Different items || Otherwise you don't know which half to drop.
+A sorted list grows from 1 million to 2 million items. How many more steps does binary search need? || *1 | 2 | 1 million | 20 || Twice as many items mean one more halving.
+Selection sort takes 1 second for 10,000 items. How long for 20,000? || 2 seconds | *4 seconds | 1 second | 20 seconds || Quadratic: twice the items, four times the work.
+What's the cost of two loops over n, one after the other? || O(1) | *O(n) | O(n²) | O(log n) || n + n = 2n, and the factor is left out.
+Which is fastest on average for a large collection? || x in a list | *x in a set | sorting first, then searching once | a loop with break || The place follows from the hash, so the size doesn't matter.
+What's the hidden cost of items.pop(0)? || None | *All other items move one place | It sorts the list | It copies the list twice || So it's O(n). pop() at the end is O(1).
+What should you do first if a program is too slow? || Buy a faster computer | Rewrite it in C | *Measure where the time goes | Remove the comments || Most of the time is usually spent in a few lines.
++ What must every recursive function have? || A loop | *A base case | Two parameters | A global variable || Otherwise the calls never end.
++ Why is merge sort O(n log n)? || *There are log n levels with n steps each | It has two loops | It needs no comparisons | It skips half of the items || Halving gives log n levels, and merging all items costs n per level.
++ Why is the simple recursive fib(n) so slow? || Recursion is forbidden | *It works out the same values again and again | The numbers are too large | The base case is missing || The number of calls nearly doubles with each step.
+[[/quiz]]
+
+## Project: the sorting race
+Who wins: selection sort, insertion sort or Python's own `sorted`? And does it depend on the data? You'll count comparisons and measure times.
+
+1. Write `selection(items)` and `insertion(items)`. Both sort a **copy** and return two values: the sorted list and the number of comparisons.
+2. Test them with edge cases: empty, one item, doubles.
+3. Run them with random, sorted and reversed data, and look at the numbers.
+4. Write two or three sentences as a comment: what do you see, and why?
+
+[[try Project | The contestants]]
+Count each comparison between two items. In insertion sort, the comparison that stops the pushing counts too.
+[[start]]
+def selection(items):
+    items = items.copy()
+    count = 0
+
+    return items, count
+
+def insertion(items):
+    items = items.copy()
+    count = 0
+
+    return items, count
+[[tests]]
+selection([3, 1, 2])[0] == [1, 2, 3]
+insertion([3, 1, 2])[0] == [1, 2, 3]
+selection([])[0] == []
+insertion([5, 5, 1])[0] == [1, 5, 5]
+selection(list(range(10)))[1] == 45
+insertion(list(range(10)))[1] == 9
+insertion(list(range(10, 0, -1)))[1] == 45
+avoid: sorted
+avoid: sort
+[[sol]]
+def selection(items):
+    items = items.copy()
+    count = 0
+    for i in range(len(items) - 1):
+        smallest = i
+        for j in range(i + 1, len(items)):
+            count += 1
+            if items[j] < items[smallest]:
+                smallest = j
+        items[i], items[smallest] = items[smallest], items[i]
+    return items, count
+
+def insertion(items):
+    items = items.copy()
+    count = 0
+    for i in range(1, len(items)):
+        card = items[i]
+        j = i
+        while j > 0:
+            count += 1
+            if items[j - 1] <= card:
+                break
+            items[j] = items[j - 1]
+            j -= 1
+        items[j] = card
+    return items, count
+[[/try]]
+
+Now let them race. Paste your two functions above these lines, or use these ready-made ones:
+
+[[run The race]]
+import random, time
+
+def selection(items):
+    items = items.copy()
+    for i in range(len(items) - 1):
+        smallest = i
+        for j in range(i + 1, len(items)):
+            if items[j] < items[smallest]:
+                smallest = j
+        items[i], items[smallest] = items[smallest], items[i]
+    return items
+
+def insertion(items):
+    items = items.copy()
+    for i in range(1, len(items)):
+        card, j = items[i], i
+        while j > 0 and items[j - 1] > card:
+            items[j] = items[j - 1]
+            j -= 1
+        items[j] = card
+    return items
+
+n = 600
+data = {"random": [random.randint(0, 9999) for _ in range(n)],
+        "sorted": list(range(n)),
+        "reversed": list(range(n, 0, -1))}
+for name, items in data.items():
+    print(name)
+    for method in (selection, insertion, sorted):
+        start = time.time()
+        method(items)
+        print(f"  {method.__name__:10} {(time.time() - start) * 1000:8.2f} ms")
+[[/run]]
+
+Insertion sort is unbeatable on sorted data and poor on reversed data. Selection sort doesn't care. And `sorted` wins nearly everywhere, because it combines good ideas and is written in C.

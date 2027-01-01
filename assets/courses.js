@@ -7,75 +7,79 @@
   var body = document.body, course = body.getAttribute("data-course"), stop = body.getAttribute("data-stop");
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  /* ---------- Light Mode and Deep Mode ---------- */
+  var root = document.documentElement, C = window.COURSE || { url: "", stops: [] };
+  function deep() { return root.getAttribute("data-mode") === "deep"; }
+  function counts(x) { return deep() || !x[3]; }                       /* does this stop belong to the chosen mode? */
+  var onMode = [], ready = false;
+  function setMode(m, quiet) {
+    root.setAttribute("data-mode", m); if (!quiet) try { localStorage.setItem("courseMode", m); } catch (e) {}
+    $$("[data-mode-set]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-mode-set") === m)); });
+    $$("details.deep").forEach(function (d) { d.open = m === "deep"; }); onMode.forEach(function (f) { f(); });
+  }
+  $$("[data-mode-set]").forEach(function (b) { b.addEventListener("click", function () { setMode(b.getAttribute("data-mode-set")); }); });
+
   /* ---------- Progress ---------- */
-  var KEY = "course:" + course, state = { done: [], at: 0 };
-  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && Array.isArray(saved.done)) state = { done: saved.done, at: +saved.at || 0 }; } catch (e) {}
+  var KEY = "course:" + course, state = { done: [], car: "" };
+  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && Array.isArray(saved.done)) state = { done: saved.done, car: saved.car || "" }; } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
   function isDone(id) { return state.done.indexOf(id) >= 0; }
   function finish(id) { if (!isDone(id)) { state.done.push(id); save(); } }
+  function nextStop() { var l = C.stops.filter(counts); for (var i = 0; i < l.length; i++) if (!isDone(l[i][0])) return l[i]; return null; }
 
-  /* ---------- The road ---------- */
-  var road = $(".road");
-  if (road) {
-    var CAR = '<svg viewBox="0 0 54 30"><path class="beam" d="M50 8 104-6v42L50 22z" fill="url(#beam)"/><defs><linearGradient id="beam"><stop offset="0" stop-color="#fff6c9" stop-opacity=".75"/><stop offset="1" stop-color="#fff6c9" stop-opacity="0"/></linearGradient></defs>' +
+  /* ---------- The road of one chapter ---------- */
+  var CAR = '<svg viewBox="0 0 54 30"><path class="beam" d="M50 8 104-6v42L50 22z" fill="url(#beam)"/><defs><linearGradient id="beam"><stop offset="0" stop-color="#fff6c9" stop-opacity=".75"/><stop offset="1" stop-color="#fff6c9" stop-opacity="0"/></linearGradient></defs>' +
       '<g fill="#17191d"><rect x="9" y="1" width="10" height="28" rx="2"/><rect x="36" y="1" width="10" height="28" rx="2"/></g><rect x="2" y="3" width="50" height="24" rx="9" fill="#f7b91c"/><path d="M34 6.500c4 0 5 4 5 8.500s-1 8.500-5 8.500l-3-2.500V9z" fill="#22303d"/><path d="M13 7.500c-2.500 0-3 3.500-3 7.500s.5 7.500 3 7.500l3-2V9.500z" fill="#22303d"/><rect x="16" y="8.500" width="15" height="13" rx="2.500" fill="#ffd45c"/><path d="M49 7v4M49 19v4" stroke="#fffbe0" stroke-width="3" stroke-linecap="round"/><path d="M4 8v3M4 19v3" stroke="#d5341f" stroke-width="2.500" stroke-linecap="round"/></svg>';
-    var svg = $(".tarmac"), car = $(".car"), items = $$(".road li"), lens = [], line = null;
-    car.innerHTML = CAR;
-    var nowIndex = function () { for (var i = 0; i < items.length; i++) if (!isDone(items[i].getAttribute("data-stop"))) return i; return items.length; };
-    var place = function (at) {
-      var p = line.getPointAtLength(at), a = line.getPointAtLength(Math.max(0, at - 2)), b = line.getPointAtLength(at + 2);
-      car.style.transform = "translate(" + p.x + "px," + p.y + "px) rotate(" + Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI + "deg)";
+  function makeRoad(sec) {
+    var road = $(".road", sec), svg = $(".tarmac", road), car = $(".car", road), all = $$(".road li", sec), items = [], lens = [], line = null, R = { sec: sec }; car.innerHTML = CAR.replace(/beam"/g, "beam" + sec.getAttribute("data-ch") + '"').replace("#beam", "#beam" + sec.getAttribute("data-ch")).replace('class="beam' + sec.getAttribute("data-ch"), 'class="beam');
+    function place(at) { var p = line.getPointAtLength(at), a = line.getPointAtLength(Math.max(0, at - 2)), b = line.getPointAtLength(at + 2); car.style.transform = "translate(" + p.x + "px," + p.y + "px) rotate(" + Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI + "deg)"; }
+    function at(id) { for (var i = 0; i < items.length; i++) if (items[i].getAttribute("data-stop") === id) return i; return id === "end" ? items.length : -1; }
+    R.draw = function () {
+      items = all.filter(function (li) { return deep() || !li.classList.contains("opt"); }); items.forEach(function (li, i) { li.classList.toggle("rt", i % 2 === 1); li.classList.toggle("last", i === items.length - 1); });
+      if (!road.offsetParent) return; var H = road.getBoundingClientRect().height, pts = items.map(function (li) { var n = $(".node", li), y = 0, x = 0, e = n; while (e && e !== road) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return { x: x + n.offsetWidth / 2, y: y + n.offsetHeight / 2 }; });
+      var d = "M" + pts[0].x + " 0L" + pts[0].x + " " + pts[0].y, probe = document.createElementNS("http://www.w3.org/2000/svg", "path"); lens = [];
+      pts.forEach(function (p, i) { if (i) { var o = pts[i - 1], m = (p.y - o.y) * .62; d += "C" + o.x + " " + (o.y + m) + " " + p.x + " " + (p.y - m) + " " + p.x + " " + p.y; } probe.setAttribute("d", d); lens.push(probe.getTotalLength() - 74); });   /* the car waits just before the stop */
+      d += "L" + pts[pts.length - 1].x + " " + H; probe.setAttribute("d", d); lens.push(probe.getTotalLength() - 32);
+      svg.innerHTML = '<path class="r" d="' + d + '"/><path class="l" d="' + d + '"/>'; line = $(".l", svg);
     };
-    var draw = function () {
-      var box = road.getBoundingClientRect(), H = box.height;
-      var pts = items.map(function (li) { var n = $(".node", li), y = 0, x = 0, e = n; while (e && e !== road) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return { x: x + n.offsetWidth / 2, y: y + n.offsetHeight / 2 }; });
-      var d = "M" + pts[0].x + " 0L" + pts[0].x + " " + pts[0].y, probe = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      lens = [];
-      pts.forEach(function (p, i) {
-        if (i) { var o = pts[i - 1], m = (p.y - o.y) * .62; d += "C" + o.x + " " + (o.y + m) + " " + p.x + " " + (p.y - m) + " " + p.x + " " + p.y; }
-        probe.setAttribute("d", d); lens.push(probe.getTotalLength() - 74);          /* the car waits just before the stop */
-      });
-      d += "L" + pts[pts.length - 1].x + " " + H;
-      probe.setAttribute("d", d); lens.push(probe.getTotalLength() - 32);
-      svg.innerHTML = '<path class="r" d="' + d + '"/><path class="l" d="' + d + '"/>';
-      line = $(".l", svg);
+    R.paint = function (nx) {
+      var c = 0; items.forEach(function (li) { var id = li.getAttribute("data-stop"), ok = isDone(id), now = nx && nx[0] === id; if (ok) c++; li.classList.toggle("done", ok); li.classList.toggle("now", !!now); $(".st", li).textContent = ok ? "Done" : now ? (state.done.length ? "Next stop" : "Start here") : ""; });
+      $$(".deeper li", sec).forEach(function (li) { li.classList.toggle("done", isDone(li.getAttribute("data-stop"))); });
+      $(".bar i", sec).style.width = c / items.length * 100 + "%"; $(".cnt", sec).textContent = c === items.length ? "Complete" : c + " of " + items.length + " stops"; sec.classList.toggle("full", c === items.length);
+      R.here = nx && at(nx[0]) >= 0; car.hidden = !R.here; if (R.here && line) place(lens[at(nx[0])]);
     };
-    var paint = function () {
-      var now = nowIndex(), n = items.length;
-      items.forEach(function (li, i) {
-        var ok = isDone(li.getAttribute("data-stop"));
-        li.classList.toggle("done", ok); li.classList.toggle("now", i === now);
-        $(".st", li).textContent = ok ? "Done" : i === now ? (state.done.length ? "Next stop" : "Start here") : "";
-      });
-      var c = items.filter(function (li) { return li.classList.contains("done"); }).length;
-      $(".bar i").style.width = c / n * 100 + "%";
-      $('[data-o="count"]').textContent = c === n ? "Chapter complete" : c + " of " + n + " stops";
-      $(".reset").hidden = !c;
-      return now;
+    R.drive = function (from, to) {
+      var A = lens[at(from)], B = lens[at(to)]; if (A == null || B == null || calm) return; place(A); items[at(to)].scrollIntoView({ block: "center", behavior: "smooth" });
+      var t0 = null, T = Math.min(3200, 900 + Math.abs(B - A) * 4), go = function (t) { if (t0 === null) t0 = t; var k = Math.min(1, (t - t0) / T), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; place(A + (B - A) * e); if (k < 1) requestAnimationFrame(go); }; setTimeout(function () { requestAnimationFrame(go); }, 450);
     };
-    draw();
-    var now = paint(), from = Math.min(state.at, items.length);
-    place(lens[from]);
-    if (from !== now) {
-      state.at = now; save();
-      if (calm) place(lens[now]);
-      else {
-        if (items[Math.min(now, items.length - 1)].scrollIntoView) items[Math.min(now, items.length - 1)].scrollIntoView({ block: "center", behavior: "smooth" });
-        var t0 = null, A = lens[from], B = lens[now], T = Math.min(3200, 900 + Math.abs(B - A) * 4);
-        var drive = function (t) { if (t0 === null) t0 = t; var k = Math.min(1, (t - t0) / T), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; place(A + (B - A) * e); if (k < 1) requestAnimationFrame(drive); };
-        setTimeout(function () { requestAnimationFrame(drive); }, 450);
-      }
-    }
-    var again = function () { draw(); place(lens[nowIndex()]); };
-    window.addEventListener("resize", again);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { var a = lens[0]; draw(); if (from === now) place(lens[now]); });
+    R.open = function (on) { sec.classList.toggle("open", on); $(".chap", sec).setAttribute("aria-expanded", String(on)); if (on) { R.draw(); R.paint(nextStop()); } };
+    $(".chap", sec).addEventListener("click", function () { R.open(!sec.classList.contains("open")); });
+    return R;
+  }
+  var roads = $$(".chapter").map(makeRoad);
+  if (roads.length) {
+    var all = function () { var n = nextStop(); roads.forEach(function (r) { r.draw(); r.paint(n); }); $(".reset").hidden = !state.done.length; };
+    var nx = nextStop(), home = nx ? nx[2] : 1; roads.forEach(function (r) { r.open(+r.sec.getAttribute("data-ch") === home); }); all();
+    if (nx && state.car && state.car !== nx[0]) { var was = state.car; roads.forEach(function (r) { if (r.here) r.drive(was, nx[0]); }); if (C.stops.some(function (x) { return x[0] === was && x[2] !== nx[2]; }) && !calm) roads[nx[2] - 1].sec.scrollIntoView({ block: "start", behavior: "smooth" }); }
+    else if (nx && nx[2] > 1) roads[nx[2] - 1].sec.scrollIntoView({ block: "start" });
+    state.car = nx ? nx[0] : ""; if (state.done.length) save();
+    onMode.push(function () { if (ready) all(); }); window.addEventListener("resize", all); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { var n = nextStop(); roads.forEach(function (r) { r.draw(); }); });
     window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
-    $(".reset").addEventListener("click", function () { state = { done: [], at: 0 }; save(); paint(); place(lens[0]); window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); });
+    $(".reset").addEventListener("click", function () { state = { done: [], car: "" }; save(); roads.forEach(function (r, i) { r.open(i === 0); }); all(); window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); });
   }
 
   /* ---------- Lesson pages ---------- */
   $$(".segs i").forEach(function (s) { if (isDone(s.getAttribute("data-stop"))) s.classList.add("done"); });
-  if (stop && stop !== "checkpoint") $$("[data-finish]").forEach(function (a) { a.addEventListener("click", function () { finish(stop); }); });
+  if (stop) {
+    onMode.push(function () {
+      var i = C.stops.findIndex(function (x) { return x[0] === stop; }), p = null, n = null, k;
+      for (k = i - 1; k >= 0 && !p; k--) if (counts(C.stops[k])) p = C.stops[k]; for (k = i + 1; k < C.stops.length && !n; k++) if (counts(C.stops[k])) n = C.stops[k];
+      $$("[data-go]").forEach(function (a) { var w = a.getAttribute("data-go"), x = w === "prev" ? p : n, t = $("span", a), word = w === "prev" ? "Previous: " : "Next: "; a.href = x ? C.url + x[0] + ".html" : C.url; if (t) { a.hidden = !x; t.textContent = x ? x[1] : ""; } else { a.classList.toggle("off", !x); if (x) { a.setAttribute("aria-label", word + x[1]); a.title = word + x[1]; } } });
+    });
+    if (!$(".quiz")) $$("[data-finish]").forEach(function (a) { a.addEventListener("click", function () { finish(stop); }); });
+    else { var fb = $(".finish .primary"); if (fb) fb.textContent = "Back to the road"; }
+  }
+  setMode(deep() ? "deep" : "light", true); ready = true;
 
   function outs(w) { var o = {}; $$("[data-o]", w).forEach(function (e) { o[e.getAttribute("data-o")] = e; }); return o; }
   function choose(w, fn) {
@@ -191,36 +195,19 @@
       $('[data-a="reset"]', w).addEventListener("click", reset); box.addEventListener("change", reset); reset();
     },
     quiz: function (w) {
-      /* [question, options, index of the right one, why] */
-      var Q = [
-        ["What does it mean that a computer stores its program?", ["The program is wired into the processor", "Instructions sit in memory, just like data", "Programs can't be changed", "Each program needs its own memory chip"], 1, "That's why loading different contents into memory makes the same machine do a different job."],
-        ["A sorted list has 1,000 names. You look in the middle and drop half of it each time. How many looks do you need at most?", ["About 10", "About 100", "500", "1,000"], 0, "2 to the power 10 is 1,024, so after 10 looks nothing is left to search."],
-        ["What is the binary number 1101 0110 in hexadecimal?", ["0x6D", "0xC6", "0x214", "0xD6"], 3, "1101 is 13, which is D, and 0110 is 6."],
-        ["You add 100 and 50 in signed bytes. What does the machine give you?", ["150", "An error message", "−106", "127"], 2, "150 is above 127, so it wraps round: 150 − 256 = −106. No message appears."],
-        ["Why is 0.1 + 0.2 == 0.3 false in most languages?", ["0.1 and 0.2 have no exact binary form, so they are rounded", "The processor is faulty", "The numbers are too small", "“==” works only for text"], 0, "Each number is rounded when it's stored, and the errors don't cancel out."],
-        ["A text has 10 characters and takes 12 bytes in UTF-8. What must be true?", ["The file is damaged", "It contains two spaces", "At least one character is not in ASCII", "It was compressed"], 2, "ASCII characters take one byte each. The two extra bytes come from characters outside it."],
-        ["In a full adder, all three inputs are 1. What are the outputs?", ["Sum 0, carry 1", "Sum 1, carry 0", "Sum 1, carry 1", "Sum 3, carry 0"], 2, "1 + 1 + 1 = 3, which is 11 in binary."],
-        ["A cache hit takes 1 ns and a miss costs 100 ns more. The hit rate goes from 90% to 95%. What happens to the average time?", ["It falls by 5%", "It falls from 11 to 6 ns", "It falls from 90 to 95 ns", "It stays the same"], 1, "1 + 0.10 × 100 = 11 and 1 + 0.05 × 100 = 6. Halving the misses nearly halves the time."],
-        ["Why is reading a large table row by row often faster than column by column?", ["Rows are shorter", "Columns need more additions", "The compiler skips empty rows", "Neighbours in a row share a block of memory"], 3, "One miss brings in a whole block. Going down a column uses only one value from each."],
-        ["What does the processor do for JZERO 8 when the accumulator holds 3?", ["It goes on with the next instruction", "It jumps to box 8", "It sets the accumulator to 0", "It stops"], 0, "The jump happens only when the accumulator is 0."],
-        ["What does a while loop become in machine instructions?", ["A single loop instruction", "One copy of the body for each round", "A test, a jump out, the body and a jump back", "A call to the operating system"], 2, "Test at the top, leave if it fails, do the work, jump back."],
-        ["A program prints ten lines and then stops with “name ‘totl’ is not defined”. Which kind of error is it?", ["Syntax error", "Run-time error", "Logic error", "Linker error"], 1, "The grammar was fine, or nothing would have run. The name was looked up only when that line was reached."],
-        ["Which part of a compiler notices that a closing bracket is missing?", ["The lexer", "The optimiser", "The linker", "The parser"], 3, "All the tokens are fine. It's the structure that doesn't fit the grammar."],
-        ["In the tree for a + b * c, what is at the top?", ["The multiplication", "The addition", "a", "It depends on the values"], 1, "The top is done last. b * c is lower in the tree, so it's done first."],
-        ["What's left on the stack after PUSH 8, PUSH 3, PUSH 2, MULTIPLY, SUBTRACT?", ["2", "10", "−2", "48"], 0, "3 × 2 = 6, then 8 − 6 = 2."],
-        ["Why does a JIT compiler interpret the code first?", ["Interpreted code is more accurate", "To save electricity", "To start at once and find out which code is worth compiling", "Because it can't read source code"], 2, "Compiling everything would waste time on code that runs once."]
-      ], right, answered;
+      /* [question, options, index of the right one, why, only in Deep Mode] */
+      var ALL = JSON.parse($("script", w).textContent), Q = ALL, right, answered, host = w.appendChild(el("div")), ch = (C.stops.filter(function (x) { return x[0] === stop; })[0] || [0, 0, 1])[2]; w = host;
       function start() {
-        right = 0; answered = 0; w.textContent = "";
+        Q = ALL.filter(function (q) { return deep() || !q[4]; }); right = 0; answered = 0; w.textContent = "";
         Q.forEach(function (q, qi) {
-          var d = el("div", "q"), opts = el("div", "opts"); d.appendChild(el("h2", "", qi + 1 + ". " + q[0])); d.appendChild(opts);
+          var d = el("div", "q"), opts = el("div", "opts"); var h = el("h2"); h.innerHTML = qi + 1 + ". " + q[0]; d.appendChild(h); d.appendChild(opts);
           var why = el("p", "why"); why.setAttribute("aria-live", "polite");
           q[1].forEach(function (t, i) {
-            var b = el("button", "", t); b.type = "button";
+            var b = el("button"); b.innerHTML = t; b.type = "button";
             b.addEventListener("click", function () {
               var ok = i === q[2]; $$("button", opts).forEach(function (x, j) { x.disabled = true; if (j === q[2]) x.classList.add("right"); });
               if (!ok) { b.classList.add("wrong"); why.classList.add("no"); }
-              why.appendChild(el("b", "", ok ? "Correct. " : "Not quite. ")); why.appendChild(document.createTextNode(q[3])); d.appendChild(why);
+              why.appendChild(el("b", "", ok ? "Correct. " : "Not quite. ")); var z = el("span"); z.innerHTML = q[3]; why.appendChild(z); d.appendChild(why);
               if (ok) right++; if (++answered === Q.length) end();
             });
             opts.appendChild(b);
@@ -231,11 +218,11 @@
       function end() {
         var need = Math.ceil(Q.length * .75), pass = right >= need, s = el("div", "score"); s.setAttribute("role", "status");
         s.appendChild(el("h2", "", right + " of " + Q.length + " correct"));
-        s.appendChild(el("p", "", pass ? "You've completed chapter 1. You can now explain what happens between a line of code and the screen." : "You need " + need + " to complete the chapter. Read the explanations above, then try again."));
+        s.appendChild(el("p", "", pass ? "You've passed this checkpoint. Chapter " + ch + " is behind you." : "You need " + need + " to complete the chapter. Read the explanations above, then try again."));
         var c = el("div", "chips"), b = el("button", pass ? "" : "go", "Try again"); b.type = "button"; b.addEventListener("click", function () { start(); window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); }); c.appendChild(b); s.appendChild(c); w.appendChild(s);
-        if (pass) finish("checkpoint");
+        if (pass) finish(stop);
       }
-      start();
+      start(); onMode.push(start);
     }
   };
   var X = window.CourseWidgets || {};
@@ -246,8 +233,8 @@
     var bs = $$("button", c), a = +c.getAttribute("data-a"), why = $(".why", c);
     bs.forEach(function (b, i) { b.addEventListener("click", function () {
       var ok = i === a; b.classList.add(ok ? "right" : "wrong");
-      if (!ok) { b.disabled = true; why.hidden = false; why.className = "why no"; if (!why.t) why.t = why.textContent; why.innerHTML = "<b>Not quite.</b> Try another answer."; return; }
-      bs.forEach(function (x) { x.disabled = true; }); var t = why.t || why.textContent; why.hidden = false; why.className = "why"; why.textContent = ""; why.appendChild(el("b", "", "Correct. ")); why.appendChild(document.createTextNode(t));
+      if (!ok) { b.disabled = true; why.hidden = false; why.className = "why no"; if (!why.t) why.t = why.innerHTML; why.innerHTML = "<b>Not quite.</b> Try another answer."; return; }
+      bs.forEach(function (x) { x.disabled = true; }); var t = why.t || why.innerHTML; why.hidden = false; why.className = "why"; why.textContent = ""; why.appendChild(el("b", "", "Correct. ")); var z = el("span"); z.innerHTML = t; why.appendChild(z);
     }); });
   });
 })();

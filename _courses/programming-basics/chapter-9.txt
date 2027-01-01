@@ -1,0 +1,883 @@
+# Final project: a car that finds its way
+=== plan-the-car | Plan | Understand the task before you write code | 45+15 | map
+In your first program you told the car every single turn. Now you'll build a car that finds the way **on its own**, in a city it has never seen. You need everything from this course, and nothing more.
+
+[[goals: Describe a task precisely | Choose how to store the data | Split the project into steps that can be tested]]
+
+## The task
+<blockquote>A car stands somewhere in a city. It gets a map. It should drive to the flag without hitting a building. Later, it should take the shortest way.</blockquote>
+
+Professionals don't start typing now. They ask questions first.
+
+1. **What goes in?** A map with streets and buildings, the start and the goal.
+2. **What comes out?** A series of moves.
+3. **What may not happen?** Driving into buildings or off the map, and driving in circles forever.
+4. **What are the edge cases?** The start is the goal. There's no way at all. There are several ways.
+
+[[check: Why is "there's no way at all" worth thinking about before you start? || It never happens | *Otherwise the car might search forever, and you'd look for the mistake in the wrong place | It makes the program shorter || In the end, your program must say clearly that there's no way. That's a result, not an error.]]
+
+## The car's vocabulary
+You know some of these already. From now on you can use all of them:
+
+| Instruction | What it does |
+| `forward()`, `left()`, `right()` | drive one square, turn on the spot |
+| `blocked()` | is there a building or the edge straight ahead? |
+| `left_free()`, `right_free()` | is the square beside the car free? |
+| `at_goal()` | has it arrived? |
+| `go("north")` | turn to north, east, south or west, and drive one square |
+| `city_map()` | the map, as a list of texts |
+| `position()` | the car's row and column, as a tuple |
+
+[[run Look at the map from inside]]
+[[maps]]
+S..#
+##.#
+##.G
+[[start]]
+city = city_map()
+for row in city:
+    print(row)
+print("The car is at", position())
+go("east")
+print("Now it's at", position())
+[[/run]]
+
+`#` is a building, `.` a street, `S` the start and `G` the goal. That's the grid from Chapter 7: a list of rows, and in each row one character per square.
+
+## The plan
+Write down the steps before you take them. Each one gives you something that runs:
+
+1. **Follow the wall.** A simple rule without a map. It gets through many mazes.
+2. **Test it** and find out where it fails.
+3. **Find the shortest way** with the map.
+4. **Tidy up, explain, show it to somebody.**
+
+Why not go straight to step 3? Because a simple version that works teaches you what the difficult one must be able to do. And you always have something to fall back on.
+
+[[myth: Planning is lost time. || Ten minutes with pencil and paper save hours of repairs. Mistakes in a plan are the cheapest mistakes of all.]]
+
+[[deep Is this how real self-driving cars work?]]
+In part. A navigation system does search for a route on a map, with the same family of methods that you'll write in the lesson "Improve". But that's the easy bit.
+
+A real car doesn't know exactly where it is. Its cameras and sensors make mistakes. Other people brake, cross the road, and break the rules. Writing a rule for every situation isn't possible, so cars also *learn* from experience. That's the subject of my own research: in the <a href="/LANCER/">LANCER</a> project I study how agents learn to drive in dense, unpredictable traffic by reinforcement learning.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Find the car and the flag]]
+Write `find(city, sign)`. It returns the row and the column of the sign as a tuple, or None if it isn't there. You wrote this once in Chapter 7. Can you do it from memory?
+[[start]]
+def find(city, sign):
+    return None
+[[tests]]
+find(["S..#", "##.#", "##.G"], "S") == (0, 0)
+find(["S..#", "##.#", "##.G"], "G") == (2, 3)
+find(["S..#"], "G") == None
+[[sol]]
+def find(city, sign):
+    for r in range(len(city)):
+        for c in range(len(city[r])):
+            if city[r][c] == sign:
+                return (r, c)
+    return None
+[[/try]]
+
+[[try Core | Free or not?]]
+Write `is_free(city, r, c)`. It returns True if the square is on the map and isn't a building. Think of the trap with position −1.
+[[start]]
+def is_free(city, r, c):
+    return city[r][c] != "#"
+[[tests]]
+is_free(["S.#", "..G"], 0, 1) == True
+is_free(["S.#", "..G"], 0, 2) == False
+is_free(["S.#", "..G"], 1, 2) == True
+is_free(["S.#", "..G"], -1, 0) == False
+is_free(["S.#", "..G"], 0, 3) == False
+is_free(["S.#", "..G"], 2, 0) == False
+[[sol]]
+def is_free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+---
+Keep both functions. You'll need them in the lesson "Improve".
+[[/try]]
+
+[[sum: Clarify input, output, limits and edge cases first | The map is a grid, and a position is a tuple | Plan steps that each give you something that runs]]
+=== build-the-car | Build | A first version that works | 60+15 | play
+Your first version needs no map. It uses a rule that people have used in mazes for centuries: **put your right hand on the wall and keep walking**.
+
+[[goals: Turn a rule in words into code | Build in small steps and test each one | Recognise when a simple solution is enough]]
+
+## The rule
+At every square, ask three questions in this order:
+
+1. Is the **right** side free? Then turn right and drive.
+2. Otherwise: is the way **ahead** free? Then drive straight on.
+3. Otherwise: turn **left**, and ask again.
+
+Try it with your finger on this map before you look at the code. S faces east.
+
+[[code]]
+S#...
+.#.#.
+...#G
+[[/code]]
+
+The right side of the car is south, and it's free. So it turns right and drives...
+
+[[check: Why does the rule ask about the right side first, and not about the way ahead? || Turning right is quicker | *Otherwise the car would drive past openings on the right and lose the wall | It makes no difference || The hand must stay on the wall. When the wall ends, the car has to follow it round the corner.]]
+
+## Step 1: one decision
+Start with a function for a single step, and call it three times. Don't write a loop yet.
+
+[[run Three steps]]
+[[maps]]
+S#...
+.#.#.
+...#G
+[[start]]
+def step():
+    if right_free():
+        right()
+        forward()
+    elif not blocked():
+        forward()
+    else:
+        left()
+
+step()
+step()
+step()
+[[/run]]
+
+Where should the car be after three steps? Work it out first, then check.
+
+## Step 2: until the goal
+Now add the loop, and the car finds its way on every map of this kind.
+
+[[try Core | Drive home]]
+Complete the program, so that the car reaches the goal on all four maps.
+[[maps]]
+S#...
+.#.#.
+...#G
+
+S...#
+.##.#
+.#..#
+.#.##
+...G#
+
+S.#G.
+..#..
+.##.#
+.....
+
+S.....
+#####.
+......
+.#####
+.....G
+[[start]]
+def step():
+    """Make one decision, with the right hand on the wall."""
+    forward()
+
+step()
+[[tests]]
+goal
+uses: def
+uses: while
+[[sol]]
+def step():
+    """Make one decision, with the right hand on the wall."""
+    if right_free():
+        right()
+        forward()
+    elif not blocked():
+        forward()
+    else:
+        left()
+
+while not at_goal():
+    step()
+---
+Twelve lines, and the car gets through mazes that it has never seen. On the fourth map the way is long, but the wall leads the car there.
+[[/try]]
+
+## Step 3: what did it do?
+For the next lesson we need to know how long the way was. Count the steps, and set a limit so that the car can't drive forever.
+
+[[try Core | Count and give up]]
+Count every call of `step()` in `steps`. Stop after 200 steps at the latest. At the end, print `Arrived after ... steps` or `Gave up after 200 steps`.
+[[maps]]
+S#...
+.#.#.
+...#G
+[[start]]
+def step():
+    if right_free():
+        right()
+        forward()
+    elif not blocked():
+        forward()
+    else:
+        left()
+
+steps = 0
+
+[[tests]]
+in: -> Arrived after ;; steps ;; !Gave up
+steps == 12
+goal
+uses: 200
+[[sol]]
+def step():
+    if right_free():
+        right()
+        forward()
+    elif not blocked():
+        forward()
+    else:
+        left()
+
+steps = 0
+while not at_goal() and steps < 200:
+    step()
+    steps += 1
+
+if at_goal():
+    print("Arrived after", steps, "steps")
+else:
+    print("Gave up after 200 steps")
+[[/try]]
+
+[[deep A left hand works as well]]
+The mirrored rule keeps the left hand on the wall. Both reach the goal in the same mazes, but not equally fast. Swap `right` and `left` in your `step()` and compare the number of steps on the four maps. Neither is always better. Without a map, you can't know in advance.
+[[/deep]]
+
+[[sum: A simple rule can solve a difficult-looking problem | Build one decision first, then the loop | A limit protects you from endless loops]]
+=== test-the-car | Test | Find out where it fails | 45+15 | bug
+Your car works on four maps. Does it work on **all** of them? A good engineer now tries to break their own work, before somebody else does.
+
+[[goals: Look for cases in which a program fails | Explain why a method fails | Write a check for a route]]
+
+## Look for the weak point
+The rule keeps one hand on the wall. So ask: when doesn't that help?
+
+- When the goal **isn't next to the wall** that the car is following.
+- When the car walks round a **free-standing block** and comes back to where it was.
+
+[[run It drives in circles | error]]
+[[maps]]
+S....
+.....
+..G..
+.....
+.....
+[[start]]
+def step():
+    if right_free():
+        right()
+        forward()
+    elif not blocked():
+        forward()
+    else:
+        left()
+
+for _ in range(60):
+    step()
+    if at_goal():
+        break
+if not at_goal():
+    raise Exception("The car didn't arrive.")
+[[/run]]
+
+On an open square, the right side is always free. So the car turns right again and again, and moves in a tiny circle. The flag is two squares away.
+
+[[check: The right-hand rule finds the goal in every maze in which... || there are many walls | *start and goal are next to the same connected wall | the goal is on the right || If you follow one connected wall, you pass everything along it. Other walls are never reached.]]
+
+## Break it yourself
+[[try Core | Set a trap]]
+Change the map so that there **is** a way from S to G, but the right-hand car doesn't find it. `arrives` drives the car by the right-hand rule, and `reachable` checks whether there's a way at all. Your map must have at least one building and at least 4 rows.
+[[start]]
+city = [
+    "S#...",
+    ".#.#.",
+    "...#G",
+    ".....",
+]
+
+# ----- You don't need to change anything below this line -----
+STEPS = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+
+def find(city, sign):
+    for r in range(len(city)):
+        if sign in city[r]:
+            return r, city[r].index(sign)
+
+def free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+def arrives(city):
+    r, c = find(city, "S")
+    d = 1
+    for _ in range(2000):
+        if city[r][c] == "G":
+            return True
+        for turn in (1, 0, 3, 2):
+            dr, dc = STEPS[(d + turn) % 4]
+            if free(city, r + dr, c + dc):
+                d = (d + turn) % 4
+                r, c = r + dr, c + dc
+                break
+    return False
+
+def reachable(city):
+    seen, todo = set(), [find(city, "S")]
+    while todo:
+        r, c = todo.pop()
+        if (r, c) not in seen and free(city, r, c):
+            seen.add((r, c))
+            for dr, dc in STEPS:
+                todo.append((r + dr, c + dc))
+    return find(city, "G") in seen
+
+print("There's a way:", reachable(city))
+print("The car arrives:", arrives(city))
+[[tests]]
+reachable(city) == True
+arrives(city) == False
+len(city) >= 4
+"#" in "".join(city)
+len(set(len(row) for row in city)) == 1
+[[sol]]
+city = [
+    "S....",
+    ".....",
+    "..G..",
+    "....#",
+]
+
+STEPS = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+
+def find(city, sign):
+    for r in range(len(city)):
+        if sign in city[r]:
+            return r, city[r].index(sign)
+
+def free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+def arrives(city):
+    r, c = find(city, "S")
+    d = 1
+    for _ in range(2000):
+        if city[r][c] == "G":
+            return True
+        for turn in (1, 0, 3, 2):
+            dr, dc = STEPS[(d + turn) % 4]
+            if free(city, r + dr, c + dc):
+                d = (d + turn) % 4
+                r, c = r + dr, c + dc
+                break
+    return False
+
+def reachable(city):
+    seen, todo = set(), [find(city, "S")]
+    while todo:
+        r, c = todo.pop()
+        if (r, c) not in seen and free(city, r, c):
+            seen.add((r, c))
+            for dr, dc in STEPS:
+                todo.append((r + dr, c + dc))
+    return find(city, "G") in seen
+---
+You've found an input for which the program fails. That's worth more than ten inputs for which it works. Now you know exactly what the next version has to do better.
+[[/try]]
+
+## A judge for routes
+For the next version, we want to check routes automatically. A route is a list such as `["east", "east", "south"]`.
+
+[[try Core | Is the route valid?]]
+Write `is_valid(city, route)`. Follow the route from S, square by square. Return False as soon as it leaves the map or hits a building. At the end, return True only if the car stands on G.
+[[start]]
+STEPS = {"north": (-1, 0), "east": (0, 1), "south": (1, 0), "west": (0, -1)}
+
+def find(city, sign):
+    for r in range(len(city)):
+        for c in range(len(city[r])):
+            if city[r][c] == sign:
+                return (r, c)
+    return None
+
+def is_free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+def is_valid(city, route):
+    return True
+[[tests]]
+is_valid(["S..#", "##.#", "##.G"], ["east", "east", "south", "south", "east"]) == True
+is_valid(["S..#", "##.#", "##.G"], ["east", "east", "south"]) == False
+is_valid(["S..#", "##.#", "##.G"], ["south"]) == False
+is_valid(["S..#", "##.#", "##.G"], ["west", "east"]) == False
+is_valid(["S..#", "##.#", "##.G"], []) == False
+[[sol]]
+STEPS = {"north": (-1, 0), "east": (0, 1), "south": (1, 0), "west": (0, -1)}
+
+def find(city, sign):
+    for r in range(len(city)):
+        for c in range(len(city[r])):
+            if city[r][c] == sign:
+                return (r, c)
+    return None
+
+def is_free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+def is_valid(city, route):
+    r, c = find(city, "S")
+    for direction in route:
+        dr, dc = STEPS[direction]
+        r += dr
+        c += dc
+        if not is_free(city, r, c):
+            return False
+    return city[r][c] == "G"
+---
+The dictionary connects each word with its step. That saves you four ifs.
+[[/try]]
+
+[[deep Testing at random]]
+Your own test maps contain only what you think of. A computer can make up thousands. Here it builds random cities and counts how often the right-hand car arrives when there's a way:
+
+[[run]]
+import random
+STEPS = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+
+def free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[0]) and city[r][c] != "#"
+
+def random_city(size):
+    city = [[random.choice("...#") for _ in range(size)] for _ in range(size)]
+    city[0][0], city[size - 1][size - 1] = "S", "G"
+    return city
+
+def reachable(city):
+    seen, todo = set(), [(0, 0)]
+    while todo:
+        r, c = todo.pop()
+        if (r, c) not in seen and free(city, r, c):
+            seen.add((r, c))
+            todo += [(r + a, c + b) for a, b in STEPS]
+    return (len(city) - 1, len(city) - 1) in seen
+
+def arrives(city):
+    r = c = 0
+    d = 1
+    for _ in range(400):
+        if city[r][c] == "G":
+            return True
+        for turn in (1, 0, 3, 2):
+            a, b = STEPS[(d + turn) % 4]
+            if free(city, r + a, c + b):
+                d, r, c = (d + turn) % 4, r + a, c + b
+                break
+    return False
+
+cities = [x for x in (random_city(7) for _ in range(300)) if reachable(x)]
+good = sum(arrives(x) for x in cities)
+print(f"{good} of {len(cities)} solvable cities: {100 * good / len(cities):.0f}%")
+[[/run]]
+
+This is a real method, called **randomised testing**. It finds mistakes that nobody would have thought of.
+[[/deep]]
+
+[[sum: Try to break your own program | A failing case shows what the next version must do | A judge function checks results automatically]]
+=== improve-the-car | Improve | The shortest way with a map | 75+20 | star
+Now for the masterpiece. With the map, the car can think before it drives. You'll write **breadth-first search**, a method that always finds the shortest way.
+
+[[goals: Explain breadth-first search | Write it with a list, a dictionary and a loop | Drive the route that was found]]
+
+## The idea: pour water on the map
+Imagine pouring water on the start. After one second, it covers all squares that are one step away. After two seconds, those that are two steps away. The water reaches the goal by the shortest way, because it spreads in all directions at the same speed.
+
+Step through the spreading water here:
+
+[[widget flood | Water spreads over the map]]
+
+Translated into code, we need two things you know from Chapter 7:
+
+- A **queue**: a list of squares that we still have to look at. New ones join at the end, and we take the next one from the front.
+- A dictionary **came_from**, which remembers for each square from where we reached it. It has a second use: if a square is already in it, we've been there and needn't go again.
+
+[[check: Why do we take squares from the front of the queue and not from the back? || It's quicker | *Squares that are closer to the start were added earlier, so they come first | The result is the same || That's what makes the search spread evenly. Taking them from the back would send it down one street until the end, and the way found might be a long detour.]]
+
+## Step 1: spread out
+[[run How far is each square?]]
+city = ["S..#",
+        "#...",
+        "...G"]
+STEPS = {"north": (-1, 0), "east": (0, 1), "south": (1, 0), "west": (0, -1)}
+
+def is_free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+queue = [(0, 0)]
+distance = {(0, 0): 0}
+while queue:
+    r, c = queue.pop(0)
+    for dr, dc in STEPS.values():
+        square = (r + dr, c + dc)
+        if is_free(city, r + dr, c + dc) and square not in distance:
+            distance[square] = distance[(r, c)] + 1
+            queue.append(square)
+print(distance)
+[[/run]]
+
+The goal is at (2, 3), and its distance is 5. Use **Step through** to watch the queue grow and shrink.
+
+## Step 2: remember the way
+A distance isn't a route yet. So for each new square we store where we came from, and in which direction. In the end we walk **backwards** from the goal to the start, collect the directions, and turn the list round.
+
+[[predict]]
+came_from = {"B": "A", "C": "B", "D": "C"}
+here = "D"
+way = []
+while here != "A":
+    way.append(here)
+    here = came_from[here]
+way.reverse()
+print(way)
+[[opts]]
+['D', 'C', 'B'] | *['B', 'C', 'D'] | ['A', 'B', 'C', 'D'] || We collect D, C, B on the way back. reverse() puts them in the order in which you drive.
+[[/predict]]
+
+[[try Core | Find the route]]
+Complete `find_route(city)`. It returns the list of directions of a shortest way, `[]` if the start is already the goal, and None if there's no way.
+[[start]]
+STEPS = {"north": (-1, 0), "east": (0, 1), "south": (1, 0), "west": (0, -1)}
+
+def find(city, sign):
+    for r in range(len(city)):
+        for c in range(len(city[r])):
+            if city[r][c] == sign:
+                return (r, c)
+    return None
+
+def is_free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+def find_route(city):
+    start, goal = find(city, "S"), find(city, "G")
+    came_from = {start: None}        # square: (square before, direction)
+    queue = [start]
+    while queue and goal not in came_from:
+        here = queue.pop(0)
+        for direction, (dr, dc) in STEPS.items():
+            square = (here[0] + dr, here[1] + dc)
+            # 1. If the square is free and new: remember where we came from,
+            #    and put it in the queue.
+
+    # 2. If the goal wasn't reached, return None.
+
+    # 3. Walk back from the goal to the start and collect the directions.
+    route = []
+
+    return route
+[[tests]]
+find_route(["S.G"]) == ["east", "east"]
+find_route(["S..#", "##.#", "##.G"]) == ["east", "east", "south", "south", "east"]
+find_route(["S#G"]) == None
+len(find_route(["S....", ".....", "..G..", ".....", "....."])) == 4
+len(find_route(["S.....", ".####.", ".#G.#.", ".##.#.", "......"])) == 10
+len(find_route(["G.#.", "..#.", "...S"])) == 5
+[[sol]]
+STEPS = {"north": (-1, 0), "east": (0, 1), "south": (1, 0), "west": (0, -1)}
+
+def find(city, sign):
+    for r in range(len(city)):
+        for c in range(len(city[r])):
+            if city[r][c] == sign:
+                return (r, c)
+    return None
+
+def is_free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+def find_route(city):
+    start, goal = find(city, "S"), find(city, "G")
+    came_from = {start: None}        # square: (square before, direction)
+    queue = [start]
+    while queue and goal not in came_from:
+        here = queue.pop(0)
+        for direction, (dr, dc) in STEPS.items():
+            square = (here[0] + dr, here[1] + dc)
+            if is_free(city, square[0], square[1]) and square not in came_from:
+                came_from[square] = (here, direction)
+                queue.append(square)
+
+    if goal not in came_from:
+        return None
+
+    route = []
+    here = goal
+    while here != start:
+        here, direction = came_from[here]
+        route.append(direction)
+    route.reverse()
+    return route
+---
+Take your time with this one. It's the hardest program in the course. If you get stuck, solve the three numbered parts one after another, and test with `["S.G"]` first.
+[[/try]]
+
+## Step 3: drive
+[[try Project | The car that finds its way]]
+Put it all together. Get the map with `city_map()`, find the route, and drive it with `go()`. If there's no way, print `No way found`. The third map is the one on which the old car drove in circles.
+[[maps]]
+S#...
+.#.#.
+...#G
+
+S.....
+.####.
+.#G.#.
+.##.#.
+......
+
+S....
+.....
+..G..
+.....
+.....
+
+S..#.....
+.#.#.###.
+.#...#.#.
+.#####.#.
+.......#G
+[[start]]
+STEPS = {"north": (-1, 0), "east": (0, 1), "south": (1, 0), "west": (0, -1)}
+
+# Paste find, is_free and find_route here
+
+[[tests]]
+goal
+uses: def
+uses: go
+[[sol]]
+STEPS = {"north": (-1, 0), "east": (0, 1), "south": (1, 0), "west": (0, -1)}
+
+def find(city, sign):
+    for r in range(len(city)):
+        for c in range(len(city[r])):
+            if city[r][c] == sign:
+                return (r, c)
+    return None
+
+def is_free(city, r, c):
+    return 0 <= r < len(city) and 0 <= c < len(city[r]) and city[r][c] != "#"
+
+def find_route(city):
+    start, goal = find(city, "S"), find(city, "G")
+    came_from = {start: None}
+    queue = [start]
+    while queue and goal not in came_from:
+        here = queue.pop(0)
+        for direction, (dr, dc) in STEPS.items():
+            square = (here[0] + dr, here[1] + dc)
+            if is_free(city, square[0], square[1]) and square not in came_from:
+                came_from[square] = (here, direction)
+                queue.append(square)
+    if goal not in came_from:
+        return None
+    route = []
+    here = goal
+    while here != start:
+        here, direction = came_from[here]
+        route.append(direction)
+    route.reverse()
+    return route
+
+route = find_route(city_map())
+if route is None:
+    print("No way found")
+else:
+    for direction in route:
+        go(direction)
+    print("Arrived after", len(route), "squares")
+---
+Your car now finds the shortest way in every city. Look back for a moment: in your first program you typed `forward()` four times.
+[[/try]]
+
+[[deep Why is it really the shortest?]]
+The invariant: **the queue contains squares in order of their distance, and the distances in it differ by at most 1.** At the start that's true, with just one square. Each step takes a square with distance d from the front and adds squares with distance d + 1 at the end. So no square with a smaller distance can turn up later. When the goal is reached for the first time, there's no shorter way.
+
+How long does it take? Each square enters the queue at most once, and has four neighbours. So the cost is O(n) for n squares. One detail: `queue.pop(0)` on a list is itself O(n). For large maps, use `deque` from the module `collections`. Its `popleft()` takes constant time.
+[[/deep]]
+
+[[deep When some streets are slower]]
+In a real city, not every street takes the same time. Then the closest square isn't the one with the fewest steps but the one with the least time so far. Always continue with that one, and you have **Dijkstra's algorithm** from 1959. If you also estimate the remaining distance and prefer squares in the direction of the goal, it's called **A&#42;**. Navigation systems use refined versions of both.
+
+[[run]]
+import heapq
+# Digits say how many minutes a square takes
+city = ["S911",
+        "1911",
+        "1111",
+        "991G"]
+
+def quickest(city):
+    rows, columns = len(city), len(city[0])
+    queue, done = [(0, 0, 0)], set()
+    while queue:
+        time, r, c = heapq.heappop(queue)      # the least time so far
+        if city[r][c] == "G":
+            return time
+        if (r, c) in done:
+            continue
+        done.add((r, c))
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < rows and 0 <= nc < columns:
+                sign = city[nr][nc]
+                heapq.heappush(queue, (time + (int(sign) if sign.isdigit() else 1), nr, nc))
+
+print(quickest(city), "minutes")
+[[/run]]
+[[/deep]]
+
+[[sum: Breadth-first search spreads evenly and so finds the shortest way | A queue holds the squares still to visit, and a dictionary remembers the way | Walk back from the goal, then reverse the route]]
+=== present-the-car | Present | Tidy up, explain, and go on | 45+15 | flag
+A program that only you understand isn't finished. In this last lesson you'll make your work presentable, and you'll see where you can go from here.
+
+[[goals: Improve working code | Explain your program to someone else | Choose your next step]]
+
+## Tidy up
+Go through your car program with this list:
+
+- Does every name say what it means?
+- Does every function do **one** thing, and have a docstring?
+- Are there any leftovers, such as test prints or lines you've switched off?
+- Are there fixed numbers that deserve a name?
+- Have you tested the edge cases: no way, and a start right next to the goal?
+
+[[myth: It works, so I won't touch it again. || Working code is the best moment to improve it. Your tests tell you at once if you break something.]]
+
+## Explain it
+Describe your program in five sentences, for a friend who doesn't program:
+
+1. What does it do?
+2. What does it need as input, and what does it give back?
+3. How does it work, in one image? Water on a map, for example.
+4. What can't it do?
+5. What would you do next?
+
+Number 4 is the most important. People who know the limits of their work are trusted.
+
+[[check: A friend asks: "So, could your program drive a real car?" What's the best answer? || Yes, it always finds the shortest way | No, it's only a game | *It finds a route on a map, but a real car also has to recognise the road and react to others || It names the strength and the limit. Finding the route is only one of several problems.]]
+
+## Your own city
+[[try Core | Build a city]]
+Design a map that you like, with at least 6 rows and 6 columns. It must be solvable, and the shortest way must be at least 12 squares long. This program checks it for you.
+[[start]]
+city = [
+    "S.....",
+    "......",
+    "......",
+    "......",
+    "......",
+    ".....G",
+]
+
+# ----- The checker -----
+def shortest(city):
+    start = [(r, row.index("S")) for r, row in enumerate(city) if "S" in row][0]
+    queue, distance = [start], {start: 0}
+    while queue:
+        r, c = queue.pop(0)
+        if city[r][c] == "G":
+            return distance[(r, c)]
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < len(city) and 0 <= nc < len(city[nr]) and city[nr][nc] != "#" and (nr, nc) not in distance:
+                distance[(nr, nc)] = distance[(r, c)] + 1
+                queue.append((nr, nc))
+    return None
+
+print("Shortest way:", shortest(city))
+[[tests]]
+len(city) >= 6
+min(len(row) for row in city) >= 6
+len(set(len(row) for row in city)) == 1
+shortest(city) is not None and shortest(city) >= 12
+[[sol]]
+city = [
+    "S.#...",
+    "#.#.#.",
+    "..#.#.",
+    ".##.#.",
+    ".#..#.",
+    "...##G",
+]
+
+def shortest(city):
+    start = [(r, row.index("S")) for r, row in enumerate(city) if "S" in row][0]
+    queue, distance = [start], {start: 0}
+    while queue:
+        r, c = queue.pop(0)
+        if city[r][c] == "G":
+            return distance[(r, c)]
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < len(city) and 0 <= nc < len(city[nr]) and city[nr][nc] != "#" and (nr, nc) not in distance:
+                distance[(nr, nc)] = distance[(r, c)] + 1
+                queue.append((nr, nc))
+    return None
+[[/try]]
+
+[[try Challenge | Several deliveries]]
+The car should visit several places, always going to the one that's nearest next. Write `tour(start, places)`, where each place is a tuple (row, column). There are no buildings, so the distance is the difference of the rows plus the difference of the columns. Return the places in the order of the visit. If two are equally near, take the smaller tuple.
+[[start]]
+def tour(start, places):
+    return places
+[[tests]]
+tour((0, 0), [(5, 5), (1, 1), (2, 2)]) == [(1, 1), (2, 2), (5, 5)]
+tour((0, 0), [(0, 9), (0, 1), (3, 0)]) == [(0, 1), (3, 0), (0, 9)]
+tour((0, 0), [(1, 0), (0, 1)]) == [(0, 1), (1, 0)]
+tour((0, 0), []) == []
+[[sol]]
+def tour(start, places):
+    places = sorted(places)          # sorted, so that ties go to the smaller tuple
+    order = []
+    here = start
+    while places:
+        nearest = places[0]
+        for p in places:
+            if distance(here, p) < distance(here, nearest):
+                nearest = p
+        places.remove(nearest)
+        order.append(nearest)
+        here = nearest
+    return order
+
+def distance(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+---
+This is the heuristic from Chapter 8. It's quick and usually good, but not always the best.
+[[/try]]
+
+## What you can do now
+Look at the list from your first lesson to this one. You can read and write Python. You can split a task into functions, store data sensibly, find mistakes by method, and judge whether an algorithm is fast enough. That's what the word "programmer" means. The rest is practice.
+
+## Where next?
+- **Install Python** on your own computer from <a href="https://www.python.org">python.org</a>, and write a small program that *you* need.
+- **Keep it small.** A finished little program teaches more than a big one that you never complete.
+- **Read code** by others, and let others read yours.
+- **Python Fundamentals** will go on from here, with files, modules, classes and libraries.
+
+[[deep If you want to go further into the theory]]
+- **Introduction to Algorithms** by Cormen, Leiserson, Rivest and Stein: the standard work on algorithms and their cost.
+- **Structure and Interpretation of Computer Programs** by Abelson and Sussman: demanding, and it changes how you think about programs. It's free to read online.
+- **Artificial Intelligence: A Modern Approach** by Russell and Norvig: its chapters on search continue exactly where your car stops.
+[[/deep]]
+
+[[sum: Tidy up while the tests still protect you | Say what your program can do and what it can't | The best next step is a small project of your own]]

@@ -6,19 +6,28 @@
 - Shorthand in the lesson text: [[icon:x]] [[art:x]] [[heart]]  [[goals: a | b]]  [[sum: a | b]]  [[read: a | b]]
   [[check: question || option | *right option | option || why]]   [[myth: wrong idea || what is true]]
   [[ex Level]]question[[sol]]solution[[/ex]]   [[deep Title]]text[[/deep]]
-- Course outline: _courses/<course>/course.json     Lesson text: _courses/<course>/<lesson id>.html
+- A course is a folder: course.json (title, intro) and chapter-1.txt, chapter-2.txt, ... Each chapter file starts with "# Chapter title".
+  A lesson starts with  === id | Title | short description | minutes+extra minutes in Deep Mode | icon | opt | part:Sign on the road
+  "opt" marks a stop that Light Mode shows under "Go deeper". If nothing follows the line, the text comes from <id>.html.
+- Lesson text is light Markdown: ## heading, ### heading, - list, 1. list, **bold**, `code`, | table | rows |. Raw HTML works too.
+- Blocks with Python (every example and solution is tested by _courses/check.py):
+  [[run Title]] code [[/run]]      [[code]] code that is only shown [[/code]]      [[widget name | Title]]
+  [[try Level | Title]] task [[start]] code [[tests]] tests [[sol]] code --- explanation [[/try]]    ([[maps]] adds the car)
+  [[predict]] code [[opts]] a | *b | c || why [[/predict]]     [[order Title]] lines in the right order [[/order]]
+  [[hint Title]] an answer or a hint that stays closed in both modes [[/hint]]
+  [[quiz]] one question per line: question || a | *b | c || why   ("+ " in front: only in Deep Mode) [[/quiz]]
 - Looks: assets/courses.css     Saved progress, quick checks, quiz: assets/courses.js
 - Interactive tools: assets/course-widgets.js and assets/courses.js
 - GitHub Pages does not serve folders that start with "_", so this folder stays off the website.
 - To launch the courses publicly: change ROBOTS to "index, follow", add the pages to sitemap.xml and link /courses/.
 """
-import html, json, pathlib, re
+import datetime, html, json, pathlib, re
 
 SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "3"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "4"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -40,6 +49,27 @@ ICONS = {
     "stack": '<rect x="5" y="4" width="14" height="4.500" rx="1.200"/><rect x="5" y="10" width="14" height="4.500" rx="1.200"/><rect x="5" y="16" width="14" height="4.500" rx="1.200"/>',
     "left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
     "right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    "play": '<path d="M8 5.500v13l11-6.500z"/>',
+    "box": '<path d="M4 8.500 12 4l8 4.500v7L12 20l-8-4.500zM4 8.500l8 4.500 8-4.500M12 13v7"/>',
+    "text": '<path d="M5 6h14M5 11h14M5 16h9"/>',
+    "calc": '<path d="M5 7h6M8 4v6M14 7h5M5 17h6M14 15.500h5M14 18.500h5"/>',
+    "talk": '<path d="M4 5h16v11h-8l-5 4v-4H4zM8 9h8M8 12h5"/>',
+    "bug": '<rect x="8" y="8" width="8" height="11" rx="4"/><path d="M12 8v11M9 5l1.500 3M15 5l-1.500 3M8 12H4M20 12h-4M8 16l-3.500 2M16 16l3.500 2"/>',
+    "fork": '<path d="M12 21v-7M12 14C12 9 6 10 6 4M12 14c0-5 6-4 6-10M3.500 6.500 6 4l2.500 2.500M15.500 6.500 18 4l2.500 2.500"/>',
+    "scale": '<path d="M12 4v16M7 20h10M5 7h14M5 7l-2.500 6h5zM19 7l-2.500 6h5z"/>',
+    "loop": '<path d="M17 4l3 3-3 3M20 7H9a5 5 0 0 0-5 5M7 20l-3-3 3-3M4 17h11a5 5 0 0 0 5-5"/>',
+    "sum": '<path d="M17 5H7l6 7-6 7h10"/>',
+    "grid": '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.300h16M4 14.700h16M9.300 4v16M14.700 4v16"/>',
+    "exit": '<path d="M13 4H5v16h8M10 12h11M17.500 8.500 21 12l-3.500 3.500"/>',
+    "fn": '<path d="M9 20c3 0 3-16 7-16 1.500 0 2 1 2 2M7 11h8"/>',
+    "list": '<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>',
+    "copy": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    "book": '<path d="M12 6c-2-1.500-5-2-8-1.500V18c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V4.500C17 4 14 4.500 12 6zM12 6v13.500"/>',
+    "search": '<circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/>',
+    "sort": '<path d="M6 20V13M11 20V9M16 20V5M21 20H3"/>',
+    "clock": '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>',
+    "map": '<path d="m3.500 6 5.500-2 6 2 5.500-2v14L15 20l-6-2-5.500 2zM9 4v14M15 6v14"/>',
+    "star": '<path d="m12 3.500 2.600 5.500 6 .8-4.400 4.100 1.100 6L12 17l-5.300 2.900 1.100-6L3.400 9.800l6-.8z"/>',
     "check": '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
 }
 
@@ -91,13 +121,161 @@ def slug(t):
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>", "", t).lower()).strip("-")
 
 
+BLOCKS = []      # every piece of Python in the course, for check.py
+STOP = {"id": "", "n": 0}
+
+
+def inline(t, italics=True):
+    t = re.sub(r"`([^`]+)`", lambda m: "<code>%s</code>" % html.escape(m.group(1), quote=False).replace("*", "&#42;"), t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+    return re.sub(r"(?<![\w*&;])\*(?![\s*])([^*\n]*?[^\s*])\*(?![\w*])", r"<i>\1</i>", t) if italics else t
+
+
+def markdown(s, lead=False):
+    out = []
+    for para in re.split(r"\n\s*\n", s.strip()):
+        rows = para.strip("\n").split("\n")
+        a = rows[0]
+        if not para.strip():
+            continue
+        if a.startswith("<") or re.match(r"^\x00\d+\x00$", para.strip()):
+            out.append(para)
+        elif a.startswith("## ") or a.startswith("### "):
+            k = 2 if a.startswith("## ") else 3
+            out.append("<h%d>%s</h%d>" % (k, inline(a[k + 1:]), k))
+            if rows[1:]:
+                out.append(markdown("\n".join(rows[1:])))
+        elif a.startswith("- "):
+            out.append("<ul>%s</ul>" % "".join("<li>%s</li>" % inline(x[2:]) for x in rows))
+        elif re.match(r"\d+\. ", a):
+            out.append('<ol class="steps">%s</ol>' % "".join("<li>%s</li>" % inline(x.split(". ", 1)[1]) for x in rows))
+        elif a.startswith("|"):
+            cells = [[inline(c.strip()) for c in x.strip().strip("|").split(" | ")] for x in rows]
+            out.append('<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (
+                "".join("<th>%s</th>" % c for c in cells[0]), "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in x) for x in cells[1:])))
+        else:
+            out.append("<p%s>%s</p>" % (' class="lead"' if lead and not out else "", inline(" ".join(rows))))
+    return "\n".join(out)
+
+
+def parts(body, names):
+    """Split a block at [[start]], [[tests]] and so on."""
+    got, key = {"": []}, ""
+    for line in body.strip("\n").split("\n"):
+        m = re.match(r"^\[\[(%s)\]\]$" % "|".join(names), line.strip())
+        if m:
+            key = m.group(1)
+            got[key] = []
+        else:
+            got[key].append(line)
+    return {k: "\n".join(v).strip("\n") for k, v in got.items()}
+
+
+def cities(t):
+    return [[r.strip() for r in m.strip().split("\n")] for m in re.split(r"\n\s*\n", t.strip())]
+
+
+def pybox(code, tests=None, maps=None):
+    STOP["n"] += 1
+    data = {"code": code}
+    if tests:
+        data["tests"] = tests
+    if maps:
+        data["maps"] = maps
+    return '<div class="py" data-key="%s-%d"><script type="application/json">%s</script><noscript><pre>%s</pre></noscript></div>' % (
+        STOP["id"], STOP["n"], json.dumps(data, ensure_ascii=False).replace("</", "<\\/"), html.escape(code))
+
+
+def pycode(code):
+    return '<pre class="pycode">%s</pre>' % html.escape(code.strip("\n"), quote=False)
+
+
+def b_run(title, body):
+    p = parts(body, ["maps", "start"])
+    title, _, flag = [x.strip() for x in title.partition("|")]
+    code, maps = (p["start"] if "start" in p else p[""]), cities(p["maps"]) if "maps" in p else None
+    BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": code, "maps": maps, "flag": flag})
+    return '<div class="widget">%s%s</div>' % ("<h3>%s</h3>" % inline(title) if title else "", pybox(code, None, maps))
+
+
+def b_try(title, body):
+    p = parts(body, ["maps", "start", "tests", "sol"])
+    level, _, name = [x.strip() for x in title.partition("|")]
+    maps = cities(p["maps"]) if "maps" in p else None
+    sol, _, why = p["sol"].partition("\n---")
+    BLOCKS.append({"stop": STOP["id"], "kind": "try", "code": p.get("start", ""), "tests": p["tests"], "sol": sol, "maps": maps, "flag": "", "name": name})
+    h = '<div class="ex"><small class="lvl">%s</small><h3>%s</h3>%s%s<details><summary>Show solution</summary><div>%s%s</div></details></div>' % (
+        level, inline(name), md(p[""]), pybox(p.get("start", ""), p["tests"], maps), pycode(sol), md(why) if why.strip() else "")
+    return deeper("A challenge: " + name, h) if level == "Challenge" else h
+
+
+def b_predict(_, body):
+    code, rest = body.strip("\n").split("\n[[opts]]\n")
+    opts, why = [x.strip() for x in rest.split("||")]
+    opts = [o.strip() for o in opts.split(" | ")]
+    right = [i for i, o in enumerate(opts) if o.startswith("*")]
+    assert len(right) == 1, "predict needs one right answer: " + rest
+    BLOCKS.append({"stop": STOP["id"], "kind": "predict", "code": code, "want": opts[right[0]].lstrip("*").replace("`", ""), "flag": "", "maps": None})
+    return '<div class="check" data-a="%d"><p><b>What does it print?</b> Decide before you choose.</p>%s<div class="opts">%s</div><p class="why" aria-live="polite" hidden>%s</p></div>' % (
+        right[0], pycode(code), "".join('<button type="button">%s</button>' % inline(o.lstrip("*")) for o in opts), inline(why))
+
+
+def b_order(title, body):
+    lines = body.strip("\n").split("\n")
+    BLOCKS.append({"stop": STOP["id"], "kind": "run", "code": "\n".join(lines), "maps": None, "flag": "input"})
+    return '<div class="widget"><h3>%s</h3><p>These lines are mixed up. Move them until the program works.</p><div class="order"><script type="application/json">%s</script></div></div>' % (
+        inline(title), json.dumps(lines, ensure_ascii=False).replace("</", "<\\/"))
+
+
+def b_quiz(_, body):
+    qs = []
+    for line in [x.strip() for x in body.strip().split("\n") if x.strip()]:
+        deep = line.startswith("+ ")
+        q, opts, why = [x.strip() for x in line[2 if deep else 0:].split("||")]
+        opts = [o.strip() for o in opts.split(" | ")]
+        right = [i for i, o in enumerate(opts) if o.startswith("*")]
+        assert len(right) == 1, "a question needs one right answer: " + q
+        qs.append([inline(q).replace("\\n", "\n"), [inline(o.lstrip("*")) for o in opts], right[0], inline(why), deep])
+    return '<div class="quiz" data-widget="quiz"><script type="application/json">%s</script></div>' % json.dumps(qs, ensure_ascii=False).replace("</", "<\\/")
+
+
+def deeper(title, body):
+    return '<details class="deep"><summary><span><em>Go deeper</em> %s</span></summary><div>%s</div></details>' % (inline(title), body)
+
+
+def b_ex(level, body):
+    q, sol = body.split("[[sol]]")
+    h = '<div class="ex"><small class="lvl">%s</small>%s<details><summary>Show solution</summary><div>%s</div></details></div>' % (level, md(q), md(sol))
+    return deeper("A challenge", h) if level == "Challenge" else h
+
+
+def md(s, lead=False):
+    """Light Markdown with our blocks inside it."""
+    kept = []
+    def keep(h):
+        kept.append(h)
+        return "\n\n\x00%d\x00\n\n" % (len(kept) - 1)
+    fn = {"run": b_run, "try": b_try, "predict": b_predict, "order": b_order, "quiz": b_quiz, "ex": b_ex,
+          "deep": lambda t, b: deeper(t, md(b)), "hint": lambda t, b: '<details class="hint"><summary>%s</summary><div>%s</div></details>' % (inline(t or "Hint"), md(b)), "code": lambda t, b: pycode(b), "example": lambda t, b: '<div class="example"><h3>%s</h3>%s</div>' % (inline(t), md(b))}
+    s = re.sub(r"^\[\[(%s)(?: ([^\n]*?))?\]\]\n(.*?)\n\[\[/\1\]\]$" % "|".join(fn), lambda m: keep(fn[m.group(1)](m.group(2) or "", m.group(3))), s, flags=re.S | re.M)
+    s = re.sub(r"\[\[widget ([\w-]+)(?: ([a-z-]+))?(?: \| ([^\]]+))?\]\]", lambda m: keep('<div class="widget" data-widget="%s"%s>%s</div>' % (m.group(1), " " + m.group(2) if m.group(2) else "", "<h3>%s</h3>" % m.group(3) if m.group(3) else "")), s)
+    s = re.sub(r"^\[\[(check|myth|goals|sum|read): (.*?)\]\]$", lambda m: keep("[[%s: %s]]" % (m.group(1), inline(m.group(2), m.group(1) != "check"))), s, flags=re.M)
+    h = markdown(s, lead)
+    while "\x00" in h:
+        h = re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], h)
+    return h
+
+
 def expand(s):
     s = re.sub(r"\[\[check: (.*?)\]\]", check, s)
     s = re.sub(r"\[\[myth: (.*?) \|\| (.*?)\]\]", r'<div class="myth"><p><b>Common mistake:</b> “\1”</p><p>\2</p></div>', s)
     s = re.sub(r"\[\[sum: (.*?)\]\]", lambda m: '<div class="summary"><h2>Key points</h2><ul>%s</ul></div>' % items(m.group(1)), s)
     s = re.sub(r"\[\[read: (.*?)\]\]\s*$", lambda m: '<div class="reading"><h3>Read further</h3><ul>%s</ul></div>' % items(m.group(1)), s)
-    s = re.sub(r"\[\[ex (.+?)\]\](.*?)\[\[sol\]\](.*?)\[\[/ex\]\]", r'<div class="ex"><small class="lvl">\1</small>\2<details><summary>Show solution</summary><div>\3</div></details></div>', s, flags=re.S)
-    s = re.sub(r"\[\[deep (.+?)\]\](.*?)\[\[/deep\]\]", r'<details class="deep"><summary><span><em>Go deeper</em> \1</span></summary><div>\2</div></details>', s, flags=re.S)
+    def ex(m):
+        h = '<div class="ex"><small class="lvl">%s</small>%s<details><summary>Show solution</summary><div>%s</div></details></div>' % m.groups()
+        return deeper("A challenge", h) if m.group(1) == "Challenge" else h
+    s = re.sub(r"\[\[ex (.+?)\]\](.*?)\[\[sol\]\](.*?)\[\[/ex\]\]", ex, s, flags=re.S)
+    s = re.sub(r"\[\[deep (.+?)\]\](.*?)\[\[/deep\]\]", lambda m: deeper(m.group(1), m.group(2)), s, flags=re.S)
     heads = []
     def h2(m):
         heads.append((slug(m.group(1)), m.group(1)))
@@ -108,7 +286,8 @@ def expand(s):
     s = re.sub(r"\[\[icon:(\w+)\]\]", lambda m: icon(m.group(1)), s)
     s = re.sub(r"\[\[art:(\w+)\]\]", lambda m: art(m.group(1)), s)
     s = s.replace("[[heart]]", heart())
-    assert "[[" not in s, "unknown shorthand: " + s[s.index("[["):][:80]
+    plain = re.sub(r"<script.*?</script>|<pre.*?</pre>|<code>.*?</code>", "", s, flags=re.S)
+    assert "[[" not in plain, STOP["id"] + ": unknown shorthand: " + plain[plain.index("[["):][:80]
     return s
 
 
@@ -134,6 +313,7 @@ PAGE = '''<!DOCTYPE html>
       if (t === "light") t = "noon"; else if (t === "dark") t = "night";
       if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) {{ return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; }})(new Date().getHours());
       d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try {{ d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); }} catch (e) {{ d.setAttribute("data-mode", "light"); }}
     }})();
   </script>
   <link rel="stylesheet" href="/assets/style.css">
@@ -153,19 +333,22 @@ PAGE = '''<!DOCTYPE html>
   <main id="main" class="{cls}">
 {main}
   </main>
-  <footer><div class="wrap"><div class="row"><span>© 2026 Swarnendu Ghosh</span></div></div></footer>
+  <footer><div class="wrap"><div class="row"><span>© {year} Swarnendu Ghosh</span></div></div></footer>
   <script src="/assets/blog.js"></script>
 {scripts}</body>
 </html>
 '''
 
 
+WROTE = []
+
+
 def write(path, url, title, desc, main, cls="", body="", scripts=""):
     p = ROOT / path
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(PAGE.format(title=html.escape(title), desc=html.escape(desc), robots=ROBOTS, site=SITE, url=url, v=V,
+    p.write_text(PAGE.format(title=html.escape(title), desc=html.escape(desc), robots=ROBOTS, site=SITE, url=url, v=V, year=datetime.date.today().year,
                              main=main, cls=cls, body=body, scripts=scripts), encoding="utf-8")
-    print("wrote", path)
+    WROTE.append(path)
 
 
 def crumbs(*items):
@@ -183,58 +366,107 @@ def tiles_page(path, url, title, desc, h1, lede, tiles, back=""):
     <div class="wrap"><ul class="tiles">%s</ul></div>''' % (back, h1, lede, "".join(tiles)), "c-tiles")
 
 
-def course(folder):
-    d = SRC / folder
-    c = json.loads((d / "course.json").read_text(encoding="utf-8"))
-    stops, url = c["stops"], c["url"]
-    out = url.strip("/")
-    n = len(stops)
-    js = '  <script src="/assets/course-widgets.js?v=%s"></script>\n  <script src="/assets/courses.js?v=%s"></script>\n' % (V, V)
-    hours = round(sum(s["min"] for s in stops) / 60)
+MODE = '''<div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div>'''
 
-    items = "".join(
-        '<li data-stop="{id}">{part}<a href="{url}{id}.html"><span class="node">{ic}<span class="tick">{ck}</span></span>'
-        '<span class="lab"><b>{t}</b><span class="d">{d}</span><small><span class="st"></span>{m} min</small></span></a></li>'.format(
-            id=s["id"], url=url, ic=icon(s["icon"]), ck=icon("check"), t=s["title"], d=s["desc"], m=s["min"],
-            part='<span class="sign">%s</span>' % s["part"] if s.get("part") else "") for s in stops)
+
+def load(folder):
+    """Read the chapter files of a course."""
+    d, chapters = SRC / folder, []
+    for f in sorted(d.glob("chapter-*.txt"), key=lambda p: int(p.stem.split("-")[1])):
+        head, *lessons = re.split(r"^=== ", f.read_text(encoding="utf-8"), flags=re.M)
+        stops = []
+        for t in lessons:
+            line, _, body = t.partition("\n")
+            x = [y.strip() for y in line.split("|")]
+            m, _, extra = x[3].partition("+")
+            flags = x[5:]
+            stops.append({"id": x[0], "title": x[1], "desc": x[2], "min": int(m), "extra": int(extra or 0), "icon": x[4], "opt": "opt" in flags,
+                          "part": next((y[5:] for y in flags if y.startswith("part:")), ""), "body": body.strip("\n")})
+        chapters.append({"n": len(chapters) + 1, "title": head.strip().lstrip("# ").strip(), "stops": stops})
+    return chapters
+
+
+def lesson_html(folder, s):
+    STOP.update(id=s["id"], n=0)
+    if s["body"]:
+        return expand(md(s["body"], lead=True))
+    return expand((SRC / folder / (s["id"] + ".html")).read_text(encoding="utf-8")).rstrip()
+
+
+def hours(m):
+    return "%d min" % m if m < 75 else "%g h" % (round(m / 30) / 2)
+
+
+def both(light, deep):
+    return light if light == deep else '<span class="lo">%s</span><span class="do">%s</span>' % (light, deep)
+
+
+def course(folder):
+    c = json.loads((SRC / folder / "course.json").read_text(encoding="utf-8"))
+    chapters, url = load(folder), c["url"]
+    out, stops = url.strip("/"), [(k, s) for k in chapters for s in k["stops"]]
+    ids = [s["id"] for _, s in stops]
+    assert len(set(ids)) == len(ids), "two lessons have the same id"
+    light = lambda ss: [s for s in ss if not s["opt"]]
+    tl, td = (lambda ss: sum(s["min"] for s in light(ss))), (lambda ss: sum(s["min"] + s["extra"] for s in ss))
+
+    def li(s):
+        return ('<li data-stop="{id}"{opt}>{part}<a href="{url}{id}.html"><span class="node">{ic}<span class="tick">{ck}</span></span>'
+                '<span class="lab"><b>{t}</b><span class="d">{d}</span><small><span class="st"></span>{m} min</small></span></a></li>').format(
+            id=s["id"], opt=' class="opt"' if s["opt"] else "", url=url, ic=icon(s["icon"]), ck=icon("check"), t=s["title"], d=s["desc"],
+            m=s["min"] + s["extra"] if s["opt"] else both(s["min"], s["min"] + s["extra"]), part='<span class="sign">%s</span>' % s["part"] if s["part"] else "")
+    boxes = ""
+    for k in chapters:
+        opt = [s for s in k["stops"] if s["opt"]]
+        deep = '<details class="deeper lo"><summary><span><em>Go deeper</em> %d optional %s</span></summary><ul>%s</ul></details>' % (
+            len(opt), "lesson" if len(opt) == 1 else "lessons", "".join('<li data-stop="%s"><a href="%s%s.html"><b>%s</b> <span>%s, %d min</span></a></li>' % (s["id"], url, s["id"], s["title"], s["desc"], s["min"] + s["extra"]) for s in opt)) if opt else ""
+        boxes += '''
+      <section class="chapter" data-ch="{n}"><h2 class="chaph"><button type="button" class="chap" aria-expanded="false"><span><small>Chapter {n}</small><span class="ct">{t}</span></span>
+        <span class="prog"><span class="bar"><i></i></span><span class="cnt"></span></span></button></h2>
+        <div class="chbody"><div class="road"><svg class="tarmac" aria-hidden="true"></svg><div class="car" aria-hidden="true"></div><ol>{li}</ol></div>{deep}</div></section>'''.format(
+            n=k["n"], t=k["title"], li="".join(li(s) for s in k["stops"]), deep=deep)
+    outline = "window.COURSE = " + json.dumps({"url": url, "stops": [[s["id"], s["title"], k["n"], int(s["opt"])] for k, s in stops]}, ensure_ascii=False) + ";\n"
+    (ROOT / out).mkdir(parents=True, exist_ok=True)
+    (ROOT / out / "outline.js").write_text(outline, encoding="utf-8")
+    js = '  <script src="/%s/outline.js?v=%s"></script>\n  <script src="/assets/course-widgets.js?v=%s"></script>\n  <script src="/assets/courses.js?v=%s"></script>\n' % (out, V, V, V)
+    py = '  <script src="/assets/course-python.js?v=%s"></script>\n' % V
+    al = [s for _, s in stops]
     write(out + "/index.html", url, c["title"], c["intro"], '''    <div class="wrap c-head">%s<h1>%s</h1><p class="lede">%s</p></div>
     <div class="wrap path">
-      <div class="chap"><div><small>Chapter 1</small><h2>%s</h2></div>
-        <div class="prog"><div class="bar"><i></i></div><span data-o="count">0 of %d stops</span><span>, about %d hours</span></div></div>
-      <div class="road"><svg class="tarmac" aria-hidden="true"></svg><div class="car" aria-hidden="true"></div><ol>%s</ol></div>
-      <div class="chap next"><div><small>Chapter 2</small><h2>To be launched</h2></div></div>
+      <div class="modebar">%s<p><span class="lo"><b>Light Mode</b> shows the essentials: %d stops, about %s. Everything extra waits under “Go deeper”.</span><span class="do"><b>Deep Mode</b> includes everything: %d stops, about %s.</span></p></div>%s
       <button type="button" class="reset" hidden>Clear my progress</button>
-    </div>''' % (crumbs(("/courses/", "Courses"), ("/courses/programming/", "Programming")), c["title"], c["intro"], c["chapter"], n, hours, items),
+    </div>''' % (crumbs(("/courses/", "Courses"), ("/courses/programming/", "Programming")), c["title"], c["intro"], MODE, len(light(al)), hours(tl(al)), len(al), hours(td(al)), boxes),
           "c-path", ' data-course="%s"' % c["slug"], js)
 
-    for i, s in enumerate(stops):
-        text = expand((d / (s["id"] + ".html")).read_text(encoding="utf-8")).rstrip()
-        nxt = stops[i + 1] if i + 1 < n else None
-        prv = stops[i - 1] if i else None
-        # arrows at the top only move between lessons; the buttons at the end also mark this one as done (not "back")
-        arrow = lambda x, ic, word: ('<a class="icon-btn" href="%s%s.html" aria-label="%s: %s" title="%s: %s">%s</a>' % (url, x["id"], word, x["title"], word, x["title"], icon(ic))
-                                     if x else '<span class="icon-btn off" aria-hidden="true">%s</span>' % icon(ic))
-        hop = '<div class="hop">%s%s</div>' % (arrow(prv, "left", "Previous"), arrow(nxt, "right", "Next"))
-        segs = "".join('<i data-stop="%s"%s></i>' % (x["id"], ' class="now"' if x is s else "") for x in stops)
-        end = '''<div class="finish">{pv}<a class="btn primary" data-finish href="{u}">{l}</a>{nx}</div>'''.format(
-            u=url, l="Finish and drive on" if nxt else "Back to the road",
-            pv='<a class="btn" href="%s%s.html">%s%s</a>' % (url, prv["id"], icon("left"), prv["title"]) if prv else "",
-            nx='<a class="btn" data-finish href="%s%s.html">%s%s</a>' % (url, nxt["id"], nxt["title"], icon("right")) if nxt else "")
+    for i, (k, s) in enumerate(stops):
+        text = lesson_html(folder, s)
+        nxt = stops[i + 1][1] if i + 1 < len(stops) else None
+        prv = stops[i - 1][1] if i else None
+        # courses.js points these links to the right lessons for the chosen mode
+        arrow = lambda x, ic, word: '<a class="icon-btn%s" data-go="%s" href="%s" aria-label="%s lesson">%s</a>' % ("" if x else " off", word, url + x["id"] + ".html" if x else url, "Previous" if word == "prev" else "Next", icon(ic))
+        hop = '<div class="hop">%s%s</div>' % (arrow(prv, "left", "prev"), arrow(nxt, "right", "next"))
+        segs = "".join('<i data-stop="%s" class="%s%s"></i>' % (x["id"], "now " if x is s else "", "opt" if x["opt"] else "") for x in k["stops"])
+        end = '''<div class="finish"><a class="btn" data-go="prev" href="{p}">{lf}<span>{pt}</span></a><a class="btn primary" data-finish href="{u}">Finish and drive on</a><a class="btn" data-go="next" data-finish href="{n}"><span>{nt}</span>{rt}</a></div>'''.format(
+            u=url, lf=icon("left"), rt=icon("right"), p=url + prv["id"] + ".html" if prv else url, pt=prv["title"] if prv else "", n=url + nxt["id"] + ".html" if nxt else url, nt=nxt["title"] if nxt else "")
         write("%s/%s.html" % (out, s["id"]), "%s%s.html" % (url, s["id"]), "%s, %s" % (s["title"], c["title"]), s["desc"] + ".",
               '''    <div class="wrap lesson">
-      <div class="l-top">%s<div class="segs" role="img" aria-label="Stop %d of %d">%s</div>%s</div>
+      <div class="l-top">%s<div class="segs" aria-hidden="true">%s</div>%s</div>
+      <div class="l-mode"><small>Chapter %d: %s%s</small>%s</div>
       <h1>%s</h1>
 %s
       %s
-    </div>''' % (crumbs((url, c["title"])), i + 1, n, segs, hop, s["title"], text, end),
-              "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), js)
+    </div>''' % (crumbs((url, c["title"])), segs, hop, k["n"], k["title"], '<span class="optl"> · optional</span>' if s["opt"] else "", MODE, s["title"], text, end),
+              "c-lesson", ' data-course="%s" data-stop="%s"' % (c["slug"], s["id"]), js + (py if 'class="py"' in text or "pycode" in text or 'class="order"' in text else ""))
+    return chapters
 
 
-tiles_page("courses/index.html", "/courses/", "Courses", "Courses by Swarnendu Ghosh, taught in short illustrated lessons.",
-           "Courses", "Learn in short, illustrated lessons, with exercises you can check yourself.",
-           [tile("Programming", "programming", "/courses/programming/", "1 course open"), tile("Machine Learning", "ml"), tile("Deep Learning", "dl")])
-tiles_page("courses/programming/index.html", "/courses/programming/", "Programming courses", "Programming courses by Swarnendu Ghosh.",
-           "Programming", "Start with how a computer works, then learn to write code of your own.",
-           [tile("Programming Basics", "basics", "/courses/programming/basics/", "Chapter 1 is open"), tile("Python Fundamentals", "pyfun"), tile("Python Advanced", "pyadv")],
-           crumbs(("/courses/", "Courses")))
-course("programming-basics")
+if __name__ == "__main__":
+    tiles_page("courses/index.html", "/courses/", "Courses", "Courses by Swarnendu Ghosh, taught in short illustrated lessons.",
+               "Courses", "Learn in short, illustrated lessons, with exercises you can check yourself.",
+               [tile("Programming", "programming", "/courses/programming/", "1 course open"), tile("Machine Learning", "ml"), tile("Deep Learning", "dl")])
+    tiles_page("courses/programming/index.html", "/courses/programming/", "Programming courses", "Programming courses by Swarnendu Ghosh.",
+               "Programming", "Start with how a computer works, then learn to write code of your own.",
+               [tile("Programming Basics", "basics", "/courses/programming/basics/", "9 chapters"), tile("Python Fundamentals", "pyfun"), tile("Python Advanced", "pyadv")],
+               crumbs(("/courses/", "Courses")))
+    course("programming-basics")
+    print("wrote %d pages" % len(WROTE))

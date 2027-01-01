@@ -1,0 +1,618 @@
+# Finding mistakes
+=== tracing | Tracing | Play the computer on paper | 25+10 | list
+Programmers spend more time reading code than writing it, and much of it looking for mistakes. This chapter gives you a method. It starts with the oldest tool: a pencil.
+
+[[goals: Trace a program with a table | Find the first step at which something goes wrong | Know when the step viewer helps]]
+
+## The trace table
+Write one column for each variable, and one row for each step. Then play the computer: do **exactly** what each line says, not what you think it means.
+
+[[code]]
+a = 3
+b = 5
+while b > 0:
+    a = a + b
+    b = b - 2
+print(a)
+[[/code]]
+
+| Step | b > 0? | a | b |
+| start | | 3 | 5 |
+| round 1 | yes | 8 | 3 |
+| round 2 | yes | 11 | 1 |
+| round 3 | yes | 12 | -1 |
+| end | no | 12 | -1 |
+
+It prints 12. Check it here with the step viewer, which draws the same table for you:
+
+[[run Check the table]]
+a = 3
+b = 5
+while b > 0:
+    a = a + b
+    b = b - 2
+print(a)
+[[/run]]
+
+Why do it by hand if the computer can? Because it trains you to read code with a computer's eyes. After a while you'll see mistakes without running the program at all.
+
+[[predict]]
+x = 1
+y = 10
+while x < y:
+    x = x * 2
+    y = y - 1
+print(x, y)
+[[opts]]
+8 8 | *8 7 | 4 8 || Round 1: 2 and 9. Round 2: 4 and 8. Round 3: 8 and 7. Now 8 < 7 is false.
+[[/predict]]
+
+## The first wrong value
+A wrong result is only the end of a chain. Somewhere there's a **first** value that isn't what it should be. Everything before it is fine. Everything after it is only a consequence. So the question is never "why is the result wrong?" but "**where is the first wrong value?**"
+
+[[run Find the first wrong value]]
+# Three items at 4 euros, minus 10% discount, plus 5 delivery: should be 15.8
+items = 3
+price = 4
+total = items * price
+discount = total * 10 // 100
+total = total - discount
+total = total + 5
+print(total)
+[[/run]]
+
+The result is 16. Step through it: `total` is 12, as expected. `discount` should be 1.2, but it's 1. There it is. `//` has cut off the fraction.
+
+[[check: In a program of 10 steps, the value after step 5 is right and the value after step 8 is wrong. Where's the mistake? || In step 8 | *In step 6, 7 or 8 | In step 1 to 5 || Look at the value after step 7 next. Each look cuts the search area down.]]
+
+## Exercises
+[[try Warm-up | Trace it]]
+Don't run the program in your head only: make a table on paper. Then set `answer` to the value that the program prints.
+[[start]]
+# n = 12
+# s = 0
+# for d in range(1, 5):
+#     if n % d == 0:
+#         s = s + d
+#     else:
+#         s = s - 1
+# print(s)
+answer = 0
+[[tests]]
+answer == 10
+avoid: for
+[[sol]]
+answer = 10
+---
+1, 2, 3 and 4 all divide 12, so the else never runs: 1 + 2 + 3 + 4 = 10.
+[[/try]]
+
+[[try Core | The first wrong value]]
+This function should return the average without the lowest value. For 4, 8 and 9 that's 8.5. Find the first wrong value and repair it.
+[[start]]
+def average_without_lowest(a, b, c):
+    total = a + b + c
+    lowest = max(a, b, c)
+    rest = total - lowest
+    return rest / 2
+[[tests]]
+average_without_lowest(4, 8, 9) == 8.5
+average_without_lowest(1, 1, 5) == 3
+[[sol]]
+def average_without_lowest(a, b, c):
+    total = a + b + c
+    lowest = min(a, b, c)
+    rest = total - lowest
+    return rest / 2
+[[/try]]
+
+[[sum: A trace table has a column for each variable and a row for each step | Do what the line says, not what it was meant to say | Look for the first wrong value, because the rest only follows from it]]
+=== debugging | Debugging step by step | A method instead of luck | 35+10 | bug
+**Debugging** means finding and removing mistakes. Beginners often change things until it works. That takes longer, and it leaves new mistakes behind. There's a better way, and it's the same one that scientists use.
+
+[[goals: Work through the five steps of debugging | Narrow down a mistake by halving | Use print and the step viewer with a purpose]]
+
+## Five steps
+1. **Repeat it.** Find an input that always produces the mistake. Make it as small as you can.
+2. **Say what should happen**, and what happens instead. In numbers.
+3. **Guess.** Where could the first wrong value be? One clear suspicion.
+4. **Check the guess** with a print, the step viewer or a small test. Don't repair anything yet!
+5. **Repair the cause**, then test again, and also test what worked before.
+
+If the guess was wrong, you still know more than before. Go back to step 3.
+
+[[check: You change three things at once and the mistake is gone. What's the problem? || Nothing | *You don't know which change helped, or what the others broke | Python becomes slower || Change one thing at a time. Then every result tells you something.]]
+
+## Halve the search
+In a long program, don't check line after line. Look at a value in the **middle**. If it's right, the mistake is in the second half, and if it's wrong, in the first. Each look halves what's left. In a program of 1,000 lines, ten looks are enough.
+
+[[run Look in the middle]]
+def clean(text):
+    return text.strip().lower()
+
+def count_vowels(text):
+    count = 0
+    for letter in text:
+        if letter in "aeio":
+            count += 1
+    return count
+
+def rate(text):
+    text = clean(text)
+    vowels = count_vowels(text)
+    print("DEBUG:", repr(text), vowels)
+    return vowels / len(text)
+
+print(rate("  Bus Tour "))
+[[/run]]
+
+"bus tour" has 3 vowels, but the program finds 1. The DEBUG line shows that the text is fine and the count is wrong, so `clean` isn't to blame. Now look at `count_vowels`. Can you see it? `repr()` shows a text with its quotes, so you notice spaces as well.
+
+## Explain it to a duck
+Programmers keep rubber ducks on their desks. When you're stuck, explain your program to the duck, aloud, line by line. Surprisingly often you'll hear yourself say: "And here it takes the... oh." Explaining forces you to look at what's really there.
+
+[[myth: The mistake must be in Python, because my code is right. || It's tempting to think so. But millions of people use Python every day. In your first years, it's always your code. That's good news, because you can change it.]]
+
+[[deep Bugs that hide]]
+Some mistakes don't appear every time. A program with random numbers fails once in fifty runs, and never while you're watching. Make the chance repeatable: `random.seed(1)` produces the same "random" numbers on each run.
+
+[[run]]
+import random
+random.seed(1)
+print([random.randint(1, 6) for _ in range(8)])
+random.seed(1)
+print([random.randint(1, 6) for _ in range(8)])
+[[/run]]
+
+Try seeds until the mistake appears, then keep that one while you search.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Count the vowels]]
+Repair `count_vowels` so that it finds all five vowels, in capital letters too.
+[[start]]
+def count_vowels(text):
+    count = 0
+    for letter in text:
+        if letter in "aeio":
+            count += 1
+    return count
+[[tests]]
+count_vowels("bus tour") == 3
+count_vowels("UNDER") == 2
+count_vowels("rhythm") == 0
+count_vowels("") == 0
+[[sol]]
+def count_vowels(text):
+    count = 0
+    for letter in text.lower():
+        if letter in "aeiou":
+            count += 1
+    return count
+[[/try]]
+
+[[try Core | Power bill]]
+The first 100 units cost 0.20 each, and every further unit costs 0.30. For 150 units that's 35 euros. The function gives something else. Work through the five steps.
+[[start]]
+def bill(units):
+    if units > 100:
+        cost = units * 0.30
+    else:
+        cost = units * 0.20
+    return round(cost, 2)
+[[tests]]
+bill(100) == 20
+bill(150) == 35
+bill(0) == 0
+bill(101) == 20.3
+[[sol]]
+def bill(units):
+    if units > 100:
+        cost = 100 * 0.20 + (units - 100) * 0.30
+    else:
+        cost = units * 0.20
+    return round(cost, 2)
+---
+With the old version, a single extra unit made the bill jump from 20 to 30.30. Looking at both sides of the limit shows it at once.
+[[/try]]
+
+[[try Core | Two bugs]]
+`second_largest` should return the second-largest of four **different** numbers. It works for 1, 2, 3, 4 but not for 4, 3, 2, 1. Repair it. There may be more than one mistake.
+[[start]]
+def second_largest(a, b, c, d):
+    first = a
+    second = a
+    for n in (b, c, d):
+        if n > first:
+            first = n
+            second = first
+        elif n > second:
+            second = n
+    return second
+[[tests]]
+second_largest(1, 2, 3, 4) == 3
+second_largest(4, 3, 2, 1) == 3
+second_largest(4, 1, 2, 3) == 3
+second_largest(3, 4, 1, 2) == 3
+second_largest(-5, -1, -3, -2) == -2
+[[sol]]
+def second_largest(a, b, c, d):
+    first = max(a, b)
+    second = min(a, b)
+    for n in (c, d):
+        if n > first:
+            second = first
+            first = n
+        elif n > second:
+            second = n
+    return second
+---
+The lines inside the `if` were in the wrong order, so the old first value was lost. And `second` started with the same value as `first`. If that's the largest one, nothing smaller can replace it.
+[[/try]]
+
+[[sum: Repeat, compare, guess, check, repair | Look for the cause before you change anything | Look in the middle to halve the search | Change one thing at a time]]
+=== writing-tests | Writing tests | Let the program check itself | 30+10 | scale
+You've been testing by hand: run, type, look. It's slow, and nobody does it again after the tenth change. So let the computer do it. A test is just a few lines of code that check other code.
+
+[[goals: Write tests with assert | Choose test cases that find mistakes | Write a test before the function]]
+
+## assert
+`assert` takes a condition. If it's true, nothing happens. If it's false, the program stops with an AssertionError.
+
+[[run Tests that pass]]
+def is_leap(year):
+    return year % 400 == 0 or (year % 4 == 0 and year % 100 != 0)
+
+assert is_leap(2024) == True
+assert is_leap(2027) == False
+assert is_leap(1900) == False
+assert is_leap(2000) == True
+print("All tests passed")
+[[/run]]
+
+No news is good news. Now make a mistake in the function, such as leaving out the part with 400, and run it again. The tests tell you at once.
+
+The **Check** buttons in this course work in the same way: they run tests against your code.
+
+## Which cases?
+You can't test everything. Choose cases that differ from each other:
+
+- one or two **normal** cases,
+- the **edges**: zero, empty, exactly at the limit,
+- at least one case for **each branch** of every `if`,
+- every mistake you've ever found, so that it doesn't come back.
+
+[[check: max_of_two(a, b) is meant to return the larger number. Which set of tests is best? || (1, 2), (3, 4) and (5, 6) | *(1, 2), (2, 1), (3, 3) and (-2, -1) | (1, 2) || The first set always has the larger number second. A function that simply returns b would pass it.]]
+
+[[run A wrong function that passes weak tests]]
+def max_of_two(a, b):
+    return b
+
+assert max_of_two(1, 2) == 2
+assert max_of_two(3, 4) == 4
+print("All tests passed")
+[[/run]]
+
+[[myth: If all tests pass, the program is right. || Tests can show that there are mistakes, but not that there are none. They're only as good as the cases you chose.]]
+
+## The test comes first
+Try turning the order round: write the tests **before** the function. It sounds strange, but it has two advantages. You have to decide what the function should really do, and you know when you're finished.
+
+[[run Test first | error]]
+def initials(name):
+    return ""          # not written yet
+
+assert initials("Ada Lovelace") == "AL"
+assert initials("Alan Mathison Turing") == "AMT"
+print("All tests passed")
+[[/run]]
+
+[[deep Say more when a test fails]]
+Add a text after a comma, and it appears in the message:
+
+[[run It says what went wrong | error]]
+def double(x):
+    return x + 2
+
+for x, expected in ((2, 4), (0, 0), (5, 10)):
+    assert double(x) == expected, f"double({x}) gave {double(x)}, not {expected}"
+[[/run]]
+
+The first case passes by chance: 2 + 2 is also 2 × 2. For larger projects there are tools, such as `pytest`, that find all your tests, run them and write a report.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Make it pass]]
+Write `clamp(x, low, high)`. It returns x, but never less than low or more than high. The tests are already there.
+[[start]]
+def clamp(x, low, high):
+    return x
+
+assert clamp(5, 0, 10) == 5
+assert clamp(-3, 0, 10) == 0
+assert clamp(99, 0, 10) == 10
+assert clamp(10, 0, 10) == 10
+print("All tests passed")
+[[tests]]
+in: => All tests passed
+clamp(7, 8, 9) == 8
+uses: assert
+[[sol]]
+def clamp(x, low, high):
+    if x < low:
+        return low
+    if x > high:
+        return high
+    return x
+
+assert clamp(5, 0, 10) == 5
+assert clamp(-3, 0, 10) == 0
+assert clamp(99, 0, 10) == 10
+assert clamp(10, 0, 10) == 10
+print("All tests passed")
+[[/try]]
+
+[[try Core | Find the input]]
+This function should say whether three numbers are in rising order. It's wrong for some inputs. Set `a`, `b` and `c` to values for which `rising` gives the **wrong** answer.
+[[start]]
+def rising(x, y, z):
+    return x < y and x < z
+
+a, b, c = 1, 2, 3
+[[tests]]
+rising(a, b, c) != (a < b and b < c)
+uses: rising
+[[sol]]
+def rising(x, y, z):
+    return x < y and x < z
+
+a, b, c = 1, 3, 2
+---
+The function never compares y with z. Breaking a program on purpose is a skill of its own, and good testers are proud of it.
+[[/try]]
+
+[[try Core | Test first]]
+`shorten(text, n)` returns the text unchanged if it has at most n characters. Otherwise it returns the first n − 1 characters followed by `~`. Write three asserts first, then the function. `text[:k]` gives the first k characters, and `len(text)` the length.
+[[start]]
+def shorten(text, n):
+    return text
+[[tests]]
+shorten("road", 10) == "road"
+shorten("road", 4) == "road"
+shorten("roads", 4) == "roa~"
+shorten("", 3) == ""
+len(shorten("a" * 50, 20)) == 20
+uses: assert
+[[sol]]
+def shorten(text, n):
+    if len(text) <= n:
+        return text
+    return text[:n - 1] + "~"
+
+assert shorten("road", 10) == "road"
+assert shorten("road", 4) == "road"
+assert shorten("roads", 4) == "roa~"
+[[/try]]
+
+[[sum: assert checks a condition and stops if it's false | Test normal cases, edges and every branch | Tests show mistakes but never prove that there are none | Writing the test first makes the task clear]]
+=== reading-code | Reading other people's code | Understand before you change | 30+10 | book
+In your first job you won't start with an empty page. You'll get thousands of lines that somebody else wrote. Reading code is a skill of its own, and hardly anyone teaches it.
+
+[[goals: Explore an unknown program in a sensible order | Describe what a function does in one sentence | Change code safely]]
+
+## From the outside in
+1. **Run it.** What goes in, and what comes out?
+2. **Start at the end.** The main program is usually at the bottom, and it shows the big picture.
+3. **Read the names** of the functions, not their contents yet.
+4. **Go into one function** and describe it in one sentence.
+5. **Check your sentence** with a small call of your own.
+
+Try it with this program. Don't worry about the details of the lists yet. What does it do?
+
+[[run An unknown program]]
+def load():
+    return [("Ana", 12), ("Luka", 7), ("Maja", 19), ("Jan", 7)]
+
+def best(players):
+    top = players[0]
+    for p in players:
+        if p[1] > top[1]:
+            top = p
+    return top
+
+def average(players):
+    total = 0
+    for _, points in players:
+        total += points
+    return total / len(players)
+
+players = load()
+name, points = best(players)
+print(f"Best: {name} with {points}")
+print(f"Average: {average(players):.1f}")
+[[/run]]
+
+The three lines at the bottom already tell you nearly everything.
+
+[[check: What does best return if two players have the same highest score? || Both of them | *The first one in the list | The last one in the list || With >, a later player with the same score doesn't replace the first. With >= it would be the last.]]
+
+## What does it do?
+Say what this function does in one sentence, and don't describe its lines. "It goes through the letters and..." isn't an answer.
+
+[[run Mystery]]
+def mystery(text):
+    result = ""
+    for letter in text:
+        result = letter + result
+    return result
+
+print(mystery("stressed"))
+[[/run]]
+
+[[predict]]
+def mystery(n):
+    while n >= 10:
+        n = n // 10
+    return n
+
+print(mystery(4725))
+[[opts]]
+*4 | 5 | 18 || It removes the last digit until only one is left. In one sentence: it returns the first digit.
+[[/predict]]
+
+## Change it safely
+Before you change foreign code, write one or two tests that record what it does **now**. Then change it, and see whether they still pass. If the code looks strange, don't delete it straight away. First find out why it's there.
+
+[[myth: This code is ugly, so I'll rewrite it from scratch. || It's ugly partly because it handles cases that you don't know about yet. A rewrite repeats mistakes that were repaired years ago. Improve it in small steps.]]
+
+[[deep Code from the internet or from an AI]]
+You'll often use code that you find online or that an AI assistant writes for you. It can be excellent, or it can look convincing and still be wrong. Treat it like code from a stranger:
+
+- Read it until you can explain every line.
+- Test it with your own edge cases.
+- Ask whether you're allowed to use it, and say where it's from.
+
+If you can't explain it, you can't repair it. That's reason enough not to copy it blindly.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Name it]]
+Find out what this function does and give it the right name: `count_digits`, `sum_digits` or `is_even`. Change only the name.
+[[start]]
+def mystery(n):
+    k = 1
+    while n >= 10:
+        n = n // 10
+        k += 1
+    return k
+[[tests]]
+count_digits(4725) == 4
+count_digits(7) == 1
+count_digits(100) == 3
+[[sol]]
+def count_digits(n):
+    k = 1
+    while n >= 10:
+        n = n // 10
+        k += 1
+    return k
+[[/try]]
+
+[[try Core | A new wish]]
+The shop wants free delivery for orders from 50 euros on. Change as little as possible, and keep everything else as it is.
+[[start]]
+DELIVERY = 4.90
+
+def order_value(price, count):
+    return price * count
+
+def final_price(price, count):
+    value = order_value(price, count)
+    return round(value + DELIVERY, 2)
+[[tests]]
+final_price(10, 2) == 24.9
+final_price(25, 2) == 50
+final_price(30, 2) == 60
+final_price(49.99, 1) == 54.89
+order_value(3, 4) == 12
+[[sol]]
+DELIVERY = 4.90
+FREE_FROM = 50
+
+def order_value(price, count):
+    return price * count
+
+def final_price(price, count):
+    value = order_value(price, count)
+    if value >= FREE_FROM:
+        return round(value, 2)
+    return round(value + DELIVERY, 2)
+[[/try]]
+
+[[sum: Run it, start with the main program, and read the names first | Describe what a function does, not how | Write tests before you change foreign code | Never use code that you can't explain]]
+=== checkpoint-6 | Checkpoint and project | Repair a broken program | 50+10 | flag
+Three out of four correct answers complete the chapter. Then a broken program is waiting for you.
+
+[[quiz]]
+What's the most useful question when a result is wrong? || Who wrote this? | *Where is the first wrong value? | Which line is the longest? | Is Python up to date? || Everything after the first wrong value is only a consequence.
+What comes first in debugging? || Repair it | Ask someone | *Find an input that always shows the mistake | Rewrite the program || Without a repeatable case, you can't tell whether your repair worked.
+In a program of 64 steps you always check the value in the middle of what's left. How many checks do you need at most? || *About 6 | 32 | 63 | 64 || Halving 64 six times leaves one step.
+What does assert x > 0 do if x is 5? || It prints True | *Nothing | It stops the program | It sets x to 1 || An assert that holds stays silent.
+All your tests pass. What do you know? || The program is right | *The program is right for these cases | The tests are complete | The program is fast || Tests can only find mistakes in the cases they try.
+Which tests are best for a limit of "from 18 on"? || 5, 10 and 15 | 30 and 40 | *17, 18 and 19 | Only 18 || Test the limit and both sides.
+You get 500 unknown lines. Where do you begin? || At line 1 | *Run it, then read the main program | With the longest function | With a rewrite || From the outside in: first what it does, then how.
+Why change only one thing at a time? || It is quicker to type | *So you know what caused the result | Python allows only one change | To save memory || With several changes at once, you learn nothing about each of them.
++ How do you repeat a mistake that depends on random numbers? || Run it very often | *Set random.seed() to a fixed value | Remove the random numbers forever | You can't || The same seed gives the same sequence on every run.
+[[/quiz]]
+
+## Project: the broken weather station
+A weather station reports temperatures until somebody types `end`. The program should then print the number of values, the average, the highest and the lowest value. A colleague wrote it in a hurry, and it has **five** mistakes.
+
+For the input `-5`, `-1`, `-3`, `end`, the right output is:
+
+[[code]]
+Values: 3
+Average: -3.0
+Highest: -1.0
+Lowest: -5.0
+[[/code]]
+
+And if `end` comes first, it should print `No values`.
+
+Use your method: repeat it, compare, guess, check, repair. Write a short comment next to each repair that says what was wrong.
+
+[[try Project | Repair the weather station]]
+Find all five mistakes.
+[[start]]
+count = 1
+total = 0
+highest = 0
+lowest = 0
+
+text = input("Temperature (or end): ")
+while text != "end":
+    value = int(text)
+    count += 1
+    total = value
+    if value > highest:
+        highest = value
+    if value < lowest:
+        lowest = value
+    text = input("Temperature (or end): ")
+
+print("Values:", count)
+print("Average:", round(total / count, 1))
+print("Highest:", highest)
+print("Lowest:", lowest)
+[[tests]]
+in: -5 | -1 | -3 | end -> Values: 3 ;; Average: -3.0 ;; Highest: -1 ;; Lowest: -5
+in: 10 | 20 | end -> Values: 2 ;; Average: 15.0 ;; Highest: 20 ;; Lowest: 10
+in: 21.5 | end -> Values: 1 ;; Average: 21.5 ;; Highest: 21.5 ;; Lowest: 21.5
+in: end -> No values ;; !Average
+[[sol]]
+count = 0                       # started at 1
+total = 0
+highest = None                  # 0 was wrong for all-negative values
+lowest = None                   # 0 was wrong for all-positive values
+
+text = input("Temperature (or end): ")
+while text != "end":
+    value = float(text)         # int() crashed on 21.5
+    count += 1
+    total += value              # = kept only the last value
+    if highest is None or value > highest:
+        highest = value
+    if lowest is None or value < lowest:
+        lowest = value
+    text = input("Temperature (or end): ")
+
+if count == 0:                  # an empty series crashed
+    print("No values")
+else:
+    print("Values:", count)
+    print("Average:", round(total / count, 1))
+    print("Highest:", highest)
+    print("Lowest:", lowest)
+---
+`None` means "no value yet". Another way is to start with the first temperature. The five mistakes: count began at 1, highest and lowest began at 0, `int` instead of `float`, `=` instead of `+=`, and no check for an empty series.
+[[/try]]

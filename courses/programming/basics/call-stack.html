@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The call stack, Programming Basics | Swarnendu Ghosh</title>
+  <meta name="description" content="Functions that call functions.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/basics/call-stack.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=4">
+</head>
+<body data-course="programming-basics" data-stop="call-stack">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/basics/">Programming Basics</a></nav><div class="segs" aria-hidden="true"><i data-stop="why-functions" class=""></i><i data-stop="parameters" class=""></i><i data-stop="return-values" class=""></i><i data-stop="scope" class=""></i><i data-stop="call-stack" class="now "></i><i data-stop="splitting-a-problem" class=""></i><i data-stop="names-and-comments" class=""></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/basics/scope.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/basics/splitting-a-problem.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: Functions</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>The call stack</h1>
+<p class="lead">Functions call other functions, which call others again. How does Python know where to go back to? It keeps a pile of notes. Once you've seen this pile, error messages and recursion lose their mystery.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Describe the call stack</li><li>Trace nested calls</li><li>Read a traceback from bottom to top</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-pile-of-unfinished-work">A pile of unfinished work</a></li><li><a href="#errors-climb-up-the-stack">Errors climb up the stack</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-pile-of-unfinished-work">A pile of unfinished work</h2>
+<div class="widget"><h3>Watch the pile grow</h3><div class="py" data-key="call-stack-1"><script type="application/json">{"code": "def square(n):\n    return n * n\n\ndef sum_of_squares(a, b):\n    first = square(a)\n    second = square(b)\n    return first + second\n\nresult = sum_of_squares(3, 4)\nprint(result)"}</script><noscript><pre>def square(n):
+    return n * n
+
+def sum_of_squares(a, b):
+    first = square(a)
+    second = square(b)
+    return first + second
+
+result = sum_of_squares(3, 4)
+print(result)</pre></noscript></div></div>
+<p>Step through it slowly. Every call puts a new box at the bottom of the display. It holds the local variables and remembers the line to go back to. Only the newest box is active. When its function returns, the box disappears, and the one before it continues where it had stopped.</p>
+<p>This is the <b>call stack</b>. It's the same kind of stack as in the optional lesson on virtual machines: the last one in is the first one out.</p>
+<div class="check" data-a="2"><p><b>Quick check.</b> main calls a, a calls b, and b calls c. Which function finishes first?</p><div class="opts"><button type="button">main</button><button type="button">a</button><button type="button">c</button></div><p class="why" aria-live="polite" hidden>c was called last, and the others are waiting for it. So it returns first, then b, then a.</p></div>
+<div class="check" data-a="2"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">def inner():
+    print("2")
+
+def outer():
+    print("1")
+    inner()
+    print("3")
+
+outer()</pre><div class="opts"><button type="button">1 3 2</button><button type="button">2 1 3</button><button type="button">1 2 3</button></div><p class="why" aria-live="polite" hidden>outer waits while inner runs, then it carries on.</p></div>
+<h2 id="errors-climb-up-the-stack">Errors climb up the stack</h2>
+<p>If something goes wrong deep inside, the message names the line where it happened. To find the <b>cause</b>, you often have to look at who called the function, and with which values.</p>
+<div class="widget"><h3>Whose fault is it?</h3><div class="py" data-key="call-stack-2"><script type="application/json">{"code": "def average(total, count):\n    return total / count\n\ndef report(points, games):\n    print(\"Average:\", average(points, games))\n\nreport(50, 0)"}</script><noscript><pre>def average(total, count):
+    return total / count
+
+def report(points, games):
+    print(&quot;Average:&quot;, average(points, games))
+
+report(50, 0)</pre></noscript></div></div>
+<p>The crash is on line 2, but line 2 is fine. The problem is the 0 in the last line. Step through it and go back from the error, one box at a time.</p>
+<details class="deep"><summary><span><em>Go deeper</em> When the pile gets too high</span></summary><div><p>A function may even call itself. That's called recursion, and it has its own lesson in Chapter 8. But if the calls never come to an end, the pile grows until Python stops it:</p>
+<div class="widget"><h3>Too deep</h3><div class="py" data-key="call-stack-3"><script type="application/json">{"code": "def forever(n):\n    return forever(n + 1)\n\nforever(1)"}</script><noscript><pre>def forever(n):
+    return forever(n + 1)
+
+forever(1)</pre></noscript></div></div>
+<p>In many languages this is called a <b>stack overflow</b>. Now you know where the famous website for programmers got its name.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Build on it</h3><p><code>fahrenheit</code> is finished. Write <code>describe(celsius)</code>, which uses it and <b>returns</b> a text such as <code>20 C = 68.0 F</code>.</p><div class="py" data-key="call-stack-4"><script type="application/json">{"code": "def fahrenheit(celsius):\n    return celsius * 9 / 5 + 32\n\ndef describe(celsius):\n    return \"\"", "tests": "describe(20) == \"20 C = 68.0 F\"\ndescribe(0) == \"0 C = 32.0 F\""}</script><noscript><pre>def fahrenheit(celsius):
+    return celsius * 9 / 5 + 32
+
+def describe(celsius):
+    return &quot;&quot;</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def fahrenheit(celsius):
+    return celsius * 9 / 5 + 32
+
+def describe(celsius):
+    return f"{celsius} C = {fahrenheit(celsius)} F"</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Ring of squares</h3><p>Write <code>square(n)</code>, then <code>ring(outer, inner)</code>, which returns the area between two squares with these side lengths. <code>ring</code> has to call <code>square</code> twice.</p><div class="py" data-key="call-stack-5"><script type="application/json">{"code": "", "tests": "square(5) == 25\nring(5, 3) == 16\nring(10, 10) == 0"}</script><noscript><pre></pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def square(n):
+    return n * n
+
+def ring(outer, inner):
+    return square(outer) - square(inner)</pre></div></details></div>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Each call gets a box with its own variables and the place to return to</li><li>The last function called is the first to finish</li><li>An error may have its cause in the caller</li><li>Calls that never end overflow the stack</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/basics/scope.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Scope</span></a><a class="btn primary" data-finish href="/courses/programming/basics/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/basics/splitting-a-problem.html"><span>Splitting up a problem</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/basics/outline.js?v=4"></script>
+  <script src="/assets/course-widgets.js?v=4"></script>
+  <script src="/assets/courses.js?v=4"></script>
+  <script src="/assets/course-python.js?v=4"></script>
+</body>
+</html>
