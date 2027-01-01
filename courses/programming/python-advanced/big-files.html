@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Larger than memory, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Streams, chunks and generators.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/big-files.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="big-files">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="text-tables" class=""></i><i data-stop="json-and-config" class=""></i><i data-stop="xml" class=""></i><i data-stop="binary-formats" class=""></i><i data-stop="big-files" class="now opt"></i><i data-stop="your-converter" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/binary-formats.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/your-converter.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: File formats<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Larger than memory</h1>
+<p class="lead">Your computer has 16 GB of memory, and the file has 60 GB. Nonetheless, you can process it, with Python, on your laptop. You only mustn't read it all at once. This lesson shows the technique that lies behind every large data system.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Process files of any size with constant memory</li><li>Connect steps with generators</li><li>Sort what doesn't fit into memory</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#one-line-at-a-time">One line at a time</a></li><li><a href="#xml-without-the-tree">XML without the tree</a></li><li><a href="#a-pipeline-of-generators">A pipeline of generators</a></li><li><a href="#sort-without-enough-memory">Sort without enough memory</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="one-line-at-a-time">One line at a time</h2>
+<div class="widget"><h3>Measure the memory</h3><div class="py" data-key="big-files-1"><script type="application/json">{"code": "import csv, json, tracemalloc\nfrom collections import defaultdict\n\nwith open(\"sales.csv\", \"w\") as f:\n    f.write(\"city,euros\\n\")\n    f.writelines(f\"{('Koper', 'Celje', 'Kranj')[i % 3]},{i % 50}\\n\" for i in range(150_000))\n\ndef all_at_once():\n    rows = list(csv.DictReader(open(\"sales.csv\")))\n    totals = defaultdict(int)\n    for r in rows: totals[r[\"city\"]] += int(r[\"euros\"])\n    return dict(totals)\n\ndef streaming():\n    totals = defaultdict(int)\n    with open(\"sales.csv\") as f:\n        for r in csv.DictReader(f): totals[r[\"city\"]] += int(r[\"euros\"])\n    return dict(totals)\n\nfor way in (streaming, all_at_once):\n    tracemalloc.start()\n    result = way()\n    print(f\"{way.__name__:<12} {tracemalloc.get_traced_memory()[1] / 1e6:7.2f} MB at most\", result)\n    tracemalloc.stop()"}</script><noscript><pre>import csv, json, tracemalloc
+from collections import defaultdict
+
+with open(&quot;sales.csv&quot;, &quot;w&quot;) as f:
+    f.write(&quot;city,euros\n&quot;)
+    f.writelines(f&quot;{(&#x27;Koper&#x27;, &#x27;Celje&#x27;, &#x27;Kranj&#x27;)[i % 3]},{i % 50}\n&quot; for i in range(150_000))
+
+def all_at_once():
+    rows = list(csv.DictReader(open(&quot;sales.csv&quot;)))
+    totals = defaultdict(int)
+    for r in rows: totals[r[&quot;city&quot;]] += int(r[&quot;euros&quot;])
+    return dict(totals)
+
+def streaming():
+    totals = defaultdict(int)
+    with open(&quot;sales.csv&quot;) as f:
+        for r in csv.DictReader(f): totals[r[&quot;city&quot;]] += int(r[&quot;euros&quot;])
+    return dict(totals)
+
+for way in (streaming, all_at_once):
+    tracemalloc.start()
+    result = way()
+    print(f&quot;{way.__name__:&lt;12} {tracemalloc.get_traced_memory()[1] / 1e6:7.2f} MB at most&quot;, result)
+    tracemalloc.stop()</pre></noscript></div></div>
+<p>The second number grows with the file, and the first one doesn't. With ten times the data, <code>streaming</code> needs ten times as long, but not a byte more.</p>
+<p>pandas can do it in pieces:</p>
+<div class="widget"><h3>Chunks with pandas</h3><div class="py" data-key="big-files-2"><script type="application/json">{"code": "import pandas as pd\n\nwith open(\"sales.csv\", \"w\") as f:\n    f.write(\"city,euros\\n\")\n    f.writelines(f\"{('Koper', 'Celje', 'Kranj')[i % 3]},{i % 50}\\n\" for i in range(150_000))\n\nparts = [chunk.groupby(\"city\")[\"euros\"].agg([\"sum\", \"count\"])\n         for chunk in pd.read_csv(\"sales.csv\", chunksize=40_000)]\ntotal = pd.concat(parts).groupby(level=0).sum()\ntotal[\"mean\"] = (total[\"sum\"] / total[\"count\"]).round(3)\nprint(len(parts), \"pieces\"); print(total)"}</script><noscript><pre>import pandas as pd
+
+with open(&quot;sales.csv&quot;, &quot;w&quot;) as f:
+    f.write(&quot;city,euros\n&quot;)
+    f.writelines(f&quot;{(&#x27;Koper&#x27;, &#x27;Celje&#x27;, &#x27;Kranj&#x27;)[i % 3]},{i % 50}\n&quot; for i in range(150_000))
+
+parts = [chunk.groupby(&quot;city&quot;)[&quot;euros&quot;].agg([&quot;sum&quot;, &quot;count&quot;])
+         for chunk in pd.read_csv(&quot;sales.csv&quot;, chunksize=40_000)]
+total = pd.concat(parts).groupby(level=0).sum()
+total[&quot;mean&quot;] = (total[&quot;sum&quot;] / total[&quot;count&quot;]).round(3)
+print(len(parts), &quot;pieces&quot;); print(total)</pre></noscript></div></div>
+<p>Look at the mean: it's calculated from sum and count at the <i>end</i>. The mean of the means of the pieces would be wrong if the pieces differ in size. What can be put together from pieces (sum, count, minimum, maximum), and what can't (the median)? That's the central question with all large data. Spark and the databases work in the same way, except that the pieces are on different computers.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> From each piece of a file you have the median. Can you get the median of the whole from them?</p><div class="opts"><button type="button">Yes, the median of the medians</button><button type="button">No, for that you'd need more information</button><button type="button">Yes, the mean of the medians</button></div><p class="why" aria-live="polite" hidden>For example, [1, 2, 9] and [3, 4, 5] have the medians 2 and 4, but the whole has 3.5. There are approximations, such as t-digest.</p></div>
+<h2 id="xml-without-the-tree">XML without the tree</h2>
+<p><code>ET.parse</code> builds the whole tree in memory, about ten times the size of the file. <code>iterparse</code> reports each element as soon as it's finished, and you throw it away again:</p>
+<div class="widget"><h3>Process and forget</h3><div class="py" data-key="big-files-3"><script type="application/json">{"code": "import tracemalloc\nimport xml.etree.ElementTree as ET\n\nwith open(\"big.xml\", \"w\") as f:\n    f.write(\"<shop>\")\n    f.writelines(f\"<item id='{i}'><price>{i % 100}<\/price><\/item>\" for i in range(30_000))\n    f.write(\"<\/shop>\")\n\ndef with_tree():\n    return sum(int(p.text) for p in ET.parse(\"big.xml\").getroot().iter(\"price\"))\n\ndef with_stream():\n    total = 0\n    events = ET.iterparse(\"big.xml\", events=(\"start\", \"end\"))\n    _, root = next(events)\n    for event, e in events:\n        if event == \"end\" and e.tag == \"item\":\n            total += int(e.findtext(\"price\"))\n            root.clear()                                # forget what's been processed\n    return total\n\nfor way in (with_stream, with_tree):\n    tracemalloc.start(); result = way()\n    print(f\"{way.__name__:<12} {result}  {tracemalloc.get_traced_memory()[1] / 1e6:.2f} MB\"); tracemalloc.stop()"}</script><noscript><pre>import tracemalloc
+import xml.etree.ElementTree as ET
+
+with open(&quot;big.xml&quot;, &quot;w&quot;) as f:
+    f.write(&quot;&lt;shop&gt;&quot;)
+    f.writelines(f&quot;&lt;item id=&#x27;{i}&#x27;&gt;&lt;price&gt;{i % 100}&lt;/price&gt;&lt;/item&gt;&quot; for i in range(30_000))
+    f.write(&quot;&lt;/shop&gt;&quot;)
+
+def with_tree():
+    return sum(int(p.text) for p in ET.parse(&quot;big.xml&quot;).getroot().iter(&quot;price&quot;))
+
+def with_stream():
+    total = 0
+    events = ET.iterparse(&quot;big.xml&quot;, events=(&quot;start&quot;, &quot;end&quot;))
+    _, root = next(events)
+    for event, e in events:
+        if event == &quot;end&quot; and e.tag == &quot;item&quot;:
+            total += int(e.findtext(&quot;price&quot;))
+            root.clear()                                # forget what&#x27;s been processed
+    return total
+
+for way in (with_stream, with_tree):
+    tracemalloc.start(); result = way()
+    print(f&quot;{way.__name__:&lt;12} {result}  {tracemalloc.get_traced_memory()[1] / 1e6:.2f} MB&quot;); tracemalloc.stop()</pre></noscript></div></div>
+<p>In this way, people analyse the whole of Wikipedia, which is an XML file of 100 GB, on a laptop.</p>
+<h2 id="a-pipeline-of-generators">A pipeline of generators</h2>
+<p>Each step takes an iterator and returns one. Nothing's calculated until somebody asks at the end:</p>
+<div class="widget"><h3>Like pipes in the terminal</h3><div class="py" data-key="big-files-4"><script type="application/json">{"code": "import gzip, json\n\nwith gzip.open(\"log.jsonl.gz\", \"wt\") as f:\n    for i in range(5000):\n        f.write(json.dumps({\"id\": i, \"status\": 500 if i % 700 == 3 else 200}) + \"\\n\")\n    f.write(\"broken line\\n\")\n\ndef lines(path):\n    with gzip.open(path, \"rt\") as f:\n        yield from f\n\ndef parsed(lines, bad):\n    for line in lines:\n        try: yield json.loads(line)\n        except ValueError: bad.append(line)\n\ndef errors(events):\n    return (e for e in events if e[\"status\"] >= 500)\n\nbad = []\nprint([e[\"id\"] for e in errors(parsed(lines(\"log.jsonl.gz\"), bad))], \"| unreadable:\", len(bad))"}</script><noscript><pre>import gzip, json
+
+with gzip.open(&quot;log.jsonl.gz&quot;, &quot;wt&quot;) as f:
+    for i in range(5000):
+        f.write(json.dumps({&quot;id&quot;: i, &quot;status&quot;: 500 if i % 700 == 3 else 200}) + &quot;\n&quot;)
+    f.write(&quot;broken line\n&quot;)
+
+def lines(path):
+    with gzip.open(path, &quot;rt&quot;) as f:
+        yield from f
+
+def parsed(lines, bad):
+    for line in lines:
+        try: yield json.loads(line)
+        except ValueError: bad.append(line)
+
+def errors(events):
+    return (e for e in events if e[&quot;status&quot;] &gt;= 500)
+
+bad = []
+print([e[&quot;id&quot;] for e in errors(parsed(lines(&quot;log.jsonl.gz&quot;), bad))], &quot;| unreadable:&quot;, len(bad))</pre></noscript></div></div>
+<h2 id="sort-without-enough-memory">Sort without enough memory</h2>
+<p>For sorting, you have to have seen everything. And yet it works: sort pieces that fit, write each one to the disk, and then merge them like two decks of cards.</p>
+<div class="widget"><h3>External merge sort</h3><div class="py" data-key="big-files-5"><script type="application/json">{"code": "import heapq, random\nfrom itertools import islice\n\nrandom.seed(1)\nwith open(\"numbers.txt\", \"w\") as f:\n    f.writelines(f\"{random.randrange(10**6)}\\n\" for _ in range(50_000))\n\ndef sort_file(source, target, piece=8_000):\n    parts = []\n    with open(source) as f:\n        while chunk := [int(x) for x in islice(f, piece)]:\n            parts.append(f\"part{len(parts)}.txt\")\n            with open(parts[-1], \"w\") as p:\n                p.writelines(f\"{x}\\n\" for x in sorted(chunk))\n    files = [open(p) for p in parts]\n    with open(target, \"w\") as out:\n        out.writelines(f\"{x}\\n\" for x in heapq.merge(*[map(int, f) for f in files]))\n    for f in files: f.close()\n    return len(parts)\n\nprint(sort_file(\"numbers.txt\", \"sorted.txt\"), \"pieces\")\nresult = [int(x) for x in open(\"sorted.txt\")]\nprint(result == sorted(result), len(result), result[:4])"}</script><noscript><pre>import heapq, random
+from itertools import islice
+
+random.seed(1)
+with open(&quot;numbers.txt&quot;, &quot;w&quot;) as f:
+    f.writelines(f&quot;{random.randrange(10**6)}\n&quot; for _ in range(50_000))
+
+def sort_file(source, target, piece=8_000):
+    parts = []
+    with open(source) as f:
+        while chunk := [int(x) for x in islice(f, piece)]:
+            parts.append(f&quot;part{len(parts)}.txt&quot;)
+            with open(parts[-1], &quot;w&quot;) as p:
+                p.writelines(f&quot;{x}\n&quot; for x in sorted(chunk))
+    files = [open(p) for p in parts]
+    with open(target, &quot;w&quot;) as out:
+        out.writelines(f&quot;{x}\n&quot; for x in heapq.merge(*[map(int, f) for f in files]))
+    for f in files: f.close()
+    return len(parts)
+
+print(sort_file(&quot;numbers.txt&quot;, &quot;sorted.txt&quot;), &quot;pieces&quot;)
+result = [int(x) for x in open(&quot;sorted.txt&quot;)]
+print(result == sorted(result), len(result), result[:4])</pre></noscript></div></div>
+<p><code>heapq.merge</code> keeps only <i>one</i> number from each file in memory. Databases sort in exactly this way when a table is too large.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Or simply ask a database</span></summary><div><p>Before you build all this yourself: <b>DuckDB</b> is like SQLite, but for analysing, and reads files directly. It does the pieces, the sorting on disk and the parallel work by itself:</p>
+<pre class="pycode">import duckdb
+duckdb.sql("""
+    SELECT city, SUM(euros) FROM 'sales-*.csv.gz'
+    GROUP BY city ORDER BY 2 DESC""").df()</pre>
+<p><b>Polars</b> can do something similar: <code>pl.scan_csv(...)</code> only plans, and <code>.collect(engine="streaming")</code> then calculates in pieces. Knowing how it works inside still helps: you'll understand why a median takes so much longer than a sum.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>In batches</h3><p>Write a generator <code>batches(items, n)</code>, which yields lists of n elements each from any iterator; the last one may be shorter. Without first making a list of everything.</p><div class="py" data-key="big-files-6"><script type="application/json">{"code": "def batches(items, n):\n    for x in items:\n        yield [x]", "tests": "list(batches(range(7), 3)) == [[0, 1, 2], [3, 4, 5], [6]]\nlist(batches(iter(\"ab\"), 2)) == [[\"a\", \"b\"]]\nlist(batches([], 2)) == []\nnext(batches(iter(int, 1), 2)) == [0, 0]"}</script><noscript><pre>def batches(items, n):
+    for x in items:
+        yield [x]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from itertools import islice
+
+def batches(items, n):
+    items = iter(items)
+    while batch := list(islice(items, n)):
+        yield batch</pre><p><code>iter(int, 1)</code> calls <code>int()</code> for ever and never ends. So the last test only works if you really take just what's needed. Since Python 3.12, there's <code>itertools.batched</code>.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Put the pieces together</h3><p>Write <code>combine(a, b)</code>. Each piece is described by (count, mean, sum of squared deviations from the mean). Return the same for both pieces together, without seeing the data. With d = mean_b − mean_a and n = n_a + n_b: mean = mean_a + d·n_b/n, and S = S_a + S_b + d²·n_a·n_b/n.</p><div class="py" data-key="big-files-7"><script type="application/json">{"code": "def describe(x):\n    m = sum(x) / len(x)\n    return len(x), m, sum((v - m) ** 2 for v in x)\n\ndef combine(a, b):\n    return a", "tests": "[round(v, 9) for v in combine(describe([1, 2, 3]), describe([10, 20]))] == [round(v, 9) for v in describe([1, 2, 3, 10, 20])]\n[round(v, 9) for v in combine(describe([5]), describe([5]))] == [2, 5, 0]"}</script><noscript><pre>def describe(x):
+    m = sum(x) / len(x)
+    return len(x), m, sum((v - m) ** 2 for v in x)
+
+def combine(a, b):
+    return a</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def describe(x):
+    m = sum(x) / len(x)
+    return len(x), m, sum((v - m) ** 2 for v in x)
+
+def combine(a, b):
+    (n1, m1, s1), (n2, m2, s2) = a, b
+    n, d = n1 + n2, m2 - m1
+    return n, m1 + d * n2 / n, s1 + s2 + d * d * n1 * n2 / n</pre><p>So the standard deviation <i>can</i> be put together from pieces, if you carry along the right three numbers. That's how Spark does it on a thousand computers.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: The most frequent, with little memory</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>The most frequent, with little memory</h3><p>Count which elements make up more than 1/k of a huge stream, with at most k − 1 counters (Misra and Gries, 1982). For each element x: if it has a counter, add one. Otherwise, if there are fewer than k − 1 counters, give it one with 1. Otherwise reduce <i>all</i> the counters by one, and remove those at 0. Write <code>candidates(stream, k)</code>, which returns the set of the remaining elements.</p><div class="py" data-key="big-files-8"><script type="application/json">{"code": "def candidates(stream, k):\n    return set(stream)", "tests": "candidates(\"aabacadaea\", 2) == {\"a\"}\n\"x\" in candidates(list(\"xyzxwxvxuxtx\"), 3)\ncandidates(\"abcabc\", 2) <= set(\"abc\") and len(candidates(\"abcabc\", 2)) <= 1\ncandidates([], 5) == set()"}</script><noscript><pre>def candidates(stream, k):
+    return set(stream)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def candidates(stream, k):
+    counts = {}
+    for x in stream:
+        if x in counts:
+            counts[x] += 1
+        elif len(counts) &lt; k - 1:
+            counts[x] = 1
+        else:
+            for key in list(counts):
+                counts[key] -= 1
+                if not counts[key]:
+                    del counts[key]
+    return set(counts)</pre><p>Each time everything is reduced, k different elements are crossed out together. That can happen at most n/k times, so whoever occurs more often than that survives. The candidates <i>may</i> contain others too, so a second pass counts them exactly. For k = 2, it's the majority vote by Boyer and Moore.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Streaming keeps the memory constant, however large the file is</li><li>Sums and counts can be put together, medians can't</li><li>iterparse and clear for huge XML</li><li>Sort in pieces, then merge</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/binary-formats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Excel, ZIP, pickle and Parquet</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/your-converter.html"><span>A converter for everything</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

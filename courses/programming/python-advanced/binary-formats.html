@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Excel, ZIP, pickle and Parquet, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Files that aren&#x27;t text.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/binary-formats.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="binary-formats">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="text-tables" class=""></i><i data-stop="json-and-config" class=""></i><i data-stop="xml" class=""></i><i data-stop="binary-formats" class="now "></i><i data-stop="big-files" class="opt"></i><i data-stop="your-converter" class="opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/xml.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/big-files.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: File formats</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Excel, ZIP, pickle and Parquet</h1>
+<p class="lead">Open an <code>.xlsx</code> in a text editor, and you see gibberish. Many formats store bytes that only a program can read, because it's smaller, faster, or can hold more. This lesson shows which ones you need and how to choose.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read and write Excel files</li><li>Pack and compress files</li><li>Explain the danger of pickle</li><li>Choose the right format for a task</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#excel">Excel</a></li><li><a href="#pack-and-compress">Pack and compress</a></li><li><a href="#pickle-convenient-and-dangerous">pickle: convenient and dangerous</a></li><li><a href="#large-tables-parquet-and-numpy-s-own">Large tables: Parquet and NumPy's own</a></li><li><a href="#which-one-should-i-take">Which one should I take?</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Bytes with a plan: struct</a></li><li><a href="#deep-2">Why compression works</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="excel">Excel</h2>
+<div class="widget"><h3>Write and read a workbook</h3><div class="py" data-key="binary-formats-1"><script type="application/json">{"code": "import openpyxl                       # pandas uses it for .xlsx\nimport pandas as pd\n\nsales = pd.DataFrame({\"month\": [\"Jan\", \"Feb\"], \"euros\": [1200.5, 980.0]})\nstaff = pd.DataFrame({\"name\": [\"Ana\", \"Bor\"]})\nwith pd.ExcelWriter(\"report.xlsx\") as book:\n    sales.to_excel(book, sheet_name=\"Sales\", index=False)\n    staff.to_excel(book, sheet_name=\"Staff\", index=False)\n\nprint(pd.read_excel(\"report.xlsx\", sheet_name=\"Sales\"))\nprint(list(pd.read_excel(\"report.xlsx\", sheet_name=None)))      # None: all the sheets, as a dictionary"}</script><noscript><pre>import openpyxl                       # pandas uses it for .xlsx
+import pandas as pd
+
+sales = pd.DataFrame({&quot;month&quot;: [&quot;Jan&quot;, &quot;Feb&quot;], &quot;euros&quot;: [1200.5, 980.0]})
+staff = pd.DataFrame({&quot;name&quot;: [&quot;Ana&quot;, &quot;Bor&quot;]})
+with pd.ExcelWriter(&quot;report.xlsx&quot;) as book:
+    sales.to_excel(book, sheet_name=&quot;Sales&quot;, index=False)
+    staff.to_excel(book, sheet_name=&quot;Staff&quot;, index=False)
+
+print(pd.read_excel(&quot;report.xlsx&quot;, sheet_name=&quot;Sales&quot;))
+print(list(pd.read_excel(&quot;report.xlsx&quot;, sheet_name=None)))      # None: all the sheets, as a dictionary</pre></noscript></div></div>
+<p>With <code>openpyxl</code> directly, you can reach single cells, colours and formulas: <code>book["Sales"]["B4"] = "=SUM(B2:B3)"</code>.</p>
+<p>And what is an <code>.xlsx</code> inside? You know both parts already:</p>
+<div class="widget"><h3>Look behind the curtain</h3><div class="py" data-key="binary-formats-2"><script type="application/json">{"code": "import openpyxl, zipfile\nimport pandas as pd\n\npd.DataFrame({\"a\": [1, 2]}).to_excel(\"small.xlsx\", index=False)\nwith zipfile.ZipFile(\"small.xlsx\") as z:\n    print(z.namelist()[:6])\n    print(z.read(\"xl/worksheets/sheet1.xml\")[:200].decode(), \"…\")"}</script><noscript><pre>import openpyxl, zipfile
+import pandas as pd
+
+pd.DataFrame({&quot;a&quot;: [1, 2]}).to_excel(&quot;small.xlsx&quot;, index=False)
+with zipfile.ZipFile(&quot;small.xlsx&quot;) as z:
+    print(z.namelist()[:6])
+    print(z.read(&quot;xl/worksheets/sheet1.xml&quot;)[:200].decode(), &quot;…&quot;)</pre></noscript></div></div>
+<p>It's a ZIP file full of XML. Word and PowerPoint files are built in the same way, and so are Python's own packages, as you'll see in Chapter 7.</p>
+<h2 id="pack-and-compress">Pack and compress</h2>
+<div class="widget"><h3>ZIP and gzip</h3><div class="py" data-key="binary-formats-3"><script type="application/json">{"code": "import gzip, zipfile\nfrom pathlib import Path\n\nPath(\"log.txt\").write_text(\"all is well\\n\" * 5000)\nwith zipfile.ZipFile(\"backup.zip\", \"w\", zipfile.ZIP_DEFLATED) as z:       # several files\n    z.write(\"log.txt\")\n    z.writestr(\"note.txt\", \"made by Python\")\nwith gzip.open(\"log.txt.gz\", \"wt\") as f:                                  # exactly one file\n    f.write(Path(\"log.txt\").read_text())\nfor name in (\"log.txt\", \"backup.zip\", \"log.txt.gz\"):\n    print(f\"{name:<11} {Path(name).stat().st_size:>6} bytes\")\n\nimport pandas as pd\npd.DataFrame({\"x\": range(3)}).to_csv(\"t.csv.gz\", index=False)             # pandas recognises .gz by itself\nprint(pd.read_csv(\"t.csv.gz\")[\"x\"].sum())"}</script><noscript><pre>import gzip, zipfile
+from pathlib import Path
+
+Path(&quot;log.txt&quot;).write_text(&quot;all is well\n&quot; * 5000)
+with zipfile.ZipFile(&quot;backup.zip&quot;, &quot;w&quot;, zipfile.ZIP_DEFLATED) as z:       # several files
+    z.write(&quot;log.txt&quot;)
+    z.writestr(&quot;note.txt&quot;, &quot;made by Python&quot;)
+with gzip.open(&quot;log.txt.gz&quot;, &quot;wt&quot;) as f:                                  # exactly one file
+    f.write(Path(&quot;log.txt&quot;).read_text())
+for name in (&quot;log.txt&quot;, &quot;backup.zip&quot;, &quot;log.txt.gz&quot;):
+    print(f&quot;{name:&lt;11} {Path(name).stat().st_size:&gt;6} bytes&quot;)
+
+import pandas as pd
+pd.DataFrame({&quot;x&quot;: range(3)}).to_csv(&quot;t.csv.gz&quot;, index=False)             # pandas recognises .gz by itself
+print(pd.read_csv(&quot;t.csv.gz&quot;)[&quot;x&quot;].sum())</pre></noscript></div></div>
+<p>When unpacking foreign ZIP files, note that names in them may look like <code>../../secret</code>. <code>extractall</code> in Python handles this, but for <code>tarfile</code> you should pass <code>filter="data"</code> (the default since Python 3.14).</p>
+<h2 id="pickle-convenient-and-dangerous">pickle: convenient and dangerous</h2>
+<p><code>pickle</code> stores nearly any Python object, as it is:</p>
+<div class="widget"><h3>It works. Too well.</h3><div class="py" data-key="binary-formats-4"><script type="application/json">{"code": "import pickle\nfrom datetime import date\n\ndata = {\"when\": date(2027, 1, 4), \"what\": {1, 2, 3}}\nprint(pickle.loads(pickle.dumps(data)) == data)\n\nclass Trap:\n    def __reduce__(self):                           # \"to restore me, call this function\"\n        return print, (\"This runs while you're loading the file!\",)\n\npickle.loads(pickle.dumps(Trap()))"}</script><noscript><pre>import pickle
+from datetime import date
+
+data = {&quot;when&quot;: date(2027, 1, 4), &quot;what&quot;: {1, 2, 3}}
+print(pickle.loads(pickle.dumps(data)) == data)
+
+class Trap:
+    def __reduce__(self):                           # &quot;to restore me, call this function&quot;
+        return print, (&quot;This runs while you&#x27;re loading the file!&quot;,)
+
+pickle.loads(pickle.dumps(Trap()))</pre></noscript></div></div>
+<p>Instead of <code>print</code>, there could be a command that deletes your files. <b>Never open a pickle from somebody else.</b> And even your own may become unreadable after a year, if the class has changed in the meantime. So use it only for short storage, such as caches.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> A website offers data for download as data.pkl. What do you do?</p><div class="opts"><button type="button">Load it in a hurry</button><button type="button">Ask for CSV, JSON or Parquet</button><button type="button">Rename it</button></div><p class="why" aria-live="polite" hidden>Opening a pickle means running somebody else's program.</p></div>
+<h2 id="large-tables-parquet-and-numpy-s-own">Large tables: Parquet and NumPy's own</h2>
+<div class="scroll"><table><thead><tr><th></th><th>CSV</th><th>Parquet</th></tr></thead><tbody><tr><td>Types (dates, categories)</td><td>get lost</td><td>are kept</td></tr><tr><td>Size of 10 million rows</td><td>600 MB</td><td>80 MB, for instance</td></tr><tr><td>Read only 2 of 50 columns</td><td>everything must be read</td><td>only these two</td></tr><tr><td>Open in an editor</td><td>yes</td><td>no</td></tr></tbody></table></div>
+<p><b>Parquet</b> stores the table column by column, and compresses each one by itself. It's the standard for large data. pandas needs the package <code>pyarrow</code> for it: <code>df.to_parquet("t.parquet")</code>, <code>pd.read_parquet("t.parquet", columns=["price"])</code>.</p>
+<p>For arrays, NumPy has a format of its own:</p>
+<div class="widget"><h3>Save arrays</h3><div class="py" data-key="binary-formats-5"><script type="application/json">{"code": "import numpy as np\nfrom pathlib import Path\n\na = np.random.default_rng(0).normal(size=(300, 200))\nnp.save(\"a.npy\", a)\nnp.savez_compressed(\"both.npz\", measurements=a, rounded=a.round(1))\nnp.savetxt(\"a.csv\", a, delimiter=\",\")\nfor name in (\"a.npy\", \"both.npz\", \"a.csv\"):\n    print(f\"{name:<9} {Path(name).stat().st_size / 1000:.0f} kB\")\nwith np.load(\"both.npz\") as z:\n    print(z.files, (z[\"measurements\"] == a).all())"}</script><noscript><pre>import numpy as np
+from pathlib import Path
+
+a = np.random.default_rng(0).normal(size=(300, 200))
+np.save(&quot;a.npy&quot;, a)
+np.savez_compressed(&quot;both.npz&quot;, measurements=a, rounded=a.round(1))
+np.savetxt(&quot;a.csv&quot;, a, delimiter=&quot;,&quot;)
+for name in (&quot;a.npy&quot;, &quot;both.npz&quot;, &quot;a.csv&quot;):
+    print(f&quot;{name:&lt;9} {Path(name).stat().st_size / 1000:.0f} kB&quot;)
+with np.load(&quot;both.npz&quot;) as z:
+    print(z.files, (z[&quot;measurements&quot;] == a).all())</pre></noscript></div></div>
+<h2 id="which-one-should-i-take">Which one should I take?</h2>
+<div class="scroll"><table><thead><tr><th>Your situation</th><th>Format</th></tr></thead><tbody><tr><td>a table for somebody with Excel</td><td><code>.xlsx</code>, or CSV with <code>utf-8-sig</code></td></tr><tr><td>a table for any program</td><td>CSV</td></tr><tr><td>nested data, web</td><td>JSON</td></tr><tr><td>long log, one entry after the other</td><td>JSON Lines</td></tr><tr><td>settings written by people</td><td>TOML</td></tr><tr><td>prescribed by an authority, documents</td><td>XML</td></tr><tr><td>a large table for yourself and for analysis</td><td>Parquet</td></tr><tr><td>arrays of numbers</td><td><code>.npy</code>, <code>.npz</code></td></tr><tr><td>many questions, several programs, changes</td><td>SQLite</td></tr><tr><td>a cache for five minutes</td><td>pickle</td></tr></tbody></table></div>
+<p>If in doubt: take the simplest format that somebody can still open in twenty years.</p>
+<div class="myth"><p><b>Common mistake:</b> “Binary formats are always smaller than text.”</p><p>A list of small numbers, such as 1, 2, 3, takes 2 bytes each as text, and 8 as float64. And compressed text is often surprisingly small. Measure it with your own data.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Recognise a file by its first bytes</span></summary><div><p>The ending of a file can lie. Most binary formats begin with a fixed mark, the <b>magic number</b>:</p>
+<div class="widget"><h3>Who are you really?</h3><div class="py" data-key="binary-formats-6"><script type="application/json">{"code": "MARKS = {b\"PK\\x03\\x04\": \"ZIP (also docx, xlsx, whl)\", b\"\\x1f\\x8b\": \"gzip\", b\"\\x89PNG\": \"PNG\", b\"%PDF\": \"PDF\", b\"SQLite format 3\": \"SQLite\", b\"\\x93NUMPY\": \"NumPy\", b\"PAR1\": \"Parquet\"}\n\ndef kind(name):\n    with open(name, \"rb\") as f:\n        head = f.read(16)\n    return next((what for mark, what in MARKS.items() if head.startswith(mark)), \"unknown\")\n\nimport numpy as np, sqlite3, zipfile\nnp.save(\"data.txt.npy\", np.zeros(3))\nwith zipfile.ZipFile(\"photo.jpg\", \"w\") as z:\n    z.writestr(\"a\", \"b\")\ncon = sqlite3.connect(\"x.db\"); con.execute(\"CREATE TABLE t (a)\"); con.close()\nfor name in (\"data.txt.npy\", \"photo.jpg\", \"x.db\"):\n    print(name, \"->\", kind(name))"}</script><noscript><pre>MARKS = {b&quot;PK\x03\x04&quot;: &quot;ZIP (also docx, xlsx, whl)&quot;, b&quot;\x1f\x8b&quot;: &quot;gzip&quot;, b&quot;\x89PNG&quot;: &quot;PNG&quot;, b&quot;%PDF&quot;: &quot;PDF&quot;, b&quot;SQLite format 3&quot;: &quot;SQLite&quot;, b&quot;\x93NUMPY&quot;: &quot;NumPy&quot;, b&quot;PAR1&quot;: &quot;Parquet&quot;}
+
+def kind(name):
+    with open(name, &quot;rb&quot;) as f:
+        head = f.read(16)
+    return next((what for mark, what in MARKS.items() if head.startswith(mark)), &quot;unknown&quot;)
+
+import numpy as np, sqlite3, zipfile
+np.save(&quot;data.txt.npy&quot;, np.zeros(3))
+with zipfile.ZipFile(&quot;photo.jpg&quot;, &quot;w&quot;) as z:
+    z.writestr(&quot;a&quot;, &quot;b&quot;)
+con = sqlite3.connect(&quot;x.db&quot;); con.execute(&quot;CREATE TABLE t (a)&quot;); con.close()
+for name in (&quot;data.txt.npy&quot;, &quot;photo.jpg&quot;, &quot;x.db&quot;):
+    print(name, &quot;-&gt;&quot;, kind(name))</pre></noscript></div></div></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>What takes up the space?</h3><p>Write <code>contents(name)</code> for a ZIP file: a list of (name, size in bytes) of all the files in it, the largest first. The sizes are the unpacked ones (<code>file_size</code> in <code>infolist()</code>).</p><div class="py" data-key="binary-formats-7"><script type="application/json">{"code": "import zipfile\n\ndef contents(name):\n    return []\n\nwith zipfile.ZipFile(\"t.zip\", \"w\") as z:\n    z.writestr(\"a.txt\", \"x\" * 10)\n    z.writestr(\"b.txt\", \"x\" * 500)\n    z.writestr(\"c.txt\", \"\")", "tests": "contents(\"t.zip\") == [(\"b.txt\", 500), (\"a.txt\", 10), (\"c.txt\", 0)]"}</script><noscript><pre>import zipfile
+
+def contents(name):
+    return []
+
+with zipfile.ZipFile(&quot;t.zip&quot;, &quot;w&quot;) as z:
+    z.writestr(&quot;a.txt&quot;, &quot;x&quot; * 10)
+    z.writestr(&quot;b.txt&quot;, &quot;x&quot; * 500)
+    z.writestr(&quot;c.txt&quot;, &quot;&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import zipfile
+
+def contents(name):
+    with zipfile.ZipFile(name) as z:
+        return sorted(((i.filename, i.file_size) for i in z.infolist()), key=lambda p: -p[1])
+
+with zipfile.ZipFile("t.zip", "w") as z:
+    z.writestr("a.txt", "x" * 10)
+    z.writestr("b.txt", "x" * 500)
+    z.writestr("c.txt", "")</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>All the sheets in one table</h3><p>A workbook has one sheet per month, all with the same columns. Write <code>all_months(name)</code>, which returns one DataFrame with an additional first column <code>month</code> (the name of the sheet), and a fresh index.</p><div class="py" data-key="binary-formats-8"><script type="application/json">{"code": "import openpyxl\nimport pandas as pd\n\ndef all_months(name):\n    return pd.read_excel(name)\n\nwith pd.ExcelWriter(\"year.xlsx\") as b:\n    pd.DataFrame({\"item\": [\"tea\", \"cup\"], \"n\": [3, 1]}).to_excel(b, sheet_name=\"Jan\", index=False)\n    pd.DataFrame({\"item\": [\"tea\"], \"n\": [7]}).to_excel(b, sheet_name=\"Feb\", index=False)", "tests": "all_months(\"year.xlsx\").values.tolist() == [[\"Jan\", \"tea\", 3], [\"Jan\", \"cup\", 1], [\"Feb\", \"tea\", 7]]\nlist(all_months(\"year.xlsx\").columns) == [\"month\", \"item\", \"n\"]\nall_months(\"year.xlsx\").index.tolist() == [0, 1, 2]"}</script><noscript><pre>import openpyxl
+import pandas as pd
+
+def all_months(name):
+    return pd.read_excel(name)
+
+with pd.ExcelWriter(&quot;year.xlsx&quot;) as b:
+    pd.DataFrame({&quot;item&quot;: [&quot;tea&quot;, &quot;cup&quot;], &quot;n&quot;: [3, 1]}).to_excel(b, sheet_name=&quot;Jan&quot;, index=False)
+    pd.DataFrame({&quot;item&quot;: [&quot;tea&quot;], &quot;n&quot;: [7]}).to_excel(b, sheet_name=&quot;Feb&quot;, index=False)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import openpyxl
+import pandas as pd
+
+def all_months(name):
+    sheets = pd.read_excel(name, sheet_name=None)
+    return pd.concat(sheets, names=["month"]).reset_index(level="month").reset_index(drop=True)
+
+with pd.ExcelWriter("year.xlsx") as b:
+    pd.DataFrame({"item": ["tea", "cup"], "n": [3, 1]}).to_excel(b, sheet_name="Jan", index=False)
+    pd.DataFrame({"item": ["tea"], "n": [7]}).to_excel(b, sheet_name="Feb", index=False)</pre><p><code>concat</code> takes a dictionary and makes its keys a level of the index. Somebody in every office does this by hand once a month.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Bytes with a plan: struct</span></summary><div><p>How do you read a format for which there's no library? You need its description, and <code>struct</code>. As an example, a picture in the BMP format, which is so simple that you can write it by hand:</p>
+<div class="widget"><h3>Write and read a picture, byte by byte</h3><div class="py" data-key="binary-formats-9"><script type="application/json">{"code": "import struct\nimport matplotlib.pyplot as plt\nimport numpy as np\n\nw, h = 64, 40\ny, x = np.mgrid[0:h, 0:w]\npixels = np.stack([x * 4, y * 6, 255 - x * 4], axis=-1).astype(np.uint8)        # blue, green, red\nheader = struct.pack(\"<2sIHHI\", b\"BM\", 54 + w * h * 3, 0, 0, 54)                 # 14 bytes\nheader += struct.pack(\"<IiiHHIIiiII\", 40, w, h, 1, 24, 0, w * h * 3, 2835, 2835, 0, 0)   # 40 bytes\nwith open(\"picture.bmp\", \"wb\") as f:\n    f.write(header + pixels.tobytes())\n\ndata = open(\"picture.bmp\", \"rb\").read()\nmark, size = struct.unpack_from(\"<2sI\", data, 0)\nstart, = struct.unpack_from(\"<I\", data, 10)\nwidth, height = struct.unpack_from(\"<ii\", data, 18)\nprint(mark, size == len(data), \"pixels from byte\", start, f\"{width} x {height}\")\nimage = np.frombuffer(data, np.uint8, offset=start).reshape(height, width, 3)[::-1, :, ::-1]\nplt.figure(figsize=(3, 2)); plt.imshow(image); plt.axis(\"off\"); plt.show()"}</script><noscript><pre>import struct
+import matplotlib.pyplot as plt
+import numpy as np
+
+w, h = 64, 40
+y, x = np.mgrid[0:h, 0:w]
+pixels = np.stack([x * 4, y * 6, 255 - x * 4], axis=-1).astype(np.uint8)        # blue, green, red
+header = struct.pack(&quot;&lt;2sIHHI&quot;, b&quot;BM&quot;, 54 + w * h * 3, 0, 0, 54)                 # 14 bytes
+header += struct.pack(&quot;&lt;IiiHHIIiiII&quot;, 40, w, h, 1, 24, 0, w * h * 3, 2835, 2835, 0, 0)   # 40 bytes
+with open(&quot;picture.bmp&quot;, &quot;wb&quot;) as f:
+    f.write(header + pixels.tobytes())
+
+data = open(&quot;picture.bmp&quot;, &quot;rb&quot;).read()
+mark, size = struct.unpack_from(&quot;&lt;2sI&quot;, data, 0)
+start, = struct.unpack_from(&quot;&lt;I&quot;, data, 10)
+width, height = struct.unpack_from(&quot;&lt;ii&quot;, data, 18)
+print(mark, size == len(data), &quot;pixels from byte&quot;, start, f&quot;{width} x {height}&quot;)
+image = np.frombuffer(data, np.uint8, offset=start).reshape(height, width, 3)[::-1, :, ::-1]
+plt.figure(figsize=(3, 2)); plt.imshow(image); plt.axis(&quot;off&quot;); plt.show()</pre></noscript></div></div>
+<p><code>&lt;</code> means "the smallest byte first", <code>I</code> four bytes without a sign, <code>H</code> two bytes, <code>2s</code> two characters. <code>[::-1]</code> is needed because BMP begins with the lowest row. (If the width isn't divisible by 4, each row is filled up with zeros.)</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Why compression works</span></summary><div><p>Compression removes what can be predicted. Look at what matters:</p>
+<div class="widget"><h3>Order helps</h3><div class="py" data-key="binary-formats-10"><script type="application/json">{"code": "import gzip, lzma\nimport numpy as np\n\nrng = np.random.default_rng(0)\ndays = np.sort(rng.integers(0, 365, 100_000)).astype(np.int32)\ndef show(name, data):\n    raw = data.tobytes()\n    print(f\"{name:<22} {len(raw) // 1000:>4} kB   gzip {len(gzip.compress(raw)) / 1000:>6.1f}   lzma {len(lzma.compress(raw)) / 1000:>6.1f}\")\nshow(\"mixed\", rng.permutation(days))\nshow(\"sorted\", days)\nshow(\"differences\", np.diff(days, prepend=0).astype(np.int32))\nshow(\"pure chance\", rng.integers(0, 2**31, 100_000, dtype=np.int32))"}</script><noscript><pre>import gzip, lzma
+import numpy as np
+
+rng = np.random.default_rng(0)
+days = np.sort(rng.integers(0, 365, 100_000)).astype(np.int32)
+def show(name, data):
+    raw = data.tobytes()
+    print(f&quot;{name:&lt;22} {len(raw) // 1000:&gt;4} kB   gzip {len(gzip.compress(raw)) / 1000:&gt;6.1f}   lzma {len(lzma.compress(raw)) / 1000:&gt;6.1f}&quot;)
+show(&quot;mixed&quot;, rng.permutation(days))
+show(&quot;sorted&quot;, days)
+show(&quot;differences&quot;, np.diff(days, prepend=0).astype(np.int32))
+show(&quot;pure chance&quot;, rng.integers(0, 2**31, 100_000, dtype=np.int32))</pre></noscript></div></div>
+<p>The same numbers take up 100 times less space if they're sorted. Parquet takes advantage of this: it stores by column, since neighbours in a column resemble each other, and then uses dictionaries and runs of equal values before it even begins to compress. So sort a large table by the column with the most repetitions before you write it.</p>
+<p>Pure chance can't be compressed, and neither can what's already been compressed, such as JPG, MP3 and ZIP.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Runs</h3><p>Write <code>encode(a)</code> and <code>decode(pairs)</code>: <b>run-length encoding</b> of a list, as pairs (value, how often in a row). Use <code>itertools.groupby</code> for the first one.</p><div class="py" data-key="binary-formats-11"><script type="application/json">{"code": "from itertools import groupby\n\ndef encode(a):\n    return []\n\ndef decode(pairs):\n    return []", "tests": "encode([5, 5, 5, 1, 1, 5]) == [(5, 3), (1, 2), (5, 1)]\ndecode([(5, 3), (1, 2), (5, 1)]) == [5, 5, 5, 1, 1, 5]\nencode([]) == []\ndecode(encode(\"aabbbc\")) == list(\"aabbbc\")"}</script><noscript><pre>from itertools import groupby
+
+def encode(a):
+    return []
+
+def decode(pairs):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from itertools import groupby
+
+def encode(a):
+    return [(value, len(list(group))) for value, group in groupby(a)]
+
+def decode(pairs):
+    return [value for value, n in pairs for _ in range(n)]</pre><p>In a sorted column "country" with 10 million rows and 200 countries, 200 pairs remain. And <code>SUM</code> and <code>COUNT</code> can be calculated directly on the pairs, without unpacking.</p></div></details></div>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> A challenge: A format of your own</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A format of your own</h3><p>Write <code>pack(records)</code> and <code>unpack(data)</code> for a list of (name, score): first <code>b"SCR1"</code>, then the number of records (<code>&lt;I</code>), then for each: the length of the name in UTF-8 bytes (<code>&lt;B</code>), the name, and the score (<code>&lt;d</code>). <code>unpack</code> raises <code>ValueError("not a score file")</code> with a wrong beginning, and <code>ValueError("file is cut off")</code> if data is missing.</p><div class="py" data-key="binary-formats-12"><script type="application/json">{"code": "import struct\n\ndef pack(records):\n    return b\"\"\n\ndef unpack(data):\n    return []\n\ndef problem(data):\n    try:\n        unpack(data)\n    except ValueError as e:\n        return str(e)", "tests": "unpack(pack([(\"Ana\", 9.5), (\"Žiga\", -1.0)])) == [(\"Ana\", 9.5), (\"Žiga\", -1.0)]\npack([(\"Ž\", 0.0)])[:11] == b\"SCR1\\x01\\x00\\x00\\x00\\x02\\xc5\\xbd\"\nproblem(b\"PK\\x03\\x04aaaa\") == \"not a score file\"\nproblem(pack([(\"Ana\", 9.5)])[:-1]) == \"file is cut off\"\nproblem(pack([(\"Ana\", 9.5)])[:10]) == \"file is cut off\"\nunpack(pack([])) == []"}</script><noscript><pre>import struct
+
+def pack(records):
+    return b&quot;&quot;
+
+def unpack(data):
+    return []
+
+def problem(data):
+    try:
+        unpack(data)
+    except ValueError as e:
+        return str(e)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import struct
+
+def pack(records):
+    out = b"SCR1" + struct.pack("&lt;I", len(records))
+    for name, score in records:
+        raw = name.encode()
+        out += struct.pack("&lt;B", len(raw)) + raw + struct.pack("&lt;d", score)
+    return out
+
+def unpack(data):
+    if data[:4] != b"SCR1":
+        raise ValueError("not a score file")
+    place = 4
+    def take(n):
+        nonlocal place
+        part = data[place:place + n]
+        if len(part) &lt; n:
+            raise ValueError("file is cut off")
+        place += n
+        return part
+    count, = struct.unpack("&lt;I", take(4))
+    result = []
+    for _ in range(count):
+        name = take(take(1)[0]).decode()
+        result.append((name, *struct.unpack("&lt;d", take(8))))
+    return result
+
+def problem(data):
+    try:
+        unpack(data)
+    except ValueError as e:
+        return str(e)</pre><p>The mark, and the 1 for the version, cost four bytes and save a lot of trouble in later years. And all reading goes through <code>take</code>, which checks the length. Countless security holes in programs in C come from the fact that somebody believed the length in a file.</p></div></details></div></div></details></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>An .xlsx is a ZIP file full of XML</li><li>Never open a pickle that isn't yours</li><li>Parquet for large tables, .npz for arrays</li><li>The simplest format that does the job is the best one</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/xml.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>XML</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/big-files.html"><span>Larger than memory</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

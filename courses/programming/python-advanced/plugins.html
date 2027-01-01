@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extendable from outside, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Registries, plugins, entry points.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/plugins.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="plugins">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="structure-a-project" class=""></i><i data-stop="architecture-check" class="opt"></i><i data-stop="settings-and-logging" class=""></i><i data-stop="plugins" class="now opt"></i><i data-stop="tools-for-quality" class=""></i><i data-stop="old-code" class="opt"></i><i data-stop="working-together" class=""></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/settings-and-logging.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/tools-for-quality.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Keeping a large project in order<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Extendable from outside</h1>
+<p class="lead">pytest has more than 1,500 extensions. None of their authors had to change a line in pytest. How can a program be built so that strangers add something that you never thought of? This principle is called <b>open–closed</b>: open for extension, closed for changes.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Build a registry in three ways</li><li>Load plugins from a folder and from installed packages</li><li>Define hooks, and protect yourself from bad plugins</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#three-registries">Three registries</a></li><li><a href="#plugins-from-a-folder">Plugins from a folder</a></li><li><a href="#plugins-as-packages">Plugins as packages</a></li><li><a href="#hooks-moments-at-which-others-may-have-a-say">Hooks: moments at which others may have a say</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="three-registries">Three registries</h2>
+<p>You've seen the decorator. Python has two more ways:</p>
+<div class="widget"><h3>Register without thinking about it</h3><div class="py" data-key="plugins-1"><script type="application/json">{"code": "class Format:\n    known = {}\n    def __init_subclass__(cls, ending, **rest):            # is called for each new subclass\n        super().__init_subclass__(**rest)\n        Format.known[ending] = cls\n\nclass Csv(Format, ending=\".csv\"):\n    def write(self, rows): return \"\\n\".join(\",\".join(map(str, r)) for r in rows)\n\nclass Tabs(Format, ending=\".tsv\"):\n    def write(self, rows): return \"\\n\".join(\"\\t\".join(map(str, r)) for r in rows)\n\nprint(Format.known)\nprint(Format.known[\".csv\"]().write([(1, 2), (3, 4)]))\n\nfrom functools import singledispatch                       # a registry by type\n@singledispatch\ndef show(x): return repr(x)\n@show.register\ndef _(x: float): return f\"{x:.2f}\"\n@show.register\ndef _(x: list): return \"[\" + \" \".join(map(show, x)) + \"]\"\nprint(show([1.23456, \"a\", 2.0]))"}</script><noscript><pre>class Format:
+    known = {}
+    def __init_subclass__(cls, ending, **rest):            # is called for each new subclass
+        super().__init_subclass__(**rest)
+        Format.known[ending] = cls
+
+class Csv(Format, ending=&quot;.csv&quot;):
+    def write(self, rows): return &quot;\n&quot;.join(&quot;,&quot;.join(map(str, r)) for r in rows)
+
+class Tabs(Format, ending=&quot;.tsv&quot;):
+    def write(self, rows): return &quot;\n&quot;.join(&quot;\t&quot;.join(map(str, r)) for r in rows)
+
+print(Format.known)
+print(Format.known[&quot;.csv&quot;]().write([(1, 2), (3, 4)]))
+
+from functools import singledispatch                       # a registry by type
+@singledispatch
+def show(x): return repr(x)
+@show.register
+def _(x: float): return f&quot;{x:.2f}&quot;
+@show.register
+def _(x: list): return &quot;[&quot; + &quot; &quot;.join(map(show, x)) + &quot;]&quot;
+print(show([1.23456, &quot;a&quot;, 2.0]))</pre></noscript></div></div>
+<p><code>singledispatch</code> chooses by the type of the first argument. So you can teach foreign classes something without changing them.</p>
+<h2 id="plugins-from-a-folder">Plugins from a folder</h2>
+<div class="widget"><h3>Drop in a file, done</h3><div class="py" data-key="plugins-2"><script type="application/json">{"code": "import importlib.util\nfrom pathlib import Path\n\ndef load_plugins(folder):\n    effects, problems = {}, {}\n    for path in sorted(Path(folder).glob(\"*.py\")):\n        try:\n            spec = importlib.util.spec_from_file_location(f\"plugin_{path.stem}\", path)\n            module = importlib.util.module_from_spec(spec)\n            spec.loader.exec_module(module)\n            module.setup(effects.__setitem__)\n        except Exception as e:                            # a bad plugin must not stop the program\n            problems[path.name] = f\"{type(e).__name__}: {e}\"\n    return effects, problems\n\neffects, problems = load_plugins(\"plugins\")\nprint({name: f(\"tea\") for name, f in effects.items()})\nprint(\"couldn't load:\", problems)", "files": {"plugins/loud.py": "def setup(register):\n    register(\"loud\", lambda text: text.upper() + \"!\")\n", "plugins/broken.py": "import doesnt_exist\n", "plugins/swap.py": "def setup(register):\n    register(\"backwards\", lambda text: text[::-1])\n"}}</script><noscript><pre>import importlib.util
+from pathlib import Path
+
+def load_plugins(folder):
+    effects, problems = {}, {}
+    for path in sorted(Path(folder).glob(&quot;*.py&quot;)):
+        try:
+            spec = importlib.util.spec_from_file_location(f&quot;plugin_{path.stem}&quot;, path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.setup(effects.__setitem__)
+        except Exception as e:                            # a bad plugin must not stop the program
+            problems[path.name] = f&quot;{type(e).__name__}: {e}&quot;
+    return effects, problems
+
+effects, problems = load_plugins(&quot;plugins&quot;)
+print({name: f(&quot;tea&quot;) for name, f in effects.items()})
+print(&quot;couldn&#x27;t load:&quot;, problems)</pre></noscript></div></div>
+<p>This is one of the few places where <code>except Exception</code> is right: you don't know what strangers do wrong, and everything else is to go on. But the mistake is <i>reported</i>, and not swallowed.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> What can a plugin do in your program?</p><div class="opts"><button type="button">Only what register allows</button><button type="button">Everything that your program can do: it runs in the same process with the same rights</button><button type="button">Nothing dangerous</button></div><p class="why" aria-live="polite" hidden>Python has no sandbox. So only load plugins from sources you trust.</p></div>
+<h2 id="plugins-as-packages">Plugins as packages</h2>
+<p>More comfortable: <code>pip install shop-export-pdf</code>, and the function is there. For this, the package enters itself under a name you've agreed on, as an <b>entry point</b>:</p>
+<div class="widget"><h3>Ask the installed packages</h3><div class="py" data-key="plugins-3"><script type="application/json">{"code": "import sys\nfrom importlib.metadata import entry_points\nfrom pathlib import Path\n\nsite = Path(\"site\"); (site / \"shop_pdf-1.0.dist-info\").mkdir(parents=True)          # as if installed by pip\n(site / \"shop_pdf.py\").write_text(\"def export(rows): return f'PDF with {len(rows)} rows'\\n\")\n(site / \"shop_pdf-1.0.dist-info/METADATA\").write_text(\"Metadata-Version: 2.1\\nName: shop-pdf\\nVersion: 1.0\\n\")\n(site / \"shop_pdf-1.0.dist-info/entry_points.txt\").write_text(\"[shop.exporters]\\npdf = shop_pdf:export\\n\")\nsys.path.insert(0, str(site.resolve()))\n\nfor ep in entry_points(group=\"shop.exporters\"):\n    print(\"found:\", ep.name, \"from\", ep.dist.name, ep.dist.version)\n    print(ep.load()([1, 2, 3]))                          # only here is the code imported"}</script><noscript><pre>import sys
+from importlib.metadata import entry_points
+from pathlib import Path
+
+site = Path(&quot;site&quot;); (site / &quot;shop_pdf-1.0.dist-info&quot;).mkdir(parents=True)          # as if installed by pip
+(site / &quot;shop_pdf.py&quot;).write_text(&quot;def export(rows): return f&#x27;PDF with {len(rows)} rows&#x27;\n&quot;)
+(site / &quot;shop_pdf-1.0.dist-info/METADATA&quot;).write_text(&quot;Metadata-Version: 2.1\nName: shop-pdf\nVersion: 1.0\n&quot;)
+(site / &quot;shop_pdf-1.0.dist-info/entry_points.txt&quot;).write_text(&quot;[shop.exporters]\npdf = shop_pdf:export\n&quot;)
+sys.path.insert(0, str(site.resolve()))
+
+for ep in entry_points(group=&quot;shop.exporters&quot;):
+    print(&quot;found:&quot;, ep.name, &quot;from&quot;, ep.dist.name, ep.dist.version)
+    print(ep.load()([1, 2, 3]))                          # only here is the code imported</pre></noscript></div></div>
+<p>Your program doesn't know <code>shop_pdf</code>, and nobody has to enter it anywhere. <code>ep.load()</code> only when it's needed: then 30 installed plugins don't slow down the start.</p>
+<h2 id="hooks-moments-at-which-others-may-have-a-say">Hooks: moments at which others may have a say</h2>
+<p>For larger programs, you define moments (hooks), at which every plugin may do something. That's how pytest works:</p>
+<div class="widget"><h3>A plugin manager</h3><div class="py" data-key="plugins-4"><script type="application/json">{"code": "class Hooks:\n    def __init__(self):\n        self.plugins = []\n    def register(self, plugin):\n        self.plugins.append(plugin)\n    def call(self, name, *args):                          # ask all of them\n        return [getattr(p, name)(*args) for p in self.plugins if hasattr(p, name)]\n    def first(self, name, *args):                         # the first one with an answer\n        return next((r for p in self.plugins if hasattr(p, name) and (r := getattr(p, name)(*args)) is not None), None)\n    def pipe(self, name, value):                          # each one may change the value\n        for p in self.plugins:\n            if hasattr(p, name): value = getattr(p, name)(value)\n        return value\n\nclass Discount:\n    def price(self, cents): return cents * 9 // 10\nclass Shipping:\n    def price(self, cents): return cents + 490\n    def order_placed(self, number): return f\"label for {number} printed\"\nclass Mail:\n    def order_placed(self, number): return f\"mail about {number} sent\"\n\nhooks = Hooks()\nfor p in (Discount(), Shipping(), Mail()): hooks.register(p)\nprint(hooks.pipe(\"price\", 2000))\nprint(hooks.call(\"order_placed\", 17))"}</script><noscript><pre>class Hooks:
+    def __init__(self):
+        self.plugins = []
+    def register(self, plugin):
+        self.plugins.append(plugin)
+    def call(self, name, *args):                          # ask all of them
+        return [getattr(p, name)(*args) for p in self.plugins if hasattr(p, name)]
+    def first(self, name, *args):                         # the first one with an answer
+        return next((r for p in self.plugins if hasattr(p, name) and (r := getattr(p, name)(*args)) is not None), None)
+    def pipe(self, name, value):                          # each one may change the value
+        for p in self.plugins:
+            if hasattr(p, name): value = getattr(p, name)(value)
+        return value
+
+class Discount:
+    def price(self, cents): return cents * 9 // 10
+class Shipping:
+    def price(self, cents): return cents + 490
+    def order_placed(self, number): return f&quot;label for {number} printed&quot;
+class Mail:
+    def order_placed(self, number): return f&quot;mail about {number} sent&quot;
+
+hooks = Hooks()
+for p in (Discount(), Shipping(), Mail()): hooks.register(p)
+print(hooks.pipe(&quot;price&quot;, 2000))
+print(hooks.call(&quot;order_placed&quot;, 17))</pre></noscript></div></div>
+<p>Three kinds of question: <i>ask all</i>, <i>the first answer counts</i>, <i>pass it through</i>. With the third, the order matters. First the discount and then shipping is something different from the reverse. pytest's own manager <b>pluggy</b> can be used on its own, and checks in addition that names and parameters of the hooks are right.</p>
+<details class="deep"><summary><span><em>Go deeper</em> When you shouldn't do it</span></summary><div><p>An extension point is a promise. As soon as somebody uses it, you can't simply change it any more. So:</p>
+<ul><li>First build two or three extensions <b>directly</b>. Only then do you know what the interface has to look like.</li><li>Give a plugin as little as possible: the data and not the whole program.</li><li>Number the interface: <code>API_VERSION = 2</code>, and refuse plugins that need another one.</li><li>In your own team, a dictionary of functions is usually enough. Plugins are for people whom you don't know.</li></ul></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>One after the other, by wish</h3><p>Plugins may say what they want to come after: <code>after = ["name"]</code>. Write <code>arrange(plugins)</code> for a dictionary name → list <code>after</code>. Return an order that respects this; if several are possible, alphabetically. Names in <code>after</code> that don't exist are ignored. In a circle, raise <code>ValueError</code>.</p><div class="py" data-key="plugins-5"><script type="application/json">{"code": "def arrange(plugins):\n    return sorted(plugins)\n\ndef problem(plugins):\n    try: arrange(plugins)\n    except ValueError: return True\n    return False", "tests": "arrange({\"mail\": [\"save\"], \"save\": [], \"audit\": [\"mail\"]}) == [\"save\", \"mail\", \"audit\"]\narrange({\"b\": [], \"a\": [\"ghost\"]}) == [\"a\", \"b\"]\nproblem({\"a\": [\"b\"], \"b\": [\"a\"]}) == True"}</script><noscript><pre>def arrange(plugins):
+    return sorted(plugins)
+
+def problem(plugins):
+    try: arrange(plugins)
+    except ValueError: return True
+    return False</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from graphlib import CycleError, TopologicalSorter
+
+def arrange(plugins):
+    sorter = TopologicalSorter({n: [a for a in after if a in plugins] for n, after in plugins.items()})
+    try:
+        sorter.prepare()
+    except CycleError as e:
+        raise ValueError(f"plugins wait for each other: {e.args[1]}")
+    result = []
+    while sorter.is_active():
+        ready = sorted(sorter.get_ready())
+        result += ready
+        sorter.done(*ready)
+    return result
+
+def problem(plugins):
+    try: arrange(plugins)
+    except ValueError: return True
+    return False</pre><p>Ignoring names that don't exist is important: "after mail, if there is mail". That way, plugins don't depend on each other.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>A dispatcher of your own</h3><p>Build <code>singledispatch</code> in a small version: <code>dispatch(f)</code> returns a function with a method <code>register(kind)</code> (a decorator). When called, the function for the type of the first argument is used, or for the closest base class according to its <code>__mro__</code>, and otherwise <code>f</code>.</p><div class="py" data-key="plugins-6"><script type="application/json">{"code": "def dispatch(f):\n    return f\n\ndef demo():\n    @dispatch\n    def name(x): return \"something\"\n    @name.register(int)\n    def _(x): return \"whole number\"\n    @name.register(Exception)\n    def _(x): return \"error\"\n    return [name(5), name(True), name(ValueError()), name(\"x\")]", "tests": "demo() == [\"whole number\", \"whole number\", \"error\", \"something\"]"}</script><noscript><pre>def dispatch(f):
+    return f
+
+def demo():
+    @dispatch
+    def name(x): return &quot;something&quot;
+    @name.register(int)
+    def _(x): return &quot;whole number&quot;
+    @name.register(Exception)
+    def _(x): return &quot;error&quot;
+    return [name(5), name(True), name(ValueError()), name(&quot;x&quot;)]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def dispatch(f):
+    table = {object: f}
+    def call(x, *args, **kwargs):
+        kind = next(k for k in type(x).__mro__ if k in table)
+        return table[kind](x, *args, **kwargs)
+    def register(kind):
+        def add(g):
+            table[kind] = g
+            return g
+        return add
+    call.register = register
+    return call
+
+def demo():
+    @dispatch
+    def name(x): return "something"
+    @name.register(int)
+    def _(x): return "whole number"
+    @name.register(Exception)
+    def _(x): return "error"
+    return [name(5), name(True), name(ValueError()), name("x")]</pre><p>Since <code>object</code> is at the end of every <code>__mro__</code>, the normal case needs no <code>if</code>. The real one remembers the results in a cache, so that it doesn't search each time.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Event, please</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Event, please</h3><p>Build a small event bus: <code>on(name, f, priority=0)</code> registers and returns a function that removes the entry again. <code>emit(name, value)</code> calls all of them, high priority first, and with equal priority in the order they were registered. A name ending in <code>.&#42;</code> hears all events beginning with this part: <code>order.&#42;</code> hears <code>order.placed</code>. Return the list of the results.</p><div class="py" data-key="plugins-7"><script type="application/json">{"code": "class Bus:\n    def on(self, name, f, priority=0):\n        return lambda: None\n    def emit(self, name, value):\n        return []\n\ndef demo():\n    b, seen = Bus(), []\n    b.on(\"order.placed\", lambda v: f\"a{v}\")\n    b.on(\"order.*\", lambda v: f\"b{v}\", priority=5)\n    off = b.on(\"order.placed\", lambda v: f\"c{v}\")\n    seen.append(b.emit(\"order.placed\", 1))\n    off()\n    seen.append(b.emit(\"order.placed\", 2))\n    seen.append(b.emit(\"order.paid\", 3))\n    seen.append(b.emit(\"mail\", 4))\n    return seen", "tests": "demo() == [[\"b1\", \"a1\", \"c1\"], [\"b2\", \"a2\"], [\"b3\"], []]"}</script><noscript><pre>class Bus:
+    def on(self, name, f, priority=0):
+        return lambda: None
+    def emit(self, name, value):
+        return []
+
+def demo():
+    b, seen = Bus(), []
+    b.on(&quot;order.placed&quot;, lambda v: f&quot;a{v}&quot;)
+    b.on(&quot;order.*&quot;, lambda v: f&quot;b{v}&quot;, priority=5)
+    off = b.on(&quot;order.placed&quot;, lambda v: f&quot;c{v}&quot;)
+    seen.append(b.emit(&quot;order.placed&quot;, 1))
+    off()
+    seen.append(b.emit(&quot;order.placed&quot;, 2))
+    seen.append(b.emit(&quot;order.paid&quot;, 3))
+    seen.append(b.emit(&quot;mail&quot;, 4))
+    return seen</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class Bus:
+    def __init__(self):
+        self.entries = []
+    def on(self, name, f, priority=0):
+        entry = (-priority, name, f)
+        self.entries.append(entry)
+        self.entries.sort(key=lambda e: e[0])
+        def off():
+            if entry in self.entries:
+                self.entries.remove(entry)
+        return off
+    def emit(self, name, value):
+        def hears(pattern):
+            return pattern == name or (pattern.endswith(".*") and name.startswith(pattern[:-1]))
+        return [f(value) for _, pattern, f in list(self.entries) if hears(pattern)]
+
+def demo():
+    b, seen = Bus(), []
+    b.on("order.placed", lambda v: f"a{v}")
+    b.on("order.*", lambda v: f"b{v}", priority=5)
+    off = b.on("order.placed", lambda v: f"c{v}")
+    seen.append(b.emit("order.placed", 1))
+    off()
+    seen.append(b.emit("order.placed", 2))
+    seen.append(b.emit("order.paid", 3))
+    seen.append(b.emit("mail", 4))
+    return seen</pre><p>The sort is stable, so the order of registration is kept with equal priority. <code>list(...)</code> in <code>emit</code>, in case somebody logs off <i>during</i> the call. Events make parts independent of each other, and at the same time harder to follow: nobody can see in the code who reacts. So use them at the large borders, and not between two functions.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Registries: a decorator, __init_subclass__, or singledispatch</li><li>Entry points let installed packages announce themselves</li><li>Ask all, take the first, or pass it through</li><li>A plugin may do everything your program may</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/settings-and-logging.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Settings and logging</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/tools-for-quality.html"><span>Let machines check</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

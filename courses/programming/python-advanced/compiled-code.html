@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Python and C, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="ctypes, extensions, and wheels for everybody.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/compiled-code.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="compiled-code">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="pip-and-environments" class=""></i><i data-stop="inside-a-wheel" class=""></i><i data-stop="find-the-versions" class="opt"></i><i data-stop="build-and-publish" class=""></i><i data-stop="compiled-code" class="now opt"></i><i data-stop="everyday-tools" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/build-and-publish.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/everyday-tools.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Packages: pip, wheels and everyday tools<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Python and C</h1>
+<p class="lead">NumPy is fast because it isn't Python, at least not inside. How does a Python program call C code? What's in the files <code>.so</code> and <code>.pyd</code>? And when is it worth doing it yourself?</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Explain how Python calls compiled code</li><li>Know the ways to an extension</li><li>Estimate whether it's worth it</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#two-worlds">Two worlds</a></li><li><a href="#ctypes-call-what-s-already-there">ctypes: call what's already there</a></li><li><a href="#six-ways-to-your-own-extension">Six ways to your own extension</a></li><li><a href="#the-price-many-wheels">The price: many wheels</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="two-worlds">Two worlds</h2>
+<p>For Python, a number is an object: with a type, a reference count, and somewhere the value, 28 bytes in total. For C, it's 8 bytes in a register. At the border, someone has to translate: unpack the arguments, call the function, and pack the result. This costs around 50 to 100 nanoseconds <b>per call</b>.</p>
+<p>From this follows the most important rule: <b>cross the border rarely, and carry a lot each time.</b> One call with a million numbers is great. A million calls with one number each are hardly faster than pure Python. That's exactly why NumPy works with whole arrays.</p>
+<div class="widget"><h3>What does the border cost?</h3><div class="py" data-key="compiled-code-1"><script type="application/json">{"code": "import math, time\nimport numpy as np\n\nx = np.linspace(0, 10, 300_000)\ndef measure(name, f):\n    start = time.perf_counter(); f(); t = time.perf_counter() - start\n    print(f\"{name:<34} {t / len(x) * 1e9:8.1f} ns per number\")\nmeasure(\"np.sin, one call for everything\", lambda: np.sin(x))\nvalues = x.tolist()\nmeasure(\"math.sin, one call per number\", lambda: [math.sin(v) for v in values])\nmeasure(\"np.sin, one call per number\", lambda: [np.sin(v) for v in values[:300_000]])"}</script><noscript><pre>import math, time
+import numpy as np
+
+x = np.linspace(0, 10, 300_000)
+def measure(name, f):
+    start = time.perf_counter(); f(); t = time.perf_counter() - start
+    print(f&quot;{name:&lt;34} {t / len(x) * 1e9:8.1f} ns per number&quot;)
+measure(&quot;np.sin, one call for everything&quot;, lambda: np.sin(x))
+values = x.tolist()
+measure(&quot;math.sin, one call per number&quot;, lambda: [math.sin(v) for v in values])
+measure(&quot;np.sin, one call per number&quot;, lambda: [np.sin(v) for v in values[:300_000]])</pre></noscript></div></div>
+<p>The last one is the worst: for a single number, NumPy has much more to prepare than <code>math</code>.</p>
+<h2 id="ctypes-call-what-s-already-there">ctypes: call what's already there</h2>
+<p>With <code>ctypes</code>, you call functions of a finished C library, without writing any C yourself. But you have to say what the types are, because the library doesn't contain them:</p>
+<pre class="pycode">import ctypes, ctypes.util
+c = ctypes.CDLL(ctypes.util.find_library("m"))         # the maths library of the system
+c.cos.argtypes = [ctypes.c_double]
+c.cos.restype = ctypes.c_double
+print(c.cos(0.0))                                       # 1.0</pre>
+<p>Forget <code>restype</code>, and you get rubbish, because ctypes then assumes an int. And with a wrong pointer, the whole Python crashes, without an exception. In C, nobody holds your hand.</p>
+<p>ctypes can also describe C structures in memory. This runs here:</p>
+<div class="widget"><h3>A struct, seen from both sides</h3><div class="py" data-key="compiled-code-2"><script type="application/json">{"code": "import ctypes, struct\n\nclass Point(ctypes.Structure):\n    _fields_ = [(\"x\", ctypes.c_double), (\"y\", ctypes.c_double), (\"kind\", ctypes.c_char)]\n\np = Point(1.5, -2.0, b\"A\")\nprint(\"size\", ctypes.sizeof(Point), \"although 8 + 8 + 1 = 17\")\nraw = bytes(p)\nprint(struct.unpack_from(\"<dd\", raw), raw[16:17])\n\nmany = (Point * 3)(Point(1, 1), Point(2, 2), Point(3, 3))      # an array as in C\nprint(sum(q.x for q in many), ctypes.sizeof(many))"}</script><noscript><pre>import ctypes, struct
+
+class Point(ctypes.Structure):
+    _fields_ = [(&quot;x&quot;, ctypes.c_double), (&quot;y&quot;, ctypes.c_double), (&quot;kind&quot;, ctypes.c_char)]
+
+p = Point(1.5, -2.0, b&quot;A&quot;)
+print(&quot;size&quot;, ctypes.sizeof(Point), &quot;although 8 + 8 + 1 = 17&quot;)
+raw = bytes(p)
+print(struct.unpack_from(&quot;&lt;dd&quot;, raw), raw[16:17])
+
+many = (Point * 3)(Point(1, 1), Point(2, 2), Point(3, 3))      # an array as in C
+print(sum(q.x for q in many), ctypes.sizeof(many))</pre></noscript></div></div>
+<p>The 7 additional bytes are <b>padding</b>, so that the next number begins at an address divisible by 8. You know it from the C course.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> You call a C function that adds two numbers, ten million times in a loop. Is this faster than <code>a + b</code> in Python?</p><div class="opts"><button type="button">Yes, C is always faster</button><button type="button">No, the call costs more than the addition</button><button type="button">The same</button></div><p class="why" aria-live="polite" hidden>Move the whole loop to C, not only the addition.</p></div>
+<h2 id="six-ways-to-your-own-extension">Six ways to your own extension</h2>
+<div class="scroll"><table><thead><tr><th>Way</th><th>You write</th><th>Good for</th></tr></thead><tbody><tr><td><b>Numba</b></td><td>Python with <code>@njit</code></td><td>loops with numbers, no build needed</td></tr><tr><td><b>Cython</b></td><td>Python with types</td><td>speeding up existing code, step by step</td></tr><tr><td><b>pybind11</b>, <b>nanobind</b></td><td>C++</td><td>connecting a C++ library</td></tr><tr><td><b>PyO3</b> with maturin</td><td>Rust</td><td>new, safe extensions (pydantic, Polars, ruff, uv)</td></tr><tr><td><b>cffi</b>, <code>ctypes</code></td><td>only declarations</td><td>finished C libraries</td></tr><tr><td>the <b>C API</b> by hand</td><td>C</td><td>understanding it; hardly anyone does it voluntarily today</td></tr></tbody></table></div>
+<pre class="pycode">from numba import njit                     # with Numba, it's often this simple
+
+@njit
+def count_primes(n):
+    found = 0
+    for i in range(2, n):
+        for j in range(2, int(i ** 0.5) + 1):
+            if i % j == 0: break
+        else: found += 1
+    return found</pre>
+<p>The first call takes a second, because it's being compiled. All the later ones are about as fast as C.</p>
+<h2 id="the-price-many-wheels">The price: many wheels</h2>
+<p>Pure Python: one wheel for everybody. With C, there's one per system, processor and Python version:</p>
+<div class="widget"><h3>How many wheels?</h3><div class="py" data-key="compiled-code-3"><script type="application/json">{"code": "from itertools import product\npython = [\"cp311\", \"cp312\", \"cp313\", \"cp314\"]\nsystems = [\"manylinux_2_28_x86_64\", \"manylinux_2_28_aarch64\", \"musllinux_1_2_x86_64\", \"macosx_11_0_arm64\", \"macosx_10_13_x86_64\", \"win_amd64\", \"win_arm64\"]\nprint(len(list(product(python, systems))), \"wheels per release\")\nprint(\"with abi3, one for all versions of Python:\", len(systems))"}</script><noscript><pre>from itertools import product
+python = [&quot;cp311&quot;, &quot;cp312&quot;, &quot;cp313&quot;, &quot;cp314&quot;]
+systems = [&quot;manylinux_2_28_x86_64&quot;, &quot;manylinux_2_28_aarch64&quot;, &quot;musllinux_1_2_x86_64&quot;, &quot;macosx_11_0_arm64&quot;, &quot;macosx_10_13_x86_64&quot;, &quot;win_amd64&quot;, &quot;win_arm64&quot;]
+print(len(list(product(python, systems))), &quot;wheels per release&quot;)
+print(&quot;with abi3, one for all versions of Python:&quot;, len(systems))</pre></noscript></div></div>
+<p>Nobody does this by hand. <b>cibuildwheel</b> builds them all on GitHub, in ten lines of configuration. <code>manylinux</code> means: built on a very old Linux, so that it runs on all newer ones. And for browsers, there's the platform you're using at this moment: NumPy, compiled to WebAssembly.</p>
+<p>So ask yourself first: does a better algorithm help? Does NumPy help? Does Numba help? Only if you've answered no three times should you take on the trouble of a compiled package.</p>
+<details class="deep"><summary><span><em>Go deeper</em> The GIL and compiled code</span></summary><div><p>Only one thread at a time may run Python code (the GIL, see Python Intermediate). But C code that doesn't touch any Python objects can <i>release</i> it. NumPy does this for large arrays, and also zlib, hashlib and sqlite3. That's why threads can help, even in ordinary Python, if the work is done in such libraries.</p>
+<p>Since 3.13, there's also a Python without a GIL, with the tag <code>cp314t</code>. Extensions have to be prepared for it: what was protected by the GIL now needs locks of its own.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Is it worth it?</h3><p>A function takes <code>t_py</code> nanoseconds per element in Python and <code>t_c</code> in C. A call costs <code>border</code> nanoseconds. Write <code>speedup(n, t_py, t_c, border, calls)</code>: by how much does it get faster if n elements are processed in C in <code>calls</code> calls? Round to one digit.</p><div class="py" data-key="compiled-code-4"><script type="application/json">{"code": "def speedup(n, t_py, t_c, border, calls):\n    return 1.0", "tests": "speedup(1_000_000, 50, 1, 80, 1) == 50.0\nspeedup(1_000_000, 50, 1, 80, 1_000_000) == 0.6\nspeedup(1_000_000, 50, 1, 80, 1000) == 46.3"}</script><noscript><pre>def speedup(n, t_py, t_c, border, calls):
+    return 1.0</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def speedup(n, t_py, t_c, border, calls):
+    return round(n * t_py / (n * t_c + calls * border), 1)</pre><p>The same C function: once 50 times as fast, and once slower than before. Only the number of border crossings differs.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>How large is the struct?</h3><p>Write <code>layout(sizes)</code> for the sizes of the fields of a C struct (each 1, 2, 4 or 8; the alignment is equal to the size). Return (list of the starting positions, total size). Each field begins at the next multiple of its size, and the total is rounded up to a multiple of the largest one.</p><div class="py" data-key="compiled-code-5"><script type="application/json">{"code": "def layout(sizes):\n    return [0] * len(sizes), sum(sizes)", "tests": "layout([8, 8, 1]) == ([0, 8, 16], 24)\nlayout([1, 8, 1]) == ([0, 8, 16], 24)\nlayout([8, 1, 1]) == ([0, 8, 9], 16)\nlayout([1, 2, 4]) == ([0, 2, 4], 8)"}</script><noscript><pre>def layout(sizes):
+    return [0] * len(sizes), sum(sizes)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def layout(sizes):
+    places, here = [], 0
+    for s in sizes:
+        here = -(-here // s) * s
+        places.append(here)
+        here += s
+    largest = max(sizes)
+    return places, -(-here // largest) * largest</pre><p>The second and the third one have the same fields, in a different order: 24 or 16 bytes. Sorting by size, the largest first, saves memory. <code>-(-a // b)</code> is rounding up without floats.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: A view onto foreign memory</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>A view onto foreign memory</h3><p><code>data</code> contains records in C layout: <code>id</code> (int32), <code>value</code> (float64), with padding in between, little-endian. Write <code>total(data, ident)</code>, which returns the sum of the values of all records with this id. Use a NumPy dtype with <code>align=True</code> and <code>np.frombuffer</code>. No loop.</p><div class="py" data-key="compiled-code-6"><script type="application/json">{"code": "import struct\nimport numpy as np\n\ndef total(data, ident):\n    return 0.0\n\ndata = b\"\".join(map(lambda i: struct.pack(\"<i4xd\", i % 3, i * 0.5), range(1000)))", "tests": "total(data, 1) == sum(i * 0.5 for i in range(1000) if i % 3 == 1)\ntotal(data, 7) == 0\navoid: for"}</script><noscript><pre>import struct
+import numpy as np
+
+def total(data, ident):
+    return 0.0
+
+data = b&quot;&quot;.join(map(lambda i: struct.pack(&quot;&lt;i4xd&quot;, i % 3, i * 0.5), range(1000)))</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import struct
+import numpy as np
+
+def total(data, ident):
+    kind = np.dtype([("id", "&lt;i4"), ("value", "&lt;f8")], align=True)
+    records = np.frombuffer(data, kind)
+    return float(records["value"][records["id"] == ident].sum())
+
+data = b"".join(map(lambda i: struct.pack("&lt;i4xd", i % 3, i * 0.5), range(1000)))</pre><p><code>frombuffer</code> copies nothing, it only looks at the bytes in a new way. This is how Python and C share data of any size without the border costing anything: both know the same address.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Every border crossing costs, so cross rarely and carry a lot</li><li>ctypes calls finished libraries, Numba compiles Python</li><li>Compiled packages need a wheel for each platform</li><li>First the algorithm, then NumPy, then Numba, then C</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/build-and-publish.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Build and publish</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/everyday-tools.html"><span>Tools that everyone uses</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

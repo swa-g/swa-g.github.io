@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A converter for everything, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Readers, writers and a common middle.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/your-converter.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="your-converter">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="text-tables" class=""></i><i data-stop="json-and-config" class=""></i><i data-stop="xml" class=""></i><i data-stop="binary-formats" class=""></i><i data-stop="big-files" class="opt"></i><i data-stop="your-converter" class="now opt"></i><i data-stop="checkpoint-5" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/big-files.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/checkpoint-5.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 5: File formats<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A converter for everything</h1>
+<p class="lead">CSV to JSON, XML to CSV, JSON to Excel … With 6 formats, there are 30 directions. Do you need 30 programs? No: 6 readers and 6 writers are enough, if they agree on a form in between. You build such a converter here, and along the way you meet one of the most useful ideas in program design.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Reduce n² conversions to 2n</li><li>Extend a program with a registry</li><li>Test converters with round trips</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-common-middle">The common middle</a></li><li><a href="#the-round-trip-as-a-test">The round trip as a test</a></li><li><a href="#what-gets-lost">What gets lost</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-common-middle">The common middle</h2>
+<p><b>Each reader</b> turns a file into a list of dictionaries. <b>Each writer</b> turns such a list into a file. Anything can be combined with anything, and a new format costs two functions instead of twelve.</p>
+<p>The same idea is behind compilers (many languages, one intermediate code, many processors), the program Pandoc for documents, and euros as the middle between 20 currencies.</p>
+<div class="widget"><h3>The registry</h3><div class="py" data-key="your-converter-1"><script type="application/json">{"code": "import csv, io, json\nimport xml.etree.ElementTree as ET\n\nREAD, WRITE = {}, {}\ndef reads(kind):\n    def add(f): READ[kind] = f; return f\n    return add\ndef writes(kind):\n    def add(f): WRITE[kind] = f; return f\n    return add\n\n@reads(\"csv\")\ndef _(text): return list(csv.DictReader(io.StringIO(text)))\n@writes(\"csv\")\ndef _(rows):\n    names = list(dict.fromkeys(k for r in rows for k in r))        # all the columns, in order\n    out = io.StringIO()\n    w = csv.DictWriter(out, names, lineterminator=\"\\n\"); w.writeheader(); w.writerows(rows)\n    return out.getvalue()\n\n@reads(\"jsonl\")\ndef _(text): return [json.loads(line) for line in text.splitlines() if line.strip()]\n@writes(\"jsonl\")\ndef _(rows): return \"\".join(json.dumps(r, ensure_ascii=False) + \"\\n\" for r in rows)\n\n@reads(\"xml\")\ndef _(text): return [{c.tag: c.text or \"\" for c in row} for row in ET.fromstring(text)]\n@writes(\"xml\")\ndef _(rows):\n    root = ET.Element(\"rows\")\n    for r in rows:\n        e = ET.SubElement(root, \"row\")\n        for k, v in r.items(): ET.SubElement(e, k).text = str(v)\n    return ET.tostring(root, encoding=\"unicode\")\n\ndef convert(text, source, target):\n    return WRITE[target](READ[source](text))\n\ntext = \"name,price\\nTea & more,4.5\\n\\\"Cup, large\\\",9\\n\"\nprint(convert(text, \"csv\", \"jsonl\"))\nprint(convert(text, \"csv\", \"xml\"))\nprint(\"directions:\", len(READ) * (len(WRITE) - 1))"}</script><noscript><pre>import csv, io, json
+import xml.etree.ElementTree as ET
+
+READ, WRITE = {}, {}
+def reads(kind):
+    def add(f): READ[kind] = f; return f
+    return add
+def writes(kind):
+    def add(f): WRITE[kind] = f; return f
+    return add
+
+@reads(&quot;csv&quot;)
+def _(text): return list(csv.DictReader(io.StringIO(text)))
+@writes(&quot;csv&quot;)
+def _(rows):
+    names = list(dict.fromkeys(k for r in rows for k in r))        # all the columns, in order
+    out = io.StringIO()
+    w = csv.DictWriter(out, names, lineterminator=&quot;\n&quot;); w.writeheader(); w.writerows(rows)
+    return out.getvalue()
+
+@reads(&quot;jsonl&quot;)
+def _(text): return [json.loads(line) for line in text.splitlines() if line.strip()]
+@writes(&quot;jsonl&quot;)
+def _(rows): return &quot;&quot;.join(json.dumps(r, ensure_ascii=False) + &quot;\n&quot; for r in rows)
+
+@reads(&quot;xml&quot;)
+def _(text): return [{c.tag: c.text or &quot;&quot; for c in row} for row in ET.fromstring(text)]
+@writes(&quot;xml&quot;)
+def _(rows):
+    root = ET.Element(&quot;rows&quot;)
+    for r in rows:
+        e = ET.SubElement(root, &quot;row&quot;)
+        for k, v in r.items(): ET.SubElement(e, k).text = str(v)
+    return ET.tostring(root, encoding=&quot;unicode&quot;)
+
+def convert(text, source, target):
+    return WRITE[target](READ[source](text))
+
+text = &quot;name,price\nTea &amp; more,4.5\n\&quot;Cup, large\&quot;,9\n&quot;
+print(convert(text, &quot;csv&quot;, &quot;jsonl&quot;))
+print(convert(text, &quot;csv&quot;, &quot;xml&quot;))
+print(&quot;directions:&quot;, len(READ) * (len(WRITE) - 1))</pre></noscript></div></div>
+<h2 id="the-round-trip-as-a-test">The round trip as a test</h2>
+<p>How do you test a converter? With a <b>property</b>: there and back must give the same. You don't need to write down any expected result, and can send hundreds of random tables through it:</p>
+<div class="widget"><h3>Let chance look for mistakes</h3><div class="py" data-key="your-converter-2"><script type="application/json">{"code": "import csv, io, json, random\n\ndef to_csv(rows):\n    out = io.StringIO()\n    w = csv.DictWriter(out, list(rows[0]), lineterminator=\"\\n\"); w.writeheader(); w.writerows(rows)\n    return out.getvalue()\ndef from_csv(text): return list(csv.DictReader(io.StringIO(text)))\ndef naive_csv(rows): return \"\\n\".join([\",\".join(rows[0])] + [\",\".join(r.values()) for r in rows]) + \"\\n\"\n\nrandom.seed(3)\ndef table():\n    signs = 'ab ,;\"\\'\\nžß'\n    return [{\"x\": \"\".join(random.choices(signs, k=random.randint(1, 5))), \"y\": random.choice([\"1\", \"é\", \"\"])} for _ in range(3)]\n\nfor name, write in ((\"csv module\", to_csv), (\"join by hand\", naive_csv)):\n    failed = [t for t in (table() for _ in range(300)) if from_csv(write(t)) != t]\n    print(f\"{name:<13} {len(failed)} of 300 wrong\", (\"e.g. \" + json.dumps(failed[0][0], ensure_ascii=False)) if failed else \"\")"}</script><noscript><pre>import csv, io, json, random
+
+def to_csv(rows):
+    out = io.StringIO()
+    w = csv.DictWriter(out, list(rows[0]), lineterminator=&quot;\n&quot;); w.writeheader(); w.writerows(rows)
+    return out.getvalue()
+def from_csv(text): return list(csv.DictReader(io.StringIO(text)))
+def naive_csv(rows): return &quot;\n&quot;.join([&quot;,&quot;.join(rows[0])] + [&quot;,&quot;.join(r.values()) for r in rows]) + &quot;\n&quot;
+
+random.seed(3)
+def table():
+    signs = &#x27;ab ,;&quot;\&#x27;\nžß&#x27;
+    return [{&quot;x&quot;: &quot;&quot;.join(random.choices(signs, k=random.randint(1, 5))), &quot;y&quot;: random.choice([&quot;1&quot;, &quot;é&quot;, &quot;&quot;])} for _ in range(3)]
+
+for name, write in ((&quot;csv module&quot;, to_csv), (&quot;join by hand&quot;, naive_csv)):
+    failed = [t for t in (table() for _ in range(300)) if from_csv(write(t)) != t]
+    print(f&quot;{name:&lt;13} {len(failed)} of 300 wrong&quot;, (&quot;e.g. &quot; + json.dumps(failed[0][0], ensure_ascii=False)) if failed else &quot;&quot;)</pre></noscript></div></div>
+<p>The package <b>Hypothesis</b> does this professionally, and even looks for the <i>smallest</i> example that fails.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> You convert {"n": 5} to CSV and back, and get {"n": "5"}. Is this a mistake in the converter?</p><div class="opts"><button type="button">Yes, in the writer</button><button type="button">CSV knows no types, so this information can't survive</button><button type="button">Yes, in the reader</button></div><p class="why" aria-live="polite" hidden>The common middle can only carry what both formats can express. You have to decide: all texts, or guess types when reading.</p></div>
+<h2 id="what-gets-lost">What gets lost</h2>
+<div class="scroll"><table><thead><tr><th>From → to CSV</th><th>What happens</th></tr></thead><tbody><tr><td>numbers, dates, True</td><td>become text</td></tr><tr><td>None and ""</td><td>can no longer be told apart</td></tr><tr><td>nested data</td><td>has to be flattened, or goes in as JSON text</td></tr><tr><td>an empty table</td><td>loses nothing but its columns, if you forgot them</td></tr></tbody></table></div>
+<p>A good converter says so, instead of losing something silently. And for types, one can have a guess on reading: if <i>all</i> values of a column are numbers, it's a column of numbers. That's just what <code>pd.read_csv</code> does, and where the trouble with postcodes comes from.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Plug in foreign formats</span></summary><div><p>Other packages can add formats to yours without you knowing them, by way of <b>entry points</b>. In <i>their</i> pyproject.toml:</p>
+<pre class="pycode plain">[project.entry-points."converter.formats"]
+yaml = "converter_yaml:setup"</pre>
+<p>And in yours: <code>for ep in entry_points(group="converter.formats"): ep.load()(READ, WRITE)</code>. This is how pytest finds its more than 1,500 plugins. You'll build it in Chapter 8.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>A table in Markdown</h3><p>Add a reader and a writer for tables as they're written on GitHub: a line <code>| a | b |</code>, then <code>|---|---|</code>, and the rows. <code>|</code> inside a value is written as <code>\|</code>. Write <code>to_md(rows)</code> and <code>from_md(text)</code> (all values are texts).</p><div class="py" data-key="your-converter-3"><script type="application/json">{"code": "import re\n\ndef to_md(rows):\n    return \"\"\n\ndef from_md(text):\n    return []", "tests": "to_md([{\"a\": \"1\", \"b\": \"x|y\"}]) == \"| a | b |\\n|---|---|\\n| 1 | x\\\\|y |\\n\"\nfrom_md(\"| a | b |\\n|---|---|\\n| 1 | x\\\\|y |\\n\") == [{\"a\": \"1\", \"b\": \"x|y\"}]\nfrom_md(to_md([{\"n\": \"tea\", \"p\": \"\"}, {\"n\": \"cup\", \"p\": \"9\"}])) == [{\"n\": \"tea\", \"p\": \"\"}, {\"n\": \"cup\", \"p\": \"9\"}]"}</script><noscript><pre>import re
+
+def to_md(rows):
+    return &quot;&quot;
+
+def from_md(text):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import re
+
+def to_md(rows):
+    def line(values):
+        return "| " + " | ".join(str(v).replace("|", "\\|") for v in values) + " |\n"
+    names = list(rows[0])
+    return line(names) + "|" + "---|" * len(names) + "\n" + "".join(line(r[n] for n in names) for r in rows)
+
+def from_md(text):
+    def cells(line):
+        return [c.strip().replace("\\|", "|") for c in re.split(r"(?&lt;!\\)\|", line)[1:-1]]
+    head, _, *body = text.strip().split("\n")
+    return [dict(zip(cells(head), cells(line))) for line in body]</pre><p><code>(?&lt;!\\)\|</code> means "a | with no \ in front of it". The round trip is the best test here as well.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Guess the types</h3><p>Write <code>typed(rows)</code>: each column whose values are <i>all</i> whole numbers becomes int, and if they're all numbers, float. Empty texts become None and don't count. Columns in which a value begins with 0 and has several digits stay text.</p><div class="py" data-key="your-converter-4"><script type="application/json">{"code": "def typed(rows):\n    return rows", "tests": "typed([{\"a\": \"1\", \"b\": \"1.5\", \"c\": \"x\"}, {\"a\": \"2\", \"b\": \"2\", \"c\": \"3\"}]) == [{\"a\": 1, \"b\": 1.5, \"c\": \"x\"}, {\"a\": 2, \"b\": 2.0, \"c\": \"3\"}]\ntyped([{\"z\": \"01067\"}, {\"z\": \"10115\"}]) == [{\"z\": \"01067\"}, {\"z\": \"10115\"}]\ntyped([{\"a\": \"\"}, {\"a\": \"7\"}]) == [{\"a\": None}, {\"a\": 7}]\ntype(typed([{\"b\": \"1.5\"}, {\"b\": \"2\"}])[1][\"b\"]) is float\ntyped([{\"b\": \"0.5\"}]) == [{\"b\": 0.5}]"}</script><noscript><pre>def typed(rows):
+    return rows</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def typed(rows):
+    def kind_of(values):
+        if any(len(v) &gt; 1 and v[0] == "0" and v.isdigit() for v in values):
+            return str
+        for kind in (int, float):
+            try:
+                for v in values:
+                    kind(v)
+                return kind
+            except ValueError:
+                pass
+        return str
+    kinds = {k: kind_of([r[k] for r in rows if r[k] != ""]) for k in rows[0]}
+    return [{k: kinds[k](v) if v != "" else None for k, v in r.items()} for r in rows]</pre><p>The decision is made by the column and not by the value. Otherwise, one column would contain texts and numbers in a mixture. The rule with the 0 in front saves the postcodes, and it's what pandas doesn't do.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: The shortest way through the formats</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>The shortest way through the formats</h3><p>Some converters exist only directly: <code>{"docx": ["md"], "md": ["html", "pdf"], …}</code>. Write <code>route(direct, source, target)</code>: the shortest chain of formats as a list, or None. With equal length, the one found first in the order given.</p><div class="py" data-key="your-converter-5"><script type="application/json">{"code": "from collections import deque\n\ndef route(direct, source, target):\n    return None\n\nD = {\"docx\": [\"md\", \"odt\"], \"md\": [\"html\"], \"html\": [\"pdf\", \"epub\"], \"odt\": [\"pdf\"], \"epub\": []}", "tests": "route(D, \"docx\", \"pdf\") == [\"docx\", \"odt\", \"pdf\"]\nroute(D, \"md\", \"epub\") == [\"md\", \"html\", \"epub\"]\nroute(D, \"epub\", \"md\") is None\nroute(D, \"md\", \"md\") == [\"md\"]"}</script><noscript><pre>from collections import deque
+
+def route(direct, source, target):
+    return None
+
+D = {&quot;docx&quot;: [&quot;md&quot;, &quot;odt&quot;], &quot;md&quot;: [&quot;html&quot;], &quot;html&quot;: [&quot;pdf&quot;, &quot;epub&quot;], &quot;odt&quot;: [&quot;pdf&quot;], &quot;epub&quot;: []}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from collections import deque
+
+def route(direct, source, target):
+    before, queue = {source: None}, deque([source])
+    while queue:
+        here = queue.popleft()
+        if here == target:
+            way = []
+            while here is not None:
+                way.append(here)
+                here = before[here]
+            return way[::-1]
+        for there in direct.get(here, []):
+            if there not in before:
+                before[there] = here
+                queue.append(there)
+    return None
+
+D = {"docx": ["md", "odt"], "md": ["html"], "html": ["pdf", "epub"], "odt": ["pdf"], "epub": []}</pre><p>Breadth-first search. Each step can lose something, so short chains are better. If you know how much each step loses, take Dijkstra.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>n readers and n writers instead of n² converters</li><li>A registry with decorators is open for new formats</li><li>There and back is the best test</li><li>Say what gets lost</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/big-files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Larger than memory</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/checkpoint-5.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

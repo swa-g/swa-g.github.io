@@ -1,0 +1,754 @@
+# Packages: pip, wheels and everyday tools
+=== pip-and-environments | pip and environments | What gets installed, and where | 35+10 | disk
+You know `pip install` and virtual environments from Python Fundamentals. Now you look underneath. Because sooner or later something goes wrong: the wrong Python, two packages that don't get along, "it works on my machine". Whoever knows what pip really does solves this in minutes.
+
+[[goals: Explain where packages lie and how Python finds them | State versions sensibly | Make an environment that others can rebuild exactly]]
+
+*pip needs the internet and a terminal. So run the commands on your own computer. The Python examples run here.*
+
+## Where does a package live?
+[[run The search path]]
+import sys, sysconfig
+
+print("this Python: ", sys.version.split()[0])
+print("its packages:", sysconfig.get_paths()["purelib"])
+for place in sys.path[:4]:
+    print("   looks in", place)
+import json
+print("json comes from", json.__file__)
+[[/run]]
+
+`import x` goes through the list `sys.path` and takes the **first** x it finds: your own folder first, then the standard library, then `site-packages`. From this follow two classic mistakes:
+
+- Your file is called `random.py` or `pandas.py`. Then *it* is imported instead of the library.
+- You installed the package for *another* Python. Computers often have three or four of them.
+
+The second one is avoided by a habit: write `python -m pip install …` instead of `pip install …`. Then it's certain that the package goes to the Python you're going to use.
+
+## An environment is just a folder
+[[code plain]]
+$ python -m venv .venv                   make it
+$ source .venv/bin/activate              switch it on (Windows: .venv\Scripts\activate)
+(.venv) $ python -m pip install requests
+(.venv) $ python -m pip list
+$ rm -r .venv                            and away with it: nothing else is affected
+[[/code]]
+
+In `.venv` there's a link to Python and a `site-packages` of its own. "Activating" only puts this folder at the front of the search path of your terminal. So you can also start `.venv/bin/python program.py` directly, for example in a scheduled task, without activating anything.
+
+One environment for each project, always. Don't copy it and don't put it into Git. It can be made again at any time.
+
+[[check: Two projects need different versions of pandas. What do you do? || Take the newer one for both | *Give each project its own environment | Install both versions in one environment || In one environment there can only ever be one version of a package.]]
+
+## Which version?
+[[run Conditions for versions]]
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+
+have = ["1.9.0", "1.10.0", "2.0.0rc1", "2.0.0", "2.3.1", "3.0.0"]
+for wish in (">=1.10", ">=2.0,<3", "~=2.0", "==2.*", "!=2.3.1,>=2"):
+    print(f"{wish:<14}", list(SpecifierSet(wish).filter(have)))
+print(sorted(have, key=Version) == have, Version("1.10") > Version("1.9"))
+[[/run]]
+
+`~=2.0` means "2.0 or newer, but not 3". Preliminary versions such as `2.0.0rc1` are only taken if you ask for them. The package `packaging` used here is what pip itself works with.
+
+How strict should you be? It depends on what you're making:
+
+| | Library (others import it) | Application (people run it)
+| In `pyproject.toml` | loose: `requests>=2.28` | loose as well
+| In addition | nothing | a **lock file** with exact versions of everything
+| Why | it has to get along with others | it should run the same tomorrow as today
+
+## Rebuild it exactly
+[[code plain]]
+$ python -m pip freeze > requirements.txt          everything that's installed, exactly
+$ python -m pip install -r requirements.txt        the same again, elsewhere
+[[/code]]
+
+`freeze` mixes what you wanted with what came along. Newer tools keep the two apart. The most popular one today is **uv**, which replaces pip, venv and others, and is 10 to 100 times as fast:
+
+[[code plain]]
+$ uv init weather           a new project with pyproject.toml
+$ uv add requests           enters it, installs it, writes uv.lock
+$ uv add --dev pytest       only for developing
+$ uv run main.py            makes the environment if necessary, and runs
+$ uv sync                   brings an environment exactly to the state of uv.lock
+$ uvx ruff check            uses a tool without installing it permanently
+[[/code]]
+
+`pyproject.toml` says what you *want*, and `uv.lock` what you *got*, with a checksum for each file. Both go into Git.
+
+[[predict]]
+from packaging.version import Version
+print(max(["2.9", "2.10", "2.1"]), max(["2.9", "2.10", "2.1"], key=Version))
+[[opts]]
+2.10 2.10 | *2.9 2.10 | 2.9 2.9 || As text, the 9 is larger than the 1. As versions, 10 is larger than 9.
+[[/predict]]
+
+[[myth: I update all the packages regularly, then I'm on the safe side. || Security fixes yes, and soon. But updating 40 packages at once and then finding out which one broke something is unpleasant. Update in small steps, run the tests, and commit.]]
+
+[[deep conda, pipx and the others]]
+| Tool | For
+| **conda**, **mamba**, **pixi** | environments that also contain things other than Python: CUDA, R, compilers. Widespread in science
+| **pipx**, `uvx` | command line tools, each in an environment of its own
+| **Poetry**, **PDM**, **Hatch** | manage projects like uv
+| **pyenv**, `uv python install` | several versions of Python side by side
+| **Docker** | the whole system along with it
+
+Don't mix conda and pip wildly: conda doesn't know what pip has changed. First everything with conda, then the rest with pip, and if something breaks, make the environment anew.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Is an update worth it?]]
+Write `kind_of_update(old, new)`, which returns "major", "minor", "patch" or "none" (also if `new` is older). Use `Version` with `.major`, `.minor` and `.micro`.
+[[start]]
+from packaging.version import Version
+
+def kind_of_update(old, new):
+    return "none"
+[[tests]]
+kind_of_update("1.4.2", "2.0.0") == "major"
+kind_of_update("1.4.2", "1.10.0") == "minor"
+kind_of_update("1.4.2", "1.4.3") == "patch"
+kind_of_update("1.4.2", "1.4.1") == "none"
+kind_of_update("2.9", "2.9.0") == "none"
+[[sol]]
+from packaging.version import Version
+
+def kind_of_update(old, new):
+    a, b = Version(old), Version(new)
+    if b <= a:
+        return "none"
+    if b.major != a.major:
+        return "major"
+    return "minor" if b.minor != a.minor else "patch"
+---
+Bots such as Dependabot sort their suggestions like this: patch updates may often go through by themselves if the tests are green, and a person looks at major ones.
+[[/try]]
+
+[[try Core | What doesn't fit?]]
+Write `problems(installed, wanted)`. `installed` is a dictionary name → version, and `wanted` a list such as `["requests>=2.28", "numpy<3"]`. Return a sorted list of messages: `numpy: missing` or `requests: 2.20 doesn't fit >=2.28`. `Requirement(text)` from `packaging.requirements` has `.name` and `.specifier`.
+[[start]]
+from packaging.requirements import Requirement
+
+def problems(installed, wanted):
+    return []
+[[tests]]
+problems({"requests": "2.20"}, ["requests>=2.28", "numpy<3"]) == ["numpy: missing", "requests: 2.20 doesn't fit >=2.28"]
+problems({"requests": "2.31", "numpy": "2.1"}, ["requests>=2.28", "numpy<3"]) == []
+problems({"a": "1.0"}, ["a"]) == []
+[[sol]]
+from packaging.requirements import Requirement
+
+def problems(installed, wanted):
+    found = []
+    for text in wanted:
+        r = Requirement(text)
+        if r.name not in installed:
+            found.append(f"{r.name}: missing")
+        elif installed[r.name] not in r.specifier:
+            found.append(f"{r.name}: {installed[r.name]} doesn't fit {r.specifier}")
+    return sorted(found)
+---
+That's `pip check`, in a few lines. An empty specifier accepts every version.
+[[/try]]
+
+[[sum: import takes the first match on sys.path | python -m pip installs for the Python you mean | Loose conditions for what you want, a lock file for what you got | An environment is a folder that can be thrown away]]
+=== inside-a-wheel | Inside a wheel | Build a package with your own hands | 35+10 | box
+What does pip actually download? A **wheel**, a file such as `requests-2.32.3-py3-none-any.whl`. It sounds technical. But in this lesson you build one yourself, with nothing but `zipfile`, and then import from it. After that, packages have no secrets left.
+
+[[goals: Read the name of a wheel | Name the parts of a package | Explain the difference between a wheel and an sdist]]
+
+## The name says what it fits
+[[code plain]]
+numpy - 2.4.6 - cp314 - cp314 - manylinux_2_28_x86_64 .whl
+name    version Python  ABI     platform
+[[/code]]
+
+| Part | Examples | Means
+| Python | `py3`, `cp314` | any Python 3, or only CPython 3.14
+| ABI | `none`, `cp314`, `abi3` | no compiled code; only 3.14; 3.x from a certain one on
+| platform | `any`, `win_amd64`, `macosx_14_0_arm64` | where the compiled code runs
+
+`py3-none-any` is the best ending: pure Python, runs everywhere. NumPy contains compiled C, so it needs a wheel for each combination of system and Python version, around 60 in total per release. (The page you're reading uses one that ends in `pyemscripten_2026_0_wasm32`: for browsers!)
+
+[[check: pip downloads `something-1.0.tar.gz` and then complains that a C compiler is missing. Why? || The file is damaged | *There's no wheel for your Python and system, so it tries to build from the source code | Windows needs updates || Often your Python is so new that there are no wheels for it yet. Take a slightly older version.]]
+
+## Build one
+A wheel is a ZIP file with two folders: the code, and the paperwork.
+
+[[run A complete package in twenty lines]]
+import base64, hashlib, zipfile
+
+files = {
+    "greet/__init__.py": '"""Say hello politely."""\n\ndef hello(name):\n    return f"Good day, {name}!"\n\ndef main():\n    print(hello("you"))\n',
+    "greet-1.0.dist-info/METADATA": "Metadata-Version: 2.1\nName: greet\nVersion: 1.0\nSummary: Say hello politely\nRequires-Python: >=3.9\n",
+    "greet-1.0.dist-info/WHEEL": "Wheel-Version: 1.0\nGenerator: my own hands\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+    "greet-1.0.dist-info/entry_points.txt": "[console_scripts]\ngreet = greet:main\n",
+}
+
+record = ""
+for name, text in files.items():
+    digest = base64.urlsafe_b64encode(hashlib.sha256(text.encode()).digest()).rstrip(b"=").decode()
+    record += f"{name},sha256={digest},{len(text.encode())}\n"
+files["greet-1.0.dist-info/RECORD"] = record + "greet-1.0.dist-info/RECORD,,\n"
+
+with zipfile.ZipFile("greet-1.0-py3-none-any.whl", "w", zipfile.ZIP_DEFLATED) as z:
+    for name, text in files.items():
+        z.writestr(name, text)
+
+print(record)
+print("That's a real wheel. pip would install it.")
+[[/run]]
+
+- **`METADATA`**: name, version, what it needs (`Requires-Dist: requests>=2.28`). That's what you see on PyPI.
+- **`WHEEL`**: for whom it's built.
+- **`RECORD`**: every file with its checksum. Thanks to this, `pip uninstall` knows exactly what to delete.
+- **`entry_points.txt`**: which commands are created in the terminal.
+
+## Install = unpack
+Really: installing a wheel means unpacking it into `site-packages`. No program of the package runs while this happens, and that's why it's so quick and so safe. Python can even import directly from a ZIP file:
+
+[[run Import from the wheel]]
+import importlib.metadata, sys, zipfile
+from pathlib import Path
+
+with zipfile.ZipFile("greet-1.0-py3-none-any.whl", "w") as z:
+    z.writestr("greet/__init__.py", 'def hello(name):\n    return f"Good day, {name}!"\n')
+    z.writestr("greet-1.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: greet\nVersion: 1.0\nSummary: Say hello politely\n")
+
+Path("site").mkdir()
+with zipfile.ZipFile("greet-1.0-py3-none-any.whl") as z:        # this is "pip install"
+    z.extractall("site")
+sys.path.insert(0, str(Path("site").resolve()))
+
+import greet
+print(greet.hello("Ana"))
+print(importlib.metadata.version("greet"), "-", importlib.metadata.metadata("greet")["Summary"])
+[[/run]]
+
+`importlib.metadata` reads the paperwork of installed packages. Programs use it to find out their own version.
+
+## Wheel and sdist
+| | Wheel `.whl` | Source distribution `.tar.gz`
+| Contains | the finished files | the source code, tests, pyproject.toml
+| Installing | unpack | build first, then unpack
+| Runs foreign code when installing | no | **yes**
+| When | nearly always | if there's no fitting wheel
+
+When you publish something, upload both. In everyday life, `pip install --only-binary :all: …` forbids building, if you don't trust a package.
+
+[[predict]]
+name = "pillow-12.2.0-cp314-cp314-win_amd64.whl"
+print(name.removesuffix(".whl").split("-")[1:3])
+[[opts]]
+['pillow', '12.2.0'] | *['12.2.0', 'cp314'] | ['cp314', 'cp314'] | ['12.2.0'] || Position 1 is the version, and position 2 the Python version. The end isn't included.
+[[/predict]]
+
+[[myth: Installing a package means that an installation program runs. || Not with a wheel: it's only unpacked. That used to be different, when a file setup.py was executed. Old instructions with "python setup.py install" are from that time. Don't follow them any more.]]
+
+[[deep What does pip do, step by step?]]
+1. Read what you want, and look at what's already there.
+2. Ask PyPI for the list of files for each package (`https://pypi.org/simple/requests/`).
+3. Throw out those that don't fit your system and Python.
+4. Read the METADATA of the newest candidates: what do *they* need?
+5. Find a combination in which all the conditions are satisfied (the *resolver*). If it gets stuck, go back and try an older version.
+6. Download, compare the checksums, and unpack.
+7. Create the commands from `entry_points.txt`.
+
+With `pip install -v` you can watch. With `pip download requests` you get only the files, for example for a computer without internet: there, `pip install --no-index --find-links folder requests`.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Read the label]]
+Write `fits(wheel, python, platform)`: does this wheel fit? `python` is, for instance, "314", and `platform` "win_amd64". The Python tag fits if it's `py3` or `cp` + python. The platform tag fits if it's `any` or equal.
+[[start]]
+def fits(wheel, python, platform):
+    return True
+[[tests]]
+fits("requests-2.32.3-py3-none-any.whl", "314", "win_amd64") == True
+fits("numpy-2.4.6-cp314-cp314-win_amd64.whl", "314", "win_amd64") == True
+fits("numpy-2.4.6-cp313-cp313-win_amd64.whl", "314", "win_amd64") == False
+fits("numpy-2.4.6-cp314-cp314-macosx_14_0_arm64.whl", "314", "win_amd64") == False
+fits("six-1.17.0-py2.py3-none-any.whl", "314", "x") == True
+[[sol]]
+def fits(wheel, python, platform):
+    tag, abi, system = wheel.removesuffix(".whl").split("-")[-3:]
+    return bool({"py3", "cp" + python} & set(tag.split("."))) and system in ("any", platform)
+---
+Counted from the back, because there may be another part (a build number) after the version. Several tags are joined with dots: `py2.py3` fits both. (`packaging.tags` knows all the rules, including abi3 and manylinux.)
+[[/try]]
+
+[[try Core | Is it intact?]]
+Write `damaged(name)`, which checks the files in a wheel against its `RECORD`: return the sorted names of all files whose SHA-256 doesn't match. Lines without a checksum are skipped. The helper `digest` is ready.
+[[start]]
+import base64, hashlib, zipfile
+
+def digest(data):
+    return "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+
+def damaged(name):
+    return []
+
+with zipfile.ZipFile("x-1-py3-none-any.whl", "w") as z:
+    z.writestr("x/a.py", "print(1)")
+    z.writestr("x/b.py", "print(666)")
+    z.writestr("x-1.dist-info/RECORD", f"x/a.py,{digest(b'print(1)')},8\nx/b.py,{digest(b'print(2)')},8\nx-1.dist-info/RECORD,,\n")
+[[tests]]
+damaged("x-1-py3-none-any.whl") == ["x/b.py"]
+[[sol]]
+import base64, hashlib, zipfile
+
+def digest(data):
+    return "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+
+def damaged(name):
+    bad = []
+    with zipfile.ZipFile(name) as z:
+        record = next(n for n in z.namelist() if n.endswith(".dist-info/RECORD"))
+        for line in z.read(record).decode().splitlines():
+            file, want, _ = line.rsplit(",", 2)
+            if want and digest(z.read(file)) != want:
+                bad.append(file)
+    return sorted(bad)
+
+with zipfile.ZipFile("x-1-py3-none-any.whl", "w") as z:
+    z.writestr("x/a.py", "print(1)")
+    z.writestr("x/b.py", "print(666)")
+    z.writestr("x-1.dist-info/RECORD", f"x/a.py,{digest(b'print(1)')},8\nx/b.py,{digest(b'print(2)')},8\nx-1.dist-info/RECORD,,\n")
+---
+This only protects against damage. An attacker would simply change RECORD as well. That's why lock files contain the checksum of the *whole* wheel.
+[[/try]]
+
+[[sum: A wheel is a ZIP file with code and a .dist-info folder | Its name says for which Python and which system | Installing means unpacking | Without a fitting wheel, pip builds from source, and that needs compilers]]
+=== build-and-publish | Build and publish | From your folder to pip install | 35+10 | exit
+Nobody builds wheels by hand, of course. You describe your project in one file, and a tool does the rest. At the end of this lesson, you know the whole way: from a folder with a few functions to `pip install your-package` on a stranger's computer.
+
+[[goals: Describe a project in pyproject.toml | Use your own package while you're still working on it | Publish safely]]
+
+## One file describes everything
+[[run Read what a tool reads]]
+[[file pyproject.toml]]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tea-timer"
+version = "0.2.0"
+description = "Tells you when your tea is ready"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Ana Kos", email = "ana@example.com" }]
+dependencies = ["rich>=13"]
+
+[project.optional-dependencies]
+sound = ["playsound3>=2"]
+
+[project.scripts]
+tea = "tea_timer.cli:main"
+
+[project.urls]
+Source = "https://github.com/anakos/tea-timer"
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy"]
+[[start]]
+import tomllib
+
+with open("pyproject.toml", "rb") as f:
+    p = tomllib.load(f)
+project = p["project"]
+print(project["name"], project["version"], "needs Python", project["requires-python"])
+print("installs along with it:", project["dependencies"])
+print("with pip install tea-timer[sound]:", project["optional-dependencies"]["sound"])
+module, function = project["scripts"]["tea"].split(":")
+print(f"the command 'tea' calls {function}() in {module}")
+[[/run]]
+
+- **`[build-system]`**: who builds the wheel. Hatchling, setuptools, flit, uv_build: for pure Python it hardly matters.
+- **`[project]`**: the same for all tools.
+- **`[project.scripts]`**: commands for the terminal.
+- **`[dependency-groups]`**: only for the developers, and not part of the package.
+- **`[tool.…]`**: the settings of the other tools, in the same file.
+
+The name on PyPI (`tea-timer`) and the name for `import` (`tea_timer`) may be different. It's friendlier if they match.
+
+## The folder
+[[code plain]]
+tea-timer/
+├── pyproject.toml
+├── README.md
+├── LICENSE
+├── src/tea_timer/
+│   ├── __init__.py
+│   ├── cli.py
+│   └── sounds/gong.wav        data that comes along
+└── tests/test_timer.py
+[[/code]]
+
+Data files are read in such a way that it also works after installing. So not `open("sounds/gong.wav")`, because that depends on where you start the program:
+
+[[run Files that belong to the package]]
+[[file tea_timer/__init__.py]]
+"""Tells you when your tea is ready."""
+[[file tea_timer/times.toml]]
+green = 120
+black = 240
+[[start]]
+import tomllib
+from importlib.resources import files
+
+times = tomllib.loads((files("tea_timer") / "times.toml").read_text())
+print(times["green"] // 60, "minutes")
+[[/run]]
+
+## While you're working on it
+[[code plain]]
+$ uv pip install -e .          or: python -m pip install -e .
+[[/code]]
+
+`-e` stands for *editable*. Instead of copying your files, it puts a pointer to your folder into `site-packages`. So each change takes effect at once, and all the same `import tea_timer` works from everywhere.
+
+[[check: What's the advantage of `pip install -e .` over simply starting Python in the folder? || It's faster | *The package is found from every folder, and the tests use it just as users will | It uploads the package || And the commands from [project.scripts] exist as well.]]
+
+## Build and upload
+[[code plain]]
+$ uv build                     creates dist/tea_timer-0.2.0-py3-none-any.whl and dist/tea_timer-0.2.0.tar.gz
+$ python -m zipfile -l dist/*.whl          have a look: is everything in there, and nothing secret?
+$ uv publish --index testpypi              first to the practice site test.pypi.org (entered in pyproject.toml)
+$ uv publish                               and then for real
+[[/code]]
+
+(Or with the classic tools: `python -m build` and `twine upload dist/*`.)
+
+Before the first time:
+
+1. Is the name still free on PyPI?
+2. Does it install in a *fresh* environment? `uv run --isolated --with dist/*.whl tea`
+3. Is there a licence? Without one, nobody may legally use it.
+4. A version can **never** be uploaded a second time, not even after deleting it. A mistake means a new number.
+
+And don't type a password in. With **Trusted Publishing**, PyPI trusts a certain GitHub workflow: you push a tag, `v0.2.0`, and GitHub builds and uploads. There's no secret that could be stolen.
+
+[[predict]]
+import tomllib
+p = tomllib.loads('[project]\nname = "x"\n[tool.ruff]\nline-length = 100')
+print(list(p), p["tool"]["ruff"]["line-length"])
+[[opts]]
+['project', 'tool.ruff'] 100 | *['project', 'tool'] 100 | ['x'] 100 || The dot makes a nested dictionary.
+[[/predict]]
+
+[[myth: My package has to be on PyPI for others to install it. || `pip install git+https://github.com/you/project` works directly from Git. So does a wheel sent as a file, or a private index in a company. For internal tools that's usually the better way.]]
+
+[[deep Version numbers in one place]]
+The version is needed in `pyproject.toml` and often in the program. If it stands in two places, they'll be different at some point. So write it in *one*, and ask for it in the program:
+
+[[code]]
+from importlib.metadata import version
+__version__ = version("tea-timer")
+[[/code]]
+
+Or let the tool take it from the Git tag (`hatch-vcs`, `setuptools-scm`). Then `git tag v0.3.0` is everything you have to do.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Check the description]]
+Write `complaints(text)` for a pyproject.toml: a list with `"name"`, `"version"`, `"license"` and `"requires-python"`, in this order, as far as they're missing in `[project]`. If the whole section is missing, return `["project"]`.
+[[start]]
+import tomllib
+
+def complaints(text):
+    return []
+[[tests]]
+complaints('[project]\nname = "a"\nversion = "1"') == ["license", "requires-python"]
+complaints('[tool.x]\na = 1') == ["project"]
+complaints('[project]\nname="a"\nversion="1"\nlicense="MIT"\nrequires-python=">=3.11"') == []
+[[sol]]
+import tomllib
+
+def complaints(text):
+    project = tomllib.loads(text).get("project")
+    if project is None:
+        return ["project"]
+    return [key for key in ("name", "version", "license", "requires-python") if key not in project]
+[[/try]]
+
+[[try Core | The command behind the command]]
+What does the terminal do when you type `tea`? Write `call(entry, *args)`, which takes an entry such as `"tea_timer.cli:main"`, imports the module, and calls the function with the arguments. `importlib.import_module` helps. An attribute may also be nested: `"pkg.mod:App.run"`.
+[[file shop/__init__.py]]
+[[file shop/cli.py]]
+def main(name="you"):
+    return f"hello {name}"
+
+class App:
+    def run():
+        return "running"
+[[start]]
+import importlib
+
+def call(entry, *args):
+    return None
+[[tests]]
+call("shop.cli:main") == "hello you"
+call("shop.cli:main", "Bor") == "hello Bor"
+call("shop.cli:App.run") == "running"
+call("math:sqrt", 9) == 3.0
+[[sol]]
+import importlib
+from functools import reduce
+
+def call(entry, *args):
+    module, _, path = entry.partition(":")
+    function = reduce(getattr, path.split("."), importlib.import_module(module))
+    return function(*args)
+---
+`reduce(getattr, ["App", "run"], module)` is `module.App.run`. pip writes a tiny program into `.venv/bin/tea` that does just this.
+[[/try]]
+
+[[sum: pyproject.toml describes the project for all tools | Read data files with importlib.resources | pip install -e . while you're working on it | Test the wheel in a fresh environment before you publish]]
+=== everyday-tools | Tools that everyone uses | A tour through the most popular packages | 35+10 | star
+There are more than half a million packages on PyPI. Most professionals get by with a few dozen of them. This lesson introduces the ones you'll meet again and again: what they're for, how they look, and what the standard library can already do without them.
+
+[[goals: Name the usual package for common tasks | Build a command with argparse | Judge when a package is worth it]]
+
+## The map
+| Task | Standard library | Popular package
+| command line | `argparse` | **Typer**, **Click**
+| beautiful output, progress | – | **Rich**, **tqdm**
+| web requests | `urllib` | **Requests**, **HTTPX**
+| check data | `dataclasses` | **pydantic**
+| websites and APIs | – | **Django**, **Flask**, **FastAPI**
+| databases | `sqlite3` | **SQLAlchemy**
+| dates | `datetime`, `zoneinfo` | **python-dateutil**, Pendulum
+| images | – | **Pillow**, OpenCV
+| PDF, Word, Excel | – | **pypdf**, **python-docx**, **openpyxl**
+| secrets and settings | `os.environ`, `tomllib` | **python-dotenv**, pydantic-settings
+| tests | `unittest` | **pytest**, Hypothesis
+| logging | `logging` | **Loguru**, structlog
+| large tables | – | **pandas**, **Polars**, DuckDB
+| interactive work | `python` | **IPython**, **Jupyter**
+| apps with a surface | `tkinter` | **Streamlit**, PySide
+
+## A command of your own
+With `argparse`, your script gets options, help and sensible error messages:
+
+[[run A converter for the terminal]]
+import argparse
+
+def build():
+    p = argparse.ArgumentParser(prog="convert", description="Convert money.")
+    p.add_argument("amount", type=float, help="how much")
+    p.add_argument("--to", choices=["USD", "GBP"], default="USD", help="target currency (default: %(default)s)")
+    p.add_argument("-v", "--verbose", action="store_true", help="say more")
+    return p
+
+def main(words=None):
+    args = build().parse_args(words)                # None: take what stands in the terminal
+    rate = {"USD": 1.1, "GBP": 0.85}[args.to]
+    if args.verbose:
+        print(f"1 EUR = {rate} {args.to}")
+    print(f"{args.amount * rate:.2f} {args.to}")
+
+main(["20"])
+main(["20", "--to", "GBP", "-v"])
+build().print_help()
+[[/run]]
+
+Because `main` takes the words as a parameter, you can test it without a terminal. With **Typer**, the same is made from a function with type hints:
+
+[[code]]
+import typer
+
+def convert(amount: float, to: str = "USD", verbose: bool = False):
+    """Convert money."""
+    ...
+
+typer.run(convert)
+[[/code]]
+
+## Data that checks itself: pydantic
+Whatever comes from outside (JSON, forms, settings) has to be checked. Each time a dozen `if`s? With **pydantic**, you write down what it should look like:
+
+[[code]]
+from datetime import date
+from pydantic import BaseModel, EmailStr, Field
+
+class Booking(BaseModel):
+    name: str = Field(min_length=1)
+    email: EmailStr
+    day: date
+    people: int = Field(ge=1, le=12)
+
+Booking.model_validate_json('{"name": "Ana", "email": "ana@x.si", "day": "2027-02-01", "people": "3"}')
+# Booking(name='Ana', email='ana@x.si', day=datetime.date(2027, 2, 1), people=3)
+[[/code]]
+
+Texts become dates and numbers, and for wrong values there's an error message for *each* field. The idea behind it can be built in a few lines with what you know:
+
+[[run pydantic in miniature]]
+from dataclasses import dataclass, fields
+from datetime import date
+
+READ = {int: int, float: float, str: str, date: date.fromisoformat}
+
+def load(cls, data):
+    values, problems = {}, []
+    for f in fields(cls):
+        try:
+            values[f.name] = READ[f.type](data[f.name])
+        except KeyError:
+            problems.append(f"{f.name}: is missing")
+        except (ValueError, TypeError) as e:
+            problems.append(f"{f.name}: {e}")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return cls(**values)
+
+@dataclass
+class Booking:
+    name: str
+    day: date
+    people: int
+
+print(load(Booking, {"name": "Ana", "day": "2027-02-01", "people": "3"}))
+try:
+    load(Booking, {"name": "Bor", "day": "tomorrow"})
+except ValueError as e:
+    print(e)
+[[/run]]
+
+## A website in ten lines
+[[code]]
+from fastapi import FastAPI
+
+app = FastAPI()
+teas = {1: "green", 2: "black"}
+
+@app.get("/teas/{number}")
+def tea(number: int, loud: bool = False):
+    name = teas.get(number, "unknown")
+    return {"tea": name.upper() if loud else name}
+
+# uvicorn shop:app --reload     and then open http://127.0.0.1:8000/docs
+[[/code]]
+
+Decorators register the functions, and type hints check the input: both are from Python Intermediate. At `/docs`, there's a finished page for trying it out.
+
+[[check: You need to send a single web request per day in a small script on a server on which you may not install anything. What do you take? || Requests, in any case | *urllib from the standard library | FastAPI || No package means: nothing to install, nothing to update, nothing that can break.]]
+
+## Is it worth it?
+Before each new package, five questions:
+
+1. Can the standard library do it, with ten more lines?
+2. Is it alive? When was the last release, and are questions answered?
+3. How much does it bring along? (`uv tree` or `pipdeptree` shows it)
+4. Does the licence fit? MIT, BSD and Apache nearly always do, and GPL not always.
+5. How hard would it be to get rid of it again?
+
+On question 5: don't spread foreign packages through your whole program. Put *one* module of your own around it, for example `mail.py` with `send(to, text)`. Then only this file knows which package is behind it.
+
+[[predict]]
+import argparse
+p = argparse.ArgumentParser()
+p.add_argument("-n", type=int, default=3)
+p.add_argument("names", nargs="*")
+a = p.parse_args(["ana", "bor", "-n", "5"])
+print(a.n, a.names)
+[[opts]]
+3 ['ana', 'bor', '-n', '5'] | *5 ['ana', 'bor'] | 3 ['ana', 'bor'] | 5 ['ana'] || nargs="*" collects all the words without a minus, and -n takes the one after it. The names have to stand together, though: "ana -n 5 bor" is an error.
+[[/predict]]
+
+[[myth: Real programmers write everything themselves. || Nobody writes their own encryption, date calculations or HTTP. Choosing the right tool is part of the job, and so is knowing when five lines of your own are better.]]
+
+[[deep The evergreens of the standard library]]
+Seven modules that many know too little about:
+
+[[run Without installing anything]]
+import difflib, heapq, secrets, shutil, statistics, string, textwrap, uuid
+
+print(difflib.get_close_matches("pyhton", ["python", "pylon", "java"]))
+print(statistics.median([3, 1, 2]), heapq.nlargest(2, [5, 1, 9, 7]))
+print(len(secrets.token_urlsafe(16)), "signs for a password nobody guesses;", len(str(uuid.uuid4())), "for an id")
+print(string.Template("Dear $name, your order $nr").substitute(name="Ana", nr=7))
+print(textwrap.shorten("A long sentence that doesn't fit into the line", 24, placeholder="…"))
+print("".join(difflib.unified_diff(["tea\n", "cup\n"], ["tea\n", "cake\n"], "old", "new")))
+print(shutil.which("python") is None, "(no terminal in the browser)")
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Did you mean …?]]
+Write `suggest(command, known)`: if the command is known, return it. Otherwise return `did you mean 'x'?` with the most similar one, or `unknown command` if nothing is similar. Use `difflib.get_close_matches`.
+[[start]]
+import difflib
+
+def suggest(command, known):
+    return "unknown command"
+[[tests]]
+suggest("build", ["build", "test"]) == "build"
+suggest("biuld", ["build", "test"]) == "did you mean 'build'?"
+suggest("xyz", ["build", "test"]) == "unknown command"
+[[sol]]
+import difflib
+
+def suggest(command, known):
+    if command in known:
+        return command
+    close = difflib.get_close_matches(command, known, n=1)
+    return f"did you mean '{close[0]}'?" if close else "unknown command"
+---
+Git, pip and Python itself do this. Three lines that make a program feel friendly.
+[[/try]]
+
+[[try Core | A command with subcommands]]
+Git has `git add` and `git commit`. Write `run(words)` for a to-do list: `add TEXT [--urgent]` returns `added TEXT` or `added TEXT (urgent)`, and `done NUMBER` returns `done 3`. Use `add_subparsers(dest="command", required=True)`.
+[[start]]
+import argparse
+
+def run(words):
+    return ""
+[[tests]]
+run(["add", "buy tea"]) == "added buy tea"
+run(["add", "buy tea", "--urgent"]) == "added buy tea (urgent)"
+run(["done", "3"]) == "done 3"
+uses: add_subparsers
+[[sol]]
+import argparse
+
+def run(words):
+    parser = argparse.ArgumentParser(prog="todo")
+    commands = parser.add_subparsers(dest="command", required=True)
+    add = commands.add_parser("add", help="add a task")
+    add.add_argument("text")
+    add.add_argument("--urgent", action="store_true")
+    done = commands.add_parser("done", help="tick off a task")
+    done.add_argument("number", type=int)
+
+    args = parser.parse_args(words)
+    if args.command == "add":
+        return f"added {args.text}" + (" (urgent)" if args.urgent else "")
+    return f"done {args.number}"
+---
+Each subcommand has a parser with options of its own. `todo add --help` shows only what belongs to add.
+[[/try]]
+
+[[sum: A few dozen packages cover most tasks | argparse makes a real command out of a script | Check what comes from outside, with pydantic or a small function | Put a module of your own around a foreign package]]
+=== checkpoint-7 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+From pip install to your own package.
+
+[[quiz]]
+Why `python -m pip install` and not just `pip install`? || It's faster | *So that it goes to the Python you're going to use | It's newer | It needs no internet || Computers often have several Pythons.
+Your file is called pandas.py. What happens at `import pandas`? || An error about the name | *Your file is imported instead of the library | Both are loaded | The library wins || The first match on sys.path counts.
+What does `~=2.1` allow? || Only 2.1 | *2.1 and newer, but not 3 | Everything from 2.1 on | 2.0 to 2.2 || The last part given may grow.
+What's a wheel? || A compiler | *A ZIP file with finished files and metadata | A link | The source code || Installing means unpacking.
+`py3-none-any` at the end of a file name says: || no Python needed | *pure Python, runs everywhere | it's damaged | only for tests || No compiled code inside.
+What belongs into the lock file? || Only what you chose | *The exact versions of everything, with checksums | The passwords | The tests || pyproject.toml holds the wishes.
+What does `pip install -e .` do? || Uploads the project | *Links your folder, so that changes take effect at once | Deletes it | Encrypts it || Editable.
+You uploaded version 1.2.0 with a mistake. What now? || Upload 1.2.0 again | *Fix it and upload 1.2.1 | Delete it and upload it again | Nothing || Version numbers can't be used twice.
+Which package checks incoming data with type hints? || Rich | tqdm | *pydantic | Pillow || Wrong values give a message per field.
++ Why is installing an sdist riskier than a wheel? || It's larger | *Code of the package is run while building | It has no licence | It isn't || A wheel is only unpacked.
++ Your library needs requests. What do you write? || requests==2.32.3 | *requests>=2.28 | nothing | the lock file || Libraries must get along with others.
+[[/quiz]]

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Databases and SQL, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Tables that several programs share.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/databases.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="databases">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-dataframe" class=""></i><i data-stop="select-rows" class=""></i><i data-stop="clean-data" class=""></i><i data-stop="tidy-data" class="opt"></i><i data-stop="group-and-summarise" class=""></i><i data-stop="merge-and-time" class=""></i><i data-stop="databases" class="now "></i><i data-stop="sql-in-depth" class="opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/merge-and-time.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/sql-in-depth.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: pandas: tables and databases</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Databases and SQL</h1>
+<p class="lead">A CSV file is fine for one person and one program. But what if the table has ten million rows, if three programs write to it at the same time, or if you need only the five latest orders of one customer? That's what databases are for. Python has one on board, <b>SQLite</b>, and pandas speaks to it.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Store data in a SQLite database and get it back</li><li>Ask with SELECT, WHERE, GROUP BY and JOIN</li><li>Pass values safely</li><li>Move tables between pandas and a database</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#a-database-in-one-file">A database in one file</a></li><li><a href="#with-pandas">With pandas</a></li><li><a href="#never-glue-values-into-sql">Never glue values into SQL</a></li><li><a href="#all-or-nothing">All or nothing</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">How does a database find a row so quickly?</a></li><li><a href="#deep-2">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="a-database-in-one-file">A database in one file</h2>
+<div class="widget"><h3>Create, fill, ask</h3><div class="py" data-key="databases-1"><script type="application/json">{"code": "import sqlite3\n\ncon = sqlite3.connect(\"shop.db\")                     # makes the file if it's missing\ncon.execute(\"CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, item TEXT, euros REAL)\")\ncon.executemany(\"INSERT INTO orders (customer, item, euros) VALUES (?, ?, ?)\", [\n    (\"Ana\", \"tea\", 4.5), (\"Bor\", \"cake\", 13.0), (\"Ana\", \"cup\", 9.0), (\"Cleo\", \"tea\", 4.5), (\"Ana\", \"cake\", 13.0)])\ncon.commit()                                         # only now is it saved for good\n\nfor row in con.execute(\"SELECT item, euros FROM orders WHERE customer = 'Ana' ORDER BY euros DESC\"):\n    print(row)"}</script><noscript><pre>import sqlite3
+
+con = sqlite3.connect(&quot;shop.db&quot;)                     # makes the file if it&#x27;s missing
+con.execute(&quot;CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, item TEXT, euros REAL)&quot;)
+con.executemany(&quot;INSERT INTO orders (customer, item, euros) VALUES (?, ?, ?)&quot;, [
+    (&quot;Ana&quot;, &quot;tea&quot;, 4.5), (&quot;Bor&quot;, &quot;cake&quot;, 13.0), (&quot;Ana&quot;, &quot;cup&quot;, 9.0), (&quot;Cleo&quot;, &quot;tea&quot;, 4.5), (&quot;Ana&quot;, &quot;cake&quot;, 13.0)])
+con.commit()                                         # only now is it saved for good
+
+for row in con.execute(&quot;SELECT item, euros FROM orders WHERE customer = &#x27;Ana&#x27; ORDER BY euros DESC&quot;):
+    print(row)</pre></noscript></div></div>
+<p>The language in the quotes is <b>SQL</b>. You say <i>what</i> you want, and not how to search for it. It's over 50 years old, and it works almost the same way in SQLite, PostgreSQL, MySQL and all the others. So it's worth learning.</p>
+<div class="scroll"><table><thead><tr><th>Word</th><th>Means</th><th>In pandas</th></tr></thead><tbody><tr><td><code>SELECT item, euros</code></td><td>these columns</td><td><code>df[["item", "euros"]]</code></td></tr><tr><td><code>WHERE euros &gt; 5</code></td><td>these rows</td><td><code>df[df["euros"] &gt; 5]</code></td></tr><tr><td><code>ORDER BY euros DESC</code></td><td>sorted, largest first</td><td><code>sort_values(…, ascending=False)</code></td></tr><tr><td><code>LIMIT 5</code></td><td>only the first five</td><td><code>head(5)</code></td></tr><tr><td><code>GROUP BY customer</code></td><td>one row per customer</td><td><code>groupby("customer")</code></td></tr><tr><td><code>JOIN … ON …</code></td><td>put two tables together</td><td><code>merge</code></td></tr></tbody></table></div>
+<h2 id="with-pandas">With pandas</h2>
+<div class="widget"><h3>From a table to a database and back</h3><div class="py" data-key="databases-2"><script type="application/json">{"code": "import sqlite3\nimport pandas as pd\n\norders = pd.DataFrame({\"customer\": [\"Ana\", \"Bor\", \"Ana\", \"Cleo\", \"Ana\"], \"euros\": [4.5, 13.0, 9.0, 4.5, 13.0]})\ncustomers = pd.DataFrame({\"name\": [\"Ana\", \"Bor\", \"Cleo\"], \"city\": [\"Koper\", \"Celje\", \"Koper\"]})\n\nwith sqlite3.connect(\"shop.db\") as con:\n    orders.to_sql(\"orders\", con, index=False, if_exists=\"replace\")\n    customers.to_sql(\"customers\", con, index=False, if_exists=\"replace\")\n\n    print(pd.read_sql(\"\"\"\n        SELECT c.city, COUNT(*) AS orders, SUM(o.euros) AS total\n        FROM orders AS o\n        JOIN customers AS c ON c.name = o.customer\n        GROUP BY c.city\n        ORDER BY total DESC\"\"\", con))"}</script><noscript><pre>import sqlite3
+import pandas as pd
+
+orders = pd.DataFrame({&quot;customer&quot;: [&quot;Ana&quot;, &quot;Bor&quot;, &quot;Ana&quot;, &quot;Cleo&quot;, &quot;Ana&quot;], &quot;euros&quot;: [4.5, 13.0, 9.0, 4.5, 13.0]})
+customers = pd.DataFrame({&quot;name&quot;: [&quot;Ana&quot;, &quot;Bor&quot;, &quot;Cleo&quot;], &quot;city&quot;: [&quot;Koper&quot;, &quot;Celje&quot;, &quot;Koper&quot;]})
+
+with sqlite3.connect(&quot;shop.db&quot;) as con:
+    orders.to_sql(&quot;orders&quot;, con, index=False, if_exists=&quot;replace&quot;)
+    customers.to_sql(&quot;customers&quot;, con, index=False, if_exists=&quot;replace&quot;)
+
+    print(pd.read_sql(&quot;&quot;&quot;
+        SELECT c.city, COUNT(*) AS orders, SUM(o.euros) AS total
+        FROM orders AS o
+        JOIN customers AS c ON c.name = o.customer
+        GROUP BY c.city
+        ORDER BY total DESC&quot;&quot;&quot;, con))</pre></noscript></div></div>
+<p><code>to_sql</code> writes a table, and <code>read_sql</code> returns the answer to a question as a DataFrame. Who should do the work? Let the <b>database</b> filter, join and add up, since it has the data and indexes. Then only the small result comes to pandas, and there you calculate and draw.</p>
+<p><code>if_exists="append"</code> adds rows, and <code>"replace"</code> throws the old table away.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> A table has 50 million rows, and you need the total per month of the last year. What's best?</p><div class="opts"><button type="button">read_sql("SELECT * FROM orders") and then groupby</button><button type="button">Let SQL filter and group, and read only the twelve rows</button></div><p class="why" aria-live="polite" hidden>The first way moves everything into the memory of your computer, perhaps more than fits there.</p></div>
+<h2 id="never-glue-values-into-sql">Never glue values into SQL</h2>
+<div class="widget"><h3>What happens if somebody is called that?</h3><div class="py" data-key="databases-3"><script type="application/json">{"code": "import sqlite3\n\ncon = sqlite3.connect(\":memory:\")                    # a database that lives only in memory\ncon.execute(\"CREATE TABLE users (name TEXT, secret TEXT)\")\ncon.executemany(\"INSERT INTO users VALUES (?, ?)\", [(\"Ana\", \"a1\"), (\"Bor\", \"b2\")])\n\nname = \"nobody' OR '1'='1\"                           # typed into a form by an attacker\nprint(\"glued:\", con.execute(f\"SELECT * FROM users WHERE name = '{name}'\").fetchall())\nprint(\"safe: \", con.execute(\"SELECT * FROM users WHERE name = ?\", (name,)).fetchall())"}</script><noscript><pre>import sqlite3
+
+con = sqlite3.connect(&quot;:memory:&quot;)                    # a database that lives only in memory
+con.execute(&quot;CREATE TABLE users (name TEXT, secret TEXT)&quot;)
+con.executemany(&quot;INSERT INTO users VALUES (?, ?)&quot;, [(&quot;Ana&quot;, &quot;a1&quot;), (&quot;Bor&quot;, &quot;b2&quot;)])
+
+name = &quot;nobody&#x27; OR &#x27;1&#x27;=&#x27;1&quot;                           # typed into a form by an attacker
+print(&quot;glued:&quot;, con.execute(f&quot;SELECT * FROM users WHERE name = &#x27;{name}&#x27;&quot;).fetchall())
+print(&quot;safe: &quot;, con.execute(&quot;SELECT * FROM users WHERE name = ?&quot;, (name,)).fetchall())</pre></noscript></div></div>
+<p>The glued text becomes a piece of the <i>command</i>, and suddenly everybody's secrets are printed. This is called <b>SQL injection</b>, and for decades it's been among the most frequent security holes of all. With <code>?</code>, the value is passed separately and can never be a command. So always use <code>?</code>, without any exception, and even for your own little scripts.</p>
+<h2 id="all-or-nothing">All or nothing</h2>
+<p>Money goes from one account to another. If the program crashes in between, it must not be gone. Changes that belong together form a <b>transaction</b>:</p>
+<div class="widget"><h3>with takes care of it</h3><div class="py" data-key="databases-4"><script type="application/json">{"code": "import sqlite3\n\ncon = sqlite3.connect(\":memory:\")\ncon.execute(\"CREATE TABLE accounts (name TEXT PRIMARY KEY, euros INTEGER CHECK (euros >= 0))\")\ncon.executemany(\"INSERT INTO accounts VALUES (?, ?)\", [(\"Ana\", 100), (\"Bor\", 20)])\ncon.commit()\n\ndef transfer(a, b, amount):\n    try:\n        with con:                                    # commit at the end, or roll everything back\n            con.execute(\"UPDATE accounts SET euros = euros + ? WHERE name = ?\", (amount, b))\n            con.execute(\"UPDATE accounts SET euros = euros - ? WHERE name = ?\", (amount, a))\n    except sqlite3.IntegrityError as e:\n        print(\"refused:\", e)\n\ntransfer(\"Ana\", \"Bor\", 30)\ntransfer(\"Ana\", \"Bor\", 500)\nprint(con.execute(\"SELECT * FROM accounts\").fetchall())"}</script><noscript><pre>import sqlite3
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.execute(&quot;CREATE TABLE accounts (name TEXT PRIMARY KEY, euros INTEGER CHECK (euros &gt;= 0))&quot;)
+con.executemany(&quot;INSERT INTO accounts VALUES (?, ?)&quot;, [(&quot;Ana&quot;, 100), (&quot;Bor&quot;, 20)])
+con.commit()
+
+def transfer(a, b, amount):
+    try:
+        with con:                                    # commit at the end, or roll everything back
+            con.execute(&quot;UPDATE accounts SET euros = euros + ? WHERE name = ?&quot;, (amount, b))
+            con.execute(&quot;UPDATE accounts SET euros = euros - ? WHERE name = ?&quot;, (amount, a))
+    except sqlite3.IntegrityError as e:
+        print(&quot;refused:&quot;, e)
+
+transfer(&quot;Ana&quot;, &quot;Bor&quot;, 30)
+transfer(&quot;Ana&quot;, &quot;Bor&quot;, 500)
+print(con.execute(&quot;SELECT * FROM accounts&quot;).fetchall())</pre></noscript></div></div>
+<p>In the second transfer, Bor had already received the money. When the rule <code>CHECK</code> was violated, this was undone as well. A rule in the database holds for <i>every</i> program that writes to it.</p>
+<div class="myth"><p><b>Common mistake:</b> “SQLite is only a toy.”</p><p>It's probably the most widely used database in the world: it's in every phone, in every browser, and in many apps. Its limit is a different one: only one program can write at a time. For a website with many users, take PostgreSQL.</p></div>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">import sqlite3
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE t (x INTEGER)")
+con.executemany("INSERT INTO t VALUES (?)", [(3,), (1,), (2,)])
+print(con.execute("SELECT MAX(x), COUNT(*) FROM t WHERE x &lt; 3").fetchone())</pre><div class="opts"><button type="button">(3, 3)</button><button type="button">(2, 2)</button><button type="button">(2, 3)</button><button type="button">(1, 2)</button></div><p class="why" aria-live="polite" hidden>First WHERE leaves 1 and 2. Then it's summarised.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Other databases, and ORMs</span></summary><div><p>The commands are the same for the large databases. Only the connection is different, for example with SQLAlchemy, which pandas understands:</p>
+<pre class="pycode">from sqlalchemy import create_engine
+engine = create_engine("postgresql+psycopg://user:password@server/shop")
+df = pd.read_sql("SELECT * FROM orders WHERE euros &gt; %(least)s", engine, params={"least": 10})</pre>
+<p>An <b>ORM</b> (object-relational mapper), such as SQLAlchemy's or the one in Django, goes a step further: a class stands for a table, and an object for a row. You write <code>Order(customer="Ana")</code> instead of <code>INSERT</code>. That's convenient in large programs. But learn SQL first. Otherwise you won't understand why something is slow.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>The best customers</h3><p>Write <code>best(con, n)</code>: the n customers with the highest total in the table <code>orders</code>, as a list of pairs (customer, total), the largest first, and with equal totals by name.</p><div class="py" data-key="databases-5"><script type="application/json">{"code": "import sqlite3\n\ndef best(con, n):\n    return []\n\ncon = sqlite3.connect(\":memory:\")\ncon.execute(\"CREATE TABLE orders (customer TEXT, euros REAL)\")\ncon.executemany(\"INSERT INTO orders VALUES (?, ?)\", [(\"Ana\", 5), (\"Bor\", 20), (\"Ana\", 15), (\"Cleo\", 3)])", "tests": "best(con, 2) == [(\"Ana\", 20.0), (\"Bor\", 20.0)]\nbest(con, 1) == [(\"Ana\", 20.0)]\nlen(best(con, 10)) == 3"}</script><noscript><pre>import sqlite3
+
+def best(con, n):
+    return []
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.execute(&quot;CREATE TABLE orders (customer TEXT, euros REAL)&quot;)
+con.executemany(&quot;INSERT INTO orders VALUES (?, ?)&quot;, [(&quot;Ana&quot;, 5), (&quot;Bor&quot;, 20), (&quot;Ana&quot;, 15), (&quot;Cleo&quot;, 3)])</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def best(con, n):
+    return con.execute("""SELECT customer, SUM(euros) AS total FROM orders
+                          GROUP BY customer ORDER BY total DESC, customer LIMIT ?""", (n,)).fetchall()
+
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE orders (customer TEXT, euros REAL)")
+con.executemany("INSERT INTO orders VALUES (?, ?)", [("Ana", 5), ("Bor", 20), ("Ana", 15), ("Cleo", 3)])</pre><p>Nearly every "top ten" in the world is this query: group, add up, sort, cut off.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Who hasn't ordered anything?</h3><p>Write <code>without_orders(con)</code>, which returns a sorted list of the names in <code>customers</code> that don't occur in <code>orders</code>. (Tip: a <code>LEFT JOIN</code> keeps customers without a partner, and their order columns are then NULL.)</p><div class="py" data-key="databases-6"><script type="application/json">{"code": "import sqlite3\n\ndef without_orders(con):\n    return []\n\ncon = sqlite3.connect(\":memory:\")\ncon.executescript(\"\"\"\nCREATE TABLE customers (name TEXT); CREATE TABLE orders (customer TEXT, euros REAL);\nINSERT INTO customers VALUES ('Ana'), ('Di'), ('Bor'), ('Cleo'); INSERT INTO orders VALUES ('Ana', 5), ('Ana', 7), ('Cleo', 1);\n\"\"\")", "tests": "without_orders(con) == [\"Bor\", \"Di\"]\nuses: execute"}</script><noscript><pre>import sqlite3
+
+def without_orders(con):
+    return []
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.executescript(&quot;&quot;&quot;
+CREATE TABLE customers (name TEXT); CREATE TABLE orders (customer TEXT, euros REAL);
+INSERT INTO customers VALUES (&#x27;Ana&#x27;), (&#x27;Di&#x27;), (&#x27;Bor&#x27;), (&#x27;Cleo&#x27;); INSERT INTO orders VALUES (&#x27;Ana&#x27;, 5), (&#x27;Ana&#x27;, 7), (&#x27;Cleo&#x27;, 1);
+&quot;&quot;&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def without_orders(con):
+    return [name for (name,) in con.execute("""
+        SELECT c.name FROM customers AS c
+        LEFT JOIN orders AS o ON o.customer = c.name
+        WHERE o.customer IS NULL ORDER BY c.name""")]
+
+con = sqlite3.connect(":memory:")
+con.executescript("""
+CREATE TABLE customers (name TEXT); CREATE TABLE orders (customer TEXT, euros REAL);
+INSERT INTO customers VALUES ('Ana'), ('Di'), ('Bor'), ('Cleo'); INSERT INTO orders VALUES ('Ana', 5), ('Ana', 7), ('Cleo', 1);
+""")</pre><p>In SQL, "missing" is called NULL, and you have to ask with <code>IS NULL</code>. <code>= NULL</code> is never true. <code>NOT IN (SELECT …)</code> also works, as long as there are no gaps.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Add or update</h3><p>A table <code>prices</code> has the columns <code>item</code> (the primary key) and <code>euros</code>. Write <code>save(con, df)</code>, which takes over all the rows of the DataFrame (<code>item</code>, <code>euros</code>): new items are added, and existing ones get the new price. (Tip: <code>INSERT … ON CONFLICT(item) DO UPDATE SET euros = excluded.euros</code>.)</p><div class="py" data-key="databases-7"><script type="application/json">{"code": "import sqlite3\nimport pandas as pd\n\ndef save(con, df):\n    pass\n\ncon = sqlite3.connect(\":memory:\")\ncon.execute(\"CREATE TABLE prices (item TEXT PRIMARY KEY, euros REAL)\")\nsave(con, pd.DataFrame({\"item\": [\"tea\", \"cup\"], \"euros\": [4.5, 9.0]}))\nsave(con, pd.DataFrame({\"item\": [\"cup\", \"cake\"], \"euros\": [8.0, 13.0]}))", "tests": "con.execute(\"SELECT * FROM prices ORDER BY item\").fetchall() == [(\"cake\", 13.0), (\"cup\", 8.0), (\"tea\", 4.5)]"}</script><noscript><pre>import sqlite3
+import pandas as pd
+
+def save(con, df):
+    pass
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.execute(&quot;CREATE TABLE prices (item TEXT PRIMARY KEY, euros REAL)&quot;)
+save(con, pd.DataFrame({&quot;item&quot;: [&quot;tea&quot;, &quot;cup&quot;], &quot;euros&quot;: [4.5, 9.0]}))
+save(con, pd.DataFrame({&quot;item&quot;: [&quot;cup&quot;, &quot;cake&quot;], &quot;euros&quot;: [8.0, 13.0]}))</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+import pandas as pd
+
+def save(con, df):
+    with con:
+        con.executemany("""INSERT INTO prices (item, euros) VALUES (?, ?)
+                           ON CONFLICT(item) DO UPDATE SET euros = excluded.euros""",
+                        df[["item", "euros"]].itertuples(index=False, name=None))
+
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE prices (item TEXT PRIMARY KEY, euros REAL)")
+save(con, pd.DataFrame({"item": ["tea", "cup"], "euros": [4.5, 9.0]}))
+save(con, pd.DataFrame({"item": ["cup", "cake"], "euros": [8.0, 13.0]}))</pre><p>This is called an <i>upsert</i>. pandas' <code>to_sql</code> can't do it by itself. You can run <code>save</code> as often as you like, and the result is the same. You'll need this in the project at the end.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> How does a database find a row so quickly?</span></summary><div><p>Without help, it reads every row: a <i>full scan</i>. With an <b>index</b>, it searches in a tree that's kept sorted (a B-tree): for ten million rows, that's three or four steps. <code>EXPLAIN QUERY PLAN</code> shows which way it takes:</p>
+<div class="widget"><h3>Ask for the plan</h3><div class="py" data-key="databases-8"><script type="application/json">{"code": "import sqlite3, time\n\ncon = sqlite3.connect(\":memory:\")\ncon.execute(\"CREATE TABLE orders (id INTEGER PRIMARY KEY, customer INTEGER, euros REAL)\")\ncon.executemany(\"INSERT INTO orders (customer, euros) VALUES (?, ?)\", ((i * 7919 % 20_000, i % 90) for i in range(200_000)))\n\ndef ask(sql, *values):\n    print(\"  plan:\", con.execute(\"EXPLAIN QUERY PLAN \" + sql, values).fetchone()[3])\n    start = time.perf_counter()\n    for _ in range(20): con.execute(sql, values).fetchall()\n    print(f\"  {(time.perf_counter() - start) / 20 * 1000:.3f} ms\")\n\nQ = \"SELECT SUM(euros) FROM orders WHERE customer = ?\"\nprint(\"without an index\"); ask(Q, 123)\ncon.execute(\"CREATE INDEX by_customer ON orders (customer)\")\nprint(\"with an index\"); ask(Q, 123)\nprint(\"but not like this\"); ask(\"SELECT SUM(euros) FROM orders WHERE customer + 0 = ?\", 123)\ncon.execute(\"CREATE INDEX covering ON orders (customer, euros)\")\nprint(\"everything needed is in the index\"); ask(Q, 123)"}</script><noscript><pre>import sqlite3, time
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.execute(&quot;CREATE TABLE orders (id INTEGER PRIMARY KEY, customer INTEGER, euros REAL)&quot;)
+con.executemany(&quot;INSERT INTO orders (customer, euros) VALUES (?, ?)&quot;, ((i * 7919 % 20_000, i % 90) for i in range(200_000)))
+
+def ask(sql, *values):
+    print(&quot;  plan:&quot;, con.execute(&quot;EXPLAIN QUERY PLAN &quot; + sql, values).fetchone()[3])
+    start = time.perf_counter()
+    for _ in range(20): con.execute(sql, values).fetchall()
+    print(f&quot;  {(time.perf_counter() - start) / 20 * 1000:.3f} ms&quot;)
+
+Q = &quot;SELECT SUM(euros) FROM orders WHERE customer = ?&quot;
+print(&quot;without an index&quot;); ask(Q, 123)
+con.execute(&quot;CREATE INDEX by_customer ON orders (customer)&quot;)
+print(&quot;with an index&quot;); ask(Q, 123)
+print(&quot;but not like this&quot;); ask(&quot;SELECT SUM(euros) FROM orders WHERE customer + 0 = ?&quot;, 123)
+con.execute(&quot;CREATE INDEX covering ON orders (customer, euros)&quot;)
+print(&quot;everything needed is in the index&quot;); ask(Q, 123)</pre></noscript></div></div>
+<ul><li>SCAN means "read everything", and SEARCH "look it up".</li><li>Calculating with the column (<code>customer + 0</code>, <code>lower(name)</code>, <code>LIKE '%a'</code>) makes the index useless.</li><li>An index costs space and slows down writing. So index what stands in <code>WHERE</code> and <code>JOIN</code>, and not everything.</li><li>With an index on (a, b), you can search for a, or for a and b, but not for b alone. Just like in a phone book: surname first.</li></ul></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Searching with options</h3><p>A search form has optional fields. Write <code>search(con, &#42;&#42;wishes)</code>: <code>city="Koper"</code>, <code>min_euros=5</code>, <code>max_euros=20</code>, each one may be missing. Return the sorted ids. Values only with <code>?</code>! Unknown wishes: <code>KeyError</code>.</p><div class="py" data-key="databases-9"><script type="application/json">{"code": "import sqlite3\n\ndef search(con, **wishes):\n    return []\n\ncon = sqlite3.connect(\":memory:\")\ncon.executescript(\"\"\"CREATE TABLE o (id INTEGER, city TEXT, euros REAL);\nINSERT INTO o VALUES (1,'Koper',4),(2,'Koper',12),(3,'Celje',18),(4,'Koper',30);\"\"\")\ndef fails(**w):\n    try: search(con, **w)\n    except KeyError: return True\n    return False", "tests": "search(con) == [1, 2, 3, 4]\nsearch(con, city=\"Koper\", max_euros=20) == [1, 2]\nsearch(con, min_euros=10, max_euros=20) == [2, 3]\nsearch(con, city=\"x' OR 1=1 --\") == []\nfails(color=\"red\") == True"}</script><noscript><pre>import sqlite3
+
+def search(con, **wishes):
+    return []
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.executescript(&quot;&quot;&quot;CREATE TABLE o (id INTEGER, city TEXT, euros REAL);
+INSERT INTO o VALUES (1,&#x27;Koper&#x27;,4),(2,&#x27;Koper&#x27;,12),(3,&#x27;Celje&#x27;,18),(4,&#x27;Koper&#x27;,30);&quot;&quot;&quot;)
+def fails(**w):
+    try: search(con, **w)
+    except KeyError: return True
+    return False</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+PARTS = {"city": "city = ?", "min_euros": "euros &gt;= ?", "max_euros": "euros &lt;= ?"}
+
+def search(con, **wishes):
+    where = " AND ".join(PARTS[w] for w in wishes) or "1"
+    return [i for (i,) in con.execute(f"SELECT id FROM o WHERE {where} ORDER BY id", list(wishes.values()))]
+
+con = sqlite3.connect(":memory:")
+con.executescript("""CREATE TABLE o (id INTEGER, city TEXT, euros REAL);
+INSERT INTO o VALUES (1,'Koper',4),(2,'Koper',12),(3,'Celje',18),(4,'Koper',30);""")
+def fails(**w):
+    try: search(con, **w)
+    except KeyError: return True
+    return False</pre><p>Here, an f-string with SQL is allowed, since only <i>your own</i> pieces from <code>PARTS</code> get in. Names of columns can't be passed with <code>?</code>. So choose them from a fixed list, as here.</p></div></details></div>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> A challenge: The winners of each group</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>The winners of each group</h3><p>Write <code>top_per_city(con, n)</code>: the n most expensive orders of each city, as a list of (city, id, euros), by city, and within it from expensive to cheap (with equal prices, the smaller id first). One single query, with <code>ROW_NUMBER() OVER (PARTITION BY … ORDER BY …)</code>.</p><div class="py" data-key="databases-10"><script type="application/json">{"code": "import sqlite3\n\ndef top_per_city(con, n):\n    return []\n\ncon = sqlite3.connect(\":memory:\")\ncon.executescript(\"\"\"CREATE TABLE o (id INTEGER, city TEXT, euros REAL);\nINSERT INTO o VALUES (1,'Koper',4),(2,'Koper',30),(3,'Celje',18),(4,'Koper',30),(5,'Koper',12);\"\"\")", "tests": "top_per_city(con, 2) == [(\"Celje\", 3, 18.0), (\"Koper\", 2, 30.0), (\"Koper\", 4, 30.0)]\ntop_per_city(con, 1) == [(\"Celje\", 3, 18.0), (\"Koper\", 2, 30.0)]\nuses: execute\navoid: for"}</script><noscript><pre>import sqlite3
+
+def top_per_city(con, n):
+    return []
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.executescript(&quot;&quot;&quot;CREATE TABLE o (id INTEGER, city TEXT, euros REAL);
+INSERT INTO o VALUES (1,&#x27;Koper&#x27;,4),(2,&#x27;Koper&#x27;,30),(3,&#x27;Celje&#x27;,18),(4,&#x27;Koper&#x27;,30),(5,&#x27;Koper&#x27;,12);&quot;&quot;&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def top_per_city(con, n):
+    return con.execute("""
+        SELECT city, id, euros FROM (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY city ORDER BY euros DESC, id) AS place FROM o)
+        WHERE place &lt;= ? ORDER BY city, place""", (n,)).fetchall()
+
+con = sqlite3.connect(":memory:")
+con.executescript("""CREATE TABLE o (id INTEGER, city TEXT, euros REAL);
+INSERT INTO o VALUES (1,'Koper',4),(2,'Koper',30),(3,'Celje',18),(4,'Koper',30),(5,'Koper',12);""")</pre><p><code>GROUP BY</code> makes one row out of a group. A <b>window function</b> keeps all the rows and gives each one a look at its group. In WHERE, it isn't available yet, hence the query within a query.</p></div></details></div></div></details></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>SQL says what you want, and the database finds the way</li><li>Values always go in with ?, never glued into the text</li><li>with con: all the changes, or none</li><li>Let the database filter and add up, and pandas do the rest</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/merge-and-time.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Join tables, and time</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/sql-in-depth.html"><span>Designing a database</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

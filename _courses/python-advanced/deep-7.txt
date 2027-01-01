@@ -1,0 +1,793 @@
+=== pip-and-environments
+[[deep What import really does]]
+`import tea` looks harmless, but there's a whole machine behind it. Python asks a list of **finders** in `sys.meta_path` one after the other: "Do you know a module called tea?" Whoever says yes also supplies a **loader**. And you can add one of your own:
+
+[[run Modules out of nowhere]]
+import importlib.abc, importlib.util, sys
+
+SOURCES = {"tea": "kind = 'green'\ndef brew(): return f'{kind} tea, 2 minutes'"}
+
+class FromDictionary(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    def find_spec(self, name, path, target=None):
+        print("asked for", name)
+        if name in SOURCES:
+            return importlib.util.spec_from_loader(name, self)
+    def exec_module(self, module):
+        exec(SOURCES[module.__name__], module.__dict__)
+
+finder = FromDictionary()
+sys.meta_path.insert(0, finder)
+import tea
+print(tea.brew())
+import tea                                  # the second time: nobody is asked any more
+print("tea" in sys.modules, tea.__spec__.loader is finder)
+sys.meta_path.remove(finder)
+[[/run]]
+
+- `sys.modules` is the memory: each module is loaded only once per program. That's why a change in a file only takes effect after a restart.
+- The importer for ZIP files, editable installations and the tricks of pytest (which rewrites `assert`) work with exactly this mechanism.
+- `python -X importtime -c "import pandas"` shows which import costs how much time.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | What's too much?]]
+In an environment, 60 packages are installed, but you only asked for 3. Write `leftovers(wanted, needs)`, which returns the sorted list of all installed packages that are needed neither directly nor indirectly. `needs` is a dictionary: package → list of the packages it needs.
+[[start]]
+def leftovers(wanted, needs):
+    return []
+
+NEEDS = {"requests": ["idna", "urllib3"], "idna": [], "urllib3": [], "flask": ["jinja2"], "jinja2": ["markupsafe"], "markupsafe": [], "six": []}
+[[tests]]
+leftovers(["requests"], NEEDS) == ["flask", "jinja2", "markupsafe", "six"]
+leftovers(["flask", "requests"], NEEDS) == ["six"]
+leftovers([], {"a": ["b"], "b": ["a"]}) == ["a", "b"]
+[[sol]]
+def leftovers(wanted, needs):
+    keep, todo = set(), list(wanted)
+    while todo:
+        name = todo.pop()
+        if name not in keep:
+            keep.add(name)
+            todo += needs.get(name, [])
+    return sorted(needs.keys() - keep)
+
+NEEDS = {"requests": ["idna", "urllib3"], "idna": [], "urllib3": [], "flask": ["jinja2"], "jinja2": ["markupsafe"], "markupsafe": [], "six": []}
+---
+"Mark what can be reached, and throw away the rest": that's also how Python's garbage collector finds circles. `uv sync` does this with your environment, and `pip` doesn't.
+[[/try]]
+
+[[try Challenge | Compare two lock files]]
+Write `update_report(old, new)` for two dictionaries name → version. Return a list of texts, sorted by name: `+ rich 14.0`, `- six 1.17`, `^ numpy 2.1 → 2.3` (newer), `v idna 3.7 → 3.6` (older). What's equal doesn't appear. Compare with `Version`.
+[[start]]
+from packaging.version import Version
+
+def update_report(old, new):
+    return []
+[[tests]]
+update_report({"numpy": "2.1", "six": "1.17", "idna": "3.7"}, {"numpy": "2.3", "rich": "14.0", "idna": "3.6"}) == ["v idna 3.7 → 3.6", "^ numpy 2.1 → 2.3", "+ rich 14.0", "- six 1.17"]
+update_report({"a": "1.9"}, {"a": "1.10"}) == ["^ a 1.9 → 1.10"]
+update_report({"a": "1.0"}, {"a": "1.0.0"}) == []
+[[sol]]
+from packaging.version import Version
+
+def update_report(old, new):
+    lines = []
+    for name in sorted(old.keys() | new.keys()):
+        if name not in old:
+            lines.append(f"+ {name} {new[name]}")
+        elif name not in new:
+            lines.append(f"- {name} {old[name]}")
+        elif Version(old[name]) != Version(new[name]):
+            sign = "^" if Version(new[name]) > Version(old[name]) else "v"
+            lines.append(f"{sign} {name} {old[name]} → {new[name]}")
+    return lines
+---
+Such a report belongs into every pull request that changes the lock file. A package that's suddenly new there deserves a look: that's how attacks through foreign packages are noticed.
+[[/try]]
+[[/deep]]
+=== inside-a-wheel
+[[deep Attacks through packages]]
+Whoever installs a package trusts its authors, and the authors of everything it needs. Attackers know that. The usual tricks:
+
+| Trick | Example | What helps
+| **Typosquatting** | `reqeusts` instead of `requests` | read carefully, and copy names from the documentation
+| **Dependency confusion** | a public package with the name of your company's internal one | reserve the name, and only one source per package (`uv` does this)
+| **Stolen account** | a real package suddenly contains malware | don't install versions that are hours old, lock file with checksums
+| **Invented names** | an AI suggests a package that doesn't exist, and somebody registers it | look at it on PyPI before you install it
+
+How similar is a name to a well-known one? With the edit distance, it can be measured:
+
+[[run Sounds suspicious]]
+KNOWN = ["requests", "numpy", "pandas", "beautifulsoup4", "matplotlib", "openpyxl"]
+
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        last, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            last, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, last + (x != y))
+    return row[-1]
+
+for name in ("reqeusts", "numpy", "numpi", "pandas2", "rich"):
+    near = [k for k in KNOWN if 0 < distance(name, k) <= 2]
+    print(f"{name:<10}", "did you mean " + near[0] + "?" if near and name not in KNOWN else "ok")
+[[/run]]
+
+`pip-audit` compares your packages with a list of known security holes. That belongs into the CI.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Which wheel?]]
+pip takes, out of all the wheels that fit, the one whose tag stands *earliest* in the list of supported tags (the most specific one first). Write `best_wheel(names, supported)`, where `supported` contains tags such as `"cp314-cp314-win_amd64"`. Return the file name or None. Multiple tags with dots (`py2.py3-none-any`) have to be expanded.
+[[start]]
+from itertools import product
+
+def best_wheel(names, supported):
+    return names[0] if names else None
+
+SUPPORTED = ["cp314-cp314-win_amd64", "cp314-abi3-win_amd64", "cp312-abi3-win_amd64", "py3-none-win_amd64", "py3-none-any"]
+[[tests]]
+best_wheel(["x-1-py3-none-any.whl", "x-1-cp314-cp314-win_amd64.whl"], SUPPORTED) == "x-1-cp314-cp314-win_amd64.whl"
+best_wheel(["x-1-cp313-cp313-win_amd64.whl", "x-1-py2.py3-none-any.whl"], SUPPORTED) == "x-1-py2.py3-none-any.whl"
+best_wheel(["x-1-cp312-abi3-win_amd64.whl", "x-1-py3-none-any.whl"], SUPPORTED) == "x-1-cp312-abi3-win_amd64.whl"
+best_wheel(["x-1-cp314-cp314-macosx_11_0_arm64.whl"], SUPPORTED) is None
+[[sol]]
+from itertools import product
+
+def best_wheel(names, supported):
+    rank = {tag: i for i, tag in enumerate(supported)}
+    def place(name):
+        parts = [p.split(".") for p in name.removesuffix(".whl").split("-")[-3:]]
+        return min((rank[t] for t in map("-".join, product(*parts)) if t in rank), default=None)
+    fitting = [(place(n), n) for n in names if place(n) is not None]
+    return min(fitting)[1] if fitting else None
+
+SUPPORTED = ["cp314-cp314-win_amd64", "cp314-abi3-win_amd64", "cp312-abi3-win_amd64", "py3-none-win_amd64", "py3-none-any"]
+---
+The real list on your computer is shown by `pip debug --verbose`. It often has over 500 entries. `abi3` is C code that works with all later versions as well, so it saves the authors a lot of wheels.
+[[/try]]
+
+[[try Challenge | Uninstall cleanly]]
+Write `uninstall(site, name)` for a folder `site` (a `Path`): find `name-*.dist-info`, delete all the files named in its `RECORD`, and then folders that have become empty. Files that aren't in RECORD stay. Return the number of deleted files. If the package isn't there, return 0.
+[[start]]
+from pathlib import Path
+
+def uninstall(site, name):
+    return 0
+
+def prepare():
+    site = Path("site")
+    for path, text in {"tea/__init__.py": "", "tea/data/a.txt": "", "tea-1.0.dist-info/METADATA": "", "cup.py": "", "tea/mine.txt": "my notes",
+                       "tea-1.0.dist-info/RECORD": "tea/__init__.py,,\ntea/data/a.txt,,\ntea-1.0.dist-info/METADATA,,\ntea-1.0.dist-info/RECORD,,\n"}.items():
+        (site / path).parent.mkdir(parents=True, exist_ok=True)
+        (site / path).write_text(text)
+    return site
+
+site = prepare()
+count = uninstall(site, "tea")
+[[tests]]
+count == 4
+sorted(p.relative_to(site).as_posix() for p in site.rglob("*")) == ["cup.py", "tea", "tea/mine.txt"]
+uninstall(site, "nothing") == 0
+[[sol]]
+from pathlib import Path
+
+def uninstall(site, name):
+    info = next(site.glob(f"{name}-*.dist-info"), None)
+    if info is None:
+        return 0
+    files = [site / line.split(",")[0] for line in (info / "RECORD").read_text().splitlines()]
+    for f in files:
+        f.unlink(missing_ok=True)
+    folders = {p for f in files for p in f.parents if site in p.parents}
+    for folder in sorted(folders, key=lambda p: -len(p.parts)):
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    return len(files)
+
+def prepare():
+    site = Path("site")
+    for path, text in {"tea/__init__.py": "", "tea/data/a.txt": "", "tea-1.0.dist-info/METADATA": "", "cup.py": "", "tea/mine.txt": "my notes",
+                       "tea-1.0.dist-info/RECORD": "tea/__init__.py,,\ntea/data/a.txt,,\ntea-1.0.dist-info/METADATA,,\ntea-1.0.dist-info/RECORD,,\n"}.items():
+        (site / path).parent.mkdir(parents=True, exist_ok=True)
+        (site / path).write_text(text)
+    return site
+
+site = prepare()
+count = uninstall(site, "tea")
+---
+First read, then delete: RECORD itself is among the files. And the deepest folders first, since otherwise the upper ones wouldn't be empty. A real pip also checks that no path in RECORD leads out of the folder with `../`.
+[[/try]]
+[[/deep]]
+=== find-the-versions | How pip finds a solution | Versions, conflicts, backtracking | 0 | fork | after:inside-a-wheel
+"ResolutionImpossible". Nobody likes to see this message, and few understand it. You want A and B, A needs C in version 1, and B needs C in version 2. In practice, there are 80 packages with 50 versions each. How does one find a combination in which everything fits? And why does it sometimes take minutes?
+
+[[goals: Describe choosing versions as a search problem | Build a resolver with backtracking | Resolve a conflict in your own project]]
+
+## The task
+For each package needed, choose **one** version, so that all the conditions are satisfied. That's hard in the strict sense: the problem is NP-complete, as difficult as Sudoku in any size, or planning timetables. Nobody knows a method that's always quick. In everyday life it usually works all the same, because most conditions are loose.
+
+[[run A small resolver]]
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+
+INDEX = {                                       # package → version → what it needs
+    "app":  {"1.0": {"web": ">=2", "plot": ">=1"}},
+    "web":  {"2.0": {"core": "<2"}, "3.0": {"core": ">=2"}},
+    "plot": {"1.0": {"core": "<2"}, "1.1": {"core": "<2"}},
+    "core": {"1.0": {}, "1.5": {}, "2.0": {}},
+}
+tries = 0
+
+def solve(todo, chosen):
+    """todo: list of (package, condition). Returns a complete choice, or None."""
+    global tries
+    if not todo:
+        return chosen
+    (name, condition), *rest = todo
+    if name in chosen:                                      # already decided: does it fit?
+        return solve(rest, chosen) if chosen[name] in SpecifierSet(condition) else None
+    for v in sorted(INDEX[name], key=Version, reverse=True):  # the newest first
+        if v in SpecifierSet(condition):
+            tries += 1
+            print("  " * len(chosen) + f"try {name} {v}")
+            found = solve(rest + list(INDEX[name][v].items()), chosen | {name: v})
+            if found:
+                return found
+    return None                                             # nothing fits: go back a step
+
+print(solve([("app", "")], {}), "after", tries, "tries")
+[[/run]]
+
+Look at the indentation: first, the newest `web 3.0` is chosen. Only much later does it turn out that `plot` can't get along with it. So go back, and take `web 2.0`. This is **backtracking**, as in the Sudoku solver of the Algorithms course.
+
+[[check: Which version of web is installed, and why not the newest? || 3.0, always the newest | *2.0, because web 3.0 needs core 2, and no plot can get along with that | 2.0, because it's more stable || The resolver looks for the newest combination that fits, and not for the newest of each.]]
+
+## Why it can take long
+If the conflict is found only at the very end, then all the combinations before it are tried out. With 10 packages of 10 versions, that's 10¹⁰. Two things help:
+
+1. **Choose the hardest first**: the package with the fewest possible versions. Then conflicts come early.
+2. **Learn from conflicts**: if `web 3` and `plot 1` can *never* go together, note it, and never try it again. That's the method PubGrub, which uv uses. It can also explain at the end *why* there's no solution.
+
+[[run Count what the order does]]
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+
+INDEX = {f"p{i}": {f"{v}.0": {} for v in range(1, 6)} for i in range(5)}
+INDEX["x"] = {"1.0": {"p0": "==1.0"}}                      # only one version, and it wants an old p0
+WANT = {**{f"p{i}": "" for i in range(5)}, "x": ""}
+
+def solve(wanted, chosen, clever, count):
+    open_ = [n for n in wanted if n not in chosen]
+    if not open_:
+        return chosen
+    def options(n): return [v for v in INDEX[n] if all(v in SpecifierSet(c) for c in wanted[n])]
+    name = min(open_, key=lambda n: len(options(n))) if clever else open_[0]
+    for v in sorted(options(name), key=Version, reverse=True):
+        count[0] += 1
+        more = {n: list(c) for n, c in wanted.items()}
+        for n, c in INDEX[name][v].items():
+            more.setdefault(n, []).append(c)
+        if all(n not in chosen or chosen[n] in SpecifierSet(",".join(more[n])) for n in more):
+            if found := solve(more, chosen | {name: v}, clever, count):
+                return found
+
+for clever in (False, True):
+    count = [0]
+    result = solve({n: [c] for n, c in WANT.items()}, {}, clever, count)
+    print("hardest first" if clever else "in order     ", count[0], "tries, p0 =", result["p0"])
+[[/run]]
+
+In order, `p0` is chosen first, and wrongly. Then all the combinations of `p1` to `p4` are tried out, although they have nothing to do with it.
+
+## When it happens to you
+1. **Read the message from the bottom.** It names the two packages that don't get along.
+2. Is one of your own conditions too strict? `==` in `pyproject.toml` is the most frequent cause.
+3. `uv tree --invert --package core` shows who needs `core`, and in which version.
+4. Is there a newer version of the one that's in the way? If not, an older one of the other?
+5. If all else fails: two programs in two environments. Nobody says that they have to live in one.
+
+`uv add "web>=2" --resolution lowest-direct` is a good test for library authors: does it really run with the oldest version you allow? Most `>=` conditions have never been tried out.
+
+[[deep Why not simply install both?]]
+In JavaScript, npm may install two versions of a package at the same time, each in the folder of the one who needs it. Why not in Python? Because `sys.modules` has one entry per name: `import core` has to be the same everywhere. And because objects travel. If `web` creates a date from core 1 and passes it to `plot` with core 2, `isinstance` would suddenly be False.
+
+Each way has its price: npm projects get along with conflicts, and have 1,200 packages in `node_modules`.
+[[/deep]]
+
+## Exercises
+[[try Core | Does it all fit?]]
+Write `valid(choice, wanted, index)`, which checks a finished choice: all `wanted` are there and fit, and for each chosen package everything that it needs is there and fits. And nothing superfluous is in it.
+[[start]]
+from packaging.specifiers import SpecifierSet
+
+INDEX = {"a": {"1": {"c": "<2"}, "2": {"c": ">=2"}}, "b": {"1": {"c": "<2"}}, "c": {"1": {}, "2": {}}}
+
+def valid(choice, wanted, index):
+    return True
+[[tests]]
+valid({"a": "1", "b": "1", "c": "1"}, {"a": "", "b": ""}, INDEX) == True
+valid({"a": "2", "b": "1", "c": "2"}, {"a": "", "b": ""}, INDEX) == False
+valid({"a": "1"}, {"a": ""}, INDEX) == False
+valid({"a": "1", "b": "1", "c": "1"}, {"a": ""}, INDEX) == False
+[[sol]]
+from packaging.specifiers import SpecifierSet
+
+INDEX = {"a": {"1": {"c": "<2"}, "2": {"c": ">=2"}}, "b": {"1": {"c": "<2"}}, "c": {"1": {}, "2": {}}}
+
+def valid(choice, wanted, index):
+    todo, seen = list(wanted.items()), set()
+    while todo:
+        name, condition = todo.pop()
+        if choice.get(name) is None or choice[name] not in SpecifierSet(condition):
+            return False
+        if name not in seen:
+            seen.add(name)
+            todo += index[name][choice[name]].items()
+    return seen == set(choice)
+---
+Checking is quick, and finding is hard. That's the nature of NP problems. With this function, you can test a resolver with random indexes: each solution it finds has to be valid.
+[[/try]]
+
+[[try Challenge | Explain the conflict]]
+Write `blame(name, choice, index)`: who needs the package, and how? Return a sorted list of texts such as `a 1 needs c<2`.
+And `conflict(name, versions, demands)`: `demands` is a dictionary who → condition. Return the **smallest** group (as a sorted list; if there are several, the first alphabetically) whose conditions together aren't satisfied by any of the `versions`, or `[]` if there's no conflict.
+[[start]]
+from itertools import combinations
+from packaging.specifiers import SpecifierSet
+
+def blame(name, choice, index):
+    return []
+
+def conflict(name, versions, demands):
+    return []
+[[tests]]
+blame("c", {"a": "1", "b": "1", "c": "1"}, {"a": {"1": {"c": "<2"}}, "b": {"1": {"c": ">=1"}}, "c": {"1": {}}}) == ["a 1 needs c<2", "b 1 needs c>=1"]
+conflict("c", ["1", "2", "3"], {"a": "<3", "b": ">=3", "d": ">=1"}) == ["a", "b"]
+conflict("c", ["1", "2"], {"a": "<3", "d": ">=1"}) == []
+conflict("c", ["1", "2"], {"a": ">5", "b": "<2"}) == ["a"]
+conflict("c", ["1", "2", "3"], {"x": "!=1", "y": "!=2", "z": "!=3"}) == ["x", "y", "z"]
+[[sol]]
+from itertools import combinations
+from packaging.specifiers import SpecifierSet
+
+def blame(name, choice, index):
+    return sorted(f"{who} {v} needs {name}{index[who][v][name]}" for who, v in choice.items() if name in index[who][v])
+
+def conflict(name, versions, demands):
+    for size in range(1, len(demands) + 1):
+        for group in combinations(sorted(demands), size):
+            if not any(all(v in SpecifierSet(demands[w]) for w in group) for v in versions):
+                return list(group)
+    return []
+---
+The smallest group is the best explanation: "a and b don't get along" helps, and a list of all 40 demands doesn't. In logic, this is called a *minimal unsatisfiable core*.
+[[/try]]
+
+[[sum: Choosing versions is a search with conditions, and NP-complete | Backtracking: try the newest, and go back at a conflict | The hardest first, and learn from conflicts | In Python, there's one version per environment]]
+=== build-and-publish
+[[deep What a build tool does]]
+"Build backend" sounds grand. But according to the standard (PEP 517), it's a module with one or two functions: `build_wheel(folder)` has to put a wheel into the folder and return its name. That's all that pip wants. So you can write one:
+
+[[run A build backend in 25 lines]]
+[[file pyproject.toml]]
+[project]
+name = "tea-timer"
+version = "0.2.0"
+description = "Tells you when your tea is ready"
+dependencies = ["rich>=13"]
+[project.scripts]
+tea = "tea_timer:main"
+[[file src/tea_timer/__init__.py]]
+def main():
+    print("ready!")
+[[file src/tea_timer/times.toml]]
+green = 120
+[[start]]
+import tomllib, zipfile
+from pathlib import Path
+
+def build_wheel(folder, config=None, metadata=None):
+    p = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+    name = p["name"].replace("-", "_")
+    info = f"{name}-{p['version']}.dist-info"
+    wheel = f"{name}-{p['version']}-py3-none-any.whl"
+    meta = [("Metadata-Version", "2.1"), ("Name", p["name"]), ("Version", p["version"]), ("Summary", p.get("description", ""))]
+    meta += [("Requires-Dist", d) for d in p.get("dependencies", [])]
+    with zipfile.ZipFile(Path(folder) / wheel, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(Path("src").rglob("*")):
+            if f.is_file() and "__pycache__" not in f.parts:
+                z.write(f, f.relative_to("src").as_posix())
+        z.writestr(f"{info}/METADATA", "".join(f"{k}: {v}\n" for k, v in meta))
+        z.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        z.writestr(f"{info}/entry_points.txt", "[console_scripts]\n" + "".join(f"{k} = {v}\n" for k, v in p.get("scripts", {}).items()))
+        z.writestr(f"{info}/RECORD", "".join(f"{n},,\n" for n in z.namelist()) + f"{info}/RECORD,,\n")
+    return wheel
+
+name = build_wheel(".")
+with zipfile.ZipFile(name) as z:
+    print(name); print(*z.namelist(), sep="\n"); print(z.read("tea_timer-0.2.0.dist-info/METADATA").decode())
+[[/run]]
+
+Flit isn't much larger. The large backends can in addition compile C, generate versions from Git, and leave out files by pattern. And for an editable installation, there's a third function, `build_editable`: its wheel contains only a file `.pth` with the path to your `src` folder.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Nothing secret in there]]
+Write `suspicious(names)`, which finds files in a list of paths that don't belong in a wheel, sorted: anything named `.env` or ending in `.pem` or `.key`, everything in a folder `tests`, `.git` or `__pycache__`, and notebooks (`.ipynb`).
+[[start]]
+from pathlib import PurePosixPath
+
+def suspicious(names):
+    return []
+[[tests]]
+suspicious(["tea/__init__.py", "tea/.env", "tea/server.key", "tests/test_a.py", "tea/__pycache__/a.pyc", "tea/try.ipynb"]) == ["tea/.env", "tea/__pycache__/a.pyc", "tea/server.key", "tea/try.ipynb", "tests/test_a.py"]
+suspicious(["tea/tests.py", "tea/keyboard.py", "tea/environment.py"]) == []
+[[sol]]
+from pathlib import PurePosixPath
+
+def suspicious(names):
+    def bad(name):
+        p = PurePosixPath(name)
+        return (p.name == ".env" or p.suffix in {".pem", ".key", ".ipynb"}
+                or bool({"tests", ".git", "__pycache__"} & set(p.parts[:-1])))
+    return sorted(n for n in names if bad(n))
+---
+`p.parts[:-1]` are only the folders, so `tests.py` is harmless. What's been on PyPI once has been copied by mirrors within minutes. Such a check belongs *before* uploading.
+[[/try]]
+
+[[try Core | The next preliminary version]]
+Write `next_pre(version)`: from `1.3.0` (finished) make `1.4.0rc1`, from `1.4.0rc1` make `1.4.0rc2`. And `finish(version)`: from `1.4.0rc2` make `1.4.0`. Use `Version`: `.release` is a tuple, and `.pre` is None or `("rc", 2)`.
+[[start]]
+from packaging.version import Version
+
+def next_pre(version):
+    return version
+
+def finish(version):
+    return version
+[[tests]]
+next_pre("1.3.0") == "1.4.0rc1"
+next_pre("1.4.0rc1") == "1.4.0rc2"
+next_pre("1.4.0rc9") == "1.4.0rc10"
+finish("1.4.0rc2") == "1.4.0"
+Version(next_pre("1.3.0")) < Version("1.4.0")
+[[sol]]
+from packaging.version import Version
+
+def next_pre(version):
+    v = Version(version)
+    if v.pre:
+        return f"{v.base_version}rc{v.pre[1] + 1}"
+    major, minor, *_ = v.release
+    return f"{major}.{minor + 1}.0rc1"
+
+def finish(version):
+    return Version(version).base_version
+---
+rc means *release candidate*. pip ignores it, unless somebody asks for it with `--pre`. So you can let volunteers test a version before everybody gets it.
+[[/try]]
+[[/deep]]
+=== compiled-code | Python and C | ctypes, extensions, and wheels for everybody | 0 | chip | after:build-and-publish
+NumPy is fast because it isn't Python, at least not inside. How does a Python program call C code? What's in the files `.so` and `.pyd`? And when is it worth doing it yourself?
+
+[[goals: Explain how Python calls compiled code | Know the ways to an extension | Estimate whether it's worth it]]
+
+## Two worlds
+For Python, a number is an object: with a type, a reference count, and somewhere the value, 28 bytes in total. For C, it's 8 bytes in a register. At the border, someone has to translate: unpack the arguments, call the function, and pack the result. This costs around 50 to 100 nanoseconds **per call**.
+
+From this follows the most important rule: **cross the border rarely, and carry a lot each time.** One call with a million numbers is great. A million calls with one number each are hardly faster than pure Python. That's exactly why NumPy works with whole arrays.
+
+[[run What does the border cost?]]
+import math, time
+import numpy as np
+
+x = np.linspace(0, 10, 300_000)
+def measure(name, f):
+    start = time.perf_counter(); f(); t = time.perf_counter() - start
+    print(f"{name:<34} {t / len(x) * 1e9:8.1f} ns per number")
+measure("np.sin, one call for everything", lambda: np.sin(x))
+values = x.tolist()
+measure("math.sin, one call per number", lambda: [math.sin(v) for v in values])
+measure("np.sin, one call per number", lambda: [np.sin(v) for v in values[:300_000]])
+[[/run]]
+
+The last one is the worst: for a single number, NumPy has much more to prepare than `math`.
+
+## ctypes: call what's already there
+With `ctypes`, you call functions of a finished C library, without writing any C yourself. But you have to say what the types are, because the library doesn't contain them:
+
+[[code]]
+import ctypes, ctypes.util
+c = ctypes.CDLL(ctypes.util.find_library("m"))         # the maths library of the system
+c.cos.argtypes = [ctypes.c_double]
+c.cos.restype = ctypes.c_double
+print(c.cos(0.0))                                       # 1.0
+[[/code]]
+
+Forget `restype`, and you get rubbish, because ctypes then assumes an int. And with a wrong pointer, the whole Python crashes, without an exception. In C, nobody holds your hand.
+
+ctypes can also describe C structures in memory. This runs here:
+
+[[run A struct, seen from both sides]]
+import ctypes, struct
+
+class Point(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double), ("kind", ctypes.c_char)]
+
+p = Point(1.5, -2.0, b"A")
+print("size", ctypes.sizeof(Point), "although 8 + 8 + 1 = 17")
+raw = bytes(p)
+print(struct.unpack_from("<dd", raw), raw[16:17])
+
+many = (Point * 3)(Point(1, 1), Point(2, 2), Point(3, 3))      # an array as in C
+print(sum(q.x for q in many), ctypes.sizeof(many))
+[[/run]]
+
+The 7 additional bytes are **padding**, so that the next number begins at an address divisible by 8. You know it from the C course.
+
+[[check: You call a C function that adds two numbers, ten million times in a loop. Is this faster than `a + b` in Python? || Yes, C is always faster | *No, the call costs more than the addition | The same || Move the whole loop to C, not only the addition.]]
+
+## Six ways to your own extension
+| Way | You write | Good for
+| **Numba** | Python with `@njit` | loops with numbers, no build needed
+| **Cython** | Python with types | speeding up existing code, step by step
+| **pybind11**, **nanobind** | C++ | connecting a C++ library
+| **PyO3** with maturin | Rust | new, safe extensions (pydantic, Polars, ruff, uv)
+| **cffi**, `ctypes` | only declarations | finished C libraries
+| the **C API** by hand | C | understanding it; hardly anyone does it voluntarily today
+
+[[code]]
+from numba import njit                     # with Numba, it's often this simple
+
+@njit
+def count_primes(n):
+    found = 0
+    for i in range(2, n):
+        for j in range(2, int(i ** 0.5) + 1):
+            if i % j == 0: break
+        else: found += 1
+    return found
+[[/code]]
+
+The first call takes a second, because it's being compiled. All the later ones are about as fast as C.
+
+## The price: many wheels
+Pure Python: one wheel for everybody. With C, there's one per system, processor and Python version:
+
+[[run How many wheels?]]
+from itertools import product
+python = ["cp311", "cp312", "cp313", "cp314"]
+systems = ["manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "musllinux_1_2_x86_64", "macosx_11_0_arm64", "macosx_10_13_x86_64", "win_amd64", "win_arm64"]
+print(len(list(product(python, systems))), "wheels per release")
+print("with abi3, one for all versions of Python:", len(systems))
+[[/run]]
+
+Nobody does this by hand. **cibuildwheel** builds them all on GitHub, in ten lines of configuration. `manylinux` means: built on a very old Linux, so that it runs on all newer ones. And for browsers, there's the platform you're using at this moment: NumPy, compiled to WebAssembly.
+
+So ask yourself first: does a better algorithm help? Does NumPy help? Does Numba help? Only if you've answered no three times should you take on the trouble of a compiled package.
+
+[[deep The GIL and compiled code]]
+Only one thread at a time may run Python code (the GIL, see Python Intermediate). But C code that doesn't touch any Python objects can *release* it. NumPy does this for large arrays, and also zlib, hashlib and sqlite3. That's why threads can help, even in ordinary Python, if the work is done in such libraries.
+
+Since 3.13, there's also a Python without a GIL, with the tag `cp314t`. Extensions have to be prepared for it: what was protected by the GIL now needs locks of its own.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Is it worth it?]]
+A function takes `t_py` nanoseconds per element in Python and `t_c` in C. A call costs `border` nanoseconds. Write `speedup(n, t_py, t_c, border, calls)`: by how much does it get faster if n elements are processed in C in `calls` calls? Round to one digit.
+[[start]]
+def speedup(n, t_py, t_c, border, calls):
+    return 1.0
+[[tests]]
+speedup(1_000_000, 50, 1, 80, 1) == 50.0
+speedup(1_000_000, 50, 1, 80, 1_000_000) == 0.6
+speedup(1_000_000, 50, 1, 80, 1000) == 46.3
+[[sol]]
+def speedup(n, t_py, t_c, border, calls):
+    return round(n * t_py / (n * t_c + calls * border), 1)
+---
+The same C function: once 50 times as fast, and once slower than before. Only the number of border crossings differs.
+[[/try]]
+
+[[try Core | How large is the struct?]]
+Write `layout(sizes)` for the sizes of the fields of a C struct (each 1, 2, 4 or 8; the alignment is equal to the size). Return (list of the starting positions, total size). Each field begins at the next multiple of its size, and the total is rounded up to a multiple of the largest one.
+[[start]]
+def layout(sizes):
+    return [0] * len(sizes), sum(sizes)
+[[tests]]
+layout([8, 8, 1]) == ([0, 8, 16], 24)
+layout([1, 8, 1]) == ([0, 8, 16], 24)
+layout([8, 1, 1]) == ([0, 8, 9], 16)
+layout([1, 2, 4]) == ([0, 2, 4], 8)
+[[sol]]
+def layout(sizes):
+    places, here = [], 0
+    for s in sizes:
+        here = -(-here // s) * s
+        places.append(here)
+        here += s
+    largest = max(sizes)
+    return places, -(-here // largest) * largest
+---
+The second and the third one have the same fields, in a different order: 24 or 16 bytes. Sorting by size, the largest first, saves memory. `-(-a // b)` is rounding up without floats.
+[[/try]]
+
+[[try Challenge | A view onto foreign memory]]
+`data` contains records in C layout: `id` (int32), `value` (float64), with padding in between, little-endian. Write `total(data, ident)`, which returns the sum of the values of all records with this id. Use a NumPy dtype with `align=True` and `np.frombuffer`. No loop.
+[[start]]
+import struct
+import numpy as np
+
+def total(data, ident):
+    return 0.0
+
+data = b"".join(map(lambda i: struct.pack("<i4xd", i % 3, i * 0.5), range(1000)))
+[[tests]]
+total(data, 1) == sum(i * 0.5 for i in range(1000) if i % 3 == 1)
+total(data, 7) == 0
+avoid: for
+[[sol]]
+import struct
+import numpy as np
+
+def total(data, ident):
+    kind = np.dtype([("id", "<i4"), ("value", "<f8")], align=True)
+    records = np.frombuffer(data, kind)
+    return float(records["value"][records["id"] == ident].sum())
+
+data = b"".join(map(lambda i: struct.pack("<i4xd", i % 3, i * 0.5), range(1000)))
+---
+`frombuffer` copies nothing, it only looks at the bytes in a new way. This is how Python and C share data of any size without the border costing anything: both know the same address.
+[[/try]]
+
+[[sum: Every border crossing costs, so cross rarely and carry a lot | ctypes calls finished libraries, Numba compiles Python | Compiled packages need a wheel for each platform | First the algorithm, then NumPy, then Numba, then C]]
+=== everyday-tools
+[[deep How a web framework finds the function]]
+`@app.get("/teas/{number}")`: behind it there's a list of patterns. Forty lines are enough for the core of Flask or FastAPI:
+
+[[run A framework in miniature]]
+import inspect, json, re
+
+class App:
+    def __init__(self):
+        self.routes = []
+    def get(self, path):
+        pattern = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", path) + "$")
+        def register(f):
+            self.routes.append((pattern, f))
+            return f
+        return register
+    def __call__(self, url):
+        path, _, query = url.partition("?")
+        given = dict(p.split("=") for p in query.split("&") if p)
+        for pattern, f in self.routes:
+            if m := pattern.match(path):
+                given |= m.groupdict()
+                args = {}
+                for name, p in inspect.signature(f).parameters.items():
+                    if name in given:
+                        try: args[name] = p.annotation(given[name])
+                        except ValueError: return 422, f"{name} must be {p.annotation.__name__}"
+                    elif p.default is p.empty: return 422, f"{name} is missing"
+                return 200, json.dumps(f(**args))
+        return 404, "not found"
+
+app = App()
+
+@app.get("/teas/{number}")
+def tea(number: int, cups: int = 1):
+    return {"number": number, "price": 4.5 * cups}
+
+for url in ("/teas/7", "/teas/7?cups=3", "/teas/green", "/coffee"):
+    print(url.ljust(16), *app(url))
+[[/run]]
+
+Type hints, which Python itself ignores, become useful here through `inspect.signature`. pytest (fixtures by name), Typer and pydantic use the same trick.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Retry, please]]
+The package `tenacity` repeats failed calls. Write a decorator `retry(times, wait, errors, sleep)`: calls the function up to `times` times. After a failure with one of the `errors`, it waits with `sleep(wait * 2 ** n)` (n = 0, 1, …), and passes the last error on. Other errors go through at once.
+[[start]]
+import functools, time
+
+def retry(times=3, wait=1, errors=(OSError,), sleep=time.sleep):
+    def decorate(f):
+        return f
+    return decorate
+
+def attempt(fail, error=OSError, times=3):
+    """Calls a function that fails `fail` times. Returns (result or name of the error, pauses)."""
+    pauses, calls = [], []
+    @retry(times, 1, (OSError,), pauses.append)
+    def shaky():
+        calls.append(1)
+        if len(calls) <= fail: raise error("no")
+        return "ok"
+    try: return shaky(), pauses
+    except Exception as e: return type(e).__name__, pauses
+[[tests]]
+attempt(0) == ("ok", [])
+attempt(2) == ("ok", [1, 2])
+attempt(3) == ("OSError", [1, 2])
+attempt(1, ValueError) == ("ValueError", [])
+[[sol]]
+import functools, time
+
+def retry(times=3, wait=1, errors=(OSError,), sleep=time.sleep):
+    def decorate(f):
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            for n in range(times):
+                try:
+                    return f(*args, **kwargs)
+                except errors:
+                    if n == times - 1:
+                        raise
+                    sleep(wait * 2 ** n)
+        return wrapper
+    return decorate
+
+def attempt(fail, error=OSError, times=3):
+    """Calls a function that fails `fail` times. Returns (result or name of the error, pauses)."""
+    pauses, calls = [], []
+    @retry(times, 1, (OSError,), pauses.append)
+    def shaky():
+        calls.append(1)
+        if len(calls) <= fail: raise error("no")
+        return "ok"
+    try: return shaky(), pauses
+    except Exception as e: return type(e).__name__, pauses
+---
+`sleep` is a parameter, so the test doesn't have to wait. And only repeat what may be repeated: reading a page yes, but a payment only if the other side recognises duplicates.
+[[/try]]
+
+[[try Challenge | A progress bar]]
+Write a generator `progress(items, out, width=10)`, which passes on the elements like `tqdm`, and after each one calls `out(text)`: `[#####     ] 5/10`. The bar has `width * done // total` signs. `items` has a length. If the loop is left early, `out("stopped at 3/10")` is to appear in addition.
+[[start]]
+def progress(items, out, width=10):
+    yield from items
+
+def watch(items, stop=None):
+    lines = []
+    bar = progress(items, lines.append, 4)
+    for x in bar:
+        if x == stop: break
+    bar.close()
+    return lines
+[[tests]]
+watch("ab") == ["[##  ] 1/2", "[####] 2/2"]
+watch([1, 2, 3, 4], stop=2) == ["[#   ] 1/4", "stopped at 1/4"]
+watch([]) == []
+[[sol]]
+def progress(items, out, width=10):
+    total, done = len(items), 0
+    try:
+        for x in items:
+            yield x
+            done += 1
+            out(f"[{'#' * (width * done // total):<{width}}] {done}/{total}")
+    except GeneratorExit:
+        out(f"stopped at {done}/{total}")
+        raise
+
+def watch(items, stop=None):
+    lines = []
+    bar = progress(items, lines.append, 4)
+    for x in bar:
+        if x == stop: break
+    bar.close()
+    return lines
+---
+After `yield`, the generator only continues when the next element is asked for, so when the loop body is done with the previous one. That's why "done" is counted there. `close()` throws a `GeneratorExit` into the generator, at the place where it's waiting.
+[[/try]]
+[[/deep]]
+=== checkpoint-7
+Why does a change in a module not take effect at a second `import` in the same program? || Python is slow | *The module is taken from sys.modules | The file is locked | It does take effect || Each module is loaded only once.
+Package web 3 needs core 2, and plot needs core 1. What does pip do? || It installs both cores | *It tries an older web that gets along with core 1 | It deletes plot | It takes the newest of each || Backtracking.
+Choosing versions is NP-complete. What does this mean in practice? || It's impossible | *There's no known method that's always quick | It always takes hours | Only Google can do it || Usually it's quick, because most conditions are loose.
+What does a build backend have to be able to do, at least? || Compile C | *Put a wheel into a folder and return its name | Upload to PyPI | Run tests || build_wheel, from PEP 517.
+A C function for one number is called ten million times from Python. What's the bottleneck? || The C code | *Crossing the border each time | The memory | The hard disk || Carry a lot each time.
+What's the point of an abi3 wheel? || It's smaller | *One wheel works for several versions of Python | It runs on every system | It needs no C || Fewer wheels to build.
+Somebody publishes `reqeusts`. What's this called? || A fork | *Typosquatting | A wheel | Backtracking || It hopes for typing errors.

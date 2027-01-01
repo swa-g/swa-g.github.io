@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings and logging, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Configure without changing code, and know what happened.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/settings-and-logging.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="settings-and-logging">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="structure-a-project" class=""></i><i data-stop="architecture-check" class="opt"></i><i data-stop="settings-and-logging" class="now "></i><i data-stop="plugins" class="opt"></i><i data-stop="tools-for-quality" class=""></i><i data-stop="old-code" class="opt"></i><i data-stop="working-together" class=""></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/architecture-check.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/plugins.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Keeping a large project in order</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Settings and logging</h1>
+<p class="lead">Your program runs on a server at night. In the morning, something's wrong, and nobody was watching. Two things decide whether you find the reason in five minutes or in five days: clean settings, and a good log.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Collect settings from several sources</li><li>Keep secrets out of the code</li><li>Use logging with levels instead of print</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#settings-come-from-outside">Settings come from outside</a></li><li><a href="#logging-instead-of-print">Logging instead of print</a></li><li><a href="#one-logger-per-module">One logger per module</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Follow one request through everything</a></li><li><a href="#deep-2">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="settings-come-from-outside">Settings come from outside</h2>
+<p>The same program runs on your laptop, in the tests and on the server. Only the settings are different. The usual order, where later ones win:</p>
+<p><b>defaults → file → environment variables → command line</b></p>
+<div class="widget"><h3>One place for all settings</h3><div class="py" data-key="settings-and-logging-1"><script type="application/json">{"code": "import os, tomllib\nfrom dataclasses import dataclass, fields, replace\nfrom pathlib import Path\n\n@dataclass(frozen=True)\nclass Settings:\n    port: int = 8000\n    database: str = \":memory:\"\n    debug: bool = False\n    mail_key: str = \"\"\n\ndef load(path, env):\n    s = Settings()\n    if Path(path).exists():\n        s = replace(s, **tomllib.loads(Path(path).read_text()))\n    found = {}\n    for f in fields(Settings):\n        text = env.get(\"SHOP_\" + f.name.upper())\n        if text is not None:\n            found[f.name] = text.lower() in (\"1\", \"true\", \"yes\") if f.type is bool else f.type(text)\n    return replace(s, **found)\n\nos.environ[\"SHOP_DEBUG\"] = \"true\"                         # normally set outside of the program\nos.environ[\"SHOP_MAIL_KEY\"] = \"k-123\"\nprint(load(\"settings.toml\", os.environ))", "files": {"settings.toml": "port = 8080\ndatabase = \"shop.db\"\n"}}</script><noscript><pre>import os, tomllib
+from dataclasses import dataclass, fields, replace
+from pathlib import Path
+
+@dataclass(frozen=True)
+class Settings:
+    port: int = 8000
+    database: str = &quot;:memory:&quot;
+    debug: bool = False
+    mail_key: str = &quot;&quot;
+
+def load(path, env):
+    s = Settings()
+    if Path(path).exists():
+        s = replace(s, **tomllib.loads(Path(path).read_text()))
+    found = {}
+    for f in fields(Settings):
+        text = env.get(&quot;SHOP_&quot; + f.name.upper())
+        if text is not None:
+            found[f.name] = text.lower() in (&quot;1&quot;, &quot;true&quot;, &quot;yes&quot;) if f.type is bool else f.type(text)
+    return replace(s, **found)
+
+os.environ[&quot;SHOP_DEBUG&quot;] = &quot;true&quot;                         # normally set outside of the program
+os.environ[&quot;SHOP_MAIL_KEY&quot;] = &quot;k-123&quot;
+print(load(&quot;settings.toml&quot;, os.environ))</pre></noscript></div></div>
+<p>Load the settings <b>once</b> at the start, and pass the object on. If every function reads <code>os.environ</code> by itself, nobody knows any more which settings there are.</p>
+<p><code>frozen=True</code>: nobody can secretly change a setting while the program is running.</p>
+<p><b>Secrets</b> (passwords, keys) never go into the code and never into Git. They come as environment variables, for example from a file <code>.env</code> that's listed in <code>.gitignore</code>. If a key has been in Git once, it has to be considered known: replace it, because deleting the line doesn't remove it from the history.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does <code>bool("false")</code> not help when reading environment variables?</p><div class="opts"><button type="button">It gives an error</button><button type="button">Every text that isn't empty counts as true, "false" included</button><button type="button">bool doesn't exist</button></div><p class="why" aria-live="polite" hidden>Environment variables are always texts. So compare, as in the example.</p></div>
+<h2 id="logging-instead-of-print">Logging instead of print</h2>
+<p><code>print</code> is for the user. For yourself, there's <code>logging</code>: with time, importance and origin, and it can be switched without changing any code.</p>
+<div class="widget"><h3>Five levels</h3><div class="py" data-key="settings-and-logging-2"><script type="application/json">{"code": "import logging, sys\n\nlogging.basicConfig(level=logging.INFO, format=\"%(levelname)-8s %(name)s: %(message)s\", stream=sys.stdout, force=True)\nlog = logging.getLogger(\"shop.orders\")\n\nlog.debug(\"details that only interest you while searching\")\nlog.info(\"order %s placed by %s\", 17, \"Ana\")\nlog.warning(\"only %d cups left\", 2)\nlog.error(\"the mail server doesn't answer\")\ntry:\n    1 / 0\nexcept ZeroDivisionError:\n    log.exception(\"couldn't calculate the discount\")"}</script><noscript><pre>import logging, sys
+
+logging.basicConfig(level=logging.INFO, format=&quot;%(levelname)-8s %(name)s: %(message)s&quot;, stream=sys.stdout, force=True)
+log = logging.getLogger(&quot;shop.orders&quot;)
+
+log.debug(&quot;details that only interest you while searching&quot;)
+log.info(&quot;order %s placed by %s&quot;, 17, &quot;Ana&quot;)
+log.warning(&quot;only %d cups left&quot;, 2)
+log.error(&quot;the mail server doesn&#x27;t answer&quot;)
+try:
+    1 / 0
+except ZeroDivisionError:
+    log.exception(&quot;couldn&#x27;t calculate the discount&quot;)</pre></noscript></div></div>
+<div class="scroll"><table><thead><tr><th>Level</th><th>For</th></tr></thead><tbody><tr><td>DEBUG</td><td>details while searching for a mistake</td></tr><tr><td>INFO</td><td>normal milestones: started, order placed</td></tr><tr><td>WARNING</td><td>strange, but it goes on</td></tr><tr><td>ERROR</td><td>something didn't work</td></tr><tr><td>CRITICAL</td><td>the program can't go on</td></tr></tbody></table></div>
+<p>The line with <code>debug</code> didn't appear, because the level is INFO. <code>log.exception</code> also writes the whole traceback, and belongs into an <code>except</code>.</p>
+<p>Write <code>log.info("order %s", nr)</code> and not an f-string. Then the text is only built if it's really shown, and services that collect logs recognise equal messages.</p>
+<h2 id="one-logger-per-module">One logger per module</h2>
+<div class="widget"><h3>Turn up a single corner</h3><div class="py" data-key="settings-and-logging-3"><script type="application/json">{"code": "import logging, sys\nlogging.basicConfig(level=logging.INFO, format=\"%(levelname)-5s %(name)-10s %(message)s\", stream=sys.stdout, force=True)\nlogging.getLogger(\"shop.stock\").setLevel(logging.DEBUG)       # only here in detail\n\nfrom shop import mail, stock\nstock.take(\"tea\")\nmail.send(\"Ana\")", "files": {"shop/__init__.py": "\n", "shop/stock.py": "import logging\nlog = logging.getLogger(__name__)\n\ndef take(item):\n    log.debug(\"looking for %s\", item)\n    log.info(\"took %s\", item)\n", "shop/mail.py": "import logging\nlog = logging.getLogger(__name__)\n\ndef send(to):\n    log.debug(\"connecting\")\n    log.info(\"sent to %s\", to)\n"}}</script><noscript><pre>import logging, sys
+logging.basicConfig(level=logging.INFO, format=&quot;%(levelname)-5s %(name)-10s %(message)s&quot;, stream=sys.stdout, force=True)
+logging.getLogger(&quot;shop.stock&quot;).setLevel(logging.DEBUG)       # only here in detail
+
+from shop import mail, stock
+stock.take(&quot;tea&quot;)
+mail.send(&quot;Ana&quot;)</pre></noscript></div></div>
+<p><code>__name__</code> is the name of the module, and the dots make a tree: what's set for <code>shop</code> applies to everything below it. A <b>library</b> never calls <code>basicConfig</code>. It only writes messages, and the <i>application</i> decides where they go.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">import logging, sys
+logging.basicConfig(level=logging.WARNING, format="%(message)s", stream=sys.stdout, force=True)
+for name in ("info", "warning", "error"):
+    getattr(logging, name)(name)</pre><div class="opts"><button type="button">info warning error</button><button type="button">warning error</button><button type="button">error</button><button type="button">nothing</button></div><p class="why" aria-live="polite" hidden>Everything from the set level upwards appears.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “The more I log, the better.”</p><p>In a log with a million lines per hour, you find nothing. Log decisions and borders: what came in, what went out, what was unusual. And never passwords, card numbers or whole customer records.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Logs for machines</span></summary><div><p>On several servers, nobody reads files any more. Messages are collected and searched: "all errors for customer 17 in the last hour". For this, each line should be a JSON object:</p>
+<div class="widget"><h3>A formatter of your own</h3><div class="py" data-key="settings-and-logging-4"><script type="application/json">{"code": "import json, logging, sys\n\nclass AsJson(logging.Formatter):\n    def format(self, r):\n        entry = {\"level\": r.levelname, \"where\": r.name, \"text\": r.getMessage()}\n        entry |= getattr(r, \"data\", {})\n        return json.dumps(entry)\n\nhandler = logging.StreamHandler(sys.stdout)\nhandler.setFormatter(AsJson())\nlog = logging.getLogger(\"shop\")\nlog.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False\nlog.info(\"order placed\", extra={\"data\": {\"order\": 17, \"customer\": \"Ana\", \"euros\": 18.9}})"}</script><noscript><pre>import json, logging, sys
+
+class AsJson(logging.Formatter):
+    def format(self, r):
+        entry = {&quot;level&quot;: r.levelname, &quot;where&quot;: r.name, &quot;text&quot;: r.getMessage()}
+        entry |= getattr(r, &quot;data&quot;, {})
+        return json.dumps(entry)
+
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(AsJson())
+log = logging.getLogger(&quot;shop&quot;)
+log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+log.info(&quot;order placed&quot;, extra={&quot;data&quot;: {&quot;order&quot;: 17, &quot;customer&quot;: &quot;Ana&quot;, &quot;euros&quot;: 18.9}})</pre></noscript></div></div>
+<p>And so that files don't fill up the disk: <code>logging.handlers.RotatingFileHandler</code> begins a new one at a certain size, and throws away the oldest.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>The strongest wins</h3><p>Write <code>choose(name, &#42;sources, default=None)</code>: looks for <code>name</code> in the dictionaries one after the other, and returns the first value that isn't None.</p><div class="py" data-key="settings-and-logging-5"><script type="application/json">{"code": "def choose(name, *sources, default=None):\n    return default", "tests": "choose(\"port\", {\"port\": 1}, {\"port\": 2}) == 1\nchoose(\"port\", {\"port\": None}, {\"port\": 2}) == 2\nchoose(\"port\", {}, {}, default=8000) == 8000\nchoose(\"debug\", {\"debug\": False}, {\"debug\": True}) == False"}</script><noscript><pre>def choose(name, *sources, default=None):
+    return default</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def choose(name, *sources, default=None):
+    for source in sources:
+        value = source.get(name)
+        if value is not None:
+            return value
+    return default</pre><p><code>if value:</code> would be wrong: a False on the command line has to win against a True in the file.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Count the trouble</h3><p>Write a handler <code>Counter(logging.Handler)</code> that counts how many messages of each level have arrived, in the dictionary <code>counts</code>. The method <code>emit(record)</code> is called for each message.</p><div class="py" data-key="settings-and-logging-6"><script type="application/json">{"code": "import logging\n\nclass Counter(logging.Handler):\n    def __init__(self):\n        super().__init__()\n        self.counts = {}\n    def emit(self, record):\n        pass\n\ncounter = Counter()\nlog = logging.getLogger(\"test\"); log.handlers[:] = [counter]; log.setLevel(logging.INFO); log.propagate = False\nlog.debug(\"no\"); log.info(\"a\"); log.warning(\"b\"); log.warning(\"c\")", "tests": "counter.counts == {\"INFO\": 1, \"WARNING\": 2}"}</script><noscript><pre>import logging
+
+class Counter(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.counts = {}
+    def emit(self, record):
+        pass
+
+counter = Counter()
+log = logging.getLogger(&quot;test&quot;); log.handlers[:] = [counter]; log.setLevel(logging.INFO); log.propagate = False
+log.debug(&quot;no&quot;); log.info(&quot;a&quot;); log.warning(&quot;b&quot;); log.warning(&quot;c&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import logging
+
+class Counter(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.counts = {}
+    def emit(self, record):
+        self.counts[record.levelname] = self.counts.get(record.levelname, 0) + 1
+
+counter = Counter()
+log = logging.getLogger("test"); log.handlers[:] = [counter]; log.setLevel(logging.INFO); log.propagate = False
+log.debug("no"); log.info("a"); log.warning("b"); log.warning("c")</pre><p>With such a handler, a program can report at the end: "finished with 2 warnings". Or it can send you a message at the first ERROR.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Follow one request through everything</span></summary><div><p>Your server answers 50 requests at the same time. Their log lines are mixed up. Which ones belong together? Each request gets a number, and it's to appear in every line, without your having to pass it through all the functions. <b>contextvars</b> can do that:</p>
+<div class="widget"><h3>One number for each request</h3><div class="py" data-key="settings-and-logging-7"><script type="application/json">{"code": "import asyncio, contextvars, logging, sys\n\nrequest = contextvars.ContextVar(\"request\", default=\"-\")\n\nclass AddRequest(logging.Filter):\n    def filter(self, record):\n        record.request = request.get()\n        return True\n\nhandler = logging.StreamHandler(sys.stdout)\nhandler.setFormatter(logging.Formatter(\"[%(request)s] %(message)s\"))\nhandler.addFilter(AddRequest())\nlog = logging.getLogger(\"web\"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False\n\nasync def load(what):                        # knows nothing about requests\n    log.info(\"loading %s\", what)\n    await asyncio.sleep(0.01)\n    log.info(\"have %s\", what)\n\nasync def handle(number, what):\n    request.set(f\"r{number}\")\n    log.info(\"begins\")\n    await load(what)\n\nasync def main():\n    await asyncio.gather(handle(1, \"tea\"), handle(2, \"cup\"))\nasyncio.run(main())"}</script><noscript><pre>import asyncio, contextvars, logging, sys
+
+request = contextvars.ContextVar(&quot;request&quot;, default=&quot;-&quot;)
+
+class AddRequest(logging.Filter):
+    def filter(self, record):
+        record.request = request.get()
+        return True
+
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(logging.Formatter(&quot;[%(request)s] %(message)s&quot;))
+handler.addFilter(AddRequest())
+log = logging.getLogger(&quot;web&quot;); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+
+async def load(what):                        # knows nothing about requests
+    log.info(&quot;loading %s&quot;, what)
+    await asyncio.sleep(0.01)
+    log.info(&quot;have %s&quot;, what)
+
+async def handle(number, what):
+    request.set(f&quot;r{number}&quot;)
+    log.info(&quot;begins&quot;)
+    await load(what)
+
+async def main():
+    await asyncio.gather(handle(1, &quot;tea&quot;), handle(2, &quot;cup&quot;))
+asyncio.run(main())</pre></noscript></div></div>
+<p>Each task has its own copy of the variable, although all of them run in the same thread. With a global variable, <code>r2</code> would overwrite <code>r1</code>. If you pass the number on to other servers, too, you get <i>distributed tracing</i>. The standard for it is called OpenTelemetry.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>No passwords in the log</h3><p>Write a <code>logging.Filter</code> called <code>Hide</code>, which replaces values after <code>password=</code>, <code>token=</code> and <code>key=</code> in the finished message with <code>&#42;&#42;&#42;</code>, up to the next space. (<code>record.getMessage()</code> returns the finished text. Then set <code>record.msg</code> and empty <code>record.args</code>.)</p><div class="py" data-key="settings-and-logging-8"><script type="application/json">{"code": "import logging, re\n\nclass Hide(logging.Filter):\n    def filter(self, record):\n        return True\n\nlines = []\nclass Keep(logging.Handler):\n    def emit(self, record): lines.append(record.getMessage())\nhandler = Keep(); handler.addFilter(Hide())\nlog = logging.getLogger(\"secret\"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False\nlog.info(\"login user=%s password=%s ok\", \"ana\", \"tea123\")\nlog.info(\"call ?key=abc&x=1 token=zzz\")\nlog.info(\"monkey business\")", "tests": "lines[0] == \"login user=ana password=*** ok\"\nlines[1] == \"call ?key=*** token=***\"\nlines[2] == \"monkey business\""}</script><noscript><pre>import logging, re
+
+class Hide(logging.Filter):
+    def filter(self, record):
+        return True
+
+lines = []
+class Keep(logging.Handler):
+    def emit(self, record): lines.append(record.getMessage())
+handler = Keep(); handler.addFilter(Hide())
+log = logging.getLogger(&quot;secret&quot;); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+log.info(&quot;login user=%s password=%s ok&quot;, &quot;ana&quot;, &quot;tea123&quot;)
+log.info(&quot;call ?key=abc&amp;x=1 token=zzz&quot;)
+log.info(&quot;monkey business&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import logging, re
+
+class Hide(logging.Filter):
+    def filter(self, record):
+        record.msg = re.sub(r"\b(password|token|key)=\S+", r"\1=***", record.getMessage())
+        record.args = ()
+        return True
+
+lines = []
+class Keep(logging.Handler):
+    def emit(self, record): lines.append(record.getMessage())
+handler = Keep(); handler.addFilter(Hide())
+log = logging.getLogger("secret"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+log.info("login user=%s password=%s ok", "ana", "tea123")
+log.info("call ?key=abc&amp;x=1 token=zzz")
+log.info("monkey business")</pre><p>A safety net, and not a solution: the best protection is never to write secrets into a message in the first place. Hiding a bit too much (<code>&amp;x=1</code>) is the right way to be wrong here.</p></div></details></div>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> A challenge: The same message a thousand times</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>The same message a thousand times</h3><p>If the mail server is down, the same line comes 1,000 times a minute. Write a filter <code>Calm(seconds, clock)</code>: a message (same <code>record.msg</code>, that is, before inserting the values) is let through only if the last one <i>let through</i> was at least <code>seconds</code> ago. When it comes through again, <code> (+N similar)</code> is added for the ones suppressed in between.</p><div class="py" data-key="settings-and-logging-9"><script type="application/json">{"code": "import logging, time\n\nclass Calm(logging.Filter):\n    def __init__(self, seconds, clock=time.monotonic):\n        super().__init__()\n    def filter(self, record):\n        return True\n\ndef play(times, seconds=10):\n    now, lines = [0], []\n    class Keep(logging.Handler):\n        def emit(self, record): lines.append(record.getMessage())\n    handler = Keep(); handler.addFilter(Calm(seconds, lambda: now[0]))\n    log = logging.getLogger(\"calm\"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False\n    for t, text, *args in times:\n        now[0] = t\n        log.info(text, *args)\n    return lines", "tests": "play([(0, \"down %d\", 1), (1, \"down %d\", 2), (2, \"down %d\", 3), (11, \"down %d\", 4)]) == [\"down 1\", \"down 4 (+2 similar)\"]\nplay([(0, \"a\"), (1, \"b\"), (2, \"a\")]) == [\"a\", \"b\"]\nplay([(0, \"a\"), (10, \"a\")]) == [\"a\", \"a\"]"}</script><noscript><pre>import logging, time
+
+class Calm(logging.Filter):
+    def __init__(self, seconds, clock=time.monotonic):
+        super().__init__()
+    def filter(self, record):
+        return True
+
+def play(times, seconds=10):
+    now, lines = [0], []
+    class Keep(logging.Handler):
+        def emit(self, record): lines.append(record.getMessage())
+    handler = Keep(); handler.addFilter(Calm(seconds, lambda: now[0]))
+    log = logging.getLogger(&quot;calm&quot;); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+    for t, text, *args in times:
+        now[0] = t
+        log.info(text, *args)
+    return lines</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import logging, time
+
+class Calm(logging.Filter):
+    def __init__(self, seconds, clock=time.monotonic):
+        super().__init__()
+        self.seconds, self.clock = seconds, clock
+        self.last, self.missed = {}, {}
+    def filter(self, record):
+        key, now = record.msg, self.clock()
+        if key in self.last and now - self.last[key] &lt; self.seconds:
+            self.missed[key] = self.missed.get(key, 0) + 1
+            return False
+        self.last[key] = now
+        n = self.missed.pop(key, 0)
+        if n:
+            record.msg = f"{record.getMessage()} (+{n} similar)"
+            record.args = ()
+        return True
+
+def play(times, seconds=10):
+    now, lines = [0], []
+    class Keep(logging.Handler):
+        def emit(self, record): lines.append(record.getMessage())
+    handler = Keep(); handler.addFilter(Calm(seconds, lambda: now[0]))
+    log = logging.getLogger("calm"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+    for t, text, *args in times:
+        now[0] = t
+        log.info(text, *args)
+    return lines</pre><p>This only works if everybody writes <code>log.info("down %d", n)</code> and not f-strings. With an f-string, every message would be a different one. That's the second reason for this way of writing.</p></div></details></div></div></details></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Defaults, file, environment, command line: the later one wins</li><li>Secrets never in code or Git</li><li>logging with levels, one logger per module</li><li>The application decides where messages go, and not the library</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/architecture-check.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Guard the architecture</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/plugins.html"><span>Extendable from outside</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

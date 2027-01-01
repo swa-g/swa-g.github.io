@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guard the architecture, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Import graphs, circles, layers.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/architecture-check.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="architecture-check">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="structure-a-project" class=""></i><i data-stop="architecture-check" class="now opt"></i><i data-stop="settings-and-logging" class=""></i><i data-stop="plugins" class="opt"></i><i data-stop="tools-for-quality" class=""></i><i data-stop="old-code" class="opt"></i><i data-stop="working-together" class=""></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/structure-a-project.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/settings-and-logging.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Keeping a large project in order<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Guard the architecture</h1>
+<p class="lead">At the beginning, every project has a beautiful structure. Two years later, the core imports the website, "just this once, because it was urgent". Rules that nobody checks don't last. So let a program check them. You'll build it here, with <code>ast</code> and a little graph theory.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Get the import graph out of source code</li><li>Find circles</li><li>Turn rules about layers into a test</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#who-imports-whom">Who imports whom?</a></li><li><a href="#circles">Circles</a></li><li><a href="#rules-as-a-test">Rules as a test</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="who-imports-whom">Who imports whom?</h2>
+<div class="widget"><h3>The graph of a project</h3><div class="py" data-key="architecture-check-1"><script type="application/json">{"code": "import ast\nfrom pathlib import Path\n\ndef module_name(path, root=\".\"):\n    parts = list(Path(path).relative_to(root).with_suffix(\"\").parts)\n    return \".\".join(parts[:-1] if parts[-1] == \"__init__\" else parts)\n\ndef graph(folder):\n    files = {module_name(p): p for p in sorted(Path(folder).rglob(\"*.py\"))}\n    result = {}\n    for name, path in files.items():\n        package = name if path.name == \"__init__.py\" else name.rpartition(\".\")[0]\n        found = set()\n        for node in ast.walk(ast.parse(path.read_text())):\n            if isinstance(node, ast.Import):\n                found |= {a.name for a in node.names}\n            elif isinstance(node, ast.ImportFrom):\n                base = node.module or \"\"\n                if node.level:                                     # from . import x\n                    up = package.split(\".\")[:len(package.split(\".\")) - node.level + 1]\n                    base = \".\".join(up + ([base] if base else []))\n                found |= {base} | {f\"{base}.{a.name}\" for a in node.names}\n        result[name] = sorted((found & files.keys()) - {name, package})\n    return result\n\nfor name, needs in graph(\"shop\").items():\n    print(f\"{name:<14} → {', '.join(needs) or '–'}\")", "files": {"shop/__init__.py": "\n", "shop/core.py": "from dataclasses import dataclass\n", "shop/store.py": "import sqlite3\nfrom .core import Order\n", "shop/service.py": "from shop import store\nfrom .core import total\n", "shop/cli.py": "import argparse\nfrom . import service\ndef main():\n    from .store import open_db\n"}}</script><noscript><pre>import ast
+from pathlib import Path
+
+def module_name(path, root=&quot;.&quot;):
+    parts = list(Path(path).relative_to(root).with_suffix(&quot;&quot;).parts)
+    return &quot;.&quot;.join(parts[:-1] if parts[-1] == &quot;__init__&quot; else parts)
+
+def graph(folder):
+    files = {module_name(p): p for p in sorted(Path(folder).rglob(&quot;*.py&quot;))}
+    result = {}
+    for name, path in files.items():
+        package = name if path.name == &quot;__init__.py&quot; else name.rpartition(&quot;.&quot;)[0]
+        found = set()
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                found |= {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                base = node.module or &quot;&quot;
+                if node.level:                                     # from . import x
+                    up = package.split(&quot;.&quot;)[:len(package.split(&quot;.&quot;)) - node.level + 1]
+                    base = &quot;.&quot;.join(up + ([base] if base else []))
+                found |= {base} | {f&quot;{base}.{a.name}&quot; for a in node.names}
+        result[name] = sorted((found &amp; files.keys()) - {name, package})
+    return result
+
+for name, needs in graph(&quot;shop&quot;).items():
+    print(f&quot;{name:&lt;14} → {&#x27;, &#x27;.join(needs) or &#x27;–&#x27;}&quot;)</pre></noscript></div></div>
+<p>The program is never run here, only read. So the check also finds the import that's hidden in <code>main</code>.</p>
+<p>Relative imports are the fiddly part: <code>from .core import x</code> in <code>shop.service</code> means <code>shop.core</code>. One dot is your own package, and two dots the one above.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why doesn't the program simply import the modules and look at sys.modules?</p><div class="opts"><button type="button">That isn't possible</button><button type="button">Importing runs code, and only shows the branches that were actually taken</button><button type="button">It's slower</button></div><p class="why" aria-live="polite" hidden>And a project with a mistake couldn't be imported at all.</p></div>
+<h2 id="circles">Circles</h2>
+<p>A circle of imports is a path that comes back to where it began. Tarjan's algorithm finds all the groups in which everybody can reach everybody (<b>strongly connected components</b>) in a single pass:</p>
+<div class="widget"><h3>Which modules can only be understood together?</h3><div class="py" data-key="architecture-check-2"><script type="application/json">{"code": "def groups(graph):\n    number, low, stack, result = {}, {}, [], []\n    def visit(n):\n        number[n] = low[n] = len(number)\n        stack.append(n)\n        for m in graph[n]:\n            if m not in number:\n                visit(m)\n                low[n] = min(low[n], low[m])\n            elif m in stack:\n                low[n] = min(low[n], number[m])\n        if low[n] == number[n]:                         # n is the entrance to a group\n            i = stack.index(n)\n            result.append(sorted(stack[i:]))\n            del stack[i:]\n    for n in graph:\n        if n not in number:\n            visit(n)\n    return result\n\ng = {\"cli\": [\"orders\"], \"orders\": [\"customers\", \"core\"], \"customers\": [\"mail\"], \"mail\": [\"orders\"], \"core\": []}\nprint([x for x in groups(g) if len(x) > 1])"}</script><noscript><pre>def groups(graph):
+    number, low, stack, result = {}, {}, [], []
+    def visit(n):
+        number[n] = low[n] = len(number)
+        stack.append(n)
+        for m in graph[n]:
+            if m not in number:
+                visit(m)
+                low[n] = min(low[n], low[m])
+            elif m in stack:
+                low[n] = min(low[n], number[m])
+        if low[n] == number[n]:                         # n is the entrance to a group
+            i = stack.index(n)
+            result.append(sorted(stack[i:]))
+            del stack[i:]
+    for n in graph:
+        if n not in number:
+            visit(n)
+    return result
+
+g = {&quot;cli&quot;: [&quot;orders&quot;], &quot;orders&quot;: [&quot;customers&quot;, &quot;core&quot;], &quot;customers&quot;: [&quot;mail&quot;], &quot;mail&quot;: [&quot;orders&quot;], &quot;core&quot;: []}
+print([x for x in groups(g) if len(x) &gt; 1])</pre></noscript></div></div>
+<p>If a project has a group of 40 modules in which everything depends on everything, then it doesn't have 40 modules, but one that's been distributed over 40 files.</p>
+<h2 id="rules-as-a-test">Rules as a test</h2>
+<div class="widget"><h3>The architecture test</h3><div class="py" data-key="architecture-check-3"><script type="application/json">{"code": "LAYERS = [\"cli\", \"service\", \"store\", \"core\"]              # from top to bottom; you may only import downwards\n\ndef violations(graph):\n    place = {name: i for i, name in enumerate(LAYERS)}\n    def layer(module):\n        return next((place[p] for p in module.split(\".\") if p in place), None)\n    for module, needs in graph.items():\n        for other in needs:\n            a, b = layer(module), layer(other)\n            if a is not None and b is not None and b < a:\n                yield f\"{module} ({LAYERS[a]}) must not import {other} ({LAYERS[b]})\"\n\ngraph = {\"shop.cli\": [\"shop.service\"], \"shop.service\": [\"shop.core\", \"shop.store\"],\n         \"shop.store\": [\"shop.core\"], \"shop.core\": [\"shop.store\"]}\nfound = list(violations(graph))\nprint(*found, sep=\"\\n\")\n# in tests/test_architecture.py:   assert not list(violations(graph(\"src/shop\")))"}</script><noscript><pre>LAYERS = [&quot;cli&quot;, &quot;service&quot;, &quot;store&quot;, &quot;core&quot;]              # from top to bottom; you may only import downwards
+
+def violations(graph):
+    place = {name: i for i, name in enumerate(LAYERS)}
+    def layer(module):
+        return next((place[p] for p in module.split(&quot;.&quot;) if p in place), None)
+    for module, needs in graph.items():
+        for other in needs:
+            a, b = layer(module), layer(other)
+            if a is not None and b is not None and b &lt; a:
+                yield f&quot;{module} ({LAYERS[a]}) must not import {other} ({LAYERS[b]})&quot;
+
+graph = {&quot;shop.cli&quot;: [&quot;shop.service&quot;], &quot;shop.service&quot;: [&quot;shop.core&quot;, &quot;shop.store&quot;],
+         &quot;shop.store&quot;: [&quot;shop.core&quot;], &quot;shop.core&quot;: [&quot;shop.store&quot;]}
+found = list(violations(graph))
+print(*found, sep=&quot;\n&quot;)
+# in tests/test_architecture.py:   assert not list(violations(graph(&quot;src/shop&quot;)))</pre></noscript></div></div>
+<p>Ten lines in the tests, and the structure lasts for years. For an old project with many violations, write down the existing ones in a list and allow only these. No new ones may be added, and the list gets shorter.</p>
+<p>The package <b>import-linter</b> does this with a few lines in <code>pyproject.toml</code>, and <code>pydeps</code> draws the graph.</p>
+<details class="deep"><summary><span><em>Go deeper</em> How stable is a module?</span></summary><div><p>Robert C. Martin suggested a measure: <b>instability</b> = outgoing / (incoming + outgoing). 0 means that many depend on it, and it on nobody. 1 is the reverse.</p>
+<div class="widget"><h3>Dependencies should point towards what's stable</h3><div class="py" data-key="architecture-check-4"><script type="application/json">{"code": "g = {\"cli\": [\"service\", \"report\"], \"report\": [\"core\"], \"service\": [\"core\", \"store\"], \"store\": [\"core\"], \"core\": []}\nincoming = {m: sum(m in needs for needs in g.values()) for m in g}\nunstable = {m: len(g[m]) / (len(g[m]) + incoming[m]) for m in g}\nfor m, value in sorted(unstable.items(), key=lambda p: p[1]):\n    print(f\"{m:<8} {value:.2f} {'#' * round(value * 20)}\")\nprint(\"arrows in the wrong direction:\", [(a, b) for a in g for b in g[a] if unstable[b] > unstable[a]])"}</script><noscript><pre>g = {&quot;cli&quot;: [&quot;service&quot;, &quot;report&quot;], &quot;report&quot;: [&quot;core&quot;], &quot;service&quot;: [&quot;core&quot;, &quot;store&quot;], &quot;store&quot;: [&quot;core&quot;], &quot;core&quot;: []}
+incoming = {m: sum(m in needs for needs in g.values()) for m in g}
+unstable = {m: len(g[m]) / (len(g[m]) + incoming[m]) for m in g}
+for m, value in sorted(unstable.items(), key=lambda p: p[1]):
+    print(f&quot;{m:&lt;8} {value:.2f} {&#x27;#&#x27; * round(value * 20)}&quot;)
+print(&quot;arrows in the wrong direction:&quot;, [(a, b) for a in g for b in g[a] if unstable[b] &gt; unstable[a]])</pre></noscript></div></div>
+<p>The rule: each arrow points to something more stable. What's stable changes rarely, and so it seldom pulls others along. That's not a law of nature, but as a question, it's good: "Should our most important module really depend on the one that changes every week?"</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Find a circle</h3><p>Write <code>circle(graph)</code>, which returns <i>one</i> circle as a list, such as <code>["a", "b", "a"]</code>, or None. Go through the modules in the order of the dictionary, and the neighbours in the order of their list. (Tip: depth-first search, and keep the current path.)</p><div class="py" data-key="architecture-check-5"><script type="application/json">{"code": "def circle(graph):\n    return None", "tests": "circle({\"a\": [\"b\"], \"b\": [\"c\"], \"c\": [\"b\"]}) == [\"b\", \"c\", \"b\"]\ncircle({\"a\": [\"b\", \"c\"], \"b\": [\"c\"], \"c\": []}) is None\ncircle({\"x\": [\"x\"]}) == [\"x\", \"x\"]"}</script><noscript><pre>def circle(graph):
+    return None</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def circle(graph):
+    finished = set()
+    def visit(n, path):
+        if n in path:
+            return path[path.index(n):] + [n]
+        if n in finished:
+            return None
+        for m in graph[n]:
+            if found := visit(m, path + [n]):
+                return found
+        finished.add(n)
+        return None
+    for n in graph:
+        if found := visit(n, []):
+            return found
+    return None</pre><p>In the second example, <code>c</code> is reached twice, which isn't a circle. Only what's on the <i>current</i> path counts. For a message to people, one concrete circle is more useful than a group of 12 names.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Nobody needs it</h3><p>Write <code>unused(graph, entrances)</code>: the sorted list of the modules that can't be reached from any of the <code>entrances</code>.</p><div class="py" data-key="architecture-check-6"><script type="application/json">{"code": "def unused(graph, entrances):\n    return []", "tests": "unused({\"cli\": [\"core\"], \"core\": [], \"old\": [\"core\", \"older\"], \"older\": []}, [\"cli\"]) == [\"old\", \"older\"]\nunused({\"a\": []}, [\"a\"]) == []"}</script><noscript><pre>def unused(graph, entrances):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def unused(graph, entrances):
+    seen, todo = set(), list(entrances)
+    while todo:
+        n = todo.pop()
+        if n not in seen:
+            seen.add(n)
+            todo += graph[n]
+    return sorted(graph.keys() - seen)</pre><p>Candidates for deleting. Before you do, search for <code>importlib.import_module("old")</code> and for entry points: dynamic imports aren't visible in the tree. The package <code>vulture</code> also finds unused functions.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: In which order to clean up?</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>In which order to clean up?</h3><p>Your project has circles. Write <code>cut(graph)</code>: the <b>smallest</b> number of imports that have to be removed so that no circle remains, as a sorted list of pairs (from, to). If there are several solutions, the first one alphabetically. The graphs are small, so trying out is fine.</p><div class="py" data-key="architecture-check-7"><script type="application/json">{"code": "from itertools import combinations\n\ndef cut(graph):\n    return []", "tests": "cut({\"a\": [\"b\"], \"b\": [\"c\"], \"c\": []}) == []\ncut({\"a\": [\"b\"], \"b\": [\"a\"]}) == [(\"a\", \"b\")]\ncut({\"a\": [\"b\"], \"b\": [\"c\", \"d\"], \"c\": [\"a\"], \"d\": [\"a\"]}) == [(\"a\", \"b\")]\ncut({\"a\": [\"b\"], \"b\": [\"a\"], \"c\": [\"d\"], \"d\": [\"c\"]}) == [(\"a\", \"b\"), (\"c\", \"d\")]"}</script><noscript><pre>from itertools import combinations
+
+def cut(graph):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from graphlib import CycleError, TopologicalSorter
+from itertools import combinations
+
+def cut(graph):
+    edges = sorted((a, b) for a in graph for b in graph[a])
+    def free(removed):
+        rest = {a: [b for b in graph[a] if (a, b) not in removed] for a in graph}
+        try:
+            TopologicalSorter(rest).prepare()
+            return True
+        except CycleError:
+            return False
+    for size in range(len(edges) + 1):
+        for removed in combinations(edges, size):
+            if free(set(removed)):
+                return list(removed)</pre><p>In the third example, there are two circles, but one cut is enough, since both go over a → b. This problem (<i>feedback arc set</i>) is NP-hard too. For real projects, one uses estimates, or looks for the import with the fewest places where it's used.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>ast reads imports without running anything</li><li>Circles are groups that can only be understood together</li><li>Rules about layers belong into a test</li><li>For old projects: allow what's there, and nothing new</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/structure-a-project.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>A house with rooms</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/settings-and-logging.html"><span>Settings and logging</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

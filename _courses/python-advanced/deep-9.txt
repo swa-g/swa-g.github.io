@@ -1,0 +1,275 @@
+=== plan-the-tool
+[[deep Write down decisions]]
+In half a year somebody will ask: why SQLite, and not simply a CSV file? Write it down now, in ten lines. This is called an **architecture decision record** (ADR):
+
+[[code plain]]
+# 2. Prices go into SQLite
+Date: 2027-01-04    State: accepted
+
+**Situation.** We compare prices over months. Two runs on one day must not do any harm.
+**Considered.** One CSV per day (simple, but comparing means reading everything);
+PostgreSQL (needs a server that every user would have to install); SQLite.
+**Decision.** SQLite, one file, keys (book, day).
+**Consequences.** Only one program can write at a time. If this ever becomes a website
+with many users, we'll need to change store.py, and only this file.
+[[/code]]
+
+The part with the consequences is the most important one. It says when the decision has to be made again. Once accepted, an ADR isn't changed, but replaced by a new one.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Estimate before you build]]
+How large will the database get? Write `megabytes(books, days, share, row=40)`: in case of `share=1`, each price is stored every day. Otherwise only the changes: the first day completely, and then the share `share` of the books on each further day. A row needs `row` bytes. Round to one digit (1 MB = 10⁶ bytes).
+[[start]]
+def megabytes(books, days, share, row=40):
+    return 0.0
+[[tests]]
+megabytes(50_000, 365, 1) == 730.0
+megabytes(50_000, 365, 0.02) == 16.6
+megabytes(1000, 1, 0.5) == 0.0
+[[sol]]
+def megabytes(books, days, share, row=40):
+    return round(books * (1 + (days - 1) * share) * row / 1e6, 1)
+---
+730 MB or 17 MB per year: a small decision at the beginning. But "only the changes" makes something harder: how do you then tell "unchanged" from "wasn't checked that day"? For this, you'd need a table of the runs. Such an estimate takes two minutes, and has saved many a project.
+[[/try]]
+[[/deep]]
+=== collect-and-clean
+[[deep A diary for your data]]
+Half a year later somebody asks: "Why are there 238 books and not 240?" Whoever can answer that is believed in other things as well. So let the program keep a diary:
+
+[[run How many, and why]]
+import pandas as pd
+
+log = []
+def step(df, name, f):
+    new = f(df)
+    log.append({"step": name, "before": len(df), "after": len(new), "lost": len(df) - len(new)})
+    return new
+
+df = pd.DataFrame({"title": ["A", "B", "B", "C", "D"], "price": [10.0, 20.0, 20.0, None, -5.0]})
+df = step(df, "duplicates", lambda d: d.drop_duplicates())
+df = step(df, "without a price", lambda d: d.dropna(subset="price"))
+df = step(df, "impossible price", lambda d: d[d.price > 0])
+print(pd.DataFrame(log).to_string(index=False))
+assert len(df) == 2, "the data has changed: look at it before you go on"
+[[/run]]
+
+Three more habits: never change raw data, but always create new files from it. Keep everything in one folder, where a single command calculates it all from the beginning. And write down where and *when* the data was fetched.
+[[/deep]]
+=== store-prices
+[[deep Backups that work]]
+Simply copying a database file while a program is writing to it can give a broken copy. SQLite can do it properly, while it's running:
+
+[[run Copy, and check the copy]]
+import sqlite3
+from pathlib import Path
+
+con = sqlite3.connect("prices.db")
+con.execute("CREATE TABLE p (x INTEGER)")
+con.executemany("INSERT INTO p VALUES (?)", ((i,) for i in range(10_000)))
+con.commit()
+
+def backup(con, path):
+    temporary = Path(path).with_suffix(".tmp")
+    with sqlite3.connect(temporary) as copy:
+        con.backup(copy)
+        ok = copy.execute("PRAGMA integrity_check").fetchone()[0]
+        rows = copy.execute("SELECT COUNT(*) FROM p").fetchone()[0]
+    copy.close()
+    if ok != "ok":
+        raise RuntimeError(ok)
+    temporary.replace(path)                       # only a checked copy gets the real name
+    return rows
+
+print(backup(con, "prices-2027-01-04.db"), "rows saved,", sorted(p.name for p in Path(".").glob("*.db")))
+con.close()
+[[/run]]
+
+A backup that has never been restored is only a hope. So let the test restore it: open it, count, compare. And the rule 3-2-1: three copies, on two kinds of media, one of them somewhere else.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | The best moment to buy]]
+For each book, find the longest period without a change in price. Write `calm(con)`: a list of (title, cents, first day, last day, number of entries), one for each book, sorted by title. With equal length, the earlier one. This is the problem of "islands": `ROW_NUMBER()` over everything minus `ROW_NUMBER()` per price is constant within an island.
+[[start]]
+import sqlite3
+
+def calm(con):
+    return []
+
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE prices (title TEXT, day TEXT, cents INTEGER)")
+con.executemany("INSERT INTO prices VALUES (?, ?, ?)", [("Emma", f"2027-01-0{d}", c) for d, c in enumerate([990, 990, 790, 790, 790, 990], 1)]
+                + [("Dracula", "2027-01-01", 1250), ("Dracula", "2027-01-05", 1150)])
+[[tests]]
+calm(con) == [("Dracula", 1250, "2027-01-01", "2027-01-01", 1), ("Emma", 790, "2027-01-03", "2027-01-05", 3)]
+[[sol]]
+import sqlite3
+
+def calm(con):
+    return con.execute("""
+        WITH numbered AS (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY title ORDER BY day)
+                    - ROW_NUMBER() OVER (PARTITION BY title, cents ORDER BY day) AS island FROM prices),
+        islands AS (
+            SELECT title, cents, MIN(day) AS first, MAX(day) AS last, COUNT(*) AS n FROM numbered GROUP BY title, cents, island),
+        ranked AS (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY title ORDER BY n DESC, first) AS place FROM islands)
+        SELECT title, cents, first, last, n FROM ranked WHERE place = 1 ORDER BY title""").fetchall()
+
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE prices (title TEXT, day TEXT, cents INTEGER)")
+con.executemany("INSERT INTO prices VALUES (?, ?, ?)", [("Emma", f"2027-01-0{d}", c) for d, c in enumerate([990, 990, 790, 790, 790, 990], 1)]
+                + [("Dracula", "2027-01-01", 1250), ("Dracula", "2027-01-05", 1150)])
+---
+Emma's 990 occurs twice, at the beginning and at the end. A simple `GROUP BY cents` would throw both together. In pandas, the trick is `(s != s.shift()).cumsum()`. The same pattern finds series of victories, sick days in a row, and downtimes of a server.
+[[/try]]
+[[/deep]]
+=== report-and-export
+[[deep A report as a web page]]
+Whoever gets your report may not have Python. An HTML file with the picture *inside it* can be sent by mail, and opens everywhere:
+
+[[run One file with everything in it]]
+import base64, html, io
+import matplotlib.pyplot as plt
+from string import Template
+
+fig, ax = plt.subplots(figsize=(4, 2))
+ax.step([1, 8, 15], [9.9, 9.9, 7.9], where="post"); ax.set_ylim(0)
+picture = io.BytesIO(); fig.savefig(picture, format="png", dpi=80); plt.close(fig)
+
+PAGE = Template("""<!doctype html><meta charset="utf-8"><title>$title</title>
+<h1>$title</h1><img src="data:image/png;base64,$image" alt="$alt"><ul>$rows</ul>""")
+drops = [("Emma", 20), ("Tea & <Coffee>", 5)]
+page = PAGE.substitute(title="Cheaper this week", image=base64.b64encode(picture.getvalue()).decode(), alt="Price of Emma: 9.90, now 7.90",
+                       rows="".join(f"<li>{html.escape(name)}: −{percent}%</li>" for name, percent in drops))
+with open("report.html", "w", encoding="utf-8") as f:
+    f.write(page)
+print(len(page) // 1000, "kB;", page[-75:])
+[[/run]]
+
+`html.escape` matters: the titles come from a strange website. Without it, a "book" called `<script>…` would run in the reader's browser. This is called **cross-site scripting**, the sister of SQL injection, and with the same cause: data that becomes code. For larger pages, take **Jinja**, which escapes by itself (with `autoescape=True`).
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | A chart out of characters]]
+For the terminal: write `spark(values)`, which turns numbers into a line of `▁▂▃▄▅▆▇█`: the smallest one becomes the first sign, and the largest the last one, and in between rounded evenly. If all are equal: only `▄`. None becomes a space.
+[[start]]
+def spark(values):
+    return ""
+[[tests]]
+spark([1, 2, 3, 4, 5, 6, 7, 8]) == "▁▂▃▄▅▆▇█"
+spark([9.9, 9.9, None, 7.9]) == "██ ▁"
+spark([5, 5]) == "▄▄"
+spark([]) == ""
+[[sol]]
+def spark(values):
+    signs = "▁▂▃▄▅▆▇█"
+    known = [v for v in values if v is not None]
+    if not known:
+        return " " * len(values)
+    low, high = min(known), max(known)
+    if low == high:
+        return "".join(" " if v is None else "▄" for v in values)
+    return "".join(" " if v is None else signs[round((v - low) / (high - low) * 7)] for v in values)
+---
+`bookwatch drops` could then write `Emma ███▁▁ 7.90`. Edward Tufte calls such little charts *sparklines*: as large as a word. Note that the axis doesn't begin at 0, so they only show the shape.
+[[/try]]
+[[/deep]]
+=== ship-it
+[[deep Every night, by itself]]
+How does the program start by itself? On Linux and Mac with **cron**, on Windows with the Task Scheduler, or without a computer of your own with GitHub Actions:
+
+[[code plain]]
+# crontab -e:  minute hour day month weekday   command
+17 6 * * *   /home/ana/.local/bin/bookwatch -v read /home/ana/pages >> /home/ana/bookwatch.log 2>&1
+[[/code]]
+
+Three things regularly go wrong: in cron, the PATH is different (so give the whole path), the working folder is another one, and nobody sees the error messages. For the last one, there's a trick: a **dead man's switch**. At the end of each successful run, the program calls a web address. If the call is missing for a day, the *service* there sends you a mail. So you also notice when the computer is off.
+
+And what if a run takes so long that the next one begins? A lock helps:
+
+[[run Only one at a time]]
+import os
+from contextlib import contextmanager
+
+@contextmanager
+def only_one(path):
+    try:
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)      # fails if the file exists
+    except FileExistsError:
+        raise SystemExit("bookwatch is already running")
+    try:
+        os.write(handle, str(os.getpid()).encode())
+        yield
+    finally:
+        os.close(handle)
+        os.unlink(path)
+
+with only_one("bookwatch.lock"):
+    print("working …")
+    try:
+        with only_one("bookwatch.lock"): print("never")
+    except SystemExit as e:
+        print("second start:", e)
+print("lock is gone:", not os.path.exists("bookwatch.lock"))
+[[/run]]
+
+`O_EXCL` makes "check and create" a single step. First checking with `exists` and then creating would leave a gap in which two programs could both believe that they're alone.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Challenge | Your own little release tool]]
+Write `release(files, kind)`: `files` is a dictionary with `"pyproject.toml"` and `"CHANGELOG.md"` as texts. Raise the version in the line `version = "…"` according to `kind` ("major", "minor", "patch"), and in the changelog turn `## Unreleased` into `## Unreleased\n\n## 1.3.0`. Return a *new* dictionary. Raise `ValueError` if there's nothing between `## Unreleased` and the next `## ` (or the end).
+[[start]]
+import re
+
+def release(files, kind):
+    return files
+
+FILES = {"pyproject.toml": '[project]\nname = "x"\nversion = "1.2.9"\n', "CHANGELOG.md": "# Changes\n\n## Unreleased\n- XML export\n\n## 1.2.9\n- a\n"}
+EMPTY = {**FILES, "CHANGELOG.md": "# Changes\n\n## Unreleased\n\n## 1.2.9\n- a\n"}
+def fails(files):
+    try: release(files, "patch")
+    except ValueError: return True
+    return False
+[[tests]]
+'version = "1.3.0"' in release(FILES, "minor")["pyproject.toml"]
+release(FILES, "minor")["CHANGELOG.md"] == "# Changes\n\n## Unreleased\n\n## 1.3.0\n- XML export\n\n## 1.2.9\n- a\n"
+'version = "1.2.10"' in release(FILES, "patch")["pyproject.toml"]
+'version = "2.0.0"' in release(FILES, "major")["pyproject.toml"]
+fails(EMPTY) == True
+'1.2.9' in FILES["pyproject.toml"]
+[[sol]]
+import re
+
+def release(files, kind):
+    log = files["CHANGELOG.md"]
+    news = re.search(r"^## Unreleased\n(.*?)(?=^## |\Z)", log, re.M | re.S)
+    if not news or not news[1].strip():
+        raise ValueError("nothing new under 'Unreleased'")
+    m = re.search(r'^version = "(\d+)\.(\d+)\.(\d+)"', files["pyproject.toml"], re.M)
+    major, minor, patch = map(int, m.groups())
+    new = {"major": (major + 1, 0, 0), "minor": (major, minor + 1, 0), "patch": (major, minor, patch + 1)}[kind]
+    version = ".".join(map(str, new))
+    project = files["pyproject.toml"]
+    return {**files,
+            "pyproject.toml": project[:m.start()] + f'version = "{version}"' + project[m.end():],
+            "CHANGELOG.md": log.replace("## Unreleased\n", f"## Unreleased\n\n## {version}\n", 1)}
+
+FILES = {"pyproject.toml": '[project]\nname = "x"\nversion = "1.2.9"\n', "CHANGELOG.md": "# Changes\n\n## Unreleased\n- XML export\n\n## 1.2.9\n- a\n"}
+EMPTY = {**FILES, "CHANGELOG.md": "# Changes\n\n## Unreleased\n\n## 1.2.9\n- a\n"}
+def fails(files):
+    try: release(files, "patch")
+    except ValueError: return True
+    return False
+---
+The function calculates only texts, so it can be tested without touching a file. Around it come three lines: read, `release`, write. And then `git commit`, `git tag v1.3.0`, `git push --tags`, and the server builds the wheel.
+[[/try]]
+[[/deep]]
+=== checkpoint-9
+Your report puts book titles from a website into an HTML page. What mustn't you forget? || Colours | *html.escape, since a title could contain code | The encoding cp1250 | A licence || Otherwise somebody else's script runs in the reader's browser.
+A nightly program has silently stopped running. How would you have noticed? || By the log file | *By a service that expects a sign of life each day | Not at all | By a test || The program itself can't report that it isn't running.
+Why does `INSERT … ON CONFLICT DO UPDATE` suit a nightly run? || It's faster | *Running it twice gives the same as once | It deletes old data | It needs no key || It can be repeated without harm.
+In which order does pip, in principle, look for versions? || The oldest first | *The newest that fits, and back if there's a conflict | At random | By size || Backtracking.

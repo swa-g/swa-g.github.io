@@ -1,0 +1,723 @@
+# Project: a complete tool
+=== plan-the-tool | Plan: Bookwatch | One idea, five modules | 25+5 | map
+In this chapter you build a tool from beginning to end, and use almost everything from the course. **Bookwatch** keeps an eye on the prices in a bookshop: it reads the saved pages, cleans the data, stores the prices of each day, and reports what has become cheaper. At the end there's a package with a command of its own.
+
+[[goals: Divide a tool into modules before the first line is written | Decide on data formats and interfaces | Recognise what can go wrong]]
+
+## What should it do?
+Three sentences that a user would say. If you can't write them, it's too early for code:
+
+- `bookwatch read pages/`: "Take over today's prices from the saved pages."
+- `bookwatch drops --at-least 10`: "Show me what's at least 10 percent cheaper than last time."
+- `bookwatch export report.xml`: "Give me the data for another program."
+
+And one that's just as important, what it should *not* do: no orders, no user accounts, no website. At least not in version 1.
+
+## The way of the data
+| Step | Module | In | Out
+| collect | `collect.py` | HTML pages | table of texts
+| clean | `clean.py` | table of texts | table with types
+| store | `store.py` | clean table, day | SQLite database
+| report | `report.py` | database | drops, chart, CSV, JSON, XML
+| operate | `cli.py` | words from the terminal | calls the others
+
+Each step knows only the form of the data it gets, and not where it comes from. So you can test and replace each one by itself. `clean.py` is the core here: no file, no network, no clock.
+
+[[check: The shop is going to offer a JSON interface instead of web pages. Which modules change? || All of them | *Only collect.py | collect.py and store.py || As long as the same table comes out, the others don't notice.]]
+
+## Agree on the form
+The most important decision is what the tables look like between the steps:
+
+[[code plain]]
+clean table                              database
+title   text, never empty                books  (id, title UNIQUE, genre, pages)
+genre   text, in small letters           prices (book → books.id, day, cents, one per book and day)
+pages   whole number
+euros   number above 0
+[[/code]]
+
+Two decisions are behind this. Prices go into the database as whole **cents**, so that nothing gets lost in rounding. And title and price are in *two* tables, because one book has many prices.
+
+And a check that says early and clearly if somebody doesn't keep to the agreement:
+
+[[run A contract in code]]
+import pandas as pd
+
+def check_clean(df):
+    problems = []
+    missing = {"title", "genre", "pages", "euros"} - set(df.columns)
+    if missing:
+        return [f"missing columns: {sorted(missing)}"]
+    if df["title"].isna().any() or df["title"].duplicated().any():
+        problems.append("titles must be present and unique")
+    if not (df["euros"] > 0).all():
+        problems.append("prices must be above 0")
+    return problems
+
+print(check_clean(pd.DataFrame({"title": ["A", "A"], "genre": "x", "pages": 1, "euros": [5.0, -1.0]})))
+print(check_clean(pd.DataFrame({"title": ["A"], "price": [3]})))
+[[/run]]
+
+## Exercises
+[[ex Core]]What can go wrong in the step "collect"? Find at least four things, and decide for each: stop, or warn and go on?[[sol]]The folder is empty or missing: stop, with a clear message. A page can't be read or has the wrong encoding: warn, name the file, and go on with the others. A book has no price: log it and go on. *Not one* book on any page: stop, because then the design of the shop has probably changed, and an empty result would look like "nothing is for sale". That last one is the most dangerous: a mistake that looks like success.[[/ex]]
+
+[[try Core | In which order?]]
+Write `order(needs)`. `needs` says for each step which others have to be finished before it. Return a possible order; if several are ready, take them alphabetically. Use `graphlib.TopologicalSorter` (`prepare()`, `is_active()`, `get_ready()`, `done(...)`).
+[[start]]
+from graphlib import TopologicalSorter
+
+def order(needs):
+    return list(needs)
+[[tests]]
+order({"clean": ["collect"], "store": ["clean"], "report": ["store"], "cli": ["report", "store"]}) == ["collect", "clean", "store", "report", "cli"]
+order({"b": [], "a": [], "c": ["b"]}) == ["a", "b", "c"]
+[[sol]]
+from graphlib import TopologicalSorter
+
+def order(needs):
+    sorter = TopologicalSorter(needs)
+    sorter.prepare()
+    result = []
+    while sorter.is_active():
+        ready = sorted(sorter.get_ready())
+        result += ready
+        sorter.done(*ready)
+    return result
+---
+Tools such as `make`, and pip when installing, do exactly this. We'll build in this order too.
+[[/try]]
+
+[[sum: First say what the tool should do, and what not | One module for each step, connected by clearly agreed tables | The most dangerous mistake is the one that looks like success]]
+=== collect-and-clean | Collect and clean | From HTML to a clean table | 45 | bug
+Two pages have been saved. They contain everything that real pages contain: advertisements, missing prices, two currencies and a duplicate.
+
+[[goals: Read several pages robustly | Write a cleaning function with checks]]
+
+[[try Core | Collect]]
+Write `collect(files)`. It returns a DataFrame with the columns `title`, `genre`, `pages`, `stars` and `price`, all as **texts** exactly as on the page (without blank space at the ends), and None where something is missing. Advertisements have no `data-kind="book"`.
+[[file p1.html]]
+<article data-kind="book"><h3>The Long Road</h3><em>novel</em><span class="p">320 pages</span><span class="s">4.5</span><b>€ 18.90</b></article>
+<article class="ad"><h3>Reading lamps, 20% off</h3></article>
+<article data-kind="book"><h3>Stars and Dust</h3><em>science</em><span class="p">210 pages</span><span class="s">4.0</span><b>€ 24.00</b></article>
+<article data-kind="book"><h3> Night Train </h3><em>Crime</em><span class="p">280 pages</span><span class="s">3.5</span></article>
+[[file p2.html]]
+<article data-kind="book"><h3>Stars and Dust</h3><em>science</em><span class="p">210 pages</span><span class="s">4.0</span><b>€ 24.00</b></article>
+<article data-kind="book"><h3>Cold Case</h3><em>crime</em><span class="p">350 pages</span><b>$ 11.00</b></article>
+[[start]]
+from pathlib import Path
+from bs4 import BeautifulSoup
+import pandas as pd
+
+def collect(files):
+    return pd.DataFrame(columns=["title", "genre", "pages", "stars", "price"])
+
+df = collect(["p1.html", "p2.html"])
+print(df)
+[[tests]]
+df.shape == (5, 5)
+df["title"].tolist() == ["The Long Road", "Stars and Dust", "Night Train", "Stars and Dust", "Cold Case"]
+int(df["price"].isna().sum()) == 1
+df["price"].iloc[0] == "€ 18.90"
+[[sol]]
+from pathlib import Path
+from bs4 import BeautifulSoup
+import pandas as pd
+
+def collect(files):
+    places = {"title": "h3", "genre": "em", "pages": ".p", "stars": ".s", "price": "b"}
+    rows = []
+    for name in files:
+        soup = BeautifulSoup(Path(name).read_text(encoding="utf-8"), "html.parser")
+        for book in soup.select('article[data-kind="book"]'):
+            found = {column: book.select_one(selector) for column, selector in places.items()}
+            rows.append({column: e.text.strip() if e else None for column, e in found.items()})
+    return pd.DataFrame(rows, columns=list(places))
+
+df = collect(["p1.html", "p2.html"])
+print(df)
+---
+The dictionary `places` holds everything that depends on the page. If the shop gets a new design, you only change these five entries.
+[[/try]]
+
+[[try Core | Clean]]
+Write `clean(df)`. Return a new table: no duplicates, genre in small letters, `pages` as a whole number, `stars` as a float, and a column `euros` as a float (dollars times 0.9) in place of `price`. Rows without a price are dropped.
+[[start]]
+import pandas as pd
+
+raw = pd.DataFrame({
+    "title": ["The Long Road", "Stars and Dust", "Night Train", "Stars and Dust", "Cold Case"],
+    "genre": ["novel", "science", "Crime", "science", "crime"],
+    "pages": ["320 pages", "210 pages", "280 pages", "210 pages", "350 pages"],
+    "stars": ["4.5", "4.0", "3.5", "4.0", None],
+    "price": ["€ 18.90", "€ 24.00", None, "€ 24.00", "$ 11.00"]})
+
+def clean(df):
+    return df
+
+df = clean(raw)
+print(df)
+[[tests]]
+df["title"].tolist() == ["The Long Road", "Stars and Dust", "Cold Case"]
+df["euros"].round(2).tolist() == [18.9, 24.0, 9.9]
+df["genre"].tolist() == ["novel", "science", "crime"]
+df["pages"].sum() == 880
+"price" not in df.columns
+raw.shape == (5, 5)
+[[sol]]
+import pandas as pd
+
+raw = pd.DataFrame({
+    "title": ["The Long Road", "Stars and Dust", "Night Train", "Stars and Dust", "Cold Case"],
+    "genre": ["novel", "science", "Crime", "science", "crime"],
+    "pages": ["320 pages", "210 pages", "280 pages", "210 pages", "350 pages"],
+    "stars": ["4.5", "4.0", "3.5", "4.0", None],
+    "price": ["€ 18.90", "€ 24.00", None, "€ 24.00", "$ 11.00"]})
+
+def clean(df):
+    df = df.drop_duplicates().dropna(subset=["price"]).copy()
+    df["genre"] = df["genre"].str.lower()
+    df["pages"] = df["pages"].str.extract(r"(\d+)")[0].astype(int)
+    df["stars"] = pd.to_numeric(df["stars"], errors="coerce")
+    amount = df["price"].str.extract(r"([\d.]+)")[0].astype(float)
+    df["euros"] = amount.where(~df["price"].str.startswith("$"), amount * 0.9)
+    return df.drop(columns="price")
+
+df = clean(raw)
+print(df)
+---
+`str.extract` with a pattern takes the number out of the text. Write down in your report that one book had no price and was dropped.
+[[/try]]
+
+[[check: You drop books without a price. When would that distort the result? || Never | *If mainly expensive books have "price on request" | If there are duplicates || Gaps are rarely pure chance. Look at which rows you lose.]]
+
+[[sum: Put everything that depends on the page into one place | Collect as text, and convert when cleaning | Note what was dropped, and why]]
+=== store-prices | Store the history | SQLite, one price per book and day | 45 | disk
+Today's prices alone are of no use to anybody. It gets interesting with yesterday's. So each run stores its prices with the date. And since somebody will surely start the program twice a day, that mustn't do any harm.
+
+[[goals: Design tables with keys and rules | Write a step that can be repeated safely | Compare each price with the one before]]
+
+## The database
+[[run Two tables with rules]]
+import sqlite3
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS books (
+    id    INTEGER PRIMARY KEY,
+    title TEXT NOT NULL UNIQUE,
+    genre TEXT,
+    pages INTEGER
+);
+CREATE TABLE IF NOT EXISTS prices (
+    book  INTEGER NOT NULL REFERENCES books(id),
+    day   TEXT NOT NULL,
+    cents INTEGER NOT NULL CHECK (cents > 0),
+    PRIMARY KEY (book, day)
+);
+"""
+
+def open_db(path):
+    con = sqlite3.connect(path)
+    con.execute("PRAGMA foreign_keys = ON")          # SQLite checks REFERENCES only when asked to
+    con.executescript(SCHEMA)
+    return con
+
+con = open_db("books.db")
+con.close()
+con = open_db("books.db")                            # a second time: nothing breaks
+con.execute("INSERT INTO books (title) VALUES ('Emma')")
+for book, cents in ((1, 990), (1, 990), (99, 500)):
+    try:
+        con.execute("INSERT INTO prices VALUES (?, '2027-01-04', ?)", (book, cents))
+        print("stored")
+    except sqlite3.IntegrityError as e:
+        print("refused:", e)
+[[/run]]
+
+The key `(book, day)` makes two prices for one book on the same day impossible. SQLite has no type for dates, so they're stored as ISO text, which sorts correctly.
+
+[[check: Why are the rules in the database, when clean.py already checks everything? || Twice is always better | *The database may also be filled by other programs, or by an older version | SQLite demands it || And mistakes in your own code come to light as well.]]
+
+[[try Core | Save a day]]
+Write `save(con, df, day)`. Store new books, and the price of each book for this day. If there's already a price for the day, it's replaced. All or nothing. Return the number of rows of the day.
+[[start]]
+import sqlite3
+import pandas as pd
+
+SCHEMA = """
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE, genre TEXT, pages INTEGER);
+CREATE TABLE prices (book INTEGER NOT NULL REFERENCES books(id), day TEXT NOT NULL,
+                     cents INTEGER NOT NULL CHECK (cents > 0), PRIMARY KEY (book, day));
+"""
+
+def save(con, df, day):
+    return 0
+
+con = sqlite3.connect(":memory:"); con.executescript(SCHEMA)
+day1 = pd.DataFrame({"title": ["Emma", "Dracula"], "genre": ["novel", "horror"], "pages": [400, 420], "euros": [9.9, 12.5]})
+day2 = pd.DataFrame({"title": ["Emma", "Cold Case"], "genre": ["novel", "crime"], "pages": [400, 350], "euros": [7.9, 11.0]})
+counts = [save(con, day1, "2027-01-04"), save(con, day1, "2027-01-04"), save(con, day2, "2027-01-05")]
+print(pd.read_sql("SELECT title, day, cents FROM prices JOIN books ON id = book ORDER BY day, title", con))
+[[tests]]
+counts == [2, 2, 2]
+con.execute("SELECT COUNT(*) FROM books").fetchone()[0] == 3
+con.execute("SELECT COUNT(*) FROM prices").fetchone()[0] == 4
+con.execute("SELECT cents FROM prices JOIN books ON id = book WHERE title = 'Emma' ORDER BY day").fetchall() == [(990,), (790,)]
+[[sol]]
+import sqlite3
+import pandas as pd
+
+SCHEMA = """
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE, genre TEXT, pages INTEGER);
+CREATE TABLE prices (book INTEGER NOT NULL REFERENCES books(id), day TEXT NOT NULL,
+                     cents INTEGER NOT NULL CHECK (cents > 0), PRIMARY KEY (book, day));
+"""
+
+def save(con, df, day):
+    with con:
+        for title, genre, pages, euros in df[["title", "genre", "pages", "euros"]].itertuples(index=False):
+            con.execute("INSERT INTO books (title, genre, pages) VALUES (?, ?, ?) ON CONFLICT(title) DO NOTHING",
+                        (title, genre, int(pages)))
+            con.execute("""INSERT INTO prices (book, day, cents) SELECT id, ?, ? FROM books WHERE title = ?
+                           ON CONFLICT(book, day) DO UPDATE SET cents = excluded.cents""",
+                        (day, round(euros * 100), title))
+    return con.execute("SELECT COUNT(*) FROM prices WHERE day = ?", (day,)).fetchone()[0]
+
+con = sqlite3.connect(":memory:"); con.executescript(SCHEMA)
+day1 = pd.DataFrame({"title": ["Emma", "Dracula"], "genre": ["novel", "horror"], "pages": [400, 420], "euros": [9.9, 12.5]})
+day2 = pd.DataFrame({"title": ["Emma", "Cold Case"], "genre": ["novel", "crime"], "pages": [400, 350], "euros": [7.9, 11.0]})
+counts = [save(con, day1, "2027-01-04"), save(con, day1, "2027-01-04"), save(con, day2, "2027-01-05")]
+print(pd.read_sql("SELECT title, day, cents FROM prices JOIN books ON id = book ORDER BY day, title", con))
+---
+Two things are easily overlooked. `int(pages)`: numbers from pandas are NumPy numbers, which SQLite would store as raw bytes. And `round(euros * 100)` instead of `int(…)`, since 19.99 · 100 is 1998.9999999999998.
+[[/try]]
+
+[[try Core | What's become cheaper?]]
+Write `drops(con, at_least)`, which compares the **latest** price of each book with the one before it (not necessarily from yesterday). Return a list of (title, old cents, new cents, percent), sorted by percent, the largest drop first, for drops of at least `at_least` percent. Round to one digit. Books with only one price don't appear.
+(You may do it in SQL with `LAG(cents) OVER (PARTITION BY book ORDER BY day)`, or read everything into pandas.)
+[[start]]
+import sqlite3
+
+def drops(con, at_least=0):
+    return []
+
+con = sqlite3.connect(":memory:")
+con.executescript("""
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE prices (book INTEGER, day TEXT, cents INTEGER);
+INSERT INTO books VALUES (1, 'Emma'), (2, 'Dracula'), (3, 'Cold Case'), (4, 'Ulysses');
+INSERT INTO prices VALUES (1,'2027-01-04',1000),(1,'2027-01-05',800),(2,'2027-01-02',1000),(2,'2027-01-05',950),
+  (3,'2027-01-05',500),(4,'2027-01-03',900),(4,'2027-01-04',600),(4,'2027-01-05',700);
+""")
+print(drops(con))
+[[tests]]
+drops(con) == [("Emma", 1000, 800, 20.0), ("Dracula", 1000, 950, 5.0)]
+drops(con, 10) == [("Emma", 1000, 800, 20.0)]
+[[sol]]
+import sqlite3
+
+def drops(con, at_least=0):
+    rows = con.execute("""
+        WITH steps AS (
+            SELECT book, cents,
+                   LAG(cents) OVER (PARTITION BY book ORDER BY day) AS before,
+                   ROW_NUMBER() OVER (PARTITION BY book ORDER BY day DESC) AS age
+            FROM prices)
+        SELECT title, before, cents, ROUND(100.0 * (before - cents) / before, 1) AS percent
+        FROM steps JOIN books ON books.id = steps.book
+        WHERE age = 1 AND before > cents AND 100.0 * (before - cents) / before >= ?
+        ORDER BY percent DESC, title""", (at_least,))
+    return rows.fetchall()
+
+con = sqlite3.connect(":memory:")
+con.executescript("""
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE prices (book INTEGER, day TEXT, cents INTEGER);
+INSERT INTO books VALUES (1, 'Emma'), (2, 'Dracula'), (3, 'Cold Case'), (4, 'Ulysses');
+INSERT INTO prices VALUES (1,'2027-01-04',1000),(1,'2027-01-05',800),(2,'2027-01-02',1000),(2,'2027-01-05',950),
+  (3,'2027-01-05',500),(4,'2027-01-03',900),(4,'2027-01-04',600),(4,'2027-01-05',700);
+""")
+print(drops(con))
+---
+Ulysses doesn't appear: it became cheaper earlier, but the last step went up. `WITH` gives an intermediate result a name, and `LAG` looks at the row before. In pandas, this would be `groupby("book")["cents"].shift()`.
+[[/try]]
+
+[[sum: Rules belong into the database as well | Run it twice, same result: that's how you can sleep at night | LAG looks at the row before]]
+=== report-and-export | Report and export | A chart, and three formats | 40 | screen
+The data is there. Now two kinds of readers want it: people, who want to see it at a glance, and programs, which need a format they understand.
+
+[[goals: Draw a chart that answers one question | Write the same data as CSV, JSON and XML | Add a new format without changing old code]]
+
+## For people
+[[run The history in one picture]]
+import matplotlib.pyplot as plt
+import pandas as pd
+
+prices = pd.DataFrame({
+    "day": pd.to_datetime(["2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"] * 3),
+    "title": ["Emma"] * 4 + ["Dracula"] * 4 + ["Cold Case"] * 4,
+    "euros": [9.9, 9.9, 7.9, 7.9, 12.5, 12.9, 12.9, 11.5, 11.0, 11.0, 11.0, 13.0]})
+
+wide = prices.pivot(index="day", columns="title", values="euros")
+change = (wide.iloc[-1] / wide.iloc[0] - 1) * 100
+fig, ax = plt.subplots(figsize=(7, 3.4))
+for title in wide:
+    strong = change[title] == change.min()
+    ax.step(wide.index, wide[title], where="post", lw=3 if strong else 1.5, color="#1f6f5c" if strong else "#999999")
+    ax.annotate(f" {title} {change[title]:+.0f}%", (wide.index[-1], wide[title].iloc[-1]), va="center")
+ax.set_title(f"{change.idxmin()} has become cheapest", loc="left")
+ax.set_ylabel("euros"); ax.set_ylim(0); ax.margins(x=0.25)
+ax.set_xticks(wide.index, [f"{d.day} {d:%b}" for d in wide.index]); ax.spines[["top", "right"]].set_visible(False)
+plt.show()
+[[/run]]
+
+Steps instead of slanting lines, because a price doesn't slide slowly from 9.90 to 7.90. It jumps. And the heading says the answer, and not "price by day".
+
+[[check: The heading should say what really happened. What's wrong with "Emma has become cheapest"? || Nothing | *It could be understood as "costs the least": "Emma has dropped the most" is clearer | It's too short || Emma is both here. With other data it would be wrong. Read headings as somebody would who doesn't know the program.]]
+
+## For programs
+[[try Core | Three formats, one table]]
+Fill the dictionary `WRITERS` with functions for `".csv"`, `".json"` and `".xml"`, which each turn a list of dictionaries into text:
+- CSV with a heading and `\n` at the end of each line
+- JSON with `indent=2` and real umlauts
+- XML: `<books>` with one `<book>` for each row, in which each key is an element
+
+Then `export(rows, path)` chooses by the ending of the name and writes the file (UTF-8). For an unknown ending: `ValueError` with the text `unknown format .pdf, possible: .csv, .json, .xml`.
+[[start]]
+import csv, io, json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+WRITERS = {}
+
+def export(rows, path):
+    pass
+
+rows = [{"title": "Žaba & Co", "cents": 990}, {"title": "Emma", "cents": 790}]
+for name in ("out.csv", "out.json", "out.xml"):
+    export(rows, name)
+
+def problem(name):
+    try:
+        export(rows, name)
+    except ValueError as e:
+        return str(e)
+[[tests]]
+Path("out.csv").read_bytes().decode() == "title,cents\nŽaba & Co,990\nEmma,790\n"
+json.loads(Path("out.json").read_text(encoding="utf-8")) == rows
+"Žaba" in Path("out.json").read_text(encoding="utf-8")
+[b.findtext("title") for b in ET.parse("out.xml").getroot().iter("book")] == ["Žaba & Co", "Emma"]
+problem("x.pdf") == "unknown format .pdf, possible: .csv, .json, .xml"
+[[sol]]
+import csv, io, json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+WRITERS = {}
+
+def writer(ending):
+    def register(function):
+        WRITERS[ending] = function
+        return function
+    return register
+
+@writer(".csv")
+def to_csv(rows):
+    out = io.StringIO()
+    w = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return out.getvalue()
+
+@writer(".json")
+def to_json(rows):
+    return json.dumps(rows, ensure_ascii=False, indent=2)
+
+@writer(".xml")
+def to_xml(rows):
+    root = ET.Element("books")
+    for row in rows:
+        book = ET.SubElement(root, "book")
+        for key, value in row.items():
+            ET.SubElement(book, key).text = str(value)
+    return ET.tostring(root, encoding="unicode")
+
+def export(rows, path):
+    path = Path(path)
+    if path.suffix not in WRITERS:
+        raise ValueError(f"unknown format {path.suffix}, possible: {', '.join(sorted(WRITERS))}")
+    path.write_text(WRITERS[path.suffix](rows), encoding="utf-8", newline="")
+
+rows = [{"title": "Žaba & Co", "cents": 990}, {"title": "Emma", "cents": 790}]
+for name in ("out.csv", "out.json", "out.xml"):
+    export(rows, name)
+
+def problem(name):
+    try:
+        export(rows, name)
+    except ValueError as e:
+        return str(e)
+---
+For a fourth format, you add a function with a decorator, and nothing else changes. (An empty list would still fail in `to_csv`. How should it behave then?)
+[[/try]]
+
+[[try Warm-up | A message for people]]
+Write `message(drops)`, which turns `[("Emma", 1000, 800, 20.0)]` into the text `Emma: 10.00 → 8.00 (−20%)`, one line per book. For an empty list: `Nothing has become cheaper.` (The minus sign is `−`; percent without decimals.)
+[[start]]
+def message(drops):
+    return ""
+[[tests]]
+message([("Emma", 1000, 800, 20.0)]) == "Emma: 10.00 → 8.00 (−20%)"
+message([("A", 500, 450, 10.0), ("B", 1000, 949, 5.1)]) == "A: 5.00 → 4.50 (−10%)\nB: 10.00 → 9.49 (−5%)"
+message([]) == "Nothing has become cheaper."
+[[sol]]
+def message(drops):
+    if not drops:
+        return "Nothing has become cheaper."
+    return "\n".join(f"{title}: {old / 100:.2f} → {new / 100:.2f} (−{percent:.0f}%)" for title, old, new, percent in drops)
+---
+Always answer, even when there's nothing to report. An empty output leaves the question open whether the program ran at all.
+[[/try]]
+
+[[sum: A chart answers one question, and the heading says the answer | A dictionary of writers is open for new formats | Say clearly when there's nothing to report]]
+=== ship-it | Finish it and ship it | Command, log, tests, wheel | 50 | exit
+Five modules that work aren't a program yet. What's missing: a command that connects them, messages for when something goes wrong, tests, and a package that others can install.
+
+[[goals: Connect modules with a command | Return sensible exit codes | Build a wheel, install it and run it]]
+
+## The whole thing, in small
+[[run Bookwatch from page to report]]
+[[file bookwatch/__init__.py]]
+"""Keeps an eye on the prices of books."""
+__version__ = "1.0.0"
+[[file bookwatch/collect.py]]
+import logging
+from pathlib import Path
+from bs4 import BeautifulSoup
+log = logging.getLogger(__name__)
+
+def collect(folder):
+    """All books from the saved pages: a list of (title, price as text)."""
+    found = []
+    for page in sorted(Path(folder).glob("*.html")):
+        books = BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser").select("article.book")
+        log.info("%s: %d books", page.name, len(books))
+        for b in books:
+            price = b.select_one("b")
+            found.append((b.h3.text.strip(), price.text if price else None))
+    return found
+[[file bookwatch/clean.py]]
+import re
+
+def cents(text):
+    """Whole cents from a text such as '€ 18.90', or None."""
+    m = re.search(r"(\d+)\.(\d\d)", text or "")
+    return int(m[1]) * 100 + int(m[2]) if m else None
+[[file bookwatch/store.py]]
+import sqlite3
+
+def open_db(path):
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE IF NOT EXISTS prices (title TEXT, day TEXT, cents INTEGER CHECK (cents > 0), PRIMARY KEY (title, day))")
+    return con
+
+def save(con, rows, day):
+    with con:
+        con.executemany("INSERT INTO prices VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET cents = excluded.cents", [(t, day, c) for t, c in rows])
+
+def drops(con):
+    return con.execute("""SELECT title, before, cents FROM (SELECT title, cents, LAG(cents) OVER w AS before, day, MAX(day) OVER (PARTITION BY title) AS last
+                          FROM prices WINDOW w AS (PARTITION BY title ORDER BY day)) WHERE day = last AND before > cents ORDER BY title""").fetchall()
+[[file bookwatch/cli.py]]
+import argparse, logging, sys
+from datetime import date
+from . import __version__
+from .clean import cents
+from .collect import collect
+from .store import drops, open_db, save
+log = logging.getLogger(__name__)
+
+def main(words=None):
+    p = argparse.ArgumentParser(prog="bookwatch", description="Keeps an eye on the prices of books.")
+    p.add_argument("--version", action="version", version=__version__)
+    p.add_argument("--db", default="books.db")
+    p.add_argument("-v", "--verbose", action="store_true")
+    commands = p.add_subparsers(dest="command", required=True)
+    read = commands.add_parser("read", help="take over the prices from saved pages")
+    read.add_argument("folder")
+    read.add_argument("--day", default=date.today().isoformat())
+    commands.add_parser("drops", help="show what has become cheaper")
+    args = p.parse_args(words)
+    logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(levelname)s %(name)s: %(message)s", stream=sys.stdout, force=True)
+
+    con = open_db(args.db)
+    try:
+        if args.command == "read":
+            books = collect(args.folder)
+            if not books:
+                print(f"bookwatch: no books found in {args.folder}", file=sys.stderr)
+                return 1
+            good = [(title, cents(price)) for title, price in books if cents(price)]
+            if len(good) < len(books):
+                log.warning("books without a price: %d", len(books) - len(good))
+            save(con, good, args.day)
+            print(f"{len(good)} prices saved for {args.day}")
+        else:
+            for title, old, new in drops(con):
+                print(f"{title}: {old / 100:.2f} → {new / 100:.2f}")
+        return 0
+    finally:
+        con.close()
+[[file mon/1.html]]
+<article class="book"><h3>Emma</h3><b>€ 9.90</b></article><article class="book"><h3>Dracula</h3><b>€ 12.50</b></article>
+[[file tue/1.html]]
+<article class="book"><h3>Emma</h3><b>€ 7.90</b></article><article class="book"><h3>Dracula</h3></article>
+[[start]]
+from bookwatch.cli import main
+
+main(["read", "mon", "--day", "2027-01-04"])
+main(["-v", "read", "tue", "--day", "2027-01-05"])
+main(["drops"])
+print("exit code:", main(["read", "nowhere"]))
+[[/run]]
+
+`main` **returns** a number: 0 for success, and anything else for a failure. Other programs, and the scheduler, judge by it whether everything went well. Results go to the normal output, and complaints to `stderr`, so that `bookwatch drops > list.txt` contains only the results.
+
+[[check: Why is `words=None` a parameter of main? || For later | *So that tests can call the command without a terminal | argparse demands it || With None, argparse takes the real words from the terminal.]]
+
+## Tests
+[[run Does everything hold? | pytest]]
+[[file bookwatch_core.py]]
+import re, sqlite3
+
+def cents(text):
+    m = re.search(r"(\d+)\.(\d\d)", text or "")
+    return int(m[1]) * 100 + int(m[2]) if m else None
+
+def open_db(path):
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE IF NOT EXISTS prices (title TEXT, day TEXT, cents INTEGER, PRIMARY KEY (title, day))")
+    return con
+
+def save(con, rows, day):
+    with con:
+        con.executemany("INSERT INTO prices VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET cents = excluded.cents", [(t, day, c) for t, c in rows])
+[[start]]
+import pytest
+from bookwatch_core import cents, open_db, save
+
+@pytest.mark.parametrize("text, expected", [("€ 18.90", 1890), ("$ 0.05", 5), ("on request", None), ("", None), (None, None)])
+def test_cents(text, expected):
+    assert cents(text) == expected
+
+@pytest.fixture
+def con():
+    con = open_db(":memory:")
+    yield con
+    con.close()
+
+def test_saving_twice_changes_nothing(con):
+    save(con, [("Emma", 990)], "2027-01-04")
+    save(con, [("Emma", 990)], "2027-01-04")
+    assert con.execute("SELECT COUNT(*) FROM prices").fetchone() == (1,)
+
+def test_the_later_price_of_a_day_wins(con):
+    save(con, [("Emma", 990)], "2027-01-04")
+    save(con, [("Emma", 790)], "2027-01-04")
+    assert con.execute("SELECT cents FROM prices").fetchone() == (790,)
+[[/run]]
+
+[[try Challenge | A thousand euros]]
+The shop now also sells rare books: `€ 1,250.00`. And the German page writes `1.250,00 €`. Extend `cents` so that it understands all of these, without the old tests failing. A whole amount, such as `€ 18`, is possible too. (Tip: the last `.` or `,` with exactly two digits after it at the end of the number separates the cents. All the others can go.)
+[[start]]
+import re
+
+def cents(text):
+    m = re.search(r"(\d+)\.(\d\d)", text or "")
+    return int(m[1]) * 100 + int(m[2]) if m else None
+[[tests]]
+cents("€ 18.90") == 1890
+cents("€ 1,250.00") == 125000
+cents("1.250,00 €") == 125000
+cents("€ 18") == 1800
+cents("€ 1,250") == 125000
+cents("on request") is None
+cents(None) is None
+[[sol]]
+import re
+
+def cents(text):
+    m = re.search(r"\d[\d.,]*", text or "")
+    if not m:
+        return None
+    number = m[0].rstrip(".,")
+    whole, mark, rest = number[:-3], number[-3:-2], number[-2:]
+    if mark in (".", ",") and mark:
+        return int(re.sub(r"[.,]", "", whole)) * 100 + int(rest)
+    return int(re.sub(r"[.,]", "", number)) * 100
+---
+`1,250` has three digits after the comma, so it's one thousand two hundred and fifty. First write down the cases as a test, and only then change the function: that's how such a function grows without breaking.
+[[/try]]
+
+## The wheel
+[[run Build, install, start]]
+import sys, zipfile
+from pathlib import Path
+
+name, version = "bookwatch", "1.0.0"
+info = f"{name}-{version}.dist-info"
+wheel = f"{name}-{version}-py3-none-any.whl"
+with zipfile.ZipFile(wheel, "w") as z:                       # normally: uv build
+    z.writestr("bookwatch/__init__.py", '__version__ = "1.0.0"\n')
+    z.writestr("bookwatch/cli.py", 'def main(words=None):\n    print("bookwatch at your service")\n    return 0\n')
+    z.writestr(f"{info}/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\nRequires-Dist: beautifulsoup4>=4.12\n")
+    z.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nGenerator: by hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+    z.writestr(f"{info}/entry_points.txt", "[console_scripts]\nbookwatch = bookwatch.cli:main\n")
+    z.writestr(f"{info}/RECORD", "")
+
+with zipfile.ZipFile(wheel) as z:                            # normally: pip install
+    z.extractall("fresh")
+sys.path.insert(0, str(Path("fresh").resolve()))
+
+from importlib.metadata import entry_points, version as installed
+command = entry_points(group="console_scripts")["bookwatch"]
+print("version", installed("bookwatch"), "|", command.value)
+print("exit code", command.load()())
+[[/run]]
+
+On your own computer, it's three lines: `uv build`, `uv tool install dist/bookwatch-1.0.0-py3-none-any.whl`, `bookwatch drops`.
+
+## Done? The checklist
+- A stranger can install and start it with the README alone.
+- `--help` explains every option.
+- Starting it twice does no harm.
+- Each mistake has a clear message and an exit code that isn't 0.
+- The tests run with one command, and on the server with each push.
+- No password and no path such as `/home/ana/` is in the code.
+- A licence, a changelog and a version number.
+
+## You've finished Python Advanced
+You can calculate with arrays, question tables and databases, draw, read nearly every format, fetch data from the web, build packages, and keep a large project in order. That's what professional work with Python consists of.
+
+Now build Bookwatch for real, in a folder of your own, for something that interests *you*: flats, flights, football, the weather. Put it on GitHub. A finished small tool with tests and a README says more about you than any certificate.
+
+[[sum: main connects the modules and returns an exit code | Results to stdout, complaints to stderr | Write the new case as a test first | Finished means that a stranger can use it]]
+=== checkpoint-9 | Final test | Questions on the whole course | 15+5 | star
+Fifteen questions from all nine chapters. Twelve right answers, and you can be proud.
+
+[[quiz]]
+`a[a > 3] = 0` on an array of a million numbers: what's needed? || A loop | *Nothing more, this changes all the matching elements | A copy | pandas || A mask chooses the elements.
+Which figure describes a series with a few gross errors best? || The mean | *The median | The maximum | The sum || It doesn't care how wrong the wrong ones are.
+A table in the database has 50 million rows. You need the total per month. Who adds up? || pandas, after SELECT * | *The database, with GROUP BY | Excel | A loop || Then only twelve rows travel.
+A user's text has to go into a query. How? || With an f-string | *With ? and a parameter | With replace | In quotation marks || Otherwise it can become a command.
+Prices by day should be drawn. What fits best? || A pie | *A line or steps | Bars in 3D | A table || Change over time.
+You need an integral. Where do you look? || NumPy | *scipy.integrate | pandas | math || SciPy is divided into departments.
+A CSV from a colleague shows "Ĺ kofja". What do you do? || Correct it by hand | *Read it with encoding="utf-8" | Change the separator | Ask for a PDF || The bytes are fine, they were only read wrongly.
+Which format do you choose for a nested order that a web service should understand? || CSV | *JSON | pickle | Excel || Tables are flat.
+`root.find("title")` finds nothing in an XML feed. What do you check first? || The internet | *How deep it is, and whether there's a namespace | The size | The encoding || Print root[0].tag.
+What do you look for before you scrape a website? || Its colours | *An API, robots.txt and the terms | Its IP address | Its source code || An official way is better for both sides.
+What's in a wheel? || Only source code to be built | *Finished files and metadata, zipped | A virtual environment | A program for installing || Installing means unpacking.
+Your application should run the same on every computer. What do you need? || The newest versions | *A lock file | More tests | Comments || Exact versions with checksums.
+Who decides where log messages go? || The library | *The application | Python | The user of the library's author || basicConfig only in the main program.
+Where does the rule "10% off from 100 euros on" belong? || Into the website | *Into the core | Into the database | Into the settings || So it's the same everywhere, and can be tested alone.
+Your program runs every night. What should happen if it's started twice by mistake? || Double entries | An error | *Nothing bad: the same result as once | It deletes everything || Keys and upserts take care of it.
++ What does LAG(cents) OVER (PARTITION BY book ORDER BY day) return? || The sum | *The previous price of the same book | The slowest row | The newest price || A window function: each row sees its neighbours.
++ A public function in your library should get a new name. What comes first? || Delete the old one | *Offer both, and let the old one warn | Nothing | A new library || It's only removed in the next major version.
+[[/quiz]]

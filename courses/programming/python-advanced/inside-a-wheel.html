@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inside a wheel, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Build a package with your own hands.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/inside-a-wheel.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="inside-a-wheel">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="pip-and-environments" class=""></i><i data-stop="inside-a-wheel" class="now "></i><i data-stop="find-the-versions" class="opt"></i><i data-stop="build-and-publish" class=""></i><i data-stop="compiled-code" class="opt"></i><i data-stop="everyday-tools" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/pip-and-environments.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/find-the-versions.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Packages: pip, wheels and everyday tools</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Inside a wheel</h1>
+<p class="lead">What does pip actually download? A <b>wheel</b>, a file such as <code>requests-2.32.3-py3-none-any.whl</code>. It sounds technical. But in this lesson you build one yourself, with nothing but <code>zipfile</code>, and then import from it. After that, packages have no secrets left.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Read the name of a wheel</li><li>Name the parts of a package</li><li>Explain the difference between a wheel and an sdist</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-name-says-what-it-fits">The name says what it fits</a></li><li><a href="#build-one">Build one</a></li><li><a href="#install-unpack">Install = unpack</a></li><li><a href="#wheel-and-sdist">Wheel and sdist</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Attacks through packages</a></li><li><a href="#deep-2">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-name-says-what-it-fits">The name says what it fits</h2>
+<pre class="pycode plain">numpy - 2.4.6 - cp314 - cp314 - manylinux_2_28_x86_64 .whl
+name    version Python  ABI     platform</pre>
+<div class="scroll"><table><thead><tr><th>Part</th><th>Examples</th><th>Means</th></tr></thead><tbody><tr><td>Python</td><td><code>py3</code>, <code>cp314</code></td><td>any Python 3, or only CPython 3.14</td></tr><tr><td>ABI</td><td><code>none</code>, <code>cp314</code>, <code>abi3</code></td><td>no compiled code; only 3.14; 3.x from a certain one on</td></tr><tr><td>platform</td><td><code>any</code>, <code>win_amd64</code>, <code>macosx_14_0_arm64</code></td><td>where the compiled code runs</td></tr></tbody></table></div>
+<p><code>py3-none-any</code> is the best ending: pure Python, runs everywhere. NumPy contains compiled C, so it needs a wheel for each combination of system and Python version, around 60 in total per release. (The page you're reading uses one that ends in <code>pyemscripten_2026_0_wasm32</code>: for browsers!)</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> pip downloads <code>something-1.0.tar.gz</code> and then complains that a C compiler is missing. Why?</p><div class="opts"><button type="button">The file is damaged</button><button type="button">There's no wheel for your Python and system, so it tries to build from the source code</button><button type="button">Windows needs updates</button></div><p class="why" aria-live="polite" hidden>Often your Python is so new that there are no wheels for it yet. Take a slightly older version.</p></div>
+<h2 id="build-one">Build one</h2>
+<p>A wheel is a ZIP file with two folders: the code, and the paperwork.</p>
+<div class="widget"><h3>A complete package in twenty lines</h3><div class="py" data-key="inside-a-wheel-1"><script type="application/json">{"code": "import base64, hashlib, zipfile\n\nfiles = {\n    \"greet/__init__.py\": '\"\"\"Say hello politely.\"\"\"\\n\\ndef hello(name):\\n    return f\"Good day, {name}!\"\\n\\ndef main():\\n    print(hello(\"you\"))\\n',\n    \"greet-1.0.dist-info/METADATA\": \"Metadata-Version: 2.1\\nName: greet\\nVersion: 1.0\\nSummary: Say hello politely\\nRequires-Python: >=3.9\\n\",\n    \"greet-1.0.dist-info/WHEEL\": \"Wheel-Version: 1.0\\nGenerator: my own hands\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n\",\n    \"greet-1.0.dist-info/entry_points.txt\": \"[console_scripts]\\ngreet = greet:main\\n\",\n}\n\nrecord = \"\"\nfor name, text in files.items():\n    digest = base64.urlsafe_b64encode(hashlib.sha256(text.encode()).digest()).rstrip(b\"=\").decode()\n    record += f\"{name},sha256={digest},{len(text.encode())}\\n\"\nfiles[\"greet-1.0.dist-info/RECORD\"] = record + \"greet-1.0.dist-info/RECORD,,\\n\"\n\nwith zipfile.ZipFile(\"greet-1.0-py3-none-any.whl\", \"w\", zipfile.ZIP_DEFLATED) as z:\n    for name, text in files.items():\n        z.writestr(name, text)\n\nprint(record)\nprint(\"That's a real wheel. pip would install it.\")"}</script><noscript><pre>import base64, hashlib, zipfile
+
+files = {
+    &quot;greet/__init__.py&quot;: &#x27;&quot;&quot;&quot;Say hello politely.&quot;&quot;&quot;\n\ndef hello(name):\n    return f&quot;Good day, {name}!&quot;\n\ndef main():\n    print(hello(&quot;you&quot;))\n&#x27;,
+    &quot;greet-1.0.dist-info/METADATA&quot;: &quot;Metadata-Version: 2.1\nName: greet\nVersion: 1.0\nSummary: Say hello politely\nRequires-Python: &gt;=3.9\n&quot;,
+    &quot;greet-1.0.dist-info/WHEEL&quot;: &quot;Wheel-Version: 1.0\nGenerator: my own hands\nRoot-Is-Purelib: true\nTag: py3-none-any\n&quot;,
+    &quot;greet-1.0.dist-info/entry_points.txt&quot;: &quot;[console_scripts]\ngreet = greet:main\n&quot;,
+}
+
+record = &quot;&quot;
+for name, text in files.items():
+    digest = base64.urlsafe_b64encode(hashlib.sha256(text.encode()).digest()).rstrip(b&quot;=&quot;).decode()
+    record += f&quot;{name},sha256={digest},{len(text.encode())}\n&quot;
+files[&quot;greet-1.0.dist-info/RECORD&quot;] = record + &quot;greet-1.0.dist-info/RECORD,,\n&quot;
+
+with zipfile.ZipFile(&quot;greet-1.0-py3-none-any.whl&quot;, &quot;w&quot;, zipfile.ZIP_DEFLATED) as z:
+    for name, text in files.items():
+        z.writestr(name, text)
+
+print(record)
+print(&quot;That&#x27;s a real wheel. pip would install it.&quot;)</pre></noscript></div></div>
+<ul><li><b><code>METADATA</code></b>: name, version, what it needs (<code>Requires-Dist: requests&gt;=2.28</code>). That's what you see on PyPI.</li><li><b><code>WHEEL</code></b>: for whom it's built.</li><li><b><code>RECORD</code></b>: every file with its checksum. Thanks to this, <code>pip uninstall</code> knows exactly what to delete.</li><li><b><code>entry_points.txt</code></b>: which commands are created in the terminal.</li></ul>
+<h2 id="install-unpack">Install = unpack</h2>
+<p>Really: installing a wheel means unpacking it into <code>site-packages</code>. No program of the package runs while this happens, and that's why it's so quick and so safe. Python can even import directly from a ZIP file:</p>
+<div class="widget"><h3>Import from the wheel</h3><div class="py" data-key="inside-a-wheel-2"><script type="application/json">{"code": "import importlib.metadata, sys, zipfile\nfrom pathlib import Path\n\nwith zipfile.ZipFile(\"greet-1.0-py3-none-any.whl\", \"w\") as z:\n    z.writestr(\"greet/__init__.py\", 'def hello(name):\\n    return f\"Good day, {name}!\"\\n')\n    z.writestr(\"greet-1.0.dist-info/METADATA\", \"Metadata-Version: 2.1\\nName: greet\\nVersion: 1.0\\nSummary: Say hello politely\\n\")\n\nPath(\"site\").mkdir()\nwith zipfile.ZipFile(\"greet-1.0-py3-none-any.whl\") as z:        # this is \"pip install\"\n    z.extractall(\"site\")\nsys.path.insert(0, str(Path(\"site\").resolve()))\n\nimport greet\nprint(greet.hello(\"Ana\"))\nprint(importlib.metadata.version(\"greet\"), \"-\", importlib.metadata.metadata(\"greet\")[\"Summary\"])"}</script><noscript><pre>import importlib.metadata, sys, zipfile
+from pathlib import Path
+
+with zipfile.ZipFile(&quot;greet-1.0-py3-none-any.whl&quot;, &quot;w&quot;) as z:
+    z.writestr(&quot;greet/__init__.py&quot;, &#x27;def hello(name):\n    return f&quot;Good day, {name}!&quot;\n&#x27;)
+    z.writestr(&quot;greet-1.0.dist-info/METADATA&quot;, &quot;Metadata-Version: 2.1\nName: greet\nVersion: 1.0\nSummary: Say hello politely\n&quot;)
+
+Path(&quot;site&quot;).mkdir()
+with zipfile.ZipFile(&quot;greet-1.0-py3-none-any.whl&quot;) as z:        # this is &quot;pip install&quot;
+    z.extractall(&quot;site&quot;)
+sys.path.insert(0, str(Path(&quot;site&quot;).resolve()))
+
+import greet
+print(greet.hello(&quot;Ana&quot;))
+print(importlib.metadata.version(&quot;greet&quot;), &quot;-&quot;, importlib.metadata.metadata(&quot;greet&quot;)[&quot;Summary&quot;])</pre></noscript></div></div>
+<p><code>importlib.metadata</code> reads the paperwork of installed packages. Programs use it to find out their own version.</p>
+<h2 id="wheel-and-sdist">Wheel and sdist</h2>
+<div class="scroll"><table><thead><tr><th></th><th>Wheel <code>.whl</code></th><th>Source distribution <code>.tar.gz</code></th></tr></thead><tbody><tr><td>Contains</td><td>the finished files</td><td>the source code, tests, pyproject.toml</td></tr><tr><td>Installing</td><td>unpack</td><td>build first, then unpack</td></tr><tr><td>Runs foreign code when installing</td><td>no</td><td><b>yes</b></td></tr><tr><td>When</td><td>nearly always</td><td>if there's no fitting wheel</td></tr></tbody></table></div>
+<p>When you publish something, upload both. In everyday life, <code>pip install --only-binary :all: …</code> forbids building, if you don't trust a package.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">name = "pillow-12.2.0-cp314-cp314-win_amd64.whl"
+print(name.removesuffix(".whl").split("-")[1:3])</pre><div class="opts"><button type="button">['pillow', '12.2.0']</button><button type="button">['12.2.0', 'cp314']</button><button type="button">['cp314', 'cp314']</button><button type="button">['12.2.0']</button></div><p class="why" aria-live="polite" hidden>Position 1 is the version, and position 2 the Python version. The end isn't included.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “Installing a package means that an installation program runs.”</p><p>Not with a wheel: it's only unpacked. That used to be different, when a file setup.py was executed. Old instructions with "python setup.py install" are from that time. Don't follow them any more.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> What does pip do, step by step?</span></summary><div><ol class="steps"><li>Read what you want, and look at what's already there.</li><li>Ask PyPI for the list of files for each package (<code>https://pypi.org/simple/requests/</code>).</li><li>Throw out those that don't fit your system and Python.</li><li>Read the METADATA of the newest candidates: what do <i>they</i> need?</li><li>Find a combination in which all the conditions are satisfied (the <i>resolver</i>). If it gets stuck, go back and try an older version.</li><li>Download, compare the checksums, and unpack.</li><li>Create the commands from <code>entry_points.txt</code>.</li></ol>
+<p>With <code>pip install -v</code> you can watch. With <code>pip download requests</code> you get only the files, for example for a computer without internet: there, <code>pip install --no-index --find-links folder requests</code>.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Read the label</h3><p>Write <code>fits(wheel, python, platform)</code>: does this wheel fit? <code>python</code> is, for instance, "314", and <code>platform</code> "win_amd64". The Python tag fits if it's <code>py3</code> or <code>cp</code> + python. The platform tag fits if it's <code>any</code> or equal.</p><div class="py" data-key="inside-a-wheel-3"><script type="application/json">{"code": "def fits(wheel, python, platform):\n    return True", "tests": "fits(\"requests-2.32.3-py3-none-any.whl\", \"314\", \"win_amd64\") == True\nfits(\"numpy-2.4.6-cp314-cp314-win_amd64.whl\", \"314\", \"win_amd64\") == True\nfits(\"numpy-2.4.6-cp313-cp313-win_amd64.whl\", \"314\", \"win_amd64\") == False\nfits(\"numpy-2.4.6-cp314-cp314-macosx_14_0_arm64.whl\", \"314\", \"win_amd64\") == False\nfits(\"six-1.17.0-py2.py3-none-any.whl\", \"314\", \"x\") == True"}</script><noscript><pre>def fits(wheel, python, platform):
+    return True</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def fits(wheel, python, platform):
+    tag, abi, system = wheel.removesuffix(".whl").split("-")[-3:]
+    return bool({"py3", "cp" + python} &amp; set(tag.split("."))) and system in ("any", platform)</pre><p>Counted from the back, because there may be another part (a build number) after the version. Several tags are joined with dots: <code>py2.py3</code> fits both. (<code>packaging.tags</code> knows all the rules, including abi3 and manylinux.)</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Is it intact?</h3><p>Write <code>damaged(name)</code>, which checks the files in a wheel against its <code>RECORD</code>: return the sorted names of all files whose SHA-256 doesn't match. Lines without a checksum are skipped. The helper <code>digest</code> is ready.</p><div class="py" data-key="inside-a-wheel-4"><script type="application/json">{"code": "import base64, hashlib, zipfile\n\ndef digest(data):\n    return \"sha256=\" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b\"=\").decode()\n\ndef damaged(name):\n    return []\n\nwith zipfile.ZipFile(\"x-1-py3-none-any.whl\", \"w\") as z:\n    z.writestr(\"x/a.py\", \"print(1)\")\n    z.writestr(\"x/b.py\", \"print(666)\")\n    z.writestr(\"x-1.dist-info/RECORD\", f\"x/a.py,{digest(b'print(1)')},8\\nx/b.py,{digest(b'print(2)')},8\\nx-1.dist-info/RECORD,,\\n\")", "tests": "damaged(\"x-1-py3-none-any.whl\") == [\"x/b.py\"]"}</script><noscript><pre>import base64, hashlib, zipfile
+
+def digest(data):
+    return &quot;sha256=&quot; + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b&quot;=&quot;).decode()
+
+def damaged(name):
+    return []
+
+with zipfile.ZipFile(&quot;x-1-py3-none-any.whl&quot;, &quot;w&quot;) as z:
+    z.writestr(&quot;x/a.py&quot;, &quot;print(1)&quot;)
+    z.writestr(&quot;x/b.py&quot;, &quot;print(666)&quot;)
+    z.writestr(&quot;x-1.dist-info/RECORD&quot;, f&quot;x/a.py,{digest(b&#x27;print(1)&#x27;)},8\nx/b.py,{digest(b&#x27;print(2)&#x27;)},8\nx-1.dist-info/RECORD,,\n&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import base64, hashlib, zipfile
+
+def digest(data):
+    return "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+
+def damaged(name):
+    bad = []
+    with zipfile.ZipFile(name) as z:
+        record = next(n for n in z.namelist() if n.endswith(".dist-info/RECORD"))
+        for line in z.read(record).decode().splitlines():
+            file, want, _ = line.rsplit(",", 2)
+            if want and digest(z.read(file)) != want:
+                bad.append(file)
+    return sorted(bad)
+
+with zipfile.ZipFile("x-1-py3-none-any.whl", "w") as z:
+    z.writestr("x/a.py", "print(1)")
+    z.writestr("x/b.py", "print(666)")
+    z.writestr("x-1.dist-info/RECORD", f"x/a.py,{digest(b'print(1)')},8\nx/b.py,{digest(b'print(2)')},8\nx-1.dist-info/RECORD,,\n")</pre><p>This only protects against damage. An attacker would simply change RECORD as well. That's why lock files contain the checksum of the <i>whole</i> wheel.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Attacks through packages</span></summary><div><p>Whoever installs a package trusts its authors, and the authors of everything it needs. Attackers know that. The usual tricks:</p>
+<div class="scroll"><table><thead><tr><th>Trick</th><th>Example</th><th>What helps</th></tr></thead><tbody><tr><td><b>Typosquatting</b></td><td><code>reqeusts</code> instead of <code>requests</code></td><td>read carefully, and copy names from the documentation</td></tr><tr><td><b>Dependency confusion</b></td><td>a public package with the name of your company's internal one</td><td>reserve the name, and only one source per package (<code>uv</code> does this)</td></tr><tr><td><b>Stolen account</b></td><td>a real package suddenly contains malware</td><td>don't install versions that are hours old, lock file with checksums</td></tr><tr><td><b>Invented names</b></td><td>an AI suggests a package that doesn't exist, and somebody registers it</td><td>look at it on PyPI before you install it</td></tr></tbody></table></div>
+<p>How similar is a name to a well-known one? With the edit distance, it can be measured:</p>
+<div class="widget"><h3>Sounds suspicious</h3><div class="py" data-key="inside-a-wheel-5"><script type="application/json">{"code": "KNOWN = [\"requests\", \"numpy\", \"pandas\", \"beautifulsoup4\", \"matplotlib\", \"openpyxl\"]\n\ndef distance(a, b):\n    row = list(range(len(b) + 1))\n    for i, x in enumerate(a, 1):\n        last, row[0] = row[0], i\n        for j, y in enumerate(b, 1):\n            last, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, last + (x != y))\n    return row[-1]\n\nfor name in (\"reqeusts\", \"numpy\", \"numpi\", \"pandas2\", \"rich\"):\n    near = [k for k in KNOWN if 0 < distance(name, k) <= 2]\n    print(f\"{name:<10}\", \"did you mean \" + near[0] + \"?\" if near and name not in KNOWN else \"ok\")"}</script><noscript><pre>KNOWN = [&quot;requests&quot;, &quot;numpy&quot;, &quot;pandas&quot;, &quot;beautifulsoup4&quot;, &quot;matplotlib&quot;, &quot;openpyxl&quot;]
+
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        last, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            last, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, last + (x != y))
+    return row[-1]
+
+for name in (&quot;reqeusts&quot;, &quot;numpy&quot;, &quot;numpi&quot;, &quot;pandas2&quot;, &quot;rich&quot;):
+    near = [k for k in KNOWN if 0 &lt; distance(name, k) &lt;= 2]
+    print(f&quot;{name:&lt;10}&quot;, &quot;did you mean &quot; + near[0] + &quot;?&quot; if near and name not in KNOWN else &quot;ok&quot;)</pre></noscript></div></div>
+<p><code>pip-audit</code> compares your packages with a list of known security holes. That belongs into the CI.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Which wheel?</h3><p>pip takes, out of all the wheels that fit, the one whose tag stands <i>earliest</i> in the list of supported tags (the most specific one first). Write <code>best_wheel(names, supported)</code>, where <code>supported</code> contains tags such as <code>"cp314-cp314-win_amd64"</code>. Return the file name or None. Multiple tags with dots (<code>py2.py3-none-any</code>) have to be expanded.</p><div class="py" data-key="inside-a-wheel-6"><script type="application/json">{"code": "from itertools import product\n\ndef best_wheel(names, supported):\n    return names[0] if names else None\n\nSUPPORTED = [\"cp314-cp314-win_amd64\", \"cp314-abi3-win_amd64\", \"cp312-abi3-win_amd64\", \"py3-none-win_amd64\", \"py3-none-any\"]", "tests": "best_wheel([\"x-1-py3-none-any.whl\", \"x-1-cp314-cp314-win_amd64.whl\"], SUPPORTED) == \"x-1-cp314-cp314-win_amd64.whl\"\nbest_wheel([\"x-1-cp313-cp313-win_amd64.whl\", \"x-1-py2.py3-none-any.whl\"], SUPPORTED) == \"x-1-py2.py3-none-any.whl\"\nbest_wheel([\"x-1-cp312-abi3-win_amd64.whl\", \"x-1-py3-none-any.whl\"], SUPPORTED) == \"x-1-cp312-abi3-win_amd64.whl\"\nbest_wheel([\"x-1-cp314-cp314-macosx_11_0_arm64.whl\"], SUPPORTED) is None"}</script><noscript><pre>from itertools import product
+
+def best_wheel(names, supported):
+    return names[0] if names else None
+
+SUPPORTED = [&quot;cp314-cp314-win_amd64&quot;, &quot;cp314-abi3-win_amd64&quot;, &quot;cp312-abi3-win_amd64&quot;, &quot;py3-none-win_amd64&quot;, &quot;py3-none-any&quot;]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from itertools import product
+
+def best_wheel(names, supported):
+    rank = {tag: i for i, tag in enumerate(supported)}
+    def place(name):
+        parts = [p.split(".") for p in name.removesuffix(".whl").split("-")[-3:]]
+        return min((rank[t] for t in map("-".join, product(*parts)) if t in rank), default=None)
+    fitting = [(place(n), n) for n in names if place(n) is not None]
+    return min(fitting)[1] if fitting else None
+
+SUPPORTED = ["cp314-cp314-win_amd64", "cp314-abi3-win_amd64", "cp312-abi3-win_amd64", "py3-none-win_amd64", "py3-none-any"]</pre><p>The real list on your computer is shown by <code>pip debug --verbose</code>. It often has over 500 entries. <code>abi3</code> is C code that works with all later versions as well, so it saves the authors a lot of wheels.</p></div></details></div>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> A challenge: Uninstall cleanly</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Uninstall cleanly</h3><p>Write <code>uninstall(site, name)</code> for a folder <code>site</code> (a <code>Path</code>): find <code>name-&#42;.dist-info</code>, delete all the files named in its <code>RECORD</code>, and then folders that have become empty. Files that aren't in RECORD stay. Return the number of deleted files. If the package isn't there, return 0.</p><div class="py" data-key="inside-a-wheel-7"><script type="application/json">{"code": "from pathlib import Path\n\ndef uninstall(site, name):\n    return 0\n\ndef prepare():\n    site = Path(\"site\")\n    for path, text in {\"tea/__init__.py\": \"\", \"tea/data/a.txt\": \"\", \"tea-1.0.dist-info/METADATA\": \"\", \"cup.py\": \"\", \"tea/mine.txt\": \"my notes\",\n                       \"tea-1.0.dist-info/RECORD\": \"tea/__init__.py,,\\ntea/data/a.txt,,\\ntea-1.0.dist-info/METADATA,,\\ntea-1.0.dist-info/RECORD,,\\n\"}.items():\n        (site / path).parent.mkdir(parents=True, exist_ok=True)\n        (site / path).write_text(text)\n    return site\n\nsite = prepare()\ncount = uninstall(site, \"tea\")", "tests": "count == 4\nsorted(p.relative_to(site).as_posix() for p in site.rglob(\"*\")) == [\"cup.py\", \"tea\", \"tea/mine.txt\"]\nuninstall(site, \"nothing\") == 0"}</script><noscript><pre>from pathlib import Path
+
+def uninstall(site, name):
+    return 0
+
+def prepare():
+    site = Path(&quot;site&quot;)
+    for path, text in {&quot;tea/__init__.py&quot;: &quot;&quot;, &quot;tea/data/a.txt&quot;: &quot;&quot;, &quot;tea-1.0.dist-info/METADATA&quot;: &quot;&quot;, &quot;cup.py&quot;: &quot;&quot;, &quot;tea/mine.txt&quot;: &quot;my notes&quot;,
+                       &quot;tea-1.0.dist-info/RECORD&quot;: &quot;tea/__init__.py,,\ntea/data/a.txt,,\ntea-1.0.dist-info/METADATA,,\ntea-1.0.dist-info/RECORD,,\n&quot;}.items():
+        (site / path).parent.mkdir(parents=True, exist_ok=True)
+        (site / path).write_text(text)
+    return site
+
+site = prepare()
+count = uninstall(site, &quot;tea&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from pathlib import Path
+
+def uninstall(site, name):
+    info = next(site.glob(f"{name}-*.dist-info"), None)
+    if info is None:
+        return 0
+    files = [site / line.split(",")[0] for line in (info / "RECORD").read_text().splitlines()]
+    for f in files:
+        f.unlink(missing_ok=True)
+    folders = {p for f in files for p in f.parents if site in p.parents}
+    for folder in sorted(folders, key=lambda p: -len(p.parts)):
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    return len(files)
+
+def prepare():
+    site = Path("site")
+    for path, text in {"tea/__init__.py": "", "tea/data/a.txt": "", "tea-1.0.dist-info/METADATA": "", "cup.py": "", "tea/mine.txt": "my notes",
+                       "tea-1.0.dist-info/RECORD": "tea/__init__.py,,\ntea/data/a.txt,,\ntea-1.0.dist-info/METADATA,,\ntea-1.0.dist-info/RECORD,,\n"}.items():
+        (site / path).parent.mkdir(parents=True, exist_ok=True)
+        (site / path).write_text(text)
+    return site
+
+site = prepare()
+count = uninstall(site, "tea")</pre><p>First read, then delete: RECORD itself is among the files. And the deepest folders first, since otherwise the upper ones wouldn't be empty. A real pip also checks that no path in RECORD leads out of the folder with <code>../</code>.</p></div></details></div></div></details></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>A wheel is a ZIP file with code and a .dist-info folder</li><li>Its name says for which Python and which system</li><li>Installing means unpacking</li><li>Without a fitting wheel, pip builds from source, and that needs compilers</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/pip-and-environments.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>pip and environments</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/find-the-versions.html"><span>How pip finds a solution</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

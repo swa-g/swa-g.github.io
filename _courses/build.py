@@ -36,7 +36,7 @@ SRC = pathlib.Path(__file__).resolve().parent
 ROOT = SRC.parent
 SITE = "https://swarnendughosh.com"
 ROBOTS = "noindex"
-V = "27"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
+V = "28"   # raise this when courses.css or courses.js changes, so browsers fetch the new file
 
 ICONS = {
     "flow": '<rect x="8" y="6.5" width="8" height="11" rx="2"/><path d="M2 12h6M16 12h6M19.5 9.5 22 12l-2.5 2.5"/>',
@@ -96,7 +96,7 @@ ART = {
     "basics": '<rect x="34" y="34" width="52" height="52" rx="8" class="s"/><rect x="48" y="48" width="24" height="24" rx="4" class="f"/><path d="M46 34V18M60 34V18M74 34V18M46 102V86M60 102V86M74 102V86M34 46H18M34 60H18M34 74H18M102 46H86M102 60H86M102 74H86" class="s"/>',
     "pyfun": '<path d="M20 26h44" class="a"/><path d="M36 44h52M36 60h34" class="s"/><path d="M52 76h40" class="a"/><path d="M36 92h26" class="s"/><path d="M24 40v56" class="s thin"/>',
     "pyint": '<path d="M60 58C50 42 42 36 33 36a22 22 0 0 0 0 44c9 0 17-6 27-22" class="s"/><path d="M60 58c10 16 18 22 27 22a22 22 0 0 0 0-44c-9 0-17 6-27 22" class="a"/><path d="m64 41 -1 13 13-1" class="a"/>',
-    "datasci": '<rect x="16" y="22" width="88" height="76" rx="8" class="s"/><path d="M16 42h88M42 22v76" class="s"/><path d="M24 32h10M24 55h10M24 70h10M24 85h10" class="s"/><path d="m52 84 14-16 12 8 17-24" class="a"/><circle cx="66" cy="68" r="4" class="f"/><circle cx="78" cy="76" r="4" class="f"/><circle cx="95" cy="52" r="4" class="f"/>',
+    "pyadv": '<rect x="16" y="22" width="88" height="76" rx="8" class="s"/><path d="M16 42h88M42 22v76" class="s"/><path d="M24 32h10M24 55h10M24 70h10M24 85h10" class="s"/><path d="m52 84 14-16 12 8 17-24" class="a"/><circle cx="66" cy="68" r="4" class="f"/><circle cx="78" cy="76" r="4" class="f"/><circle cx="95" cy="52" r="4" class="f"/>',
     "struct": '<path d="M60 26 34 58M60 26l26 32M34 58 20 92M34 58l14 34M86 58 72 92M86 58l14 34" class="s"/><circle cx="60" cy="26" r="9" class="f"/><circle cx="34" cy="58" r="8" class="b"/><circle cx="86" cy="58" r="8" class="f"/><circle cx="20" cy="92" r="7" class="b"/><circle cx="48" cy="92" r="7" class="b"/><circle cx="72" cy="92" r="7" class="f"/><circle cx="100" cy="92" r="7" class="b"/>',
     "algo": '<path d="M24 96V80M42 96V66M60 96V52" class="s" style="stroke-width:11"/><path d="M78 96V38M96 96V24" class="a" style="stroke-width:11"/><path d="M18 58 54 22M40 21l14 1 0 14" class="s"/>',
     "c": '<path d="M84 40a30 30 0 1 0 0 40" class="a" style="stroke-width:12"/>',
@@ -448,7 +448,7 @@ MOVED = '''<!DOCTYPE html>
 <link rel="canonical" href="{site}{to}">
 <script>location.replace("{to}" + location.search + location.hash)</script>
 <meta http-equiv="refresh" content="0; url={to}">
-</head><body><p><a href="{to}">This course has moved. Continue</a></p></body></html>
+</head><body><p><a href="{to}">This page has moved. Continue</a></p></body></html>
 '''
 
 
@@ -628,6 +628,9 @@ def course(folder):
         for n in ["index"] + ids:
             to = url + ("" if n == "index" else n + ".html")
             (old / (n + ".html")).write_text(MOVED.format(title=html.escape(c["title"]), robots=ROBOTS, site=SITE, to=to), encoding="utf-8")
+    for before in [url] + c.get("moved", []):                            # lessons that don't exist any more lead to the course
+        for n in c.get("gone", []):
+            (ROOT / before.strip("/") / (n + ".html")).write_text(MOVED.format(title=html.escape(c["title"]), robots=ROBOTS, site=SITE, to=url), encoding="utf-8")
     if LANG["traces"]:
         (ROOT / out / "steps").mkdir(exist_ok=True)
         for f in (ROOT / out / "steps").glob("*.json"):
@@ -642,14 +645,14 @@ PROGRAMMING = [  # folder, name on the tile, picture, what it covers (not shown)
     ("programming-basics", "Programming Basics", "basics", ""),
     ("python-fundamentals", "Python Fundamentals", "pyfun", "pythonic code, files, exceptions, modules, classes"),
     ("python-intermediate", "Python Intermediate", "pyint", "iterators and generators, decorators, testing, type hints, concurrency, performance"),
+    ("python-advanced", "Python Advanced", "pyadv", "NumPy, pandas, SQL, Matplotlib, SciPy, file formats, Beautiful Soup, pip and wheels, large projects"),
     ("data-structures", "Data Structures", "struct", ""),
     ("algorithms", "Algorithms", "algo", "starts with a short refresher of Programming Basics, Chapter 8"),
     ("c", "C", "c", ""),
     ("cpp", "C++", "cpp", ""),
 ]
 
-MACHINE_LEARNING = [
-    ("data-science-with-python", "Data Science with Python", "datasci", "NumPy, pandas, Matplotlib, SciPy, Requests, Beautiful Soup, scikit-learn"),
+MACHINE_LEARNING = [  # empty: the section waits for its first course (drafts are in drafts-machine-learning)
 ]
 
 
@@ -673,9 +676,13 @@ if __name__ == "__main__":
     prog, ml = tiles_of(PROGRAMMING), tiles_of(MACHINE_LEARNING)
     tiles_page("courses/index.html", "/courses/", "Courses", "Courses by Swarnendu Ghosh, taught in short illustrated lessons.",
                "Courses", "Learn in short, illustrated lessons, with exercises you can check yourself.",
-               [tile("Programming", "programming", "/courses/programming/", how_many(prog)), tile("Machine Learning", "ml", "/courses/machine-learning/", how_many(ml)), tile("Deep Learning", "dl")])
+               [tile("Programming", "programming", "/courses/programming/", how_many(prog)), tile("Machine Learning", "ml", "/courses/machine-learning/", how_many(ml)) if ml else tile("Machine Learning", "ml"), tile("Deep Learning", "dl")])
     tiles_page("courses/programming/index.html", "/courses/programming/", "Programming courses", "Programming courses by Swarnendu Ghosh.",
                "Programming", "Start with how a computer works, then learn to write code of your own.", prog, crumbs(("/courses/", "Courses")))
-    tiles_page("courses/machine-learning/index.html", "/courses/machine-learning/", "Machine learning courses", "Machine learning courses by Swarnendu Ghosh.",
-               "Machine Learning", "Start with data: collect it, understand it, and let the computer learn from it.", ml, crumbs(("/courses/", "Courses")))
+    if ml:
+        tiles_page("courses/machine-learning/index.html", "/courses/machine-learning/", "Machine learning courses", "Machine learning courses by Swarnendu Ghosh.",
+                   "Machine Learning", "Start with data: collect it, understand it, and let the computer learn from it.", ml, crumbs(("/courses/", "Courses")))
+    else:
+        (ROOT / "courses/machine-learning").mkdir(exist_ok=True)
+        (ROOT / "courses/machine-learning/index.html").write_text(MOVED.format(title="Courses", robots=ROBOTS, site=SITE, to="/courses/"), encoding="utf-8")
     print("wrote %d pages" % len(WROTE))

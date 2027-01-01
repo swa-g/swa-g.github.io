@@ -1,0 +1,1254 @@
+=== structure-a-project
+[[deep Cohesion and coupling]]
+Two old terms (Larry Constantine, 1974) say what good structure is:
+
+- **Cohesion**: how closely do the things *in* a module belong together? High is good.
+- **Coupling**: how much does a module have to know about *others*? Low is good.
+
+There's a simple test for coupling: when you change something here, how many files do you have to touch? Your Git history knows the answer. Files that are always changed together belong together, or they're connected in a secret way:
+
+[[run What's always changed together?]]
+from collections import Counter
+from itertools import combinations
+
+commits = [["orders.py", "prices.py"], ["mail.py"], ["orders.py", "prices.py", "cli.py"], ["stock.py", "mail.py"],
+           ["orders.py", "prices.py"], ["cli.py"], ["stock.py"], ["prices.py", "orders.py"]]
+alone = Counter(f for c in commits for f in c)
+pairs = Counter(p for c in commits for p in combinations(sorted(c), 2))
+for (a, b), n in pairs.most_common(3):
+    share = n / min(alone[a], alone[b])
+    print(f"{a:<10} {b:<10} {n} times together, {share:.0%}")
+[[/run]]
+
+With a real project, get the lists with `git log --name-only --format=@`. The result is often surprising, and more honest than any diagram.
+[[/deep]]
+
+[[deep An interface without inheritance: Protocol]]
+`place_order` wants something that can `save`. How do you write that down, without forcing a base class on everybody?
+
+[[run What it can do, and not what it is]]
+from typing import Protocol, runtime_checkable
+
+@runtime_checkable
+class Store(Protocol):
+    def save(self, name: str, cents: int) -> int: ...
+    def count(self) -> int: ...
+
+class InMemory:                         # doesn't know anything about Store
+    def __init__(self): self.rows = []
+    def save(self, name, cents): self.rows.append((name, cents)); return len(self.rows)
+    def count(self): return len(self.rows)
+
+class Broken:
+    def save(self, name, cents): return 1
+
+def place(store: Store, name, cents):
+    return store.save(name, cents)
+
+shop = InMemory()
+print(place(shop, "tea", 450), shop.count())
+print(isinstance(shop, Store), isinstance(Broken(), Store))
+[[/run]]
+
+The `Protocol` belongs to the one who *uses* it, so into the service and not next to the database. Then the arrow of the dependency points inwards: the database module fulfils what the core wishes for. That's called **dependency inversion**. mypy checks it without any inheritance.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | The price of a change]]
+Write `affected(imports, changed)`: `imports` says for each module what it imports. Return the sorted list of all modules that could break, directly or indirectly, when `changed` changes (without itself).
+[[start]]
+def affected(imports, changed):
+    return []
+
+SHOP = {"cli": ["service"], "web": ["service"], "service": ["core", "store"], "store": ["core"], "core": [], "mail": []}
+[[tests]]
+affected(SHOP, "core") == ["cli", "service", "store", "web"]
+affected(SHOP, "store") == ["cli", "service", "web"]
+affected(SHOP, "cli") == []
+affected({"a": ["b"], "b": ["a"]}, "a") == ["b"]
+[[sol]]
+def affected(imports, changed):
+    users = {m: [u for u, needs in imports.items() if m in needs] for m in imports}
+    seen, todo = {changed}, [changed]
+    while todo:
+        for user in users[todo.pop()]:
+            if user not in seen:
+                seen.add(user)
+                todo.append(user)
+    return sorted(seen - {changed})
+
+SHOP = {"cli": ["service"], "web": ["service"], "service": ["core", "store"], "store": ["core"], "core": [], "mail": []}
+---
+Everything depends on the core. So it should be what changes least often and is tested best. A module that's used by many *and* changed often is where the trouble comes from.
+[[/try]]
+
+[[try Challenge | Undo and redo]]
+In the core, commands can be treated as data. Write a class `Editor` with `text`, `insert(place, s)`, `delete(place, n)`, `undo()` and `redo()`. After a new command, nothing can be redone any more. `undo` without anything to take back does nothing.
+[[start]]
+class Editor:
+    def __init__(self):
+        self.text = ""
+    def insert(self, place, s):
+        pass
+    def delete(self, place, n):
+        pass
+    def undo(self):
+        pass
+    def redo(self):
+        pass
+
+def play(*steps):
+    e, seen = Editor(), []
+    for name, *args in steps:
+        getattr(e, name)(*args)
+        seen.append(e.text)
+    return seen
+[[tests]]
+play(("insert", 0, "tea"), ("insert", 3, "pot"), ("undo",), ("redo",)) == ["tea", "teapot", "tea", "teapot"]
+play(("insert", 0, "hello"), ("delete", 1, 3), ("undo",), ("undo",), ("undo",)) == ["hello", "ho", "hello", "", ""]
+play(("insert", 0, "a"), ("undo",), ("insert", 0, "b"), ("redo",)) == ["a", "", "b", "b"]
+[[sol]]
+class Editor:
+    def __init__(self):
+        self.text = ""
+        self.done, self.undone = [], []         # (place, old piece, new piece)
+    def _replace(self, place, old, new):
+        self.text = self.text[:place] + new + self.text[place + len(old):]
+    def _do(self, place, old, new):
+        self._replace(place, old, new)
+        self.done.append((place, old, new))
+        self.undone.clear()
+    def insert(self, place, s):
+        self._do(place, "", s)
+    def delete(self, place, n):
+        self._do(place, self.text[place:place + n], "")
+    def undo(self):
+        if self.done:
+            place, old, new = self.done.pop()
+            self._replace(place, new, old)
+            self.undone.append((place, old, new))
+    def redo(self):
+        if self.undone:
+            place, old, new = self.undone.pop()
+            self._replace(place, old, new)
+            self.done.append((place, old, new))
+
+def play(*steps):
+    e, seen = Editor(), []
+    for name, *args in steps:
+        getattr(e, name)(*args)
+        seen.append(e.text)
+    return seen
+---
+Inserting and deleting are the same: replace a piece with another. With this insight, the class has one operation instead of two, and undoing is simply the exchange of old and new. Good structure often comes from such an insight, and not from more files.
+[[/try]]
+[[/deep]]
+=== architecture-check | Guard the architecture | Import graphs, circles, layers | 0 | gate | after:structure-a-project
+At the beginning, every project has a beautiful structure. Two years later, the core imports the website, "just this once, because it was urgent". Rules that nobody checks don't last. So let a program check them. You'll build it here, with `ast` and a little graph theory.
+
+[[goals: Get the import graph out of source code | Find circles | Turn rules about layers into a test]]
+
+## Who imports whom?
+[[run The graph of a project]]
+[[file shop/__init__.py]]
+[[file shop/core.py]]
+from dataclasses import dataclass
+[[file shop/store.py]]
+import sqlite3
+from .core import Order
+[[file shop/service.py]]
+from shop import store
+from .core import total
+[[file shop/cli.py]]
+import argparse
+from . import service
+def main():
+    from .store import open_db
+[[start]]
+import ast
+from pathlib import Path
+
+def module_name(path, root="."):
+    parts = list(Path(path).relative_to(root).with_suffix("").parts)
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+def graph(folder):
+    files = {module_name(p): p for p in sorted(Path(folder).rglob("*.py"))}
+    result = {}
+    for name, path in files.items():
+        package = name if path.name == "__init__.py" else name.rpartition(".")[0]
+        found = set()
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                found |= {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:                                     # from . import x
+                    up = package.split(".")[:len(package.split(".")) - node.level + 1]
+                    base = ".".join(up + ([base] if base else []))
+                found |= {base} | {f"{base}.{a.name}" for a in node.names}
+        result[name] = sorted((found & files.keys()) - {name, package})
+    return result
+
+for name, needs in graph("shop").items():
+    print(f"{name:<14} → {', '.join(needs) or '–'}")
+[[/run]]
+
+The program is never run here, only read. So the check also finds the import that's hidden in `main`.
+
+Relative imports are the fiddly part: `from .core import x` in `shop.service` means `shop.core`. One dot is your own package, and two dots the one above.
+
+[[check: Why doesn't the program simply import the modules and look at sys.modules? || That isn't possible | *Importing runs code, and only shows the branches that were actually taken | It's slower || And a project with a mistake couldn't be imported at all.]]
+
+## Circles
+A circle of imports is a path that comes back to where it began. Tarjan's algorithm finds all the groups in which everybody can reach everybody (**strongly connected components**) in a single pass:
+
+[[run Which modules can only be understood together?]]
+def groups(graph):
+    number, low, stack, result = {}, {}, [], []
+    def visit(n):
+        number[n] = low[n] = len(number)
+        stack.append(n)
+        for m in graph[n]:
+            if m not in number:
+                visit(m)
+                low[n] = min(low[n], low[m])
+            elif m in stack:
+                low[n] = min(low[n], number[m])
+        if low[n] == number[n]:                         # n is the entrance to a group
+            i = stack.index(n)
+            result.append(sorted(stack[i:]))
+            del stack[i:]
+    for n in graph:
+        if n not in number:
+            visit(n)
+    return result
+
+g = {"cli": ["orders"], "orders": ["customers", "core"], "customers": ["mail"], "mail": ["orders"], "core": []}
+print([x for x in groups(g) if len(x) > 1])
+[[/run]]
+
+If a project has a group of 40 modules in which everything depends on everything, then it doesn't have 40 modules, but one that's been distributed over 40 files.
+
+## Rules as a test
+[[run The architecture test]]
+LAYERS = ["cli", "service", "store", "core"]              # from top to bottom; you may only import downwards
+
+def violations(graph):
+    place = {name: i for i, name in enumerate(LAYERS)}
+    def layer(module):
+        return next((place[p] for p in module.split(".") if p in place), None)
+    for module, needs in graph.items():
+        for other in needs:
+            a, b = layer(module), layer(other)
+            if a is not None and b is not None and b < a:
+                yield f"{module} ({LAYERS[a]}) must not import {other} ({LAYERS[b]})"
+
+graph = {"shop.cli": ["shop.service"], "shop.service": ["shop.core", "shop.store"],
+         "shop.store": ["shop.core"], "shop.core": ["shop.store"]}
+found = list(violations(graph))
+print(*found, sep="\n")
+# in tests/test_architecture.py:   assert not list(violations(graph("src/shop")))
+[[/run]]
+
+Ten lines in the tests, and the structure lasts for years. For an old project with many violations, write down the existing ones in a list and allow only these. No new ones may be added, and the list gets shorter.
+
+The package **import-linter** does this with a few lines in `pyproject.toml`, and `pydeps` draws the graph.
+
+[[deep How stable is a module?]]
+Robert C. Martin suggested a measure: **instability** = outgoing / (incoming + outgoing). 0 means that many depend on it, and it on nobody. 1 is the reverse.
+
+[[run Dependencies should point towards what's stable]]
+g = {"cli": ["service", "report"], "report": ["core"], "service": ["core", "store"], "store": ["core"], "core": []}
+incoming = {m: sum(m in needs for needs in g.values()) for m in g}
+unstable = {m: len(g[m]) / (len(g[m]) + incoming[m]) for m in g}
+for m, value in sorted(unstable.items(), key=lambda p: p[1]):
+    print(f"{m:<8} {value:.2f} {'#' * round(value * 20)}")
+print("arrows in the wrong direction:", [(a, b) for a in g for b in g[a] if unstable[b] > unstable[a]])
+[[/run]]
+
+The rule: each arrow points to something more stable. What's stable changes rarely, and so it seldom pulls others along. That's not a law of nature, but as a question, it's good: "Should our most important module really depend on the one that changes every week?"
+[[/deep]]
+
+## Exercises
+[[try Core | Find a circle]]
+Write `circle(graph)`, which returns *one* circle as a list, such as `["a", "b", "a"]`, or None. Go through the modules in the order of the dictionary, and the neighbours in the order of their list. (Tip: depth-first search, and keep the current path.)
+[[start]]
+def circle(graph):
+    return None
+[[tests]]
+circle({"a": ["b"], "b": ["c"], "c": ["b"]}) == ["b", "c", "b"]
+circle({"a": ["b", "c"], "b": ["c"], "c": []}) is None
+circle({"x": ["x"]}) == ["x", "x"]
+[[sol]]
+def circle(graph):
+    finished = set()
+    def visit(n, path):
+        if n in path:
+            return path[path.index(n):] + [n]
+        if n in finished:
+            return None
+        for m in graph[n]:
+            if found := visit(m, path + [n]):
+                return found
+        finished.add(n)
+        return None
+    for n in graph:
+        if found := visit(n, []):
+            return found
+    return None
+---
+In the second example, `c` is reached twice, which isn't a circle. Only what's on the *current* path counts. For a message to people, one concrete circle is more useful than a group of 12 names.
+[[/try]]
+
+[[try Core | Nobody needs it]]
+Write `unused(graph, entrances)`: the sorted list of the modules that can't be reached from any of the `entrances`.
+[[start]]
+def unused(graph, entrances):
+    return []
+[[tests]]
+unused({"cli": ["core"], "core": [], "old": ["core", "older"], "older": []}, ["cli"]) == ["old", "older"]
+unused({"a": []}, ["a"]) == []
+[[sol]]
+def unused(graph, entrances):
+    seen, todo = set(), list(entrances)
+    while todo:
+        n = todo.pop()
+        if n not in seen:
+            seen.add(n)
+            todo += graph[n]
+    return sorted(graph.keys() - seen)
+---
+Candidates for deleting. Before you do, search for `importlib.import_module("old")` and for entry points: dynamic imports aren't visible in the tree. The package `vulture` also finds unused functions.
+[[/try]]
+
+[[try Challenge | In which order to clean up?]]
+Your project has circles. Write `cut(graph)`: the **smallest** number of imports that have to be removed so that no circle remains, as a sorted list of pairs (from, to). If there are several solutions, the first one alphabetically. The graphs are small, so trying out is fine.
+[[start]]
+from itertools import combinations
+
+def cut(graph):
+    return []
+[[tests]]
+cut({"a": ["b"], "b": ["c"], "c": []}) == []
+cut({"a": ["b"], "b": ["a"]}) == [("a", "b")]
+cut({"a": ["b"], "b": ["c", "d"], "c": ["a"], "d": ["a"]}) == [("a", "b")]
+cut({"a": ["b"], "b": ["a"], "c": ["d"], "d": ["c"]}) == [("a", "b"), ("c", "d")]
+[[sol]]
+from graphlib import CycleError, TopologicalSorter
+from itertools import combinations
+
+def cut(graph):
+    edges = sorted((a, b) for a in graph for b in graph[a])
+    def free(removed):
+        rest = {a: [b for b in graph[a] if (a, b) not in removed] for a in graph}
+        try:
+            TopologicalSorter(rest).prepare()
+            return True
+        except CycleError:
+            return False
+    for size in range(len(edges) + 1):
+        for removed in combinations(edges, size):
+            if free(set(removed)):
+                return list(removed)
+---
+In the third example, there are two circles, but one cut is enough, since both go over a → b. This problem (*feedback arc set*) is NP-hard too. For real projects, one uses estimates, or looks for the import with the fewest places where it's used.
+[[/try]]
+
+[[sum: ast reads imports without running anything | Circles are groups that can only be understood together | Rules about layers belong into a test | For old projects: allow what's there, and nothing new]]
+=== settings-and-logging
+[[deep Follow one request through everything]]
+Your server answers 50 requests at the same time. Their log lines are mixed up. Which ones belong together? Each request gets a number, and it's to appear in every line, without your having to pass it through all the functions. **contextvars** can do that:
+
+[[run One number for each request]]
+import asyncio, contextvars, logging, sys
+
+request = contextvars.ContextVar("request", default="-")
+
+class AddRequest(logging.Filter):
+    def filter(self, record):
+        record.request = request.get()
+        return True
+
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(logging.Formatter("[%(request)s] %(message)s"))
+handler.addFilter(AddRequest())
+log = logging.getLogger("web"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+
+async def load(what):                        # knows nothing about requests
+    log.info("loading %s", what)
+    await asyncio.sleep(0.01)
+    log.info("have %s", what)
+
+async def handle(number, what):
+    request.set(f"r{number}")
+    log.info("begins")
+    await load(what)
+
+async def main():
+    await asyncio.gather(handle(1, "tea"), handle(2, "cup"))
+asyncio.run(main())
+[[/run]]
+
+Each task has its own copy of the variable, although all of them run in the same thread. With a global variable, `r2` would overwrite `r1`. If you pass the number on to other servers, too, you get *distributed tracing*. The standard for it is called OpenTelemetry.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | No passwords in the log]]
+Write a `logging.Filter` called `Hide`, which replaces values after `password=`, `token=` and `key=` in the finished message with `***`, up to the next space. (`record.getMessage()` returns the finished text. Then set `record.msg` and empty `record.args`.)
+[[start]]
+import logging, re
+
+class Hide(logging.Filter):
+    def filter(self, record):
+        return True
+
+lines = []
+class Keep(logging.Handler):
+    def emit(self, record): lines.append(record.getMessage())
+handler = Keep(); handler.addFilter(Hide())
+log = logging.getLogger("secret"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+log.info("login user=%s password=%s ok", "ana", "tea123")
+log.info("call ?key=abc&x=1 token=zzz")
+log.info("monkey business")
+[[tests]]
+lines[0] == "login user=ana password=*** ok"
+lines[1] == "call ?key=*** token=***"
+lines[2] == "monkey business"
+[[sol]]
+import logging, re
+
+class Hide(logging.Filter):
+    def filter(self, record):
+        record.msg = re.sub(r"\b(password|token|key)=\S+", r"\1=***", record.getMessage())
+        record.args = ()
+        return True
+
+lines = []
+class Keep(logging.Handler):
+    def emit(self, record): lines.append(record.getMessage())
+handler = Keep(); handler.addFilter(Hide())
+log = logging.getLogger("secret"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+log.info("login user=%s password=%s ok", "ana", "tea123")
+log.info("call ?key=abc&x=1 token=zzz")
+log.info("monkey business")
+---
+A safety net, and not a solution: the best protection is never to write secrets into a message in the first place. Hiding a bit too much (`&x=1`) is the right way to be wrong here.
+[[/try]]
+
+[[try Challenge | The same message a thousand times]]
+If the mail server is down, the same line comes 1,000 times a minute. Write a filter `Calm(seconds, clock)`: a message (same `record.msg`, that is, before inserting the values) is let through only if the last one *let through* was at least `seconds` ago. When it comes through again, ` (+N similar)` is added for the ones suppressed in between.
+[[start]]
+import logging, time
+
+class Calm(logging.Filter):
+    def __init__(self, seconds, clock=time.monotonic):
+        super().__init__()
+    def filter(self, record):
+        return True
+
+def play(times, seconds=10):
+    now, lines = [0], []
+    class Keep(logging.Handler):
+        def emit(self, record): lines.append(record.getMessage())
+    handler = Keep(); handler.addFilter(Calm(seconds, lambda: now[0]))
+    log = logging.getLogger("calm"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+    for t, text, *args in times:
+        now[0] = t
+        log.info(text, *args)
+    return lines
+[[tests]]
+play([(0, "down %d", 1), (1, "down %d", 2), (2, "down %d", 3), (11, "down %d", 4)]) == ["down 1", "down 4 (+2 similar)"]
+play([(0, "a"), (1, "b"), (2, "a")]) == ["a", "b"]
+play([(0, "a"), (10, "a")]) == ["a", "a"]
+[[sol]]
+import logging, time
+
+class Calm(logging.Filter):
+    def __init__(self, seconds, clock=time.monotonic):
+        super().__init__()
+        self.seconds, self.clock = seconds, clock
+        self.last, self.missed = {}, {}
+    def filter(self, record):
+        key, now = record.msg, self.clock()
+        if key in self.last and now - self.last[key] < self.seconds:
+            self.missed[key] = self.missed.get(key, 0) + 1
+            return False
+        self.last[key] = now
+        n = self.missed.pop(key, 0)
+        if n:
+            record.msg = f"{record.getMessage()} (+{n} similar)"
+            record.args = ()
+        return True
+
+def play(times, seconds=10):
+    now, lines = [0], []
+    class Keep(logging.Handler):
+        def emit(self, record): lines.append(record.getMessage())
+    handler = Keep(); handler.addFilter(Calm(seconds, lambda: now[0]))
+    log = logging.getLogger("calm"); log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+    for t, text, *args in times:
+        now[0] = t
+        log.info(text, *args)
+    return lines
+---
+This only works if everybody writes `log.info("down %d", n)` and not f-strings. With an f-string, every message would be a different one. That's the second reason for this way of writing.
+[[/try]]
+[[/deep]]
+=== plugins | Extendable from outside | Registries, plugins, entry points | 0 | copy | after:settings-and-logging
+pytest has more than 1,500 extensions. None of their authors had to change a line in pytest. How can a program be built so that strangers add something that you never thought of? This principle is called **open–closed**: open for extension, closed for changes.
+
+[[goals: Build a registry in three ways | Load plugins from a folder and from installed packages | Define hooks, and protect yourself from bad plugins]]
+
+## Three registries
+You've seen the decorator. Python has two more ways:
+
+[[run Register without thinking about it]]
+class Format:
+    known = {}
+    def __init_subclass__(cls, ending, **rest):            # is called for each new subclass
+        super().__init_subclass__(**rest)
+        Format.known[ending] = cls
+
+class Csv(Format, ending=".csv"):
+    def write(self, rows): return "\n".join(",".join(map(str, r)) for r in rows)
+
+class Tabs(Format, ending=".tsv"):
+    def write(self, rows): return "\n".join("\t".join(map(str, r)) for r in rows)
+
+print(Format.known)
+print(Format.known[".csv"]().write([(1, 2), (3, 4)]))
+
+from functools import singledispatch                       # a registry by type
+@singledispatch
+def show(x): return repr(x)
+@show.register
+def _(x: float): return f"{x:.2f}"
+@show.register
+def _(x: list): return "[" + " ".join(map(show, x)) + "]"
+print(show([1.23456, "a", 2.0]))
+[[/run]]
+
+`singledispatch` chooses by the type of the first argument. So you can teach foreign classes something without changing them.
+
+## Plugins from a folder
+[[run Drop in a file, done]]
+[[file plugins/loud.py]]
+def setup(register):
+    register("loud", lambda text: text.upper() + "!")
+[[file plugins/broken.py]]
+import doesnt_exist
+[[file plugins/swap.py]]
+def setup(register):
+    register("backwards", lambda text: text[::-1])
+[[start]]
+import importlib.util
+from pathlib import Path
+
+def load_plugins(folder):
+    effects, problems = {}, {}
+    for path in sorted(Path(folder).glob("*.py")):
+        try:
+            spec = importlib.util.spec_from_file_location(f"plugin_{path.stem}", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.setup(effects.__setitem__)
+        except Exception as e:                            # a bad plugin must not stop the program
+            problems[path.name] = f"{type(e).__name__}: {e}"
+    return effects, problems
+
+effects, problems = load_plugins("plugins")
+print({name: f("tea") for name, f in effects.items()})
+print("couldn't load:", problems)
+[[/run]]
+
+This is one of the few places where `except Exception` is right: you don't know what strangers do wrong, and everything else is to go on. But the mistake is *reported*, and not swallowed.
+
+[[check: What can a plugin do in your program? || Only what register allows | *Everything that your program can do: it runs in the same process with the same rights | Nothing dangerous || Python has no sandbox. So only load plugins from sources you trust.]]
+
+## Plugins as packages
+More comfortable: `pip install shop-export-pdf`, and the function is there. For this, the package enters itself under a name you've agreed on, as an **entry point**:
+
+[[run Ask the installed packages]]
+import sys
+from importlib.metadata import entry_points
+from pathlib import Path
+
+site = Path("site"); (site / "shop_pdf-1.0.dist-info").mkdir(parents=True)          # as if installed by pip
+(site / "shop_pdf.py").write_text("def export(rows): return f'PDF with {len(rows)} rows'\n")
+(site / "shop_pdf-1.0.dist-info/METADATA").write_text("Metadata-Version: 2.1\nName: shop-pdf\nVersion: 1.0\n")
+(site / "shop_pdf-1.0.dist-info/entry_points.txt").write_text("[shop.exporters]\npdf = shop_pdf:export\n")
+sys.path.insert(0, str(site.resolve()))
+
+for ep in entry_points(group="shop.exporters"):
+    print("found:", ep.name, "from", ep.dist.name, ep.dist.version)
+    print(ep.load()([1, 2, 3]))                          # only here is the code imported
+[[/run]]
+
+Your program doesn't know `shop_pdf`, and nobody has to enter it anywhere. `ep.load()` only when it's needed: then 30 installed plugins don't slow down the start.
+
+## Hooks: moments at which others may have a say
+For larger programs, you define moments (hooks), at which every plugin may do something. That's how pytest works:
+
+[[run A plugin manager]]
+class Hooks:
+    def __init__(self):
+        self.plugins = []
+    def register(self, plugin):
+        self.plugins.append(plugin)
+    def call(self, name, *args):                          # ask all of them
+        return [getattr(p, name)(*args) for p in self.plugins if hasattr(p, name)]
+    def first(self, name, *args):                         # the first one with an answer
+        return next((r for p in self.plugins if hasattr(p, name) and (r := getattr(p, name)(*args)) is not None), None)
+    def pipe(self, name, value):                          # each one may change the value
+        for p in self.plugins:
+            if hasattr(p, name): value = getattr(p, name)(value)
+        return value
+
+class Discount:
+    def price(self, cents): return cents * 9 // 10
+class Shipping:
+    def price(self, cents): return cents + 490
+    def order_placed(self, number): return f"label for {number} printed"
+class Mail:
+    def order_placed(self, number): return f"mail about {number} sent"
+
+hooks = Hooks()
+for p in (Discount(), Shipping(), Mail()): hooks.register(p)
+print(hooks.pipe("price", 2000))
+print(hooks.call("order_placed", 17))
+[[/run]]
+
+Three kinds of question: *ask all*, *the first answer counts*, *pass it through*. With the third, the order matters. First the discount and then shipping is something different from the reverse. pytest's own manager **pluggy** can be used on its own, and checks in addition that names and parameters of the hooks are right.
+
+[[deep When you shouldn't do it]]
+An extension point is a promise. As soon as somebody uses it, you can't simply change it any more. So:
+
+- First build two or three extensions **directly**. Only then do you know what the interface has to look like.
+- Give a plugin as little as possible: the data and not the whole program.
+- Number the interface: `API_VERSION = 2`, and refuse plugins that need another one.
+- In your own team, a dictionary of functions is usually enough. Plugins are for people whom you don't know.
+[[/deep]]
+
+## Exercises
+[[try Core | One after the other, by wish]]
+Plugins may say what they want to come after: `after = ["name"]`. Write `arrange(plugins)` for a dictionary name → list `after`. Return an order that respects this; if several are possible, alphabetically. Names in `after` that don't exist are ignored. In a circle, raise `ValueError`.
+[[start]]
+def arrange(plugins):
+    return sorted(plugins)
+
+def problem(plugins):
+    try: arrange(plugins)
+    except ValueError: return True
+    return False
+[[tests]]
+arrange({"mail": ["save"], "save": [], "audit": ["mail"]}) == ["save", "mail", "audit"]
+arrange({"b": [], "a": ["ghost"]}) == ["a", "b"]
+problem({"a": ["b"], "b": ["a"]}) == True
+[[sol]]
+from graphlib import CycleError, TopologicalSorter
+
+def arrange(plugins):
+    sorter = TopologicalSorter({n: [a for a in after if a in plugins] for n, after in plugins.items()})
+    try:
+        sorter.prepare()
+    except CycleError as e:
+        raise ValueError(f"plugins wait for each other: {e.args[1]}")
+    result = []
+    while sorter.is_active():
+        ready = sorted(sorter.get_ready())
+        result += ready
+        sorter.done(*ready)
+    return result
+
+def problem(plugins):
+    try: arrange(plugins)
+    except ValueError: return True
+    return False
+---
+Ignoring names that don't exist is important: "after mail, if there is mail". That way, plugins don't depend on each other.
+[[/try]]
+
+[[try Core | A dispatcher of your own]]
+Build `singledispatch` in a small version: `dispatch(f)` returns a function with a method `register(kind)` (a decorator). When called, the function for the type of the first argument is used, or for the closest base class according to its `__mro__`, and otherwise `f`.
+[[start]]
+def dispatch(f):
+    return f
+
+def demo():
+    @dispatch
+    def name(x): return "something"
+    @name.register(int)
+    def _(x): return "whole number"
+    @name.register(Exception)
+    def _(x): return "error"
+    return [name(5), name(True), name(ValueError()), name("x")]
+[[tests]]
+demo() == ["whole number", "whole number", "error", "something"]
+[[sol]]
+def dispatch(f):
+    table = {object: f}
+    def call(x, *args, **kwargs):
+        kind = next(k for k in type(x).__mro__ if k in table)
+        return table[kind](x, *args, **kwargs)
+    def register(kind):
+        def add(g):
+            table[kind] = g
+            return g
+        return add
+    call.register = register
+    return call
+
+def demo():
+    @dispatch
+    def name(x): return "something"
+    @name.register(int)
+    def _(x): return "whole number"
+    @name.register(Exception)
+    def _(x): return "error"
+    return [name(5), name(True), name(ValueError()), name("x")]
+---
+Since `object` is at the end of every `__mro__`, the normal case needs no `if`. The real one remembers the results in a cache, so that it doesn't search each time.
+[[/try]]
+
+[[try Challenge | Event, please]]
+Build a small event bus: `on(name, f, priority=0)` registers and returns a function that removes the entry again. `emit(name, value)` calls all of them, high priority first, and with equal priority in the order they were registered. A name ending in `.*` hears all events beginning with this part: `order.*` hears `order.placed`. Return the list of the results.
+[[start]]
+class Bus:
+    def on(self, name, f, priority=0):
+        return lambda: None
+    def emit(self, name, value):
+        return []
+
+def demo():
+    b, seen = Bus(), []
+    b.on("order.placed", lambda v: f"a{v}")
+    b.on("order.*", lambda v: f"b{v}", priority=5)
+    off = b.on("order.placed", lambda v: f"c{v}")
+    seen.append(b.emit("order.placed", 1))
+    off()
+    seen.append(b.emit("order.placed", 2))
+    seen.append(b.emit("order.paid", 3))
+    seen.append(b.emit("mail", 4))
+    return seen
+[[tests]]
+demo() == [["b1", "a1", "c1"], ["b2", "a2"], ["b3"], []]
+[[sol]]
+class Bus:
+    def __init__(self):
+        self.entries = []
+    def on(self, name, f, priority=0):
+        entry = (-priority, name, f)
+        self.entries.append(entry)
+        self.entries.sort(key=lambda e: e[0])
+        def off():
+            if entry in self.entries:
+                self.entries.remove(entry)
+        return off
+    def emit(self, name, value):
+        def hears(pattern):
+            return pattern == name or (pattern.endswith(".*") and name.startswith(pattern[:-1]))
+        return [f(value) for _, pattern, f in list(self.entries) if hears(pattern)]
+
+def demo():
+    b, seen = Bus(), []
+    b.on("order.placed", lambda v: f"a{v}")
+    b.on("order.*", lambda v: f"b{v}", priority=5)
+    off = b.on("order.placed", lambda v: f"c{v}")
+    seen.append(b.emit("order.placed", 1))
+    off()
+    seen.append(b.emit("order.placed", 2))
+    seen.append(b.emit("order.paid", 3))
+    seen.append(b.emit("mail", 4))
+    return seen
+---
+The sort is stable, so the order of registration is kept with equal priority. `list(...)` in `emit`, in case somebody logs off *during* the call. Events make parts independent of each other, and at the same time harder to follow: nobody can see in the code who reacts. So use them at the large borders, and not between two functions.
+[[/try]]
+
+[[sum: Registries: a decorator, __init_subclass__, or singledispatch | Entry points let installed packages announce themselves | Ask all, take the first, or pass it through | A plugin may do everything your program may]]
+=== tools-for-quality
+[[deep Random tests that find the smallest example]]
+In your converter, you tested with random tables. If such a test fails with a list of 37 numbers, you don't know much. So good tools **shrink** the example as long as it still fails:
+
+[[run From 30 numbers to 2]]
+import random
+
+def my_sort(a):                                   # contains a mistake
+    return sorted(set(a))
+
+def holds(a):
+    return my_sort(a) == sorted(a)
+
+def shrink(a):
+    while True:
+        smaller = [a[:i] + a[i + 1:] for i in range(len(a))]                          # leave one out
+        smaller += [a[:i] + [v // 2] + a[i + 1:] for i, v in enumerate(a) if v]       # make one smaller
+        nexts = [s for s in smaller if not holds(s)]
+        if not nexts:
+            return a
+        a = min(nexts, key=lambda s: (len(s), sum(s)))
+
+random.seed(4)
+for attempt in range(1000):
+    a = [random.randrange(100) for _ in range(random.randrange(40))]
+    if not holds(a):
+        print("fails with", len(a), "numbers:", a[:8], "…")
+        print("smallest example:", shrink(a))
+        break
+[[/run]]
+
+`[0, 0]`: the mistake has something to do with equal values, and you see it at once. **Hypothesis** does this for all types of data: `@given(st.lists(st.integers()))`. Good properties to test: there and back, twice is the same as once, the result is a permutation, compare with a slow but simple version.
+[[/deep]]
+
+[[deep Test the tests: mutations]]
+Do your tests notice a mistake? Put one in on purpose, and see whether a test fails. **Mutation testing** does this automatically:
+
+[[run Who survives?]]
+import ast
+
+CODE = "def fee(days):\n    if days > 7:\n        return 5 + days * 2\n    return 0\n"
+SWAP = {ast.Gt: ast.GtE, ast.Add: ast.Sub, ast.Mult: ast.Add}
+
+def tests(fee):
+    return fee(10) == 25 and fee(3) == 0                # good enough?
+
+def mutants(code):
+    for i, node in enumerate(ast.walk(ast.parse(code))):
+        tree = ast.parse(code)
+        target = list(ast.walk(tree))[i]
+        if isinstance(target, ast.Compare) and type(target.ops[0]) in SWAP:
+            target.ops[0] = SWAP[type(target.ops[0])]()
+        elif isinstance(target, ast.BinOp) and type(target.op) in SWAP:
+            target.op = SWAP[type(target.op)]()
+        else:
+            continue
+        yield ast.unparse(tree)
+
+for code in mutants(CODE):
+    space = {}
+    exec(code, space)
+    line = next(a for a, b in zip(code.split("\n"), ast.unparse(ast.parse(CODE)).split("\n")) if a != b)
+    print("SURVIVED" if tests(space["fee"]) else "caught  ", line.strip())
+[[/run]]
+
+`days >= 7` survives: nobody tests the border. So a test `fee(7) == 0` is missing. The coverage was 100 percent all along. Tools: `mutmut` and `cosmic-ray`.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Compare by name]]
+A rule in your project: no comparing with `==` to `None`, `True` or `False` (`is` is right). Write `bad_compare(code)`: the line numbers, sorted.
+[[start]]
+import ast
+
+def bad_compare(code):
+    return []
+[[tests]]
+bad_compare("a == None\nb is None\nc != True\nd == 0\nNone == e") == [1, 3, 5]
+[[sol]]
+import ast
+
+def bad_compare(code):
+    def special(node):
+        return isinstance(node, ast.Constant) and (node.value is None or isinstance(node.value, bool))
+    return sorted(n.lineno for n in ast.walk(ast.parse(code)) if isinstance(n, ast.Compare)
+                  and any(isinstance(op, (ast.Eq, ast.NotEq)) for op in n.ops)
+                  and any(map(special, [n.left, *n.comparators])))
+---
+ruff knows these as E711 and E712. With NumPy and pandas, `mask == True` can be meant seriously, so a linter also needs a way to make an exception: `# noqa: E712`.
+[[/try]]
+
+[[try Challenge | Repair it automatically]]
+Write `modernise(code)`, which rewrites `"...".format(name)` with simple, positional `{}` into an f-string, if the arguments are simple names. Use `ast.NodeTransformer` and `ast.unparse`. Everything else stays.
+[[start]]
+import ast
+
+def modernise(code):
+    return code
+[[tests]]
+modernise("x = 'Hi {}, you are {}!'.format(name, age)") == "x = f'Hi {name}, you are {age}!'"
+modernise("y = 'a {} b'.format(f(1))") == "y = 'a {} b'.format(f(1))"
+modernise("z = text.format(a)") == "z = text.format(a)"
+[[sol]]
+import ast
+
+class Format(ast.NodeTransformer):
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        f = node.func
+        if not (isinstance(f, ast.Attribute) and f.attr == "format" and isinstance(f.value, ast.Constant)
+                and isinstance(f.value.value, str) and not node.keywords
+                and all(isinstance(a, ast.Name) for a in node.args)):
+            return node
+        pieces = f.value.value.split("{}")
+        if len(pieces) != len(node.args) + 1 or any("{" in p or "}" in p for p in pieces):
+            return node
+        values = []
+        for i, piece in enumerate(pieces):
+            if piece:
+                values.append(ast.Constant(piece))
+            if i < len(node.args):
+                values.append(ast.FormattedValue(node.args[i], -1))
+        return ast.JoinedStr(values)
+
+def modernise(code):
+    return ast.unparse(Format().visit(ast.parse(code)))
+---
+`ast.unparse` loses comments and formatting. For real changes across a large project, take **LibCST**, which keeps both, or the finished rule UP032 of ruff. In case of doubt, leave it alone: a repair tool that's wrong once in a hundred cases isn't used any more.
+[[/try]]
+[[/deep]]
+=== old-code | Changing old code without fear | Characterisation tests and small steps | 0 | bug | after:tools-for-quality
+You take over a program. 4,000 lines, no tests, the author has gone, and it runs a company's invoices. You're to change "only a small thing". This is what most programming work looks like. There's a method for it, and it starts with *not* touching anything.
+
+[[goals: Record what code does today | Cut a program open at its seams | Restructure in small, safe steps]]
+
+## What does it do today?
+Michael Feathers defines **legacy code** simply: code without tests. And his first piece of advice: don't ask what it *should* do. Write down what it *does*, mistakes included. Somebody may depend on them.
+
+[[run Record it]]
+import json
+
+def invoice(items, c, d=None):                    # found like this
+    t = 0
+    for i in items:
+        if c == "B" and i[1] > 10: t += i[0] * i[1] * 0.9
+        else: t += i[0] * i[1]
+    if d: t = t - d
+    if t < 50 and c != "B": t += 4.9
+    return round(t, 2)
+
+cases = [(items, c, d) for items in ([], [(5, 2)], [(5, 11)], [(5, 10), (1, 20)]) for c in ("A", "B") for d in (None, 5, 100)]
+golden = {json.dumps(case): invoice(*case) for case in cases}
+print(len(golden), "results recorded")
+for key in list(golden)[:4]:
+    print(key, "→", golden[key])
+[[/run]]
+
+Line 3: with an empty order and a discount of 100 euros, the shop owes the customer 95.10 euros. Surely that's a mistake. Write it down, ask somebody, but **don't correct it in passing**. Changing the structure and changing the behaviour are two different jobs, and should never go into one commit.
+
+These recorded answers are called **golden master** or characterisation tests. With real data from the last year, you have thousands of cases for nothing.
+
+[[check: While recording, you find an obvious calculation mistake. What first? || Correct it at once | *Record it as it is, and deal with it later as a change of its own | Leave out this case || Otherwise, you don't know afterwards which difference came from your restructuring.]]
+
+## Find a seam
+Code is often hard to test because it does things in the middle: reads the clock, sends a mail, asks the database. A **seam** is a place where you can change the behaviour without touching the code there. In Python, there are plenty of them:
+
+[[run Three ways in]]
+[[file billing.py]]
+import datetime, random
+
+def send_mail(to, text):
+    raise RuntimeError("a real mail would go out here!")
+
+def remind(customer):
+    day = datetime.date.today()
+    number = random.randrange(10**6)
+    send_mail(customer, f"{number:06}: please pay by {day + datetime.timedelta(days=14)}")
+    return number
+[[start]]
+import datetime, random
+from unittest.mock import patch
+import billing
+
+sent = []
+class FixedDate(datetime.date):
+    @classmethod
+    def today(cls): return cls(2027, 1, 4)
+
+with patch.object(billing, "send_mail", lambda to, text: sent.append((to, text))), \
+     patch.object(billing.datetime, "date", FixedDate):
+    random.seed(1)
+    billing.remind("Ana")
+print(sent)
+[[/run]]
+
+`patch` exchanges something for the duration of the block. It's a crowbar: good for getting into old code, and bad as a permanent state. As soon as there's a test, turn clock and mail into parameters. Then you don't need `patch` any more.
+
+## Small steps
+With the recorded answers as a net, restructure. After *each* step, run the tests and commit:
+
+[[run Step by step to the goal]]
+def invoice_old(items, c, d=None):
+    t = 0
+    for i in items:
+        if c == "B" and i[1] > 10: t += i[0] * i[1] * 0.9
+        else: t += i[0] * i[1]
+    if d: t = t - d
+    if t < 50 and c != "B": t += 4.9
+    return round(t, 2)
+
+def line_total(price, count, business):                        # step 1: extract a function
+    return price * count * (0.9 if business and count > 10 else 1)
+
+def shipping(total, business):                                 # step 2: another one
+    return 0 if business or total >= 50 else 4.9
+
+def invoice_new(items, customer, discount=None):               # step 3: good names
+    business = customer == "B"
+    total = sum(line_total(price, count, business) for price, count in items) - (discount or 0)
+    return round(total + shipping(total, business), 2)
+
+import random
+random.seed(0)
+different = []
+for _ in range(20_000):
+    items = [(random.randrange(1, 2000) / 100, random.randrange(1, 30)) for _ in range(random.randrange(5))]
+    case = (items, random.choice("AB"), random.choice([None, 0, 5, 20]))
+    old, new = invoice_old(*case), invoice_new(*case)
+    if old != new:
+        different.append((old, new))
+print(len(different), "of 20,000 random orders differ, for example", different[:2])
+[[/run]]
+
+A surprise: in a few orders, one cent is different. The structure is the same, so where does this come from? Since Python 3.12, `sum` adds floats more exactly than a loop with `+=`, and sometimes that tips the rounding. Nobody would have found this by reading. Now it's a *decision*: accept the new cent, or keep the loop. (And the real lesson: calculate money in whole cents.)
+
+The old version is the best test for the new one. You can go even further: let both run in real operation for two weeks, use the result of the old one, and log every difference. GitHub changed its permission system in this way, with millions of comparisons per day.
+
+## Strangling instead of rewriting
+For whole systems, there's the **strangler fig** (Martin Fowler), named after a plant that grows around a tree until the tree isn't needed any more: put a thin layer in front of the old system. Move one function after the other behind it to the new one. At every moment, there's a working system, and if the money runs out after half of it, you've still gained half.
+
+[[deep Which place first?]]
+Not the ugliest one. Ugly code that nobody touches and that works can stay. It's worth it where much is changed *and* it's complicated:
+
+[[run Hot spots]]
+files = {"invoice.py": (48, 35), "legacy_import.py": (1, 90), "cli.py": (40, 4), "tax.py": (22, 28), "colors.py": (2, 3)}
+print("file               changes  complexity  score")
+for name, (changes, ways) in sorted(files.items(), key=lambda f: -f[1][0] * f[1][1]):
+    print(f"{name:<18} {changes:>7} {ways:>11} {changes * ways:>6} {'#' * (changes * ways // 60)}")
+[[/run]]
+
+The number of changes comes from `git log`, and the complexity from the lesson before. `legacy_import.py` is terrible, but it was touched once in a year. Leave it in peace.
+[[/deep]]
+
+## Exercises
+[[try Core | Where do they differ?]]
+Write `compare(old, new, cases)`, which calls both functions with each case (a tuple of arguments) and returns a list of (case, old result, new result) for all the differences. If a function raises an exception, its result is the name of the exception's type as text. Floats count as equal if they differ by less than 1e-9.
+[[start]]
+def compare(old, new, cases):
+    return [c for c in cases if old(*c) != new(*c)]
+[[tests]]
+compare(lambda a, b: a / b, lambda a, b: a // b, [(4, 2), (5, 2), (1, 0)]) == [((5, 2), 2.5, 2)]
+compare(lambda a: a * 3, lambda a: a + a + a, [(0.1,), (0.7,)]) == []
+compare(lambda a: a[0], lambda a: a[:1], [("",), ("x",)]) == [(("",), "IndexError", "")]
+[[sol]]
+def compare(old, new, cases):
+    def result(f, case):
+        try:
+            return f(*case)
+        except Exception as e:
+            return type(e).__name__
+    def same(a, b):
+        if isinstance(a, float) and isinstance(b, (int, float)):
+            return abs(a - b) < 1e-9
+        return a == b
+    found = []
+    for case in cases:
+        a, b = result(old, case), result(new, case)
+        if not same(a, b):
+            found.append((case, a, b))
+    return found
+---
+Exceptions are behaviour, too. If the old version fails with an empty list and the new one returns 0, somebody has to decide whether that's an improvement.
+[[/try]]
+
+[[try Core | Untangle it]]
+Restructure `report` without changing its results: no nested `if`, and a helper function for the category. The tests are the recorded answers.
+[[start]]
+def report(p):
+    r = []
+    for x in p:
+        if x is not None:
+            if x["age"] >= 18:
+                if x["points"] > 100:
+                    r.append(x["name"] + ": gold")
+                else:
+                    if x["points"] > 50:
+                        r.append(x["name"] + ": silver")
+                    else:
+                        r.append(x["name"] + ": member")
+            else:
+                r.append(x["name"] + ": junior")
+    return r
+[[tests]]
+report([{"name": "A", "age": 20, "points": 101}, None, {"name": "B", "age": 17, "points": 999}]) == ["A: gold", "B: junior"]
+report([{"name": "C", "age": 18, "points": 100}, {"name": "D", "age": 30, "points": 50}]) == ["C: silver", "D: member"]
+report([]) == []
+callable(category)
+avoid: else
+[[sol]]
+def category(person):
+    if person["age"] < 18:
+        return "junior"
+    if person["points"] > 100:
+        return "gold"
+    if person["points"] > 50:
+        return "silver"
+    return "member"
+
+def report(people):
+    return [f"{p['name']}: {category(p)}" for p in people if p is not None]
+---
+"Deal with the special case first and return": these **guard clauses** replace nested branches with a list that can be read from top to bottom.
+[[/try]]
+
+[[try Challenge | Record automatically]]
+Write a decorator `record(book)`, which writes each call into the dictionary `book`: key `repr((args, sorted kwargs as a tuple of pairs))`, value `repr(result)`. And `replay(f, book)`, which calls `f` again with all the recorded arguments (`ast.literal_eval` reads the keys), and returns the list of the keys with a different result.
+[[start]]
+import ast, functools
+
+def record(book):
+    def decorate(f):
+        return f
+    return decorate
+
+def replay(f, book):
+    return []
+
+book = {}
+@record(book)
+def price(n, rate=1.0):
+    return round(n * rate, 2)
+price(10); price(3, rate=0.5); price(10)
+[[tests]]
+len(book) == 2
+book["((3,), (('rate', 0.5),))"] == "1.5"
+replay(lambda n, rate=1.0: round(n * rate, 2), book) == []
+replay(lambda n, rate=1.0: n, book) == ["((10,), ())", "((3,), (('rate', 0.5),))"]
+[[sol]]
+import ast, functools
+
+def record(book):
+    def decorate(f):
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            result = f(*args, **kwargs)
+            book[repr((args, tuple(sorted(kwargs.items()))))] = repr(result)
+            return result
+        return wrapper
+    return decorate
+
+def replay(f, book):
+    different = []
+    for key, expected in book.items():
+        args, kwargs = ast.literal_eval(key)
+        if repr(f(*args, **dict(kwargs))) != expected:
+            different.append(key)
+    return different
+
+book = {}
+@record(book)
+def price(n, rate=1.0):
+    return round(n * rate, 2)
+price(10); price(3, rate=0.5); price(10)
+---
+In the last test, `10` instead of `10.0` counts as different as well. That's strict, but sometimes right: in a JSON answer, it's a difference. Leave such a decorator in the real program for a day, and you'll have better test cases than you could ever think of.
+[[/try]]
+
+[[sum: First record what it does, mistakes included | Never mix restructuring with changing the behaviour | The old version is the best test for the new one | Begin where much is changed and it's complicated]]
+=== working-together
+[[deep What's inside .git]]
+Git seems like magic, until you see how simple it is at its core: a dictionary. The key is the SHA-1 of the content. Three kinds of things are in it: files (**blobs**), folders (**trees**) and **commits**.
+
+[[run Git in thirty lines]]
+import hashlib
+
+store = {}
+def put(kind, data):
+    raw = f"{kind} {len(data)}\0".encode() + data
+    key = hashlib.sha1(raw).hexdigest()
+    store[key] = (kind, data)
+    return key
+
+def commit(files, message, parent=None):
+    entries = b"".join(f"100644 {name}\0".encode() + bytes.fromhex(put("blob", text.encode())) for name, text in sorted(files.items()))
+    tree = put("tree", entries)
+    lines = [f"tree {tree}"] + ([f"parent {parent}"] if parent else []) + ["", message]
+    return put("commit", "\n".join(lines).encode())
+
+print(put("blob", b"hello\n"), "(git hash-object gives exactly this)")
+first = commit({"a.txt": "one", "b.txt": "two"}, "Begin")
+second = commit({"a.txt": "one", "b.txt": "changed"}, "Change b", first)
+print(store[second][1].decode())
+print(len(store), "objects:", sorted(kind for kind, _ in store.values()))
+[[/run]]
+
+- Two commits with two files each, but only three blobs for them: the unchanged `a.txt` is stored only once (the fourth is "hello").
+- A commit contains the key of its predecessor. Change something in the past, and all the later keys change. That's why you can't forge history unnoticed, and why `git rebase` creates new commits.
+- A **branch** is a file with 40 characters: the key of the newest commit. That's why creating one costs nothing.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Find the guilty commit]]
+`git bisect` finds the commit that broke something with binary search. Write `bisect(commits, broken)`: `commits` is a list from old to new, the first is good, the last is broken, and once broken, it stays broken. Return the first broken one. `broken(c)` is expensive: call it at most about log₂(n) times.
+[[start]]
+def bisect(commits, broken):
+    for c in commits:
+        if broken(c):
+            return c
+
+def calls(n, guilty):
+    asked = []
+    result = bisect(list(range(n)), lambda c: asked.append(c) or c >= guilty)
+    return result, len(asked) <= 11
+[[tests]]
+calls(1000, 617) == (617, True)
+calls(1000, 1) == (1, True)
+calls(2, 1) == (1, True)
+calls(1000, 999) == (999, True)
+[[sol]]
+def bisect(commits, broken):
+    good, bad = 0, len(commits) - 1
+    while bad - good > 1:
+        middle = (good + bad) // 2
+        if broken(commits[middle]):
+            bad = middle
+        else:
+            good = middle
+    return commits[bad]
+
+def calls(n, guilty):
+    asked = []
+    result = bisect(list(range(n)), lambda c: asked.append(c) or c >= guilty)
+    return result, len(asked) <= 11
+---
+10 tests for 1,000 commits. `git bisect run pytest tests/test_x.py` does it while you're fetching a coffee. It only works if each commit in itself can run. That's the strongest reason for small, complete commits.
+[[/try]]
+
+[[try Challenge | Merge three ways]]
+Two people have changed the same file. Git compares both with the common **base**. Write `merge(base, a, b)` for dictionaries name → content: take over what only one has changed (added and deleted included). If both have changed the same thing to the same, fine. Otherwise it's a conflict. Return (merged dictionary without the conflicts, sorted list of the conflicts).
+[[start]]
+def merge(base, a, b):
+    return {**a, **b}, []
+[[tests]]
+merge({"x": 1, "y": 1}, {"x": 2, "y": 1}, {"x": 1, "y": 3}) == ({"x": 2, "y": 3}, [])
+merge({"x": 1}, {"x": 2}, {"x": 3}) == ({}, ["x"])
+merge({"x": 1, "y": 1}, {"y": 1}, {"x": 1, "y": 1, "z": 5}) == ({"y": 1, "z": 5}, [])
+merge({"x": 1}, {}, {"x": 2}) == ({}, ["x"])
+merge({}, {"n": 1}, {"n": 1}) == ({"n": 1}, [])
+[[sol]]
+def merge(base, a, b):
+    result, conflicts, missing = {}, [], object()
+    for key in sorted(base.keys() | a.keys() | b.keys()):
+        old, x, y = (d.get(key, missing) for d in (base, a, b))
+        if x == y or y == old:
+            value = x
+        elif x == old:
+            value = y
+        else:
+            conflicts.append(key)
+            continue
+        if value is not missing:
+            result[key] = value
+    return result, conflicts
+---
+Without the base, you couldn't tell "added by one" from "deleted by the other". That's the whole point of three-way merging. Git does the same with lines instead of files. And a merge without a conflict can still be wrong: one person renames a function, and the other calls it under its old name in a new place. Only tests find this.
+[[/try]]
+[[/deep]]
+=== checkpoint-8
+Two files are always changed in the same commit, although neither imports the other. What does this tell you? || Nothing | *There's a hidden connection | Git is set up wrongly | Delete one || Coupling can be seen in the history.
+Where does a Protocol for the database belong? || Next to the database | *To the one who uses it | Into the tests | Into a package of its own || So the dependency points inwards.
+How can one check that the core never imports the website? || In every review | *With a test that reads the imports with ast | With a comment | Not at all || Rules that nobody checks don't last.
+What can a plugin do? || Only what its interface allows | *Everything that the program itself can | Read files only | Nothing without permission || There's no sandbox.
+With 100% coverage, a mutant `>=` instead of `>` survives. What's missing? || More coverage | *A test exactly at the border | A linter | Type hints || The line was run, but nobody looked at the border.
+First step with old code without tests? || Rewrite it | *Record what it does today | Correct its mistakes | Format it || Characterisation tests.
+Why is creating a branch in Git so cheap? || It's compressed | *It's only a name for a commit | It copies only the changes | It isn't || A file with 40 characters.
+1,000 commits, one of which broke the test. How many tests does git bisect need? || 1,000 | 500 | *about 10 | 1 || Binary search.

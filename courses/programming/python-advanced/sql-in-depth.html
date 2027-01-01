@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Designing a database, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Keys, normal forms, transactions.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/sql-in-depth.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="sql-in-depth">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="first-dataframe" class=""></i><i data-stop="select-rows" class=""></i><i data-stop="clean-data" class=""></i><i data-stop="tidy-data" class="opt"></i><i data-stop="group-and-summarise" class=""></i><i data-stop="merge-and-time" class=""></i><i data-stop="databases" class=""></i><i data-stop="sql-in-depth" class="now opt"></i><i data-stop="checkpoint-2" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/databases.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/checkpoint-2.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 2: pandas: tables and databases<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Designing a database</h1>
+<p class="lead">A spreadsheet grows by itself, and a database has to be thought out. Whoever gets the tables right writes simple queries for years. Whoever gets them wrong writes corrections. This lesson shows how to design tables, what a transaction really promises, and how to change a database that's in use.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Divide data into tables without repetition</li><li>Explain what a transaction guarantees</li><li>Change a schema step by step</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#one-fact-one-place">One fact, one place</a></li><li><a href="#what-a-transaction-promises">What a transaction promises</a></li><li><a href="#a-database-that-lives-migrations">A database that lives: migrations</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="one-fact-one-place">One fact, one place</h2>
+<p>Here's how it often starts:</p>
+<div class="scroll"><table><thead><tr><th>order</th><th>customer</th><th>city</th><th>item</th><th>price</th><th>count</th></tr></thead><tbody><tr><td>1</td><td>Ana</td><td>Koper</td><td>tea</td><td>4.50</td><td>2</td></tr><tr><td>1</td><td>Ana</td><td>Koper</td><td>cup</td><td>9.00</td><td>1</td></tr><tr><td>2</td><td>Ana</td><td>Kopper</td><td>tea</td><td>4.80</td><td>1</td></tr></tbody></table></div>
+<p>Ana lives in "Koper" and in "Kopper". The tea costs 4.50 and 4.80: a mistake, or has the price gone up? As soon as a fact is stored in two places, they can contradict each other. The remedy is called <b>normalising</b>: each kind of thing gets a table, and a fact stands in only one place.</p>
+<div class="widget"><h3>Four tables</h3><div class="py" data-key="sql-in-depth-1"><script type="application/json">{"code": "import sqlite3\n\ncon = sqlite3.connect(\":memory:\")\ncon.executescript(\"\"\"\nPRAGMA foreign_keys = ON;\nCREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);\nCREATE TABLE items     (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, cents INTEGER NOT NULL);\nCREATE TABLE orders    (id INTEGER PRIMARY KEY, customer INTEGER NOT NULL REFERENCES customers(id), day TEXT NOT NULL);\nCREATE TABLE lines     (orders INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,\n                        item INTEGER NOT NULL REFERENCES items(id), count INTEGER NOT NULL CHECK (count > 0),\n                        cents INTEGER NOT NULL,                     -- the price at the time of the order!\n                        PRIMARY KEY (orders, item));\nINSERT INTO customers VALUES (1, 'Ana', 'Koper'), (2, 'Bor', 'Celje');\nINSERT INTO items VALUES (1, 'tea', 480), (2, 'cup', 900);\nINSERT INTO orders VALUES (1, 1, '2027-01-04'), (2, 1, '2027-01-09'), (3, 2, '2027-01-09');\nINSERT INTO lines VALUES (1, 1, 2, 450), (1, 2, 1, 900), (2, 1, 1, 480), (3, 2, 4, 900);\n\"\"\")\nfor row in con.execute(\"\"\"SELECT o.id, c.name, SUM(l.count * l.cents) / 100.0 AS euros\n                          FROM orders o JOIN customers c ON c.id = o.customer JOIN lines l ON l.orders = o.id\n                          GROUP BY o.id ORDER BY o.id\"\"\"):\n    print(row)\ncon.execute(\"DELETE FROM orders WHERE id = 1\")\nprint(\"lines left:\", con.execute(\"SELECT COUNT(*) FROM lines\").fetchone()[0])"}</script><noscript><pre>import sqlite3
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.executescript(&quot;&quot;&quot;
+PRAGMA foreign_keys = ON;
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);
+CREATE TABLE items     (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, cents INTEGER NOT NULL);
+CREATE TABLE orders    (id INTEGER PRIMARY KEY, customer INTEGER NOT NULL REFERENCES customers(id), day TEXT NOT NULL);
+CREATE TABLE lines     (orders INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+                        item INTEGER NOT NULL REFERENCES items(id), count INTEGER NOT NULL CHECK (count &gt; 0),
+                        cents INTEGER NOT NULL,                     -- the price at the time of the order!
+                        PRIMARY KEY (orders, item));
+INSERT INTO customers VALUES (1, &#x27;Ana&#x27;, &#x27;Koper&#x27;), (2, &#x27;Bor&#x27;, &#x27;Celje&#x27;);
+INSERT INTO items VALUES (1, &#x27;tea&#x27;, 480), (2, &#x27;cup&#x27;, 900);
+INSERT INTO orders VALUES (1, 1, &#x27;2027-01-04&#x27;), (2, 1, &#x27;2027-01-09&#x27;), (3, 2, &#x27;2027-01-09&#x27;);
+INSERT INTO lines VALUES (1, 1, 2, 450), (1, 2, 1, 900), (2, 1, 1, 480), (3, 2, 4, 900);
+&quot;&quot;&quot;)
+for row in con.execute(&quot;&quot;&quot;SELECT o.id, c.name, SUM(l.count * l.cents) / 100.0 AS euros
+                          FROM orders o JOIN customers c ON c.id = o.customer JOIN lines l ON l.orders = o.id
+                          GROUP BY o.id ORDER BY o.id&quot;&quot;&quot;):
+    print(row)
+con.execute(&quot;DELETE FROM orders WHERE id = 1&quot;)
+print(&quot;lines left:&quot;, con.execute(&quot;SELECT COUNT(*) FROM lines&quot;).fetchone()[0])</pre></noscript></div></div>
+<ul><li><b>1 to many</b>: a customer has many orders. So the key of the customer stands in the order.</li><li><b>Many to many</b>: orders and items. For this you need a table in between, here <code>lines</code>.</li><li>The price stands in <code>items</code> <i>and</i> in <code>lines</code>. Isn't that a repetition? No: these are two different facts, "what does it cost today" and "what did it cost then".</li></ul>
+<p>Codd's rule as a mnemonic: every column depends on <i>the key, the whole key, and nothing but the key</i>.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> In the table <code>lines</code> (key: order and item), somebody adds a column with the name of the item. What's wrong with it?</p><div class="opts"><button type="button">Names are too long</button><button type="button">It depends only on the item, so only on a part of the key, and is repeated in every line</button><button type="button">Nothing</button></div><p class="why" aria-live="polite" hidden>If the name changes, you'd have to correct it in a thousand places.</p></div>
+<h2 id="what-a-transaction-promises">What a transaction promises</h2>
+<p>Four letters: <b>ACID</b>.</p>
+<div class="scroll"><table><thead><tr><th></th><th>Promise</th><th>Without it</th></tr></thead><tbody><tr><td><b>A</b>tomic</td><td>everything or nothing</td><td>money has gone, but hasn't arrived</td></tr><tr><td><b>C</b>onsistent</td><td>the rules hold afterwards</td><td>orders without a customer</td></tr><tr><td><b>I</b>solated</td><td>others don't see anything half-finished</td><td>the report counts half a transfer</td></tr><tr><td><b>D</b>urable</td><td>after <code>commit</code>, it survives a power cut</td><td>"Thank you for your order", and it's gone</td></tr></tbody></table></div>
+<div class="widget"><h3>Nobody sees what's half-finished</h3><div class="py" data-key="sql-in-depth-2"><script type="application/json">{"code": "import sqlite3\n\none = sqlite3.connect(\"bank.db\"); two = sqlite3.connect(\"bank.db\", timeout=0.1)\none.executescript(\"CREATE TABLE a (name TEXT, euros INTEGER); INSERT INTO a VALUES ('Ana', 100), ('Bor', 0);\")\ndef seen(con): return con.execute(\"SELECT SUM(euros) FROM a\").fetchone()[0]\n\none.execute(\"UPDATE a SET euros = euros - 30 WHERE name = 'Ana'\")       # begins a transaction\nprint(\"one sees\", seen(one), \" two sees\", seen(two))\ntry:\n    two.execute(\"UPDATE a SET euros = 1\")\nexcept sqlite3.OperationalError as e:\n    print(\"two wants to write:\", e)\none.execute(\"UPDATE a SET euros = euros + 30 WHERE name = 'Bor'\")\none.commit()\nprint(\"after the commit: two sees\", seen(two))\none.close(); two.close()"}</script><noscript><pre>import sqlite3
+
+one = sqlite3.connect(&quot;bank.db&quot;); two = sqlite3.connect(&quot;bank.db&quot;, timeout=0.1)
+one.executescript(&quot;CREATE TABLE a (name TEXT, euros INTEGER); INSERT INTO a VALUES (&#x27;Ana&#x27;, 100), (&#x27;Bor&#x27;, 0);&quot;)
+def seen(con): return con.execute(&quot;SELECT SUM(euros) FROM a&quot;).fetchone()[0]
+
+one.execute(&quot;UPDATE a SET euros = euros - 30 WHERE name = &#x27;Ana&#x27;&quot;)       # begins a transaction
+print(&quot;one sees&quot;, seen(one), &quot; two sees&quot;, seen(two))
+try:
+    two.execute(&quot;UPDATE a SET euros = 1&quot;)
+except sqlite3.OperationalError as e:
+    print(&quot;two wants to write:&quot;, e)
+one.execute(&quot;UPDATE a SET euros = euros + 30 WHERE name = &#x27;Bor&#x27;&quot;)
+one.commit()
+print(&quot;after the commit: two sees&quot;, seen(two))
+one.close(); two.close()</pre></noscript></div></div>
+<p>The same mechanism makes writing quick: 10,000 INSERTs in <i>one</i> transaction take milliseconds. Each in a transaction of its own means waiting for the disk 10,000 times.</p>
+<p>A trap remains: <b>read, calculate, write</b>. If two programs both read "1 left in stock" and both write 0, then one cup has been sold twice. So let the database calculate, in one step: <code>UPDATE stock SET n = n - 1 WHERE item = ? AND n &gt; 0</code>, and look at <code>cursor.rowcount</code> to see whether it worked.</p>
+<h2 id="a-database-that-lives-migrations">A database that lives: migrations</h2>
+<p>Version 2 of your program needs a new column. But the customer's database is from version 1, and full. So the changes are numbered and applied in order:</p>
+<div class="widget"><h3>Bring it up to date</h3><div class="py" data-key="sql-in-depth-3"><script type="application/json">{"code": "import sqlite3\n\nMIGRATIONS = [\n    \"CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT)\",\n    \"ALTER TABLE books ADD COLUMN pages INTEGER\",\n    \"CREATE UNIQUE INDEX one_title ON books (title)\",\n]\n\ndef migrate(con):\n    version = con.execute(\"PRAGMA user_version\").fetchone()[0]\n    for number, sql in enumerate(MIGRATIONS[version:], version + 1):\n        with con:\n            con.execute(sql)\n            con.execute(f\"PRAGMA user_version = {number}\")\n        print(\"   now at version\", number)\n\ncon = sqlite3.connect(\":memory:\")\nprint(\"new database:\"); migrate(con)\nprint(\"second start:\"); migrate(con)\nprint([row[1] for row in con.execute(\"PRAGMA table_info(books)\")])"}</script><noscript><pre>import sqlite3
+
+MIGRATIONS = [
+    &quot;CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT)&quot;,
+    &quot;ALTER TABLE books ADD COLUMN pages INTEGER&quot;,
+    &quot;CREATE UNIQUE INDEX one_title ON books (title)&quot;,
+]
+
+def migrate(con):
+    version = con.execute(&quot;PRAGMA user_version&quot;).fetchone()[0]
+    for number, sql in enumerate(MIGRATIONS[version:], version + 1):
+        with con:
+            con.execute(sql)
+            con.execute(f&quot;PRAGMA user_version = {number}&quot;)
+        print(&quot;   now at version&quot;, number)
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+print(&quot;new database:&quot;); migrate(con)
+print(&quot;second start:&quot;); migrate(con)
+print([row[1] for row in con.execute(&quot;PRAGMA table_info(books)&quot;)])</pre></noscript></div></div>
+<p>An old migration is never changed afterwards, only a new one added. In large projects, Alembic (for SQLAlchemy) or Django do this. First copy the file, and then migrate: that's the cheapest insurance there is.</p>
+<details class="deep"><summary><span><em>Go deeper</em> When not SQL?</span></summary><div><div class="scroll"><table><thead><tr><th>Kind</th><th>Example</th><th>For</th></tr></thead><tbody><tr><td>key–value</td><td>Redis</td><td>caches, counters, sessions, in microseconds</td></tr><tr><td>documents</td><td>MongoDB</td><td>records whose form varies greatly</td></tr><tr><td>columns</td><td>DuckDB, ClickHouse</td><td>analysing billions of rows</td></tr><tr><td>graphs</td><td>Neo4j</td><td>"friends of friends of friends"</td></tr><tr><td>search</td><td>Elasticsearch</td><td>full text, with spelling mistakes</td></tr><tr><td>vectors</td><td>pgvector, FAISS</td><td>"find similar pictures or texts"</td></tr></tbody></table></div>
+<p>The honest advice: begin with PostgreSQL or SQLite. Both can store JSON, search texts and much more. Most projects that wanted something special from the start would have got on better with an ordinary database.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Only if it's in stock</h3><p>Write <code>sell(con, item, n)</code>, which takes n pieces out of <code>stock</code> in <b>one</b> UPDATE, if there are enough, and then writes an entry into <code>sales</code>. Both or neither. Return True or False.</p><div class="py" data-key="sql-in-depth-4"><script type="application/json">{"code": "import sqlite3\n\ndef sell(con, item, n):\n    return False\n\ncon = sqlite3.connect(\":memory:\")\ncon.executescript(\"\"\"CREATE TABLE stock (item TEXT PRIMARY KEY, n INTEGER); CREATE TABLE sales (item TEXT, n INTEGER CHECK (n < 50));\nINSERT INTO stock VALUES ('tea', 100), ('cup', 2);\"\"\")\ndef crash(item, n):\n    try: sell(con, item, n)\n    except sqlite3.IntegrityError: pass\n    return con.execute(\"SELECT n FROM stock WHERE item = ?\", (item,)).fetchone()[0]", "tests": "[sell(con, \"cup\", 1), sell(con, \"cup\", 2), sell(con, \"cup\", 1), sell(con, \"pot\", 1)] == [True, False, True, False]\ncon.execute(\"SELECT COUNT(*) FROM sales\").fetchone()[0] == 2\ncrash(\"tea\", 60) == 100"}</script><noscript><pre>import sqlite3
+
+def sell(con, item, n):
+    return False
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.executescript(&quot;&quot;&quot;CREATE TABLE stock (item TEXT PRIMARY KEY, n INTEGER); CREATE TABLE sales (item TEXT, n INTEGER CHECK (n &lt; 50));
+INSERT INTO stock VALUES (&#x27;tea&#x27;, 100), (&#x27;cup&#x27;, 2);&quot;&quot;&quot;)
+def crash(item, n):
+    try: sell(con, item, n)
+    except sqlite3.IntegrityError: pass
+    return con.execute(&quot;SELECT n FROM stock WHERE item = ?&quot;, (item,)).fetchone()[0]</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def sell(con, item, n):
+    with con:
+        done = con.execute("UPDATE stock SET n = n - ? WHERE item = ? AND n &gt;= ?", (n, item, n)).rowcount == 1
+        if done:
+            con.execute("INSERT INTO sales VALUES (?, ?)", (item, n))
+    return done
+
+con = sqlite3.connect(":memory:")
+con.executescript("""CREATE TABLE stock (item TEXT PRIMARY KEY, n INTEGER); CREATE TABLE sales (item TEXT, n INTEGER CHECK (n &lt; 50));
+INSERT INTO stock VALUES ('tea', 100), ('cup', 2);""")
+def crash(item, n):
+    try: sell(con, item, n)
+    except sqlite3.IntegrityError: pass
+    return con.execute("SELECT n FROM stock WHERE item = ?", (item,)).fetchone()[0]</pre><p>Checking and changing happen in the same step. So nobody can get in between, no matter how many programs are selling at the same time. In the test with 60, the second part fails, and the stock is back at 100.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Which days are missing?</h3><p>A table <code>visits(day)</code> has gaps. Write <code>gaps(con, first, last)</code>: the days without a visit, as a list of ISO texts. Create all the days in SQL, with a recursive query: <code>WITH RECURSIVE days(d) AS (SELECT ? UNION ALL SELECT date(d, '+1 day') FROM days WHERE d &lt; ?)</code>.</p><div class="py" data-key="sql-in-depth-5"><script type="application/json">{"code": "import sqlite3\n\ndef gaps(con, first, last):\n    return []\n\ncon = sqlite3.connect(\":memory:\")\ncon.executescript(\"CREATE TABLE visits (day TEXT); INSERT INTO visits VALUES ('2027-02-27'), ('2027-02-27'), ('2027-03-01');\")", "tests": "gaps(con, \"2027-02-26\", \"2027-03-02\") == [\"2027-02-26\", \"2027-02-28\", \"2027-03-02\"]\ngaps(con, \"2027-02-27\", \"2027-02-27\") == []\nuses: execute"}</script><noscript><pre>import sqlite3
+
+def gaps(con, first, last):
+    return []
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.executescript(&quot;CREATE TABLE visits (day TEXT); INSERT INTO visits VALUES (&#x27;2027-02-27&#x27;), (&#x27;2027-02-27&#x27;), (&#x27;2027-03-01&#x27;);&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def gaps(con, first, last):
+    return [d for (d,) in con.execute("""
+        WITH RECURSIVE days(d) AS (SELECT ? UNION ALL SELECT date(d, '+1 day') FROM days WHERE d &lt; ?)
+        SELECT d FROM days WHERE d NOT IN (SELECT day FROM visits) ORDER BY d""", (first, last))]
+
+con = sqlite3.connect(":memory:")
+con.executescript("CREATE TABLE visits (day TEXT); INSERT INTO visits VALUES ('2027-02-27'), ('2027-02-27'), ('2027-03-01');")</pre><p>A recursive query begins with one row and adds new ones until none come any more. It can also go through trees: all the employees below a boss, or all the parts of a machine.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: From one table to three</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>From one table to three</h3><p>Write <code>normalise(con)</code>: out of <code>flat(customer, city, item, count)</code>, make the tables <code>customers(id, name, city)</code>, <code>items(id, name)</code> and <code>sales(customer, item, count)</code> with keys instead of names. Use only SQL (<code>INSERT … SELECT DISTINCT</code>, <code>JOIN</code>), and give the ids alphabetically from 1. If a customer appears with two cities, raise <code>ValueError</code> and change nothing.</p><div class="py" data-key="sql-in-depth-6"><script type="application/json">{"code": "import sqlite3\n\ndef normalise(con):\n    pass\n\ndef prepare(extra=\"\"):\n    con = sqlite3.connect(\":memory:\")\n    con.executescript(\"CREATE TABLE flat (customer TEXT, city TEXT, item TEXT, count INTEGER);\"\n                      \"INSERT INTO flat VALUES ('Bor','Celje','tea',1),('Ana','Koper','tea',2),('Ana','Koper','cup',3);\" + extra)\n    return con\ndef tables(con): return [n for (n,) in con.execute(\"SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name\")]\ncon = prepare()\nnormalise(con)\ndef bad():\n    other = prepare(\"INSERT INTO flat VALUES ('Ana', 'Izola', 'tea', 1);\")\n    try: normalise(other)\n    except ValueError: return tables(other)", "tests": "con.execute(\"SELECT * FROM customers ORDER BY id\").fetchall() == [(1, \"Ana\", \"Koper\"), (2, \"Bor\", \"Celje\")]\ncon.execute(\"SELECT * FROM items ORDER BY id\").fetchall() == [(1, \"cup\"), (2, \"tea\")]\nsorted(con.execute(\"SELECT * FROM sales\").fetchall()) == [(1, 1, 3), (1, 2, 2), (2, 2, 1)]\nbad() == [\"flat\"]"}</script><noscript><pre>import sqlite3
+
+def normalise(con):
+    pass
+
+def prepare(extra=&quot;&quot;):
+    con = sqlite3.connect(&quot;:memory:&quot;)
+    con.executescript(&quot;CREATE TABLE flat (customer TEXT, city TEXT, item TEXT, count INTEGER);&quot;
+                      &quot;INSERT INTO flat VALUES (&#x27;Bor&#x27;,&#x27;Celje&#x27;,&#x27;tea&#x27;,1),(&#x27;Ana&#x27;,&#x27;Koper&#x27;,&#x27;tea&#x27;,2),(&#x27;Ana&#x27;,&#x27;Koper&#x27;,&#x27;cup&#x27;,3);&quot; + extra)
+    return con
+def tables(con): return [n for (n,) in con.execute(&quot;SELECT name FROM sqlite_master WHERE type = &#x27;table&#x27; ORDER BY name&quot;)]
+con = prepare()
+normalise(con)
+def bad():
+    other = prepare(&quot;INSERT INTO flat VALUES (&#x27;Ana&#x27;, &#x27;Izola&#x27;, &#x27;tea&#x27;, 1);&quot;)
+    try: normalise(other)
+    except ValueError: return tables(other)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def normalise(con):
+    double = con.execute("SELECT customer FROM flat GROUP BY customer HAVING COUNT(DISTINCT city) &gt; 1").fetchall()
+    if double:
+        raise ValueError(f"more than one city: {double}")
+    con.executescript("""
+        BEGIN;
+        CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT UNIQUE, city TEXT);
+        INSERT INTO customers (name, city) SELECT DISTINCT customer, city FROM flat ORDER BY customer;
+        CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT UNIQUE);
+        INSERT INTO items (name) SELECT DISTINCT item FROM flat ORDER BY item;
+        CREATE TABLE sales (customer INTEGER REFERENCES customers(id), item INTEGER REFERENCES items(id), count INTEGER);
+        INSERT INTO sales SELECT c.id, i.id, f.count FROM flat f JOIN customers c ON c.name = f.customer JOIN items i ON i.name = f.item;
+        COMMIT;""")
+
+def prepare(extra=""):
+    con = sqlite3.connect(":memory:")
+    con.executescript("CREATE TABLE flat (customer TEXT, city TEXT, item TEXT, count INTEGER);"
+                      "INSERT INTO flat VALUES ('Bor','Celje','tea',1),('Ana','Koper','tea',2),('Ana','Koper','cup',3);" + extra)
+    return con
+def tables(con): return [n for (n,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+con = prepare()
+normalise(con)
+def bad():
+    other = prepare("INSERT INTO flat VALUES ('Ana', 'Izola', 'tea', 1);")
+    try: normalise(other)
+    except ValueError: return tables(other)</pre><p>Look for contradictions first, and only then divide. That's how most old spreadsheets move into a database, and the contradictions found on the way are often the most valuable result.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>One fact, one place</li><li>1 to many: the key goes into the many. Many to many: a table in between</li><li>A transaction: all or nothing, and nobody sees the middle</li><li>Migrations are numbered and never changed afterwards</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/databases.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Databases and SQL</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/checkpoint-2.html"><span>Checkpoint</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

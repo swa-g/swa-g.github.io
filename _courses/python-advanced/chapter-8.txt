@@ -1,0 +1,748 @@
+# Keeping a large project in order
+=== structure-a-project | A house with rooms | Packages, layers, public interfaces | 40+10 | layers
+Up to 300 lines, one file is fine. At 3,000, you can no longer find anything. At 30,000, every change breaks something in a place nobody thought of. Large projects don't fail because of difficult algorithms. They fail because everything is connected with everything. This lesson shows how to prevent that.
+
+[[goals: Divide a program into packages and layers | Decide what's public and what's internal | Recognise and resolve circular imports]]
+
+## Divide by topic
+[[code plain]]
+by kind (bad)                 by topic (good)
+shop/                         shop/
+├── classes.py                ├── __init__.py
+├── functions.py              ├── orders/          everything about orders
+├── constants.py              ├── stock/           everything about stock
+└── helpers.py                ├── mail.py          sending, and nothing else
+                              └── cli.py           talks to the user
+[[/code]]
+
+Whoever wants to change something about orders finds it all in one place. Files such as `utils.py` and `helpers.py`, on the other hand, grow without end, since everything fits into them. If you can't find a good name for a module, it probably contains two things.
+
+## Layers: who may know whom?
+| Layer | Knows | Examples
+| **interface** | the services below | command line, website
+| **services** | the core, and the outside by way of functions | "place an order"
+| **core** | nothing but Python | prices, rules, data classes
+| **outside** | the core | database, mail, files
+
+The most important rule: **the core imports nothing from outside.** No database, no requests, no print. Then it can be tested in milliseconds, and it survives when the website is replaced by an app.
+
+[[run A small shop in layers]]
+[[file shop/__init__.py]]
+"""A small shop."""
+from .service import place_order
+
+__all__ = ["place_order"]
+[[file shop/core.py]]
+"""Rules only: no files, no network, no print."""
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Line:
+    item: str
+    count: int
+    cents: int
+
+def total(lines):
+    amount = sum(line.count * line.cents for line in lines)
+    return amount if amount >= 5000 else amount + 490        # shipping below 50 euros
+[[file shop/service.py]]
+"""What the shop can do. Gets its tools handed in."""
+from .core import Line, total
+
+def place_order(lines, save, notify):
+    lines = [Line(*line) for line in lines]
+    amount = total(lines)
+    number = save(lines, amount)
+    notify(f"Order {number}: {amount / 100:.2f} euros")
+    return number
+[[start]]
+import shop
+
+book = []                                               # stands in for a database
+def save(lines, amount):
+    book.append((lines, amount))
+    return len(book)
+
+shop.place_order([("tea", 2, 450), ("cup", 1, 900)], save, notify=print)
+shop.place_order([("teapot", 1, 6900)], save, notify=print)
+print(book[0][0][0])
+[[/run]]
+
+`place_order` doesn't know whether `save` writes into a database or into a list. That's called **dependency injection**: a long name for "hand in what you need". In the test, you hand in a list, and in real operation a function with SQLite.
+
+[[check: Where does the rule "no shipping costs from 50 euros on" belong? || Into the website | *Into the core | Into the database || It's a rule of the business. In the core, it applies to the website, the app and the command line alike, and is tested once.]]
+
+## What's public?
+Python has no lock. But there are clear conventions:
+
+- `_name`: internal. Whoever uses it from outside does so at his own risk.
+- `__init__.py` imports what users should have: `from shop import place_order` and not `from shop.service.orders.v2 import place_order`.
+- `__all__` lists the public names.
+
+Everything public is a promise that you have to keep. So: as little as possible. You can always make something public later, but hardly ever take it back.
+
+## Running in a circle
+[[run Two modules that need each other | error]]
+[[file orders.py]]
+from customers import Customer
+
+class Order:
+    def __init__(self, customer):
+        self.customer = customer
+[[file customers.py]]
+from orders import Order
+
+class Customer:
+    def orders(self):
+        return [Order(self)]
+[[start]]
+import orders
+[[/run]]
+
+`orders` wants something from `customers`, which wants something from `orders`, which isn't finished yet. Remedies, the best one first:
+
+1. **Take out what both need** into a third module. Often the circle shows that the division is wrong.
+2. **Turn it round**: does the customer really have to know about orders? `orders_of(customer)` in `orders.py` does it, too.
+3. If it's only for type hints: `if TYPE_CHECKING:` around the import.
+4. As a last resort, import inside the function.
+
+[[predict]]
+import types
+m = types.ModuleType("m")
+exec("_a = 1\nb = 2\n__all__ = ['b']", m.__dict__)
+print([n for n in vars(m) if not n.startswith("_")], m._a)
+[[opts]]
+['b'] and then an error | *['b'] 1 | ['_a', 'b'] 1 || The underscore is a request and not a lock.
+[[/predict]]
+
+[[myth: The more files and layers, the better the structure. || A program with 400 lines in 20 files is harder to read than one in two. Divide when it hurts, and not as a precaution. Layers that only pass things on are ballast.]]
+
+[[deep How do I get there from a large file?]]
+In small steps, and the program runs after each of them:
+
+1. Write a few tests that record what it does *today*.
+2. Find the calculations without input and output, and move them into `core.py`.
+3. Put everything that reads and writes into functions of its own at the edge.
+4. Replace global variables by parameters.
+5. Commit after each step.
+
+Never rewrite everything from scratch. Nearly every large "new version from zero" has taken three times as long as planned, and lost details that somebody needed.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Into which room?]]
+Assign each task to a layer. Fill the dictionary `LAYER` with "core", "service", "interface" or "outside" for: `calculate VAT`, `send an email`, `read the options from the terminal`, `cancel an order and refund the money`, `is this discount code valid on this day`, `store a customer in SQLite`.
+[[start]]
+LAYER = {"calculate VAT": "", "send an email": "", "read the options from the terminal": "",
+         "cancel an order and refund the money": "", "is this discount code valid on this day": "", "store a customer in SQLite": ""}
+[[tests]]
+LAYER["calculate VAT"] == "core"
+LAYER["send an email"] == "outside"
+LAYER["read the options from the terminal"] == "interface"
+LAYER["cancel an order and refund the money"] == "service"
+LAYER["is this discount code valid on this day"] == "core"
+LAYER["store a customer in SQLite"] == "outside"
+[[sol]]
+LAYER = {"calculate VAT": "core", "send an email": "outside", "read the options from the terminal": "interface",
+         "cancel an order and refund the money": "service", "is this discount code valid on this day": "core", "store a customer in SQLite": "outside"}
+---
+"On this day": the core gets the day as a parameter and doesn't look at the clock itself. Otherwise you couldn't test what happens on New Year's Eve.
+[[/try]]
+
+[[try Core | Free the core]]
+This function mixes everything. Divide it: `late_fee(due, today, cents)` calculates only (1 percent of the amount for each full week of delay, in whole cents, rounded down; 0 if it's on time). `remind(invoice, today, send)` calls `send(text)` if a fee is due, with the text `Invoice 7: fee 3.00 euros`, and returns the fee.
+[[start]]
+from datetime import date
+
+def remind(invoice):
+    days = (date.today() - invoice["due"]).days
+    if days >= 7:
+        fee = invoice["cents"] * (days // 7) // 100
+        print(f"Invoice {invoice['number']}: fee {fee / 100:.2f} euros")
+[[tests]]
+late_fee(date(2027, 1, 1), date(2027, 1, 7), 10000) == 0
+late_fee(date(2027, 1, 1), date(2027, 1, 23), 10000) == 300
+late_fee(date(2027, 1, 9), date(2027, 1, 1), 10000) == 0
+[(s := []), remind({"number": 7, "due": date(2027, 1, 1), "cents": 10000}, date(2027, 1, 22), s.append), s][1:] == [300, ["Invoice 7: fee 3.00 euros"]]
+[(s := []), remind({"number": 7, "due": date(2027, 1, 1), "cents": 10000}, date(2027, 1, 2), s.append), s][1:] == [0, []]
+avoid: print
+avoid: today()
+[[sol]]
+from datetime import date
+
+def late_fee(due, today, cents):
+    weeks = max((today - due).days, 0) // 7
+    return cents * weeks // 100
+
+def remind(invoice, today, send):
+    fee = late_fee(invoice["due"], today, invoice["cents"])
+    if fee > 0:
+        send(f"Invoice {invoice['number']}: fee {fee / 100:.2f} euros")
+    return fee
+---
+Before, you'd have had to wait three weeks in order to test it. Clock and output now come from outside.
+[[/try]]
+
+[[sum: Divide by topic, not by kind | The core knows nothing of the outside world | Public is a promise, so keep it small | A circular import shows that something is in the wrong place]]
+=== settings-and-logging | Settings and logging | Configure without changing code, and know what happened | 35+10 | flag
+Your program runs on a server at night. In the morning, something's wrong, and nobody was watching. Two things decide whether you find the reason in five minutes or in five days: clean settings, and a good log.
+
+[[goals: Collect settings from several sources | Keep secrets out of the code | Use logging with levels instead of print]]
+
+## Settings come from outside
+The same program runs on your laptop, in the tests and on the server. Only the settings are different. The usual order, where later ones win:
+
+**defaults → file → environment variables → command line**
+
+[[run One place for all settings]]
+[[file settings.toml]]
+port = 8080
+database = "shop.db"
+[[start]]
+import os, tomllib
+from dataclasses import dataclass, fields, replace
+from pathlib import Path
+
+@dataclass(frozen=True)
+class Settings:
+    port: int = 8000
+    database: str = ":memory:"
+    debug: bool = False
+    mail_key: str = ""
+
+def load(path, env):
+    s = Settings()
+    if Path(path).exists():
+        s = replace(s, **tomllib.loads(Path(path).read_text()))
+    found = {}
+    for f in fields(Settings):
+        text = env.get("SHOP_" + f.name.upper())
+        if text is not None:
+            found[f.name] = text.lower() in ("1", "true", "yes") if f.type is bool else f.type(text)
+    return replace(s, **found)
+
+os.environ["SHOP_DEBUG"] = "true"                         # normally set outside of the program
+os.environ["SHOP_MAIL_KEY"] = "k-123"
+print(load("settings.toml", os.environ))
+[[/run]]
+
+Load the settings **once** at the start, and pass the object on. If every function reads `os.environ` by itself, nobody knows any more which settings there are.
+
+`frozen=True`: nobody can secretly change a setting while the program is running.
+
+**Secrets** (passwords, keys) never go into the code and never into Git. They come as environment variables, for example from a file `.env` that's listed in `.gitignore`. If a key has been in Git once, it has to be considered known: replace it, because deleting the line doesn't remove it from the history.
+
+[[check: Why does `bool("false")` not help when reading environment variables? || It gives an error | *Every text that isn't empty counts as true, "false" included | bool doesn't exist || Environment variables are always texts. So compare, as in the example.]]
+
+## Logging instead of print
+`print` is for the user. For yourself, there's `logging`: with time, importance and origin, and it can be switched without changing any code.
+
+[[run Five levels]]
+import logging, sys
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(name)s: %(message)s", stream=sys.stdout, force=True)
+log = logging.getLogger("shop.orders")
+
+log.debug("details that only interest you while searching")
+log.info("order %s placed by %s", 17, "Ana")
+log.warning("only %d cups left", 2)
+log.error("the mail server doesn't answer")
+try:
+    1 / 0
+except ZeroDivisionError:
+    log.exception("couldn't calculate the discount")
+[[/run]]
+
+| Level | For
+| DEBUG | details while searching for a mistake
+| INFO | normal milestones: started, order placed
+| WARNING | strange, but it goes on
+| ERROR | something didn't work
+| CRITICAL | the program can't go on
+
+The line with `debug` didn't appear, because the level is INFO. `log.exception` also writes the whole traceback, and belongs into an `except`.
+
+Write `log.info("order %s", nr)` and not an f-string. Then the text is only built if it's really shown, and services that collect logs recognise equal messages.
+
+## One logger per module
+[[run Turn up a single corner]]
+[[file shop/__init__.py]]
+[[file shop/stock.py]]
+import logging
+log = logging.getLogger(__name__)
+
+def take(item):
+    log.debug("looking for %s", item)
+    log.info("took %s", item)
+[[file shop/mail.py]]
+import logging
+log = logging.getLogger(__name__)
+
+def send(to):
+    log.debug("connecting")
+    log.info("sent to %s", to)
+[[start]]
+import logging, sys
+logging.basicConfig(level=logging.INFO, format="%(levelname)-5s %(name)-10s %(message)s", stream=sys.stdout, force=True)
+logging.getLogger("shop.stock").setLevel(logging.DEBUG)       # only here in detail
+
+from shop import mail, stock
+stock.take("tea")
+mail.send("Ana")
+[[/run]]
+
+`__name__` is the name of the module, and the dots make a tree: what's set for `shop` applies to everything below it. A **library** never calls `basicConfig`. It only writes messages, and the *application* decides where they go.
+
+[[predict]]
+import logging, sys
+logging.basicConfig(level=logging.WARNING, format="%(message)s", stream=sys.stdout, force=True)
+for name in ("info", "warning", "error"):
+    getattr(logging, name)(name)
+[[opts]]
+info warning error | *warning error | error | nothing || Everything from the set level upwards appears.
+[[/predict]]
+
+[[myth: The more I log, the better. || In a log with a million lines per hour, you find nothing. Log decisions and borders: what came in, what went out, what was unusual. And never passwords, card numbers or whole customer records.]]
+
+[[deep Logs for machines]]
+On several servers, nobody reads files any more. Messages are collected and searched: "all errors for customer 17 in the last hour". For this, each line should be a JSON object:
+
+[[run A formatter of your own]]
+import json, logging, sys
+
+class AsJson(logging.Formatter):
+    def format(self, r):
+        entry = {"level": r.levelname, "where": r.name, "text": r.getMessage()}
+        entry |= getattr(r, "data", {})
+        return json.dumps(entry)
+
+handler = logging.StreamHandler(sys.stdout)
+handler.setFormatter(AsJson())
+log = logging.getLogger("shop")
+log.handlers[:] = [handler]; log.setLevel(logging.INFO); log.propagate = False
+log.info("order placed", extra={"data": {"order": 17, "customer": "Ana", "euros": 18.9}})
+[[/run]]
+
+And so that files don't fill up the disk: `logging.handlers.RotatingFileHandler` begins a new one at a certain size, and throws away the oldest.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | The strongest wins]]
+Write `choose(name, *sources, default=None)`: looks for `name` in the dictionaries one after the other, and returns the first value that isn't None.
+[[start]]
+def choose(name, *sources, default=None):
+    return default
+[[tests]]
+choose("port", {"port": 1}, {"port": 2}) == 1
+choose("port", {"port": None}, {"port": 2}) == 2
+choose("port", {}, {}, default=8000) == 8000
+choose("debug", {"debug": False}, {"debug": True}) == False
+[[sol]]
+def choose(name, *sources, default=None):
+    for source in sources:
+        value = source.get(name)
+        if value is not None:
+            return value
+    return default
+---
+`if value:` would be wrong: a False on the command line has to win against a True in the file.
+[[/try]]
+
+[[try Core | Count the trouble]]
+Write a handler `Counter(logging.Handler)` that counts how many messages of each level have arrived, in the dictionary `counts`. The method `emit(record)` is called for each message.
+[[start]]
+import logging
+
+class Counter(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.counts = {}
+    def emit(self, record):
+        pass
+
+counter = Counter()
+log = logging.getLogger("test"); log.handlers[:] = [counter]; log.setLevel(logging.INFO); log.propagate = False
+log.debug("no"); log.info("a"); log.warning("b"); log.warning("c")
+[[tests]]
+counter.counts == {"INFO": 1, "WARNING": 2}
+[[sol]]
+import logging
+
+class Counter(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.counts = {}
+    def emit(self, record):
+        self.counts[record.levelname] = self.counts.get(record.levelname, 0) + 1
+
+counter = Counter()
+log = logging.getLogger("test"); log.handlers[:] = [counter]; log.setLevel(logging.INFO); log.propagate = False
+log.debug("no"); log.info("a"); log.warning("b"); log.warning("c")
+---
+With such a handler, a program can report at the end: "finished with 2 warnings". Or it can send you a message at the first ERROR.
+[[/try]]
+
+[[sum: Defaults, file, environment, command line: the later one wins | Secrets never in code or Git | logging with levels, one logger per module | The application decides where messages go, and not the library]]
+=== tools-for-quality | Let machines check | ruff, mypy, pytest, and a linter of your own | 35+10 | check
+In a team of five, nobody can keep an eye on every line. And nobody wants to argue about spaces. So leave everything to machines that a machine can check. People are left with what matters: is the idea good?
+
+[[goals: Name the tools that check a project and what each finds | Set them up so that they run by themselves | Write a check of your own with ast]]
+
+## Four tools, four questions
+| Tool | Question | Finds, for example
+| **ruff format** | does it look uniform? | (corrects it at once)
+| **ruff check** | does it contain known mistakes? | unused imports, `except:` without a type, `def f(x=[])`
+| **mypy** or **pyright** | do the types fit together? | None where a text is expected
+| **pytest** | does it do what it should? | wrong results
+
+[[code]]
+# pyproject.toml
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]     # errors, unused, imports, bugbear, modernise, simplify
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+addopts = "-q --strict-markers"
+testpaths = ["tests"]
+[[/code]]
+
+In an old project with 2,000 complaints, don't switch everything on at once. Begin with a few rules, or only for new files, and tighten it bit by bit.
+
+## Build your own linter
+How does ruff find an unused import? It doesn't run your program. It reads it as a **tree**, with the module `ast`:
+
+[[run Three rules in thirty lines]]
+import ast
+
+CODE = '''
+import os
+import json as j
+from math import pi, sin
+
+def area(r, seen=[]):
+    try:
+        return pi * r ** 2
+    except:
+        return None
+'''
+
+def check(code):
+    tree = ast.parse(code)
+    imported, used = {}, set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for a in node.names:
+                imported[(a.asname or a.name).split(".")[0]] = node.lineno
+        elif isinstance(node, ast.Name):
+            used.add(node.id)
+        elif isinstance(node, ast.ExceptHandler) and node.type is None:
+            yield node.lineno, "except without a type also swallows typing errors and Ctrl+C"
+        elif isinstance(node, ast.FunctionDef):
+            for d in node.args.defaults:
+                if isinstance(d, (ast.List, ast.Dict, ast.Set)):
+                    yield d.lineno, f"{node.name}: a changeable default value is shared by all calls"
+    for name, line in imported.items():
+        if name not in used:
+            yield line, f"{name} is imported but never used"
+
+for line, text in sorted(check(CODE)):
+    print(f"line {line}: {text}")
+[[/run]]
+
+That's how real linters work, only with 900 rules, and in Rust instead of Python. And a small one of your own is worth it if your project has special rules: "nobody imports the database directly in `core`".
+
+[[check: Why does a linter find the unused import, even though the program runs without errors? || It runs the program several times | *It looks at the structure of the code, and not at what happens while running | It guesses || That's called static analysis. So it also sees the branches that hardly ever run.]]
+
+## So that nobody forgets
+Checks that somebody has to start by hand aren't started. Three nets, from fine to coarse:
+
+1. **In the editor**: while typing, a red line.
+2. **Before each commit**: `pre-commit` or a Git hook runs ruff. It takes a second.
+3. **On the server (CI)**: with each push, everything in a fresh environment, types and all tests included. Only what's green may be merged.
+
+[[code plain]]
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.0
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+[[/code]]
+
+And *one* command for everything, which every newcomer finds at once: `make check`, `just check` or `uv run nox`.
+
+[[predict]]
+import ast
+tree = ast.parse("x = f(1) + g(2)")
+print(sum(isinstance(n, ast.Call) for n in ast.walk(tree)))
+[[opts]]
+1 | *2 | 3 | 0 || f(1) and g(2). The + is a BinOp.
+[[/predict]]
+
+[[myth: 100 percent test coverage means no mistakes. || Coverage counts which lines were run, and not whether anybody looked at the result. A test without an assert also gives 100 percent. It's good for finding gaps, and bad as a goal.]]
+
+[[deep Complexity can be measured]]
+A rough measure of how hard a function is to understand: the number of ways through it. Each `if`, `for`, `while`, `except`, `and` and `or` adds one (**cyclomatic complexity**, Thomas McCabe, 1976).
+
+[[run Which function needs care?]]
+import ast
+
+def ways(function):
+    n = 1
+    for node in ast.walk(function):
+        n += isinstance(node, (ast.If, ast.For, ast.While, ast.ExceptHandler, ast.IfExp, ast.comprehension))
+        if isinstance(node, ast.BoolOp):
+            n += len(node.values) - 1
+    return n
+
+CODE = '''
+def simple(x): return x + 1
+def busy(a, b):
+    if a and b:
+        for i in range(a):
+            if i % 2: b += i
+            elif b > 100: break
+    return b
+'''
+for f in ast.parse(CODE).body:
+    print(f"{f.name}: {ways(f)} ways")
+[[/run]]
+
+From about 10 on, it's worth dividing. ruff reports it with the rule `C901`. But don't divide only for the sake of the number. Three functions that can only be understood together aren't an improvement.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Undocumented]]
+Write `undocumented(code)`: the names of all public functions and classes at the top level (without `_` in front) that have no docstring, in the order of the code. `ast.get_docstring(node)` helps.
+[[start]]
+import ast
+
+def undocumented(code):
+    return []
+[[tests]]
+undocumented('def a():\n    """Yes."""\ndef b(): pass\ndef _c(): pass\nclass D: pass') == ["b", "D"]
+undocumented("x = 1") == []
+[[sol]]
+import ast
+
+def undocumented(code):
+    return [n.name for n in ast.parse(code).body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and not n.name.startswith("_") and ast.get_docstring(n) is None]
+[[/try]]
+
+[[try Core | Forgotten print]]
+Write `forgotten(code)`: the line numbers of all calls of `print` or `breakpoint` that are *inside a function*. At the top level, they're allowed.
+[[start]]
+import ast
+
+def forgotten(code):
+    return []
+[[tests]]
+forgotten("print(1)\ndef f():\n    print(2)\n    return 3\ndef g():\n    if 1:\n        breakpoint()") == [3, 7]
+forgotten("def f():\n    log.print(1)") == []
+[[sol]]
+import ast
+
+def forgotten(code):
+    lines = set()
+    for f in ast.walk(ast.parse(code)):
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for n in ast.walk(f):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("print", "breakpoint"):
+                    lines.add(n.lineno)
+    return sorted(lines)
+---
+A set, because nested functions would otherwise be counted twice. ruff has this rule as `T20`.
+[[/try]]
+
+[[sum: ruff for form and known mistakes, mypy for types, pytest for behaviour | Automatic in the editor, before the commit, and on the server | Linters read the code as a tree, with ast | Coverage shows gaps, and not quality]]
+=== working-together | Working together | Git, reviews, versions, documentation | 35+10 | talk
+Code is written once and read ten times, mostly by somebody else. That somebody may be you, in half a year. This lesson is about everything around the code: how several people work on it without getting in each other's way, and how knowledge stays in the project.
+
+[[goals: Use branches and small commits | Write documentation that's tested | Change something public without annoying everybody]]
+
+## Git in everyday life
+[[code plain]]
+$ git switch -c fix-rounding          a branch of your own for one matter
+  ... work ...
+$ git add -p                          look at each change before it goes in
+$ git commit -m "Round fees down, as the contract says"
+$ git push -u origin fix-rounding     and open a pull request
+[[/code]]
+
+- **One commit, one thought.** Not "various changes". Then `git revert` can take back exactly one thing, and `git bisect` finds the commit that broke something.
+- **The message says why.** What was changed is in the diff. Why, nobody knows in a year.
+- **Short branches.** Two days, and not two months. The longer, the more painful the merging.
+- **Never in Git**: `.venv`, `__pycache__`, data over a few MB, results, and secrets. They belong into `.gitignore`.
+
+## Reviews
+Somebody else reads your change before it goes in. What's looked at, in order of importance: does it solve the right problem? Is it understandable? Are there tests for the borders? Only at the very end, details. (The machine has already looked at the spaces.)
+
+Small changes get better reviews. With 50 lines, people find mistakes. With 1,500 lines, they write "looks good".
+
+And the tone: about the code and not about the person, as a question or with a reason. "What happens here with an empty list?" instead of "You forgot the empty list again."
+
+[[check: You've repaired a mistake and, while at it, renamed 40 variables. How do you hand this in? || Everything in one commit, it's finished | *As two changes: first the renaming, then the repair | Only the repair, and throw the rest away || In a mixture, nobody sees the one line that matters.]]
+
+## Documentation that can't lie
+Examples in docstrings age. Unless they're tested:
+
+[[run The examples are tests]]
+import doctest
+
+def slug(title):
+    """Make a web address out of a title.
+
+    >>> slug("Tea & Cake!")
+    'tea-cake'
+    >>> slug("  Hello   World ")
+    'hello-world'
+    >>> slug("")
+    ''
+    """
+    words = "".join(c if c.isalnum() else " " for c in title.lower()).split()
+    return "-".join(words)
+
+result = doctest.testmod(verbose=False)
+print(f"{result.attempted} examples, {result.failed} wrong")
+[[/run]]
+
+`pytest --doctest-modules` runs them along with the others. What belongs where:
+
+| Where | What
+| name and type hints | what goes in, what comes out
+| docstring | what it does, one example, what goes wrong
+| comment | *why* it's done like this, when it's surprising
+| README | what is it, how do I start in five minutes
+| `docs/`, with MkDocs or Sphinx | guides, and the reference made from docstrings
+| `docs/decisions/` | why we chose SQLite, in ten lines and with a date
+
+The last one is hardly known, and worth gold. In two years, nobody asks *what* was decided, but *why*.
+
+## Change something without breaking things
+Others use your function `send(text, to)`. Now you'd like `send(to, text)`. If you simply change it, everything breaks for everybody. The polite way takes three steps, across several versions:
+
+[[run First warn, then remove]]
+import warnings
+
+def deprecated_name(old, new, function):
+    def wrapper(*args, **kwargs):
+        warnings.warn(f"{old}() is now called {new}(). The old name will be removed in version 3.0.", DeprecationWarning, stacklevel=2)
+        return function(*args, **kwargs)
+    return wrapper
+
+def send_mail(*, to, text):                       # new: names are required
+    return f"to {to}: {text}"
+
+send = deprecated_name("send", "send_mail", send_mail)
+
+warnings.simplefilter("always")
+with warnings.catch_warnings(record=True) as seen:
+    print(send(to="Ana", text="hi"))
+print(seen[0].message)
+[[/run]]
+
+1. The new way exists, and the old one still works, with a warning. That's a *minor* version.
+2. The CHANGELOG and the documentation say how to switch.
+3. Only the next *major* version removes the old one.
+
+In your own project, where you can change all the callers yourself, you don't need this: simply change everything in one commit.
+
+[[predict]]
+import doctest
+text = ">>> 1 + 1\n2\n>>> 2 + 2\n5\n"
+examples = doctest.DocTestParser().get_examples(text)
+print(len(examples), examples[1].want.strip())
+[[opts]]
+2 4 | *2 5 | 4 5 | 1 5 || doctest only takes down what the text promises. The mistake comes to light when it runs the example and gets 4.
+[[/predict]]
+
+[[myth: Good code needs no documentation. || Good code says what it does. It can't say why, what it's meant for, what was tried and rejected, or how to get started.]]
+
+[[deep The first hour of a newcomer]]
+The best test for a project: how long does a new person need until the tests run and the first change is made? Write it down in `CONTRIBUTING.md`, and have somebody try it out without your help. Good:
+
+[[code plain]]
+git clone …  &&  cd shop
+uv sync                     everything installed
+uv run pytest               14 seconds, 312 passed
+uv run shop --demo          works without any access data
+[[/code]]
+
+Three commands. If it needs a page of explanations, a password from a colleague, and an old version of a database, you don't have a documentation problem, but a project problem.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A good commit message?]]
+Write `complaint(message)`, which returns the first thing that's wrong, or None: `"empty"`, `"too long"` (first line over 60 characters), `"ends with a dot"`, `"says nothing"` (the first line in small letters is one of: update, fix, changes, wip, stuff, various changes).
+[[start]]
+def complaint(message):
+    return None
+[[tests]]
+complaint("") == "empty"
+complaint("Fix") == "says nothing"
+complaint("Round fees down, as the contract says") is None
+complaint("Round fees down.") == "ends with a dot"
+complaint("x" * 61) == "too long"
+complaint("Cache the prices\n\nThe shop asked 40 times per page, and that took two seconds.") is None
+[[sol]]
+def complaint(message):
+    first = message.strip().split("\n")[0]
+    if not first:
+        return "empty"
+    if len(first) > 60:
+        return "too long"
+    if first.endswith("."):
+        return "ends with a dot"
+    if first.lower() in {"update", "fix", "changes", "wip", "stuff", "various changes"}:
+        return "says nothing"
+    return None
+---
+Put this into `.git/hooks/commit-msg`, and Git refuses bad messages. Only the details below may be long.
+[[/try]]
+
+[[try Core | Write the changelog]]
+Write `changelog(version, commits)`, which makes a text from messages such as `"feat: add export"`: a heading `## 1.3.0`, then, as far as they occur, `### New` (feat), `### Fixed` (fix), and below each one the entries as `- add export`, in order. Everything else is left out.
+[[start]]
+def changelog(version, commits):
+    return f"## {version}"
+[[tests]]
+changelog("1.3.0", ["feat: add export", "docs: typo", "fix: round down", "feat: add XML"]) == "## 1.3.0\n### New\n- add export\n- add XML\n### Fixed\n- round down"
+changelog("1.3.1", ["docs: x"]) == "## 1.3.1"
+changelog("1.3.2", ["fix: a: b"]) == "## 1.3.2\n### Fixed\n- a: b"
+[[sol]]
+def changelog(version, commits):
+    lines = [f"## {version}"]
+    for kind, heading in (("feat", "New"), ("fix", "Fixed")):
+        entries = [c.split(": ", 1)[1] for c in commits if c.startswith(kind + ": ")]
+        if entries:
+            lines += [f"### {heading}"] + ["- " + e for e in entries]
+    return "\n".join(lines)
+---
+Tools such as git-cliff do this. But read it through once more as a user: "refactor the parser" interests nobody, and "opens large files twice as fast" does.
+[[/try]]
+
+[[sum: Short branches, small commits, messages that say why | Reviews look at the problem first and details last | Tested examples can't go out of date | Warn first, remove in the next major version]]
+=== checkpoint-8 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+What keeps a project healthy for years.
+
+[[quiz]]
+Which layer may import the database module? || The core | *A layer at the edge, never the core | All of them | None || The core knows only Python and its rules.
+What does "dependency injection" mean? || Installing packages | *A function gets handed in what it needs | Importing in a circle | A kind of virus || In the test, you hand in something simple.
+Two modules import each other. What's the best solution? || Import inside a function | *Move what both need into a third one | One large file | Ignore it || The circle shows that something is in the wrong place.
+Defaults, file, environment, command line. Which wins? || The defaults | The file | The environment | *The command line || The closer to the user, the stronger.
+A key was pushed to GitHub by mistake. What now? || Delete the line | *Replace the key, because it's in the history | Make the project private | Nothing || It has to be considered known.
+Who calls logging.basicConfig? || Every module | The library | *Only the application | Nobody || It decides where messages go.
+Which level is for "strange, but it goes on"? || DEBUG | INFO | *WARNING | CRITICAL || ERROR means that something didn't work.
+How does a linter find unused imports? || By running the program | *By reading the code as a tree | With tests | By asking || Static analysis, with ast.
+What belongs in a commit message? || What was changed | *Why it was changed | Who did it | The date || The rest is in Git anyway.
++ 100% coverage means || no mistakes | *every line was run at least once | every result was checked | the code is fast || Without an assert, it says nothing.
++ You want to rename a public function in a library. First step? || Rename it | *Add the new name, and let the old one warn | Ask everyone | A new major version at once || Removing comes later.
+[[/quiz]]

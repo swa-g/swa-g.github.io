@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A house with rooms, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Packages, layers, public interfaces.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/structure-a-project.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="structure-a-project">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="structure-a-project" class="now "></i><i data-stop="architecture-check" class="opt"></i><i data-stop="settings-and-logging" class=""></i><i data-stop="plugins" class="opt"></i><i data-stop="tools-for-quality" class=""></i><i data-stop="old-code" class="opt"></i><i data-stop="working-together" class=""></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/checkpoint-7.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/architecture-check.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Keeping a large project in order</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>A house with rooms</h1>
+<p class="lead">Up to 300 lines, one file is fine. At 3,000, you can no longer find anything. At 30,000, every change breaks something in a place nobody thought of. Large projects don't fail because of difficult algorithms. They fail because everything is connected with everything. This lesson shows how to prevent that.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Divide a program into packages and layers</li><li>Decide what's public and what's internal</li><li>Recognise and resolve circular imports</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#divide-by-topic">Divide by topic</a></li><li><a href="#layers-who-may-know-whom">Layers: who may know whom?</a></li><li><a href="#what-s-public">What's public?</a></li><li><a href="#running-in-a-circle">Running in a circle</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Cohesion and coupling</a></li><li><a href="#deep-2">An interface without inheritance: Protocol</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="divide-by-topic">Divide by topic</h2>
+<pre class="pycode plain">by kind (bad)                 by topic (good)
+shop/                         shop/
+├── classes.py                ├── __init__.py
+├── functions.py              ├── orders/          everything about orders
+├── constants.py              ├── stock/           everything about stock
+└── helpers.py                ├── mail.py          sending, and nothing else
+                              └── cli.py           talks to the user</pre>
+<p>Whoever wants to change something about orders finds it all in one place. Files such as <code>utils.py</code> and <code>helpers.py</code>, on the other hand, grow without end, since everything fits into them. If you can't find a good name for a module, it probably contains two things.</p>
+<h2 id="layers-who-may-know-whom">Layers: who may know whom?</h2>
+<div class="scroll"><table><thead><tr><th>Layer</th><th>Knows</th><th>Examples</th></tr></thead><tbody><tr><td><b>interface</b></td><td>the services below</td><td>command line, website</td></tr><tr><td><b>services</b></td><td>the core, and the outside by way of functions</td><td>"place an order"</td></tr><tr><td><b>core</b></td><td>nothing but Python</td><td>prices, rules, data classes</td></tr><tr><td><b>outside</b></td><td>the core</td><td>database, mail, files</td></tr></tbody></table></div>
+<p>The most important rule: <b>the core imports nothing from outside.</b> No database, no requests, no print. Then it can be tested in milliseconds, and it survives when the website is replaced by an app.</p>
+<div class="widget"><h3>A small shop in layers</h3><div class="py" data-key="structure-a-project-1"><script type="application/json">{"code": "import shop\n\nbook = []                                               # stands in for a database\ndef save(lines, amount):\n    book.append((lines, amount))\n    return len(book)\n\nshop.place_order([(\"tea\", 2, 450), (\"cup\", 1, 900)], save, notify=print)\nshop.place_order([(\"teapot\", 1, 6900)], save, notify=print)\nprint(book[0][0][0])", "files": {"shop/__init__.py": "\"\"\"A small shop.\"\"\"\nfrom .service import place_order\n\n__all__ = [\"place_order\"]\n", "shop/core.py": "\"\"\"Rules only: no files, no network, no print.\"\"\"\nfrom dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Line:\n    item: str\n    count: int\n    cents: int\n\ndef total(lines):\n    amount = sum(line.count * line.cents for line in lines)\n    return amount if amount >= 5000 else amount + 490        # shipping below 50 euros\n", "shop/service.py": "\"\"\"What the shop can do. Gets its tools handed in.\"\"\"\nfrom .core import Line, total\n\ndef place_order(lines, save, notify):\n    lines = [Line(*line) for line in lines]\n    amount = total(lines)\n    number = save(lines, amount)\n    notify(f\"Order {number}: {amount / 100:.2f} euros\")\n    return number\n"}}</script><noscript><pre>import shop
+
+book = []                                               # stands in for a database
+def save(lines, amount):
+    book.append((lines, amount))
+    return len(book)
+
+shop.place_order([(&quot;tea&quot;, 2, 450), (&quot;cup&quot;, 1, 900)], save, notify=print)
+shop.place_order([(&quot;teapot&quot;, 1, 6900)], save, notify=print)
+print(book[0][0][0])</pre></noscript></div></div>
+<p><code>place_order</code> doesn't know whether <code>save</code> writes into a database or into a list. That's called <b>dependency injection</b>: a long name for "hand in what you need". In the test, you hand in a list, and in real operation a function with SQLite.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Where does the rule "no shipping costs from 50 euros on" belong?</p><div class="opts"><button type="button">Into the website</button><button type="button">Into the core</button><button type="button">Into the database</button></div><p class="why" aria-live="polite" hidden>It's a rule of the business. In the core, it applies to the website, the app and the command line alike, and is tested once.</p></div>
+<h2 id="what-s-public">What's public?</h2>
+<p>Python has no lock. But there are clear conventions:</p>
+<ul><li><code>_name</code>: internal. Whoever uses it from outside does so at his own risk.</li><li><code>__init__.py</code> imports what users should have: <code>from shop import place_order</code> and not <code>from shop.service.orders.v2 import place_order</code>.</li><li><code>__all__</code> lists the public names.</li></ul>
+<p>Everything public is a promise that you have to keep. So: as little as possible. You can always make something public later, but hardly ever take it back.</p>
+<h2 id="running-in-a-circle">Running in a circle</h2>
+<div class="widget"><h3>Two modules that need each other</h3><div class="py" data-key="structure-a-project-2"><script type="application/json">{"code": "import orders", "files": {"orders.py": "from customers import Customer\n\nclass Order:\n    def __init__(self, customer):\n        self.customer = customer\n", "customers.py": "from orders import Order\n\nclass Customer:\n    def orders(self):\n        return [Order(self)]\n"}}</script><noscript><pre>import orders</pre></noscript></div></div>
+<p><code>orders</code> wants something from <code>customers</code>, which wants something from <code>orders</code>, which isn't finished yet. Remedies, the best one first:</p>
+<ol class="steps"><li><b>Take out what both need</b> into a third module. Often the circle shows that the division is wrong.</li><li><b>Turn it round</b>: does the customer really have to know about orders? <code>orders_of(customer)</code> in <code>orders.py</code> does it, too.</li><li>If it's only for type hints: <code>if TYPE_CHECKING:</code> around the import.</li><li>As a last resort, import inside the function.</li></ol>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">import types
+m = types.ModuleType("m")
+exec("_a = 1\nb = 2\n__all__ = ['b']", m.__dict__)
+print([n for n in vars(m) if not n.startswith("_")], m._a)</pre><div class="opts"><button type="button">['b'] and then an error</button><button type="button">['b'] 1</button><button type="button">['_a', 'b'] 1</button></div><p class="why" aria-live="polite" hidden>The underscore is a request and not a lock.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “The more files and layers, the better the structure.”</p><p>A program with 400 lines in 20 files is harder to read than one in two. Divide when it hurts, and not as a precaution. Layers that only pass things on are ballast.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> How do I get there from a large file?</span></summary><div><p>In small steps, and the program runs after each of them:</p>
+<ol class="steps"><li>Write a few tests that record what it does <i>today</i>.</li><li>Find the calculations without input and output, and move them into <code>core.py</code>.</li><li>Put everything that reads and writes into functions of its own at the edge.</li><li>Replace global variables by parameters.</li><li>Commit after each step.</li></ol>
+<p>Never rewrite everything from scratch. Nearly every large "new version from zero" has taken three times as long as planned, and lost details that somebody needed.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Into which room?</h3><p>Assign each task to a layer. Fill the dictionary <code>LAYER</code> with "core", "service", "interface" or "outside" for: <code>calculate VAT</code>, <code>send an email</code>, <code>read the options from the terminal</code>, <code>cancel an order and refund the money</code>, <code>is this discount code valid on this day</code>, <code>store a customer in SQLite</code>.</p><div class="py" data-key="structure-a-project-3"><script type="application/json">{"code": "LAYER = {\"calculate VAT\": \"\", \"send an email\": \"\", \"read the options from the terminal\": \"\",\n         \"cancel an order and refund the money\": \"\", \"is this discount code valid on this day\": \"\", \"store a customer in SQLite\": \"\"}", "tests": "LAYER[\"calculate VAT\"] == \"core\"\nLAYER[\"send an email\"] == \"outside\"\nLAYER[\"read the options from the terminal\"] == \"interface\"\nLAYER[\"cancel an order and refund the money\"] == \"service\"\nLAYER[\"is this discount code valid on this day\"] == \"core\"\nLAYER[\"store a customer in SQLite\"] == \"outside\""}</script><noscript><pre>LAYER = {&quot;calculate VAT&quot;: &quot;&quot;, &quot;send an email&quot;: &quot;&quot;, &quot;read the options from the terminal&quot;: &quot;&quot;,
+         &quot;cancel an order and refund the money&quot;: &quot;&quot;, &quot;is this discount code valid on this day&quot;: &quot;&quot;, &quot;store a customer in SQLite&quot;: &quot;&quot;}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">LAYER = {"calculate VAT": "core", "send an email": "outside", "read the options from the terminal": "interface",
+         "cancel an order and refund the money": "service", "is this discount code valid on this day": "core", "store a customer in SQLite": "outside"}</pre><p>"On this day": the core gets the day as a parameter and doesn't look at the clock itself. Otherwise you couldn't test what happens on New Year's Eve.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Free the core</h3><p>This function mixes everything. Divide it: <code>late_fee(due, today, cents)</code> calculates only (1 percent of the amount for each full week of delay, in whole cents, rounded down; 0 if it's on time). <code>remind(invoice, today, send)</code> calls <code>send(text)</code> if a fee is due, with the text <code>Invoice 7: fee 3.00 euros</code>, and returns the fee.</p><div class="py" data-key="structure-a-project-4"><script type="application/json">{"code": "from datetime import date\n\ndef remind(invoice):\n    days = (date.today() - invoice[\"due\"]).days\n    if days >= 7:\n        fee = invoice[\"cents\"] * (days // 7) // 100\n        print(f\"Invoice {invoice['number']}: fee {fee / 100:.2f} euros\")", "tests": "late_fee(date(2027, 1, 1), date(2027, 1, 7), 10000) == 0\nlate_fee(date(2027, 1, 1), date(2027, 1, 23), 10000) == 300\nlate_fee(date(2027, 1, 9), date(2027, 1, 1), 10000) == 0\n[(s := []), remind({\"number\": 7, \"due\": date(2027, 1, 1), \"cents\": 10000}, date(2027, 1, 22), s.append), s][1:] == [300, [\"Invoice 7: fee 3.00 euros\"]]\n[(s := []), remind({\"number\": 7, \"due\": date(2027, 1, 1), \"cents\": 10000}, date(2027, 1, 2), s.append), s][1:] == [0, []]\navoid: print\navoid: today()"}</script><noscript><pre>from datetime import date
+
+def remind(invoice):
+    days = (date.today() - invoice[&quot;due&quot;]).days
+    if days &gt;= 7:
+        fee = invoice[&quot;cents&quot;] * (days // 7) // 100
+        print(f&quot;Invoice {invoice[&#x27;number&#x27;]}: fee {fee / 100:.2f} euros&quot;)</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from datetime import date
+
+def late_fee(due, today, cents):
+    weeks = max((today - due).days, 0) // 7
+    return cents * weeks // 100
+
+def remind(invoice, today, send):
+    fee = late_fee(invoice["due"], today, invoice["cents"])
+    if fee &gt; 0:
+        send(f"Invoice {invoice['number']}: fee {fee / 100:.2f} euros")
+    return fee</pre><p>Before, you'd have had to wait three weeks in order to test it. Clock and output now come from outside.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Cohesion and coupling</span></summary><div><p>Two old terms (Larry Constantine, 1974) say what good structure is:</p>
+<ul><li><b>Cohesion</b>: how closely do the things <i>in</i> a module belong together? High is good.</li><li><b>Coupling</b>: how much does a module have to know about <i>others</i>? Low is good.</li></ul>
+<p>There's a simple test for coupling: when you change something here, how many files do you have to touch? Your Git history knows the answer. Files that are always changed together belong together, or they're connected in a secret way:</p>
+<div class="widget"><h3>What's always changed together?</h3><div class="py" data-key="structure-a-project-5"><script type="application/json">{"code": "from collections import Counter\nfrom itertools import combinations\n\ncommits = [[\"orders.py\", \"prices.py\"], [\"mail.py\"], [\"orders.py\", \"prices.py\", \"cli.py\"], [\"stock.py\", \"mail.py\"],\n           [\"orders.py\", \"prices.py\"], [\"cli.py\"], [\"stock.py\"], [\"prices.py\", \"orders.py\"]]\nalone = Counter(f for c in commits for f in c)\npairs = Counter(p for c in commits for p in combinations(sorted(c), 2))\nfor (a, b), n in pairs.most_common(3):\n    share = n / min(alone[a], alone[b])\n    print(f\"{a:<10} {b:<10} {n} times together, {share:.0%}\")"}</script><noscript><pre>from collections import Counter
+from itertools import combinations
+
+commits = [[&quot;orders.py&quot;, &quot;prices.py&quot;], [&quot;mail.py&quot;], [&quot;orders.py&quot;, &quot;prices.py&quot;, &quot;cli.py&quot;], [&quot;stock.py&quot;, &quot;mail.py&quot;],
+           [&quot;orders.py&quot;, &quot;prices.py&quot;], [&quot;cli.py&quot;], [&quot;stock.py&quot;], [&quot;prices.py&quot;, &quot;orders.py&quot;]]
+alone = Counter(f for c in commits for f in c)
+pairs = Counter(p for c in commits for p in combinations(sorted(c), 2))
+for (a, b), n in pairs.most_common(3):
+    share = n / min(alone[a], alone[b])
+    print(f&quot;{a:&lt;10} {b:&lt;10} {n} times together, {share:.0%}&quot;)</pre></noscript></div></div>
+<p>With a real project, get the lists with <code>git log --name-only --format=@</code>. The result is often surprising, and more honest than any diagram.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> An interface without inheritance: Protocol</span></summary><div><p><code>place_order</code> wants something that can <code>save</code>. How do you write that down, without forcing a base class on everybody?</p>
+<div class="widget"><h3>What it can do, and not what it is</h3><div class="py" data-key="structure-a-project-6"><script type="application/json">{"code": "from typing import Protocol, runtime_checkable\n\n@runtime_checkable\nclass Store(Protocol):\n    def save(self, name: str, cents: int) -> int: ...\n    def count(self) -> int: ...\n\nclass InMemory:                         # doesn't know anything about Store\n    def __init__(self): self.rows = []\n    def save(self, name, cents): self.rows.append((name, cents)); return len(self.rows)\n    def count(self): return len(self.rows)\n\nclass Broken:\n    def save(self, name, cents): return 1\n\ndef place(store: Store, name, cents):\n    return store.save(name, cents)\n\nshop = InMemory()\nprint(place(shop, \"tea\", 450), shop.count())\nprint(isinstance(shop, Store), isinstance(Broken(), Store))"}</script><noscript><pre>from typing import Protocol, runtime_checkable
+
+@runtime_checkable
+class Store(Protocol):
+    def save(self, name: str, cents: int) -&gt; int: ...
+    def count(self) -&gt; int: ...
+
+class InMemory:                         # doesn&#x27;t know anything about Store
+    def __init__(self): self.rows = []
+    def save(self, name, cents): self.rows.append((name, cents)); return len(self.rows)
+    def count(self): return len(self.rows)
+
+class Broken:
+    def save(self, name, cents): return 1
+
+def place(store: Store, name, cents):
+    return store.save(name, cents)
+
+shop = InMemory()
+print(place(shop, &quot;tea&quot;, 450), shop.count())
+print(isinstance(shop, Store), isinstance(Broken(), Store))</pre></noscript></div></div>
+<p>The <code>Protocol</code> belongs to the one who <i>uses</i> it, so into the service and not next to the database. Then the arrow of the dependency points inwards: the database module fulfils what the core wishes for. That's called <b>dependency inversion</b>. mypy checks it without any inheritance.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>The price of a change</h3><p>Write <code>affected(imports, changed)</code>: <code>imports</code> says for each module what it imports. Return the sorted list of all modules that could break, directly or indirectly, when <code>changed</code> changes (without itself).</p><div class="py" data-key="structure-a-project-7"><script type="application/json">{"code": "def affected(imports, changed):\n    return []\n\nSHOP = {\"cli\": [\"service\"], \"web\": [\"service\"], \"service\": [\"core\", \"store\"], \"store\": [\"core\"], \"core\": [], \"mail\": []}", "tests": "affected(SHOP, \"core\") == [\"cli\", \"service\", \"store\", \"web\"]\naffected(SHOP, \"store\") == [\"cli\", \"service\", \"web\"]\naffected(SHOP, \"cli\") == []\naffected({\"a\": [\"b\"], \"b\": [\"a\"]}, \"a\") == [\"b\"]"}</script><noscript><pre>def affected(imports, changed):
+    return []
+
+SHOP = {&quot;cli&quot;: [&quot;service&quot;], &quot;web&quot;: [&quot;service&quot;], &quot;service&quot;: [&quot;core&quot;, &quot;store&quot;], &quot;store&quot;: [&quot;core&quot;], &quot;core&quot;: [], &quot;mail&quot;: []}</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">def affected(imports, changed):
+    users = {m: [u for u, needs in imports.items() if m in needs] for m in imports}
+    seen, todo = {changed}, [changed]
+    while todo:
+        for user in users[todo.pop()]:
+            if user not in seen:
+                seen.add(user)
+                todo.append(user)
+    return sorted(seen - {changed})
+
+SHOP = {"cli": ["service"], "web": ["service"], "service": ["core", "store"], "store": ["core"], "core": [], "mail": []}</pre><p>Everything depends on the core. So it should be what changes least often and is tested best. A module that's used by many <i>and</i> changed often is where the trouble comes from.</p></div></details></div>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> A challenge: Undo and redo</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Undo and redo</h3><p>In the core, commands can be treated as data. Write a class <code>Editor</code> with <code>text</code>, <code>insert(place, s)</code>, <code>delete(place, n)</code>, <code>undo()</code> and <code>redo()</code>. After a new command, nothing can be redone any more. <code>undo</code> without anything to take back does nothing.</p><div class="py" data-key="structure-a-project-8"><script type="application/json">{"code": "class Editor:\n    def __init__(self):\n        self.text = \"\"\n    def insert(self, place, s):\n        pass\n    def delete(self, place, n):\n        pass\n    def undo(self):\n        pass\n    def redo(self):\n        pass\n\ndef play(*steps):\n    e, seen = Editor(), []\n    for name, *args in steps:\n        getattr(e, name)(*args)\n        seen.append(e.text)\n    return seen", "tests": "play((\"insert\", 0, \"tea\"), (\"insert\", 3, \"pot\"), (\"undo\",), (\"redo\",)) == [\"tea\", \"teapot\", \"tea\", \"teapot\"]\nplay((\"insert\", 0, \"hello\"), (\"delete\", 1, 3), (\"undo\",), (\"undo\",), (\"undo\",)) == [\"hello\", \"ho\", \"hello\", \"\", \"\"]\nplay((\"insert\", 0, \"a\"), (\"undo\",), (\"insert\", 0, \"b\"), (\"redo\",)) == [\"a\", \"\", \"b\", \"b\"]"}</script><noscript><pre>class Editor:
+    def __init__(self):
+        self.text = &quot;&quot;
+    def insert(self, place, s):
+        pass
+    def delete(self, place, n):
+        pass
+    def undo(self):
+        pass
+    def redo(self):
+        pass
+
+def play(*steps):
+    e, seen = Editor(), []
+    for name, *args in steps:
+        getattr(e, name)(*args)
+        seen.append(e.text)
+    return seen</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">class Editor:
+    def __init__(self):
+        self.text = ""
+        self.done, self.undone = [], []         # (place, old piece, new piece)
+    def _replace(self, place, old, new):
+        self.text = self.text[:place] + new + self.text[place + len(old):]
+    def _do(self, place, old, new):
+        self._replace(place, old, new)
+        self.done.append((place, old, new))
+        self.undone.clear()
+    def insert(self, place, s):
+        self._do(place, "", s)
+    def delete(self, place, n):
+        self._do(place, self.text[place:place + n], "")
+    def undo(self):
+        if self.done:
+            place, old, new = self.done.pop()
+            self._replace(place, new, old)
+            self.undone.append((place, old, new))
+    def redo(self):
+        if self.undone:
+            place, old, new = self.undone.pop()
+            self._replace(place, old, new)
+            self.done.append((place, old, new))
+
+def play(*steps):
+    e, seen = Editor(), []
+    for name, *args in steps:
+        getattr(e, name)(*args)
+        seen.append(e.text)
+    return seen</pre><p>Inserting and deleting are the same: replace a piece with another. With this insight, the class has one operation instead of two, and undoing is simply the exchange of old and new. Good structure often comes from such an insight, and not from more files.</p></div></details></div></div></details></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Divide by topic, not by kind</li><li>The core knows nothing of the outside world</li><li>Public is a promise, so keep it small</li><li>A circular import shows that something is in the wrong place</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/checkpoint-7.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Checkpoint</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/architecture-check.html"><span>Guard the architecture</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

@@ -1,0 +1,974 @@
+=== text-tables
+[[deep How a CSV reader works]]
+Why isn't `split(",")` enough? Because the meaning of a comma depends on *where* it stands. So a reader goes through the text character by character, and remembers the state it's in. You know this from Programming Basics: it's a **state machine**.
+
+[[run A reader with two states]]
+def read_csv(text, sep=","):
+    rows, row, field, quoted = [], [], "", False
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if quoted:
+            if c == '"' and text[i + 1:i + 2] == '"':      # a doubled quotation mark means one
+                field += '"'; i += 1
+            elif c == '"':
+                quoted = False
+            else:
+                field += c                                 # commas and line breaks included
+        elif c == '"':
+            quoted = True
+        elif c == sep:
+            row.append(field); field = ""
+        elif c == "\n":
+            row.append(field); rows.append(row); row, field = [], ""
+        elif c != "\r":
+            field += c
+        i += 1
+    if field or row:
+        rows.append(row + [field])
+    return rows
+
+text = 'name,note\nTea,"black, loose"\nCup,"12"" high\nand blue"\n'
+import csv, io
+print(read_csv(text))
+print("same as csv:", read_csv(text) == list(csv.reader(io.StringIO(text))))
+[[/run]]
+
+A consequence: you can't simply start reading in the middle of a CSV file. You wouldn't know whether you're inside quotation marks. That's why large CSV files are hard to process in parallel, and one of the reasons why Parquet was invented.
+[[/deep]]
+
+[[deep Unicode: one character, two spellings]]
+[[run é isn't always é]]
+import unicodedata
+
+a, b = "café", "cafe\u0301"
+print(a, b, a == b, len(a), len(b))
+print(unicodedata.normalize("NFC", a) == unicodedata.normalize("NFC", b))
+
+def plain(text):
+    parts = unicodedata.normalize("NFD", text.casefold())
+    return "".join(c for c in parts if not unicodedata.combining(c))
+print(plain("Škofja Loka"), plain("STRASSE") == plain("Straße"))
+[[/run]]
+
+The letter é exists as one character, and as an e followed by an accent. They look the same, but they aren't equal. File names from a Mac often use the second form. If a `merge` doesn't find names that are obviously there, normalise both sides with NFC. For searching, without accents and capitals, a function such as `plain` is useful.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Guess the separator]]
+Write `separator(text)`, which finds out the separator from `,`, `;`, tab and `|`. Idea: with the right one, all the lines have the same number of fields, and more than one. Use `csv.reader` so that quotation marks are respected. If several fit, take the one with the most fields. If none does, return None.
+[[start]]
+import csv
+
+def separator(text):
+    return ","
+[[tests]]
+separator("a;b\n1,5;2\n3,5;4") == ";"
+separator('a,b\n"x;y;z",2\n3,4') == ","
+separator("a\tb\tc\n1\t2\t3") == "\t"
+separator("hello\nworld") is None
+[[sol]]
+import csv
+
+def separator(text):
+    best, most = None, 1
+    for sep in ",;\t|":
+        widths = {len(row) for row in csv.reader(text.splitlines(), delimiter=sep)}
+        if len(widths) == 1 and max(widths) > most:
+            best, most = sep, max(widths)
+    return best
+---
+In the first test, the comma gives 1, 2 and 2 fields, so it's out. `splitlines` makes it fail with line breaks in quotation marks. For a guess, that's good enough.
+[[/try]]
+
+[[try Challenge | Numbers from everywhere]]
+Write `number(text)`, which reads `1234.5`, `1.234,5`, `1,234.5`, `1 234,50`, `-3,5`, `(12.00)` (negative in accounting) and `12 %` (0.12). If both `.` and `,` occur, the last one is the decimal sign. If only one kind occurs, once, with exactly three digits after it, it's for thousands. If it occurs several times, too. Anything else isn't a number: return None.
+[[start]]
+def number(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
+[[tests]]
+number("1234.5") == 1234.5
+number("1.234,5") == 1234.5
+number("1,234.5") == 1234.5
+number("1 234,50") == 1234.5
+number("1,234") == 1234
+number("1.234.567") == 1234567
+number("-3,5") == -3.5
+number("(12.00)") == -12
+number("12 %") == 0.12
+number("n/a") is None
+[[sol]]
+def number(text):
+    t = text.replace(" ", "").replace("\u00a0", "")
+    negative = t.startswith("(") and t.endswith(")")
+    t = t.strip("()")
+    percent = t.endswith("%")
+    t = t.rstrip("%")
+    marks = [c for c in t if c in ".,"]
+    if len(set(marks)) == 2:
+        last = max(t.rfind("."), t.rfind(","))
+        t = t[:last].replace(".", "").replace(",", "") + "." + t[last + 1:]
+    elif len(marks) > 1 or (marks and len(t) - t.index(marks[0]) == 4):
+        t = t.replace(".", "").replace(",", "")
+    else:
+        t = t.replace(",", ".")
+    try:
+        value = float(t)
+    except ValueError:
+        return None
+    return (-value if negative else value) / (100 if percent else 1)
+---
+`1,234` stays ambiguous: it could be 1.234 with a decimal comma. Only the rest of the column can tell. So if you know the dialect, state it, and don't guess. `\u00a0` is the space that doesn't break, popular in numbers from websites.
+[[/try]]
+[[/deep]]
+=== json-and-config
+[[deep Numbers, and other fine points of JSON]]
+[[run What the standard leaves open]]
+import json
+from decimal import Decimal
+
+print(json.loads("[1, 1.0, 1e3, 12345678901234567890]"))
+print(json.loads("0.1"), json.loads("0.1", parse_float=Decimal) * 3)
+print(json.loads('{"a": 1, "a": 2}'), json.dumps(float("nan")))
+
+def strict(pairs):
+    d = dict(pairs)
+    if len(d) < len(pairs):
+        raise ValueError("a key occurs twice")
+    return d
+try:
+    json.loads('{"a": 1, "a": 2}', object_pairs_hook=strict)
+except ValueError as e:
+    print(e)
+[[/run]]
+
+- JavaScript knows only floats. Whole numbers above 2⁵³ are changed silently. So send long IDs as text.
+- Two equal keys are allowed, and the last one wins. Attackers have used this where two programs disagreed about it.
+- `NaN` isn't valid JSON. Python writes it all the same, and other programs then refuse the file. `allow_nan=False` turns it into an error.
+[[/deep]]
+
+[[deep Describe what's allowed: JSON Schema]]
+How does a program tell others what its JSON must look like? With a schema, which is JSON itself:
+
+[[run A small validator]]
+TYPES = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float), "boolean": bool}
+
+def errors(value, schema, path="$"):
+    kind = schema.get("type")
+    if kind and (not isinstance(value, TYPES[kind]) or (isinstance(value, bool) and kind != "boolean")):
+        yield f"{path}: should be {kind}, is {type(value).__name__}"
+        return
+    if "minimum" in schema and value < schema["minimum"]:
+        yield f"{path}: {value} is below {schema['minimum']}"
+    if "enum" in schema and value not in schema["enum"]:
+        yield f"{path}: {value!r} isn't one of {schema['enum']}"
+    if kind == "object":
+        for name in schema.get("required", []):
+            if name not in value:
+                yield f"{path}.{name}: is missing"
+        for name, part in schema.get("properties", {}).items():
+            if name in value:
+                yield from errors(value[name], part, f"{path}.{name}")
+    if kind == "array":
+        for i, item in enumerate(value):
+            yield from errors(item, schema.get("items", {}), f"{path}[{i}]")
+
+ORDER = {"type": "object", "required": ["id", "lines"], "properties": {
+    "id": {"type": "integer"},
+    "state": {"enum": ["open", "paid"]},
+    "lines": {"type": "array", "items": {"type": "object", "required": ["item"],
+              "properties": {"count": {"type": "integer", "minimum": 1}}}}}}
+
+for e in errors({"id": "7", "state": "lost", "lines": [{"item": "tea", "count": 0}, {"count": 2}]}, ORDER):
+    print(e)
+[[/run]]
+
+The package `jsonschema` can do the whole standard. pydantic creates such a schema out of your classes, and editors use it to help you while you're typing settings files.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | What's different?]]
+Write `changes(old, new, path="")`, which compares two nested structures of dictionaries and lists, and returns a sorted list of (path, old value, new value). Paths look like `mail.port` and `tags.0`. What's missing is represented by None.
+[[start]]
+def changes(old, new, path=""):
+    return [] if old == new else [(path, old, new)]
+[[tests]]
+changes({"a": 1, "m": {"p": 25}}, {"a": 1, "m": {"p": 587}}) == [("m.p", 25, 587)]
+changes({"a": 1}, {"b": 2}) == [("a", 1, None), ("b", None, 2)]
+changes({"t": [1, 2]}, {"t": [1, 3, 4]}) == [("t.1", 2, 3), ("t.2", None, 4)]
+changes({"a": {"b": 1}}, {"a": 5}) == [("a", {"b": 1}, 5)]
+changes([1], [1]) == []
+[[sol]]
+def changes(old, new, path=""):
+    if type(old) is type(new) and isinstance(old, (dict, list)):
+        if isinstance(old, list):
+            old, new = dict(enumerate(old)), dict(enumerate(new))
+        found = []
+        for key in old.keys() | new.keys():
+            inner = f"{path}.{key}" if path else str(key)
+            found += changes(old.get(key), new.get(key), inner)
+        return sorted(found, key=lambda c: c[0])
+    return [] if old == new else [(path, old, new)]
+---
+Useful for "what has changed since yesterday?" with settings or answers from an API. (Sorted as texts, `t.10` comes before `t.2`.)
+[[/try]]
+
+[[try Challenge | Read INI yourself]]
+Write `read_ini(text)`, without `configparser`. Sections in square brackets become dictionaries. Lines are `key = value`. Lines beginning with `#` or `;`, and empty lines, are skipped. Values become int, float or bool (`true`/`false`, `yes`/`no`) if they look like it, and otherwise text. Lines that begin with a space continue the previous value (joined with one space). For another line, raise `ValueError` with its number, such as `line 3: can't understand 'hello'`.
+[[start]]
+def read_ini(text):
+    return {}
+
+def problem(text):
+    try:
+        read_ini(text)
+    except ValueError as e:
+        return str(e)
+[[tests]]
+read_ini("[a]\nx = 1\ny = 2.5\nz = Yes\n\n# hi\n[b]\nt = a = b") == {"a": {"x": 1, "y": 2.5, "z": True}, "b": {"t": "a = b"}}
+read_ini("[a]\ntext = one\n  two\n  three\nn = 5") == {"a": {"text": "one two three", "n": 5}}
+read_ini("[a]") == {"a": {}}
+problem("[a]\nx = 1\nhello") == "line 3: can't understand 'hello'"
+[[sol]]
+def convert(text):
+    low = text.lower()
+    if low in ("true", "yes", "false", "no"):
+        return low in ("true", "yes")
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            pass
+    return text
+
+def read_ini(text):
+    result, section, key = {}, None, None
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip()[0] in "#;":
+            continue
+        if line[0].isspace() and key is not None:
+            section[key] += " " + line.strip()
+        elif line.startswith("[") and line.rstrip().endswith("]"):
+            section, key = result.setdefault(line.strip()[1:-1], {}), None
+        elif "=" in line and section is not None:
+            key, value = (part.strip() for part in line.split("=", 1))
+            section[key] = value
+        else:
+            raise ValueError(f"line {n}: can't understand {line!r}")
+    return {name: {k: convert(v) for k, v in values.items()} for name, values in result.items()}
+
+def problem(text):
+    try:
+        read_ini(text)
+    except ValueError as e:
+        return str(e)
+---
+The values are converted at the very end, since they may still grow while reading. That's the whole trick with continuation lines.
+[[/try]]
+[[/deep]]
+=== xml
+[[deep Mixed content and the strange tail]]
+In documents, text and elements alternate: `Drink <b>green</b> tea`. Where does ElementTree put "tea"? Not with the parent, but with `b`, as its **tail**:
+
+[[run text and tail]]
+import xml.etree.ElementTree as ET
+
+p = ET.fromstring("<p>Drink <b>green</b> tea <i>every</i> day</p>")
+print(repr(p.text), [(e.tag, e.text, e.tail) for e in p])
+print("".join(p.itertext()))
+
+def remove_but_keep_text(parent, tag):
+    previous = None
+    for child in list(parent):
+        if child.tag == tag:
+            text = (child.text or "") + (child.tail or "")
+            if previous is None: parent.text = (parent.text or "") + text
+            else: previous.tail = (previous.tail or "") + text
+            parent.remove(child)
+        else:
+            previous = child
+remove_but_keep_text(p, "b")
+print(ET.tostring(p, encoding="unicode"))
+[[/run]]
+
+Whoever forgets the tail loses half sentences when removing an element. `"".join(p.itertext())` is the safest way to all the text.
+[[/deep]]
+
+[[deep Real files: a Word document]]
+A `.docx` is a ZIP with XML, too. So you can read one without any additional package:
+
+[[run Text from a Word file]]
+import xml.etree.ElementTree as ET, zipfile
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+with zipfile.ZipFile("letter.docx", "w") as z:            # the smallest imitation of a Word file
+    z.writestr("word/document.xml", f'<w:document xmlns:w="{W[1:-1]}"><w:body><w:p><w:r><w:t>Dear </w:t></w:r><w:r><w:t>Ana,</w:t></w:r></w:p>'
+               '<w:p><w:r><w:t>your tea is ready.</w:t></w:r></w:p></w:body></w:document>')
+
+def paragraphs(path):
+    with zipfile.ZipFile(path) as z:
+        root = ET.fromstring(z.read("word/document.xml"))
+    return ["".join(t.text or "" for t in p.iter(W + "t")) for p in root.iter(W + "p")]
+
+print(paragraphs("letter.docx"))
+[[/run]]
+
+Notice "Dear " and "Ana,": Word often cuts a sentence into many pieces (*runs*), even in the middle of a word. Searching and replacing in the XML therefore regularly fails. Put a paragraph together first.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | XML to dictionaries]]
+Write `to_dict(element)`: an element without children and attributes becomes its text (or None). Otherwise a dictionary: attributes with `@` in front, children by name, and if a name occurs several times, a list. If there's also text, it's under `#text`.
+[[start]]
+import xml.etree.ElementTree as ET
+
+def to_dict(element):
+    return element.text
+[[tests]]
+to_dict(ET.fromstring("<a>hi</a>")) == "hi"
+to_dict(ET.fromstring("<a><b>1</b><b>2</b><c/></a>")) == {"b": ["1", "2"], "c": None}
+to_dict(ET.fromstring('<p cur="EUR">9.90</p>')) == {"@cur": "EUR", "#text": "9.90"}
+to_dict(ET.fromstring('<l><b id="1"><t>x</t></b></l>')) == {"b": {"@id": "1", "t": "x"}}
+[[sol]]
+import xml.etree.ElementTree as ET
+
+def to_dict(element):
+    text = (element.text or "").strip() or None
+    if len(element) == 0 and not element.attrib:
+        return text
+    result = {"@" + k: v for k, v in element.attrib.items()}
+    groups = {}
+    for child in element:
+        groups.setdefault(child.tag, []).append(to_dict(child))
+    for tag, values in groups.items():
+        result[tag] = values if len(values) > 1 else values[0]
+    if text:
+        result["#text"] = text
+    return result
+---
+The package `xmltodict` does this. It has the same weakness: if there's only *one* book, you get a dictionary and no list, and the program breaks on the day when somebody orders only one thing. Good interfaces let you say which elements are always lists.
+[[/try]]
+
+[[try Challenge | Is it well-formed?]]
+Write `first_error(xml)`, which checks with a **stack** whether the tags are closed correctly. Use `re.finditer(r"<(/?)([\w:.-]+)[^<>]*?(/?)>", xml)`. Return None if everything's right, otherwise `</b> without an opening tag`, `</a> closes <b>` or `<a> is never closed` (the innermost one), at the first mistake.
+[[start]]
+import re
+
+def first_error(xml):
+    return None
+[[tests]]
+first_error("<a><b/><c x='1'>t</c></a>") is None
+first_error("<a><b></a></b>") == "</a> closes <b>"
+first_error("</b>") == "</b> without an opening tag"
+first_error("<a><b>") == "<b> is never closed"
+[[sol]]
+import re
+
+def first_error(xml):
+    stack = []
+    for m in re.finditer(r"<(/?)([\w:.-]+)[^<>]*?(/?)>", xml):
+        closing, name, empty = m.groups()
+        if closing:
+            if not stack:
+                return f"</{name}> without an opening tag"
+            if stack[-1] != name:
+                return f"</{name}> closes <{stack[-1]}>"
+            stack.pop()
+        elif not empty:
+            stack.append(name)
+    return f"<{stack[-1]}> is never closed" if stack else None
+---
+Regular expressions alone can't check nesting, whatever the pattern. You need the stack. This is the proof from Programming Basics that brackets can't be counted by a finite machine, in everyday life.
+[[/try]]
+[[/deep]]
+=== binary-formats
+[[deep Bytes with a plan: struct]]
+How do you read a format for which there's no library? You need its description, and `struct`. As an example, a picture in the BMP format, which is so simple that you can write it by hand:
+
+[[run Write and read a picture, byte by byte]]
+import struct
+import matplotlib.pyplot as plt
+import numpy as np
+
+w, h = 64, 40
+y, x = np.mgrid[0:h, 0:w]
+pixels = np.stack([x * 4, y * 6, 255 - x * 4], axis=-1).astype(np.uint8)        # blue, green, red
+header = struct.pack("<2sIHHI", b"BM", 54 + w * h * 3, 0, 0, 54)                 # 14 bytes
+header += struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, w * h * 3, 2835, 2835, 0, 0)   # 40 bytes
+with open("picture.bmp", "wb") as f:
+    f.write(header + pixels.tobytes())
+
+data = open("picture.bmp", "rb").read()
+mark, size = struct.unpack_from("<2sI", data, 0)
+start, = struct.unpack_from("<I", data, 10)
+width, height = struct.unpack_from("<ii", data, 18)
+print(mark, size == len(data), "pixels from byte", start, f"{width} x {height}")
+image = np.frombuffer(data, np.uint8, offset=start).reshape(height, width, 3)[::-1, :, ::-1]
+plt.figure(figsize=(3, 2)); plt.imshow(image); plt.axis("off"); plt.show()
+[[/run]]
+
+`<` means "the smallest byte first", `I` four bytes without a sign, `H` two bytes, `2s` two characters. `[::-1]` is needed because BMP begins with the lowest row. (If the width isn't divisible by 4, each row is filled up with zeros.)
+[[/deep]]
+
+[[deep Why compression works]]
+Compression removes what can be predicted. Look at what matters:
+
+[[run Order helps]]
+import gzip, lzma
+import numpy as np
+
+rng = np.random.default_rng(0)
+days = np.sort(rng.integers(0, 365, 100_000)).astype(np.int32)
+def show(name, data):
+    raw = data.tobytes()
+    print(f"{name:<22} {len(raw) // 1000:>4} kB   gzip {len(gzip.compress(raw)) / 1000:>6.1f}   lzma {len(lzma.compress(raw)) / 1000:>6.1f}")
+show("mixed", rng.permutation(days))
+show("sorted", days)
+show("differences", np.diff(days, prepend=0).astype(np.int32))
+show("pure chance", rng.integers(0, 2**31, 100_000, dtype=np.int32))
+[[/run]]
+
+The same numbers take up 100 times less space if they're sorted. Parquet takes advantage of this: it stores by column, since neighbours in a column resemble each other, and then uses dictionaries and runs of equal values before it even begins to compress. So sort a large table by the column with the most repetitions before you write it.
+
+Pure chance can't be compressed, and neither can what's already been compressed, such as JPG, MP3 and ZIP.
+[[/deep]]
+
+[[deep Problems for this lesson]]
+[[try Core | Runs]]
+Write `encode(a)` and `decode(pairs)`: **run-length encoding** of a list, as pairs (value, how often in a row). Use `itertools.groupby` for the first one.
+[[start]]
+from itertools import groupby
+
+def encode(a):
+    return []
+
+def decode(pairs):
+    return []
+[[tests]]
+encode([5, 5, 5, 1, 1, 5]) == [(5, 3), (1, 2), (5, 1)]
+decode([(5, 3), (1, 2), (5, 1)]) == [5, 5, 5, 1, 1, 5]
+encode([]) == []
+decode(encode("aabbbc")) == list("aabbbc")
+[[sol]]
+from itertools import groupby
+
+def encode(a):
+    return [(value, len(list(group))) for value, group in groupby(a)]
+
+def decode(pairs):
+    return [value for value, n in pairs for _ in range(n)]
+---
+In a sorted column "country" with 10 million rows and 200 countries, 200 pairs remain. And `SUM` and `COUNT` can be calculated directly on the pairs, without unpacking.
+[[/try]]
+
+[[try Challenge | A format of your own]]
+Write `pack(records)` and `unpack(data)` for a list of (name, score): first `b"SCR1"`, then the number of records (`<I`), then for each: the length of the name in UTF-8 bytes (`<B`), the name, and the score (`<d`). `unpack` raises `ValueError("not a score file")` with a wrong beginning, and `ValueError("file is cut off")` if data is missing.
+[[start]]
+import struct
+
+def pack(records):
+    return b""
+
+def unpack(data):
+    return []
+
+def problem(data):
+    try:
+        unpack(data)
+    except ValueError as e:
+        return str(e)
+[[tests]]
+unpack(pack([("Ana", 9.5), ("Žiga", -1.0)])) == [("Ana", 9.5), ("Žiga", -1.0)]
+pack([("Ž", 0.0)])[:11] == b"SCR1\x01\x00\x00\x00\x02\xc5\xbd"
+problem(b"PK\x03\x04aaaa") == "not a score file"
+problem(pack([("Ana", 9.5)])[:-1]) == "file is cut off"
+problem(pack([("Ana", 9.5)])[:10]) == "file is cut off"
+unpack(pack([])) == []
+[[sol]]
+import struct
+
+def pack(records):
+    out = b"SCR1" + struct.pack("<I", len(records))
+    for name, score in records:
+        raw = name.encode()
+        out += struct.pack("<B", len(raw)) + raw + struct.pack("<d", score)
+    return out
+
+def unpack(data):
+    if data[:4] != b"SCR1":
+        raise ValueError("not a score file")
+    place = 4
+    def take(n):
+        nonlocal place
+        part = data[place:place + n]
+        if len(part) < n:
+            raise ValueError("file is cut off")
+        place += n
+        return part
+    count, = struct.unpack("<I", take(4))
+    result = []
+    for _ in range(count):
+        name = take(take(1)[0]).decode()
+        result.append((name, *struct.unpack("<d", take(8))))
+    return result
+
+def problem(data):
+    try:
+        unpack(data)
+    except ValueError as e:
+        return str(e)
+---
+The mark, and the 1 for the version, cost four bytes and save a lot of trouble in later years. And all reading goes through `take`, which checks the length. Countless security holes in programs in C come from the fact that somebody believed the length in a file.
+[[/try]]
+[[/deep]]
+=== big-files | Larger than memory | Streams, chunks and generators | 0 | memory | after:binary-formats
+Your computer has 16 GB of memory, and the file has 60 GB. Nonetheless, you can process it, with Python, on your laptop. You only mustn't read it all at once. This lesson shows the technique that lies behind every large data system.
+
+[[goals: Process files of any size with constant memory | Connect steps with generators | Sort what doesn't fit into memory]]
+
+## One line at a time
+[[run Measure the memory]]
+import csv, json, tracemalloc
+from collections import defaultdict
+
+with open("sales.csv", "w") as f:
+    f.write("city,euros\n")
+    f.writelines(f"{('Koper', 'Celje', 'Kranj')[i % 3]},{i % 50}\n" for i in range(150_000))
+
+def all_at_once():
+    rows = list(csv.DictReader(open("sales.csv")))
+    totals = defaultdict(int)
+    for r in rows: totals[r["city"]] += int(r["euros"])
+    return dict(totals)
+
+def streaming():
+    totals = defaultdict(int)
+    with open("sales.csv") as f:
+        for r in csv.DictReader(f): totals[r["city"]] += int(r["euros"])
+    return dict(totals)
+
+for way in (streaming, all_at_once):
+    tracemalloc.start()
+    result = way()
+    print(f"{way.__name__:<12} {tracemalloc.get_traced_memory()[1] / 1e6:7.2f} MB at most", result)
+    tracemalloc.stop()
+[[/run]]
+
+The second number grows with the file, and the first one doesn't. With ten times the data, `streaming` needs ten times as long, but not a byte more.
+
+pandas can do it in pieces:
+
+[[run Chunks with pandas]]
+import pandas as pd
+
+with open("sales.csv", "w") as f:
+    f.write("city,euros\n")
+    f.writelines(f"{('Koper', 'Celje', 'Kranj')[i % 3]},{i % 50}\n" for i in range(150_000))
+
+parts = [chunk.groupby("city")["euros"].agg(["sum", "count"])
+         for chunk in pd.read_csv("sales.csv", chunksize=40_000)]
+total = pd.concat(parts).groupby(level=0).sum()
+total["mean"] = (total["sum"] / total["count"]).round(3)
+print(len(parts), "pieces"); print(total)
+[[/run]]
+
+Look at the mean: it's calculated from sum and count at the *end*. The mean of the means of the pieces would be wrong if the pieces differ in size. What can be put together from pieces (sum, count, minimum, maximum), and what can't (the median)? That's the central question with all large data. Spark and the databases work in the same way, except that the pieces are on different computers.
+
+[[check: From each piece of a file you have the median. Can you get the median of the whole from them? || Yes, the median of the medians | *No, for that you'd need more information | Yes, the mean of the medians || For example, [1, 2, 9] and [3, 4, 5] have the medians 2 and 4, but the whole has 3.5. There are approximations, such as t-digest.]]
+
+## XML without the tree
+`ET.parse` builds the whole tree in memory, about ten times the size of the file. `iterparse` reports each element as soon as it's finished, and you throw it away again:
+
+[[run Process and forget]]
+import tracemalloc
+import xml.etree.ElementTree as ET
+
+with open("big.xml", "w") as f:
+    f.write("<shop>")
+    f.writelines(f"<item id='{i}'><price>{i % 100}</price></item>" for i in range(30_000))
+    f.write("</shop>")
+
+def with_tree():
+    return sum(int(p.text) for p in ET.parse("big.xml").getroot().iter("price"))
+
+def with_stream():
+    total = 0
+    events = ET.iterparse("big.xml", events=("start", "end"))
+    _, root = next(events)
+    for event, e in events:
+        if event == "end" and e.tag == "item":
+            total += int(e.findtext("price"))
+            root.clear()                                # forget what's been processed
+    return total
+
+for way in (with_stream, with_tree):
+    tracemalloc.start(); result = way()
+    print(f"{way.__name__:<12} {result}  {tracemalloc.get_traced_memory()[1] / 1e6:.2f} MB"); tracemalloc.stop()
+[[/run]]
+
+In this way, people analyse the whole of Wikipedia, which is an XML file of 100 GB, on a laptop.
+
+## A pipeline of generators
+Each step takes an iterator and returns one. Nothing's calculated until somebody asks at the end:
+
+[[run Like pipes in the terminal]]
+import gzip, json
+
+with gzip.open("log.jsonl.gz", "wt") as f:
+    for i in range(5000):
+        f.write(json.dumps({"id": i, "status": 500 if i % 700 == 3 else 200}) + "\n")
+    f.write("broken line\n")
+
+def lines(path):
+    with gzip.open(path, "rt") as f:
+        yield from f
+
+def parsed(lines, bad):
+    for line in lines:
+        try: yield json.loads(line)
+        except ValueError: bad.append(line)
+
+def errors(events):
+    return (e for e in events if e["status"] >= 500)
+
+bad = []
+print([e["id"] for e in errors(parsed(lines("log.jsonl.gz"), bad))], "| unreadable:", len(bad))
+[[/run]]
+
+## Sort without enough memory
+For sorting, you have to have seen everything. And yet it works: sort pieces that fit, write each one to the disk, and then merge them like two decks of cards.
+
+[[run External merge sort]]
+import heapq, random
+from itertools import islice
+
+random.seed(1)
+with open("numbers.txt", "w") as f:
+    f.writelines(f"{random.randrange(10**6)}\n" for _ in range(50_000))
+
+def sort_file(source, target, piece=8_000):
+    parts = []
+    with open(source) as f:
+        while chunk := [int(x) for x in islice(f, piece)]:
+            parts.append(f"part{len(parts)}.txt")
+            with open(parts[-1], "w") as p:
+                p.writelines(f"{x}\n" for x in sorted(chunk))
+    files = [open(p) for p in parts]
+    with open(target, "w") as out:
+        out.writelines(f"{x}\n" for x in heapq.merge(*[map(int, f) for f in files]))
+    for f in files: f.close()
+    return len(parts)
+
+print(sort_file("numbers.txt", "sorted.txt"), "pieces")
+result = [int(x) for x in open("sorted.txt")]
+print(result == sorted(result), len(result), result[:4])
+[[/run]]
+
+`heapq.merge` keeps only *one* number from each file in memory. Databases sort in exactly this way when a table is too large.
+
+[[deep Or simply ask a database]]
+Before you build all this yourself: **DuckDB** is like SQLite, but for analysing, and reads files directly. It does the pieces, the sorting on disk and the parallel work by itself:
+
+[[code]]
+import duckdb
+duckdb.sql("""
+    SELECT city, SUM(euros) FROM 'sales-*.csv.gz'
+    GROUP BY city ORDER BY 2 DESC""").df()
+[[/code]]
+
+**Polars** can do something similar: `pl.scan_csv(...)` only plans, and `.collect(engine="streaming")` then calculates in pieces. Knowing how it works inside still helps: you'll understand why a median takes so much longer than a sum.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | In batches]]
+Write a generator `batches(items, n)`, which yields lists of n elements each from any iterator; the last one may be shorter. Without first making a list of everything.
+[[start]]
+def batches(items, n):
+    for x in items:
+        yield [x]
+[[tests]]
+list(batches(range(7), 3)) == [[0, 1, 2], [3, 4, 5], [6]]
+list(batches(iter("ab"), 2)) == [["a", "b"]]
+list(batches([], 2)) == []
+next(batches(iter(int, 1), 2)) == [0, 0]
+[[sol]]
+from itertools import islice
+
+def batches(items, n):
+    items = iter(items)
+    while batch := list(islice(items, n)):
+        yield batch
+---
+`iter(int, 1)` calls `int()` for ever and never ends. So the last test only works if you really take just what's needed. Since Python 3.12, there's `itertools.batched`.
+[[/try]]
+
+[[try Core | Put the pieces together]]
+Write `combine(a, b)`. Each piece is described by (count, mean, sum of squared deviations from the mean). Return the same for both pieces together, without seeing the data. With d = mean_b − mean_a and n = n_a + n_b: mean = mean_a + d·n_b/n, and S = S_a + S_b + d²·n_a·n_b/n.
+[[start]]
+def describe(x):
+    m = sum(x) / len(x)
+    return len(x), m, sum((v - m) ** 2 for v in x)
+
+def combine(a, b):
+    return a
+[[tests]]
+[round(v, 9) for v in combine(describe([1, 2, 3]), describe([10, 20]))] == [round(v, 9) for v in describe([1, 2, 3, 10, 20])]
+[round(v, 9) for v in combine(describe([5]), describe([5]))] == [2, 5, 0]
+[[sol]]
+def describe(x):
+    m = sum(x) / len(x)
+    return len(x), m, sum((v - m) ** 2 for v in x)
+
+def combine(a, b):
+    (n1, m1, s1), (n2, m2, s2) = a, b
+    n, d = n1 + n2, m2 - m1
+    return n, m1 + d * n2 / n, s1 + s2 + d * d * n1 * n2 / n
+---
+So the standard deviation *can* be put together from pieces, if you carry along the right three numbers. That's how Spark does it on a thousand computers.
+[[/try]]
+
+[[try Challenge | The most frequent, with little memory]]
+Count which elements make up more than 1/k of a huge stream, with at most k − 1 counters (Misra and Gries, 1982). For each element x: if it has a counter, add one. Otherwise, if there are fewer than k − 1 counters, give it one with 1. Otherwise reduce *all* the counters by one, and remove those at 0. Write `candidates(stream, k)`, which returns the set of the remaining elements.
+[[start]]
+def candidates(stream, k):
+    return set(stream)
+[[tests]]
+candidates("aabacadaea", 2) == {"a"}
+"x" in candidates(list("xyzxwxvxuxtx"), 3)
+candidates("abcabc", 2) <= set("abc") and len(candidates("abcabc", 2)) <= 1
+candidates([], 5) == set()
+[[sol]]
+def candidates(stream, k):
+    counts = {}
+    for x in stream:
+        if x in counts:
+            counts[x] += 1
+        elif len(counts) < k - 1:
+            counts[x] = 1
+        else:
+            for key in list(counts):
+                counts[key] -= 1
+                if not counts[key]:
+                    del counts[key]
+    return set(counts)
+---
+Each time everything is reduced, k different elements are crossed out together. That can happen at most n/k times, so whoever occurs more often than that survives. The candidates *may* contain others too, so a second pass counts them exactly. For k = 2, it's the majority vote by Boyer and Moore.
+[[/try]]
+
+[[sum: Streaming keeps the memory constant, however large the file is | Sums and counts can be put together, medians can't | iterparse and clear for huge XML | Sort in pieces, then merge]]
+=== your-converter | A converter for everything | Readers, writers and a common middle | 0 | translate | after:big-files
+CSV to JSON, XML to CSV, JSON to Excel … With 6 formats, there are 30 directions. Do you need 30 programs? No: 6 readers and 6 writers are enough, if they agree on a form in between. You build such a converter here, and along the way you meet one of the most useful ideas in program design.
+
+[[goals: Reduce n² conversions to 2n | Extend a program with a registry | Test converters with round trips]]
+
+## The common middle
+**Each reader** turns a file into a list of dictionaries. **Each writer** turns such a list into a file. Anything can be combined with anything, and a new format costs two functions instead of twelve.
+
+The same idea is behind compilers (many languages, one intermediate code, many processors), the program Pandoc for documents, and euros as the middle between 20 currencies.
+
+[[run The registry]]
+import csv, io, json
+import xml.etree.ElementTree as ET
+
+READ, WRITE = {}, {}
+def reads(kind):
+    def add(f): READ[kind] = f; return f
+    return add
+def writes(kind):
+    def add(f): WRITE[kind] = f; return f
+    return add
+
+@reads("csv")
+def _(text): return list(csv.DictReader(io.StringIO(text)))
+@writes("csv")
+def _(rows):
+    names = list(dict.fromkeys(k for r in rows for k in r))        # all the columns, in order
+    out = io.StringIO()
+    w = csv.DictWriter(out, names, lineterminator="\n"); w.writeheader(); w.writerows(rows)
+    return out.getvalue()
+
+@reads("jsonl")
+def _(text): return [json.loads(line) for line in text.splitlines() if line.strip()]
+@writes("jsonl")
+def _(rows): return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+
+@reads("xml")
+def _(text): return [{c.tag: c.text or "" for c in row} for row in ET.fromstring(text)]
+@writes("xml")
+def _(rows):
+    root = ET.Element("rows")
+    for r in rows:
+        e = ET.SubElement(root, "row")
+        for k, v in r.items(): ET.SubElement(e, k).text = str(v)
+    return ET.tostring(root, encoding="unicode")
+
+def convert(text, source, target):
+    return WRITE[target](READ[source](text))
+
+text = "name,price\nTea & more,4.5\n\"Cup, large\",9\n"
+print(convert(text, "csv", "jsonl"))
+print(convert(text, "csv", "xml"))
+print("directions:", len(READ) * (len(WRITE) - 1))
+[[/run]]
+
+## The round trip as a test
+How do you test a converter? With a **property**: there and back must give the same. You don't need to write down any expected result, and can send hundreds of random tables through it:
+
+[[run Let chance look for mistakes]]
+import csv, io, json, random
+
+def to_csv(rows):
+    out = io.StringIO()
+    w = csv.DictWriter(out, list(rows[0]), lineterminator="\n"); w.writeheader(); w.writerows(rows)
+    return out.getvalue()
+def from_csv(text): return list(csv.DictReader(io.StringIO(text)))
+def naive_csv(rows): return "\n".join([",".join(rows[0])] + [",".join(r.values()) for r in rows]) + "\n"
+
+random.seed(3)
+def table():
+    signs = 'ab ,;"\'\nžß'
+    return [{"x": "".join(random.choices(signs, k=random.randint(1, 5))), "y": random.choice(["1", "é", ""])} for _ in range(3)]
+
+for name, write in (("csv module", to_csv), ("join by hand", naive_csv)):
+    failed = [t for t in (table() for _ in range(300)) if from_csv(write(t)) != t]
+    print(f"{name:<13} {len(failed)} of 300 wrong", ("e.g. " + json.dumps(failed[0][0], ensure_ascii=False)) if failed else "")
+[[/run]]
+
+The package **Hypothesis** does this professionally, and even looks for the *smallest* example that fails.
+
+[[check: You convert {"n": 5} to CSV and back, and get {"n": "5"}. Is this a mistake in the converter? || Yes, in the writer | *CSV knows no types, so this information can't survive | Yes, in the reader || The common middle can only carry what both formats can express. You have to decide: all texts, or guess types when reading.]]
+
+## What gets lost
+| From → to CSV | What happens
+| numbers, dates, True | become text
+| None and "" | can no longer be told apart
+| nested data | has to be flattened, or goes in as JSON text
+| an empty table | loses nothing but its columns, if you forgot them
+
+A good converter says so, instead of losing something silently. And for types, one can have a guess on reading: if *all* values of a column are numbers, it's a column of numbers. That's just what `pd.read_csv` does, and where the trouble with postcodes comes from.
+
+[[deep Plug in foreign formats]]
+Other packages can add formats to yours without you knowing them, by way of **entry points**. In *their* pyproject.toml:
+
+[[code plain]]
+[project.entry-points."converter.formats"]
+yaml = "converter_yaml:setup"
+[[/code]]
+
+And in yours: `for ep in entry_points(group="converter.formats"): ep.load()(READ, WRITE)`. This is how pytest finds its more than 1,500 plugins. You'll build it in Chapter 8.
+[[/deep]]
+
+## Exercises
+[[try Core | A table in Markdown]]
+Add a reader and a writer for tables as they're written on GitHub: a line `| a | b |`, then `|---|---|`, and the rows. `|` inside a value is written as `\|`. Write `to_md(rows)` and `from_md(text)` (all values are texts).
+[[start]]
+import re
+
+def to_md(rows):
+    return ""
+
+def from_md(text):
+    return []
+[[tests]]
+to_md([{"a": "1", "b": "x|y"}]) == "| a | b |\n|---|---|\n| 1 | x\\|y |\n"
+from_md("| a | b |\n|---|---|\n| 1 | x\\|y |\n") == [{"a": "1", "b": "x|y"}]
+from_md(to_md([{"n": "tea", "p": ""}, {"n": "cup", "p": "9"}])) == [{"n": "tea", "p": ""}, {"n": "cup", "p": "9"}]
+[[sol]]
+import re
+
+def to_md(rows):
+    def line(values):
+        return "| " + " | ".join(str(v).replace("|", "\\|") for v in values) + " |\n"
+    names = list(rows[0])
+    return line(names) + "|" + "---|" * len(names) + "\n" + "".join(line(r[n] for n in names) for r in rows)
+
+def from_md(text):
+    def cells(line):
+        return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+    head, _, *body = text.strip().split("\n")
+    return [dict(zip(cells(head), cells(line))) for line in body]
+---
+`(?<!\\)\|` means "a | with no \ in front of it". The round trip is the best test here as well.
+[[/try]]
+
+[[try Core | Guess the types]]
+Write `typed(rows)`: each column whose values are *all* whole numbers becomes int, and if they're all numbers, float. Empty texts become None and don't count. Columns in which a value begins with 0 and has several digits stay text.
+[[start]]
+def typed(rows):
+    return rows
+[[tests]]
+typed([{"a": "1", "b": "1.5", "c": "x"}, {"a": "2", "b": "2", "c": "3"}]) == [{"a": 1, "b": 1.5, "c": "x"}, {"a": 2, "b": 2.0, "c": "3"}]
+typed([{"z": "01067"}, {"z": "10115"}]) == [{"z": "01067"}, {"z": "10115"}]
+typed([{"a": ""}, {"a": "7"}]) == [{"a": None}, {"a": 7}]
+type(typed([{"b": "1.5"}, {"b": "2"}])[1]["b"]) is float
+typed([{"b": "0.5"}]) == [{"b": 0.5}]
+[[sol]]
+def typed(rows):
+    def kind_of(values):
+        if any(len(v) > 1 and v[0] == "0" and v.isdigit() for v in values):
+            return str
+        for kind in (int, float):
+            try:
+                for v in values:
+                    kind(v)
+                return kind
+            except ValueError:
+                pass
+        return str
+    kinds = {k: kind_of([r[k] for r in rows if r[k] != ""]) for k in rows[0]}
+    return [{k: kinds[k](v) if v != "" else None for k, v in r.items()} for r in rows]
+---
+The decision is made by the column and not by the value. Otherwise, one column would contain texts and numbers in a mixture. The rule with the 0 in front saves the postcodes, and it's what pandas doesn't do.
+[[/try]]
+
+[[try Challenge | The shortest way through the formats]]
+Some converters exist only directly: `{"docx": ["md"], "md": ["html", "pdf"], …}`. Write `route(direct, source, target)`: the shortest chain of formats as a list, or None. With equal length, the one found first in the order given.
+[[start]]
+from collections import deque
+
+def route(direct, source, target):
+    return None
+
+D = {"docx": ["md", "odt"], "md": ["html"], "html": ["pdf", "epub"], "odt": ["pdf"], "epub": []}
+[[tests]]
+route(D, "docx", "pdf") == ["docx", "odt", "pdf"]
+route(D, "md", "epub") == ["md", "html", "epub"]
+route(D, "epub", "md") is None
+route(D, "md", "md") == ["md"]
+[[sol]]
+from collections import deque
+
+def route(direct, source, target):
+    before, queue = {source: None}, deque([source])
+    while queue:
+        here = queue.popleft()
+        if here == target:
+            way = []
+            while here is not None:
+                way.append(here)
+                here = before[here]
+            return way[::-1]
+        for there in direct.get(here, []):
+            if there not in before:
+                before[there] = here
+                queue.append(there)
+    return None
+
+D = {"docx": ["md", "odt"], "md": ["html"], "html": ["pdf", "epub"], "odt": ["pdf"], "epub": []}
+---
+Breadth-first search. Each step can lose something, so short chains are better. If you know how much each step loses, take Dijkstra.
+[[/try]]
+
+[[sum: n readers and n writers instead of n² converters | A registry with decorators is open for new formats | There and back is the best test | Say what gets lost]]
+=== checkpoint-5
+A CSV field contains a line break in quotation marks. What does this mean for programs? || It's forbidden | *You can't simply split the file into lines | Nothing | The file is binary || That's why large CSV files are hard to divide.
+Two names look the same, but `==` says False. What's a possible reason? || Python is wrong | *The accents are stored in different ways | The font | They're numbers || Normalise both with NFC.
+Why do IDs with 19 digits belong in quotation marks in JSON? || JSON has no numbers | *JavaScript would round them | It's shorter | It isn't necessary || Above 2^53, floats lose whole numbers.
+In `<p>Drink <b>green</b> tea</p>`, where is " tea"? || In p.text | *In the tail of b | In b.text | It gets lost || Text after an element belongs to its tail.
+Which of these can be put together exactly from the pieces of a file? || The median | *Mean and standard deviation, if you carry along the count | The most frequent value | None || Three numbers per piece are enough.
+Why does a sorted column take up less space in Parquet? || Sorting deletes duplicates | *Long runs of equal values are stored as one pair | It doesn't | Text is shorter || Run-length encoding.
+Eight formats, and each should be converted into each. How many functions with a common middle? || 56 | *16 | 64 | 8 || Eight readers and eight writers.
+How does one sort a file that doesn't fit into memory? || Not at all | *Sort pieces, write them down, and merge them | With a larger array | With pickle || Only one element per piece is in memory while merging.

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Store the history, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="SQLite, one price per book and day.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/store-prices.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="store-prices">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="plan-the-tool" class=""></i><i data-stop="collect-and-clean" class=""></i><i data-stop="store-prices" class="now "></i><i data-stop="report-and-export" class=""></i><i data-stop="ship-it" class=""></i><i data-stop="checkpoint-9" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/collect-and-clean.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/report-and-export.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 9: Project: a complete tool</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Store the history</h1>
+<p class="lead">Today's prices alone are of no use to anybody. It gets interesting with yesterday's. So each run stores its prices with the date. And since somebody will surely start the program twice a day, that mustn't do any harm.</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Design tables with keys and rules</li><li>Write a step that can be repeated safely</li><li>Compare each price with the one before</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-database">The database</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Backups that work</a></li><li><a href="#deep-2">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-database">The database</h2>
+<div class="widget"><h3>Two tables with rules</h3><div class="py" data-key="store-prices-1"><script type="application/json">{"code": "import sqlite3\n\nSCHEMA = \"\"\"\nCREATE TABLE IF NOT EXISTS books (\n    id    INTEGER PRIMARY KEY,\n    title TEXT NOT NULL UNIQUE,\n    genre TEXT,\n    pages INTEGER\n);\nCREATE TABLE IF NOT EXISTS prices (\n    book  INTEGER NOT NULL REFERENCES books(id),\n    day   TEXT NOT NULL,\n    cents INTEGER NOT NULL CHECK (cents > 0),\n    PRIMARY KEY (book, day)\n);\n\"\"\"\n\ndef open_db(path):\n    con = sqlite3.connect(path)\n    con.execute(\"PRAGMA foreign_keys = ON\")          # SQLite checks REFERENCES only when asked to\n    con.executescript(SCHEMA)\n    return con\n\ncon = open_db(\"books.db\")\ncon.close()\ncon = open_db(\"books.db\")                            # a second time: nothing breaks\ncon.execute(\"INSERT INTO books (title) VALUES ('Emma')\")\nfor book, cents in ((1, 990), (1, 990), (99, 500)):\n    try:\n        con.execute(\"INSERT INTO prices VALUES (?, '2027-01-04', ?)\", (book, cents))\n        print(\"stored\")\n    except sqlite3.IntegrityError as e:\n        print(\"refused:\", e)"}</script><noscript><pre>import sqlite3
+
+SCHEMA = &quot;&quot;&quot;
+CREATE TABLE IF NOT EXISTS books (
+    id    INTEGER PRIMARY KEY,
+    title TEXT NOT NULL UNIQUE,
+    genre TEXT,
+    pages INTEGER
+);
+CREATE TABLE IF NOT EXISTS prices (
+    book  INTEGER NOT NULL REFERENCES books(id),
+    day   TEXT NOT NULL,
+    cents INTEGER NOT NULL CHECK (cents &gt; 0),
+    PRIMARY KEY (book, day)
+);
+&quot;&quot;&quot;
+
+def open_db(path):
+    con = sqlite3.connect(path)
+    con.execute(&quot;PRAGMA foreign_keys = ON&quot;)          # SQLite checks REFERENCES only when asked to
+    con.executescript(SCHEMA)
+    return con
+
+con = open_db(&quot;books.db&quot;)
+con.close()
+con = open_db(&quot;books.db&quot;)                            # a second time: nothing breaks
+con.execute(&quot;INSERT INTO books (title) VALUES (&#x27;Emma&#x27;)&quot;)
+for book, cents in ((1, 990), (1, 990), (99, 500)):
+    try:
+        con.execute(&quot;INSERT INTO prices VALUES (?, &#x27;2027-01-04&#x27;, ?)&quot;, (book, cents))
+        print(&quot;stored&quot;)
+    except sqlite3.IntegrityError as e:
+        print(&quot;refused:&quot;, e)</pre></noscript></div></div>
+<p>The key <code>(book, day)</code> makes two prices for one book on the same day impossible. SQLite has no type for dates, so they're stored as ISO text, which sorts correctly.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why are the rules in the database, when clean.py already checks everything?</p><div class="opts"><button type="button">Twice is always better</button><button type="button">The database may also be filled by other programs, or by an older version</button><button type="button">SQLite demands it</button></div><p class="why" aria-live="polite" hidden>And mistakes in your own code come to light as well.</p></div>
+<div class="ex"><small class="lvl">Core</small><h3>Save a day</h3><p>Write <code>save(con, df, day)</code>. Store new books, and the price of each book for this day. If there's already a price for the day, it's replaced. All or nothing. Return the number of rows of the day.</p><div class="py" data-key="store-prices-2"><script type="application/json">{"code": "import sqlite3\nimport pandas as pd\n\nSCHEMA = \"\"\"\nCREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE, genre TEXT, pages INTEGER);\nCREATE TABLE prices (book INTEGER NOT NULL REFERENCES books(id), day TEXT NOT NULL,\n                     cents INTEGER NOT NULL CHECK (cents > 0), PRIMARY KEY (book, day));\n\"\"\"\n\ndef save(con, df, day):\n    return 0\n\ncon = sqlite3.connect(\":memory:\"); con.executescript(SCHEMA)\nday1 = pd.DataFrame({\"title\": [\"Emma\", \"Dracula\"], \"genre\": [\"novel\", \"horror\"], \"pages\": [400, 420], \"euros\": [9.9, 12.5]})\nday2 = pd.DataFrame({\"title\": [\"Emma\", \"Cold Case\"], \"genre\": [\"novel\", \"crime\"], \"pages\": [400, 350], \"euros\": [7.9, 11.0]})\ncounts = [save(con, day1, \"2027-01-04\"), save(con, day1, \"2027-01-04\"), save(con, day2, \"2027-01-05\")]\nprint(pd.read_sql(\"SELECT title, day, cents FROM prices JOIN books ON id = book ORDER BY day, title\", con))", "tests": "counts == [2, 2, 2]\ncon.execute(\"SELECT COUNT(*) FROM books\").fetchone()[0] == 3\ncon.execute(\"SELECT COUNT(*) FROM prices\").fetchone()[0] == 4\ncon.execute(\"SELECT cents FROM prices JOIN books ON id = book WHERE title = 'Emma' ORDER BY day\").fetchall() == [(990,), (790,)]"}</script><noscript><pre>import sqlite3
+import pandas as pd
+
+SCHEMA = &quot;&quot;&quot;
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE, genre TEXT, pages INTEGER);
+CREATE TABLE prices (book INTEGER NOT NULL REFERENCES books(id), day TEXT NOT NULL,
+                     cents INTEGER NOT NULL CHECK (cents &gt; 0), PRIMARY KEY (book, day));
+&quot;&quot;&quot;
+
+def save(con, df, day):
+    return 0
+
+con = sqlite3.connect(&quot;:memory:&quot;); con.executescript(SCHEMA)
+day1 = pd.DataFrame({&quot;title&quot;: [&quot;Emma&quot;, &quot;Dracula&quot;], &quot;genre&quot;: [&quot;novel&quot;, &quot;horror&quot;], &quot;pages&quot;: [400, 420], &quot;euros&quot;: [9.9, 12.5]})
+day2 = pd.DataFrame({&quot;title&quot;: [&quot;Emma&quot;, &quot;Cold Case&quot;], &quot;genre&quot;: [&quot;novel&quot;, &quot;crime&quot;], &quot;pages&quot;: [400, 350], &quot;euros&quot;: [7.9, 11.0]})
+counts = [save(con, day1, &quot;2027-01-04&quot;), save(con, day1, &quot;2027-01-04&quot;), save(con, day2, &quot;2027-01-05&quot;)]
+print(pd.read_sql(&quot;SELECT title, day, cents FROM prices JOIN books ON id = book ORDER BY day, title&quot;, con))</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+import pandas as pd
+
+SCHEMA = """
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE, genre TEXT, pages INTEGER);
+CREATE TABLE prices (book INTEGER NOT NULL REFERENCES books(id), day TEXT NOT NULL,
+                     cents INTEGER NOT NULL CHECK (cents &gt; 0), PRIMARY KEY (book, day));
+"""
+
+def save(con, df, day):
+    with con:
+        for title, genre, pages, euros in df[["title", "genre", "pages", "euros"]].itertuples(index=False):
+            con.execute("INSERT INTO books (title, genre, pages) VALUES (?, ?, ?) ON CONFLICT(title) DO NOTHING",
+                        (title, genre, int(pages)))
+            con.execute("""INSERT INTO prices (book, day, cents) SELECT id, ?, ? FROM books WHERE title = ?
+                           ON CONFLICT(book, day) DO UPDATE SET cents = excluded.cents""",
+                        (day, round(euros * 100), title))
+    return con.execute("SELECT COUNT(*) FROM prices WHERE day = ?", (day,)).fetchone()[0]
+
+con = sqlite3.connect(":memory:"); con.executescript(SCHEMA)
+day1 = pd.DataFrame({"title": ["Emma", "Dracula"], "genre": ["novel", "horror"], "pages": [400, 420], "euros": [9.9, 12.5]})
+day2 = pd.DataFrame({"title": ["Emma", "Cold Case"], "genre": ["novel", "crime"], "pages": [400, 350], "euros": [7.9, 11.0]})
+counts = [save(con, day1, "2027-01-04"), save(con, day1, "2027-01-04"), save(con, day2, "2027-01-05")]
+print(pd.read_sql("SELECT title, day, cents FROM prices JOIN books ON id = book ORDER BY day, title", con))</pre><p>Two things are easily overlooked. <code>int(pages)</code>: numbers from pandas are NumPy numbers, which SQLite would store as raw bytes. And <code>round(euros &#42; 100)</code> instead of <code>int(…)</code>, since 19.99 · 100 is 1998.9999999999998.</p></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>What's become cheaper?</h3><p>Write <code>drops(con, at_least)</code>, which compares the <b>latest</b> price of each book with the one before it (not necessarily from yesterday). Return a list of (title, old cents, new cents, percent), sorted by percent, the largest drop first, for drops of at least <code>at_least</code> percent. Round to one digit. Books with only one price don't appear. (You may do it in SQL with <code>LAG(cents) OVER (PARTITION BY book ORDER BY day)</code>, or read everything into pandas.)</p><div class="py" data-key="store-prices-3"><script type="application/json">{"code": "import sqlite3\n\ndef drops(con, at_least=0):\n    return []\n\ncon = sqlite3.connect(\":memory:\")\ncon.executescript(\"\"\"\nCREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE prices (book INTEGER, day TEXT, cents INTEGER);\nINSERT INTO books VALUES (1, 'Emma'), (2, 'Dracula'), (3, 'Cold Case'), (4, 'Ulysses');\nINSERT INTO prices VALUES (1,'2027-01-04',1000),(1,'2027-01-05',800),(2,'2027-01-02',1000),(2,'2027-01-05',950),\n  (3,'2027-01-05',500),(4,'2027-01-03',900),(4,'2027-01-04',600),(4,'2027-01-05',700);\n\"\"\")\nprint(drops(con))", "tests": "drops(con) == [(\"Emma\", 1000, 800, 20.0), (\"Dracula\", 1000, 950, 5.0)]\ndrops(con, 10) == [(\"Emma\", 1000, 800, 20.0)]"}</script><noscript><pre>import sqlite3
+
+def drops(con, at_least=0):
+    return []
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.executescript(&quot;&quot;&quot;
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE prices (book INTEGER, day TEXT, cents INTEGER);
+INSERT INTO books VALUES (1, &#x27;Emma&#x27;), (2, &#x27;Dracula&#x27;), (3, &#x27;Cold Case&#x27;), (4, &#x27;Ulysses&#x27;);
+INSERT INTO prices VALUES (1,&#x27;2027-01-04&#x27;,1000),(1,&#x27;2027-01-05&#x27;,800),(2,&#x27;2027-01-02&#x27;,1000),(2,&#x27;2027-01-05&#x27;,950),
+  (3,&#x27;2027-01-05&#x27;,500),(4,&#x27;2027-01-03&#x27;,900),(4,&#x27;2027-01-04&#x27;,600),(4,&#x27;2027-01-05&#x27;,700);
+&quot;&quot;&quot;)
+print(drops(con))</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def drops(con, at_least=0):
+    rows = con.execute("""
+        WITH steps AS (
+            SELECT book, cents,
+                   LAG(cents) OVER (PARTITION BY book ORDER BY day) AS before,
+                   ROW_NUMBER() OVER (PARTITION BY book ORDER BY day DESC) AS age
+            FROM prices)
+        SELECT title, before, cents, ROUND(100.0 * (before - cents) / before, 1) AS percent
+        FROM steps JOIN books ON books.id = steps.book
+        WHERE age = 1 AND before &gt; cents AND 100.0 * (before - cents) / before &gt;= ?
+        ORDER BY percent DESC, title""", (at_least,))
+    return rows.fetchall()
+
+con = sqlite3.connect(":memory:")
+con.executescript("""
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT); CREATE TABLE prices (book INTEGER, day TEXT, cents INTEGER);
+INSERT INTO books VALUES (1, 'Emma'), (2, 'Dracula'), (3, 'Cold Case'), (4, 'Ulysses');
+INSERT INTO prices VALUES (1,'2027-01-04',1000),(1,'2027-01-05',800),(2,'2027-01-02',1000),(2,'2027-01-05',950),
+  (3,'2027-01-05',500),(4,'2027-01-03',900),(4,'2027-01-04',600),(4,'2027-01-05',700);
+""")
+print(drops(con))</pre><p>Ulysses doesn't appear: it became cheaper earlier, but the last step went up. <code>WITH</code> gives an intermediate result a name, and <code>LAG</code> looks at the row before. In pandas, this would be <code>groupby("book")["cents"].shift()</code>.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Backups that work</span></summary><div><p>Simply copying a database file while a program is writing to it can give a broken copy. SQLite can do it properly, while it's running:</p>
+<div class="widget"><h3>Copy, and check the copy</h3><div class="py" data-key="store-prices-4"><script type="application/json">{"code": "import sqlite3\nfrom pathlib import Path\n\ncon = sqlite3.connect(\"prices.db\")\ncon.execute(\"CREATE TABLE p (x INTEGER)\")\ncon.executemany(\"INSERT INTO p VALUES (?)\", ((i,) for i in range(10_000)))\ncon.commit()\n\ndef backup(con, path):\n    temporary = Path(path).with_suffix(\".tmp\")\n    with sqlite3.connect(temporary) as copy:\n        con.backup(copy)\n        ok = copy.execute(\"PRAGMA integrity_check\").fetchone()[0]\n        rows = copy.execute(\"SELECT COUNT(*) FROM p\").fetchone()[0]\n    copy.close()\n    if ok != \"ok\":\n        raise RuntimeError(ok)\n    temporary.replace(path)                       # only a checked copy gets the real name\n    return rows\n\nprint(backup(con, \"prices-2027-01-04.db\"), \"rows saved,\", sorted(p.name for p in Path(\".\").glob(\"*.db\")))\ncon.close()"}</script><noscript><pre>import sqlite3
+from pathlib import Path
+
+con = sqlite3.connect(&quot;prices.db&quot;)
+con.execute(&quot;CREATE TABLE p (x INTEGER)&quot;)
+con.executemany(&quot;INSERT INTO p VALUES (?)&quot;, ((i,) for i in range(10_000)))
+con.commit()
+
+def backup(con, path):
+    temporary = Path(path).with_suffix(&quot;.tmp&quot;)
+    with sqlite3.connect(temporary) as copy:
+        con.backup(copy)
+        ok = copy.execute(&quot;PRAGMA integrity_check&quot;).fetchone()[0]
+        rows = copy.execute(&quot;SELECT COUNT(*) FROM p&quot;).fetchone()[0]
+    copy.close()
+    if ok != &quot;ok&quot;:
+        raise RuntimeError(ok)
+    temporary.replace(path)                       # only a checked copy gets the real name
+    return rows
+
+print(backup(con, &quot;prices-2027-01-04.db&quot;), &quot;rows saved,&quot;, sorted(p.name for p in Path(&quot;.&quot;).glob(&quot;*.db&quot;)))
+con.close()</pre></noscript></div></div>
+<p>A backup that has never been restored is only a hope. So let the test restore it: open it, count, compare. And the rule 3-2-1: three copies, on two kinds of media, one of them somewhere else.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><details class="deep" id="deep-3"><summary><span><em>Go deeper</em> A challenge: The best moment to buy</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>The best moment to buy</h3><p>For each book, find the longest period without a change in price. Write <code>calm(con)</code>: a list of (title, cents, first day, last day, number of entries), one for each book, sorted by title. With equal length, the earlier one. This is the problem of "islands": <code>ROW_NUMBER()</code> over everything minus <code>ROW_NUMBER()</code> per price is constant within an island.</p><div class="py" data-key="store-prices-5"><script type="application/json">{"code": "import sqlite3\n\ndef calm(con):\n    return []\n\ncon = sqlite3.connect(\":memory:\")\ncon.execute(\"CREATE TABLE prices (title TEXT, day TEXT, cents INTEGER)\")\ncon.executemany(\"INSERT INTO prices VALUES (?, ?, ?)\", [(\"Emma\", f\"2027-01-0{d}\", c) for d, c in enumerate([990, 990, 790, 790, 790, 990], 1)]\n                + [(\"Dracula\", \"2027-01-01\", 1250), (\"Dracula\", \"2027-01-05\", 1150)])", "tests": "calm(con) == [(\"Dracula\", 1250, \"2027-01-01\", \"2027-01-01\", 1), (\"Emma\", 790, \"2027-01-03\", \"2027-01-05\", 3)]"}</script><noscript><pre>import sqlite3
+
+def calm(con):
+    return []
+
+con = sqlite3.connect(&quot;:memory:&quot;)
+con.execute(&quot;CREATE TABLE prices (title TEXT, day TEXT, cents INTEGER)&quot;)
+con.executemany(&quot;INSERT INTO prices VALUES (?, ?, ?)&quot;, [(&quot;Emma&quot;, f&quot;2027-01-0{d}&quot;, c) for d, c in enumerate([990, 990, 790, 790, 790, 990], 1)]
+                + [(&quot;Dracula&quot;, &quot;2027-01-01&quot;, 1250), (&quot;Dracula&quot;, &quot;2027-01-05&quot;, 1150)])</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import sqlite3
+
+def calm(con):
+    return con.execute("""
+        WITH numbered AS (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY title ORDER BY day)
+                    - ROW_NUMBER() OVER (PARTITION BY title, cents ORDER BY day) AS island FROM prices),
+        islands AS (
+            SELECT title, cents, MIN(day) AS first, MAX(day) AS last, COUNT(*) AS n FROM numbered GROUP BY title, cents, island),
+        ranked AS (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY title ORDER BY n DESC, first) AS place FROM islands)
+        SELECT title, cents, first, last, n FROM ranked WHERE place = 1 ORDER BY title""").fetchall()
+
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE prices (title TEXT, day TEXT, cents INTEGER)")
+con.executemany("INSERT INTO prices VALUES (?, ?, ?)", [("Emma", f"2027-01-0{d}", c) for d, c in enumerate([990, 990, 790, 790, 790, 990], 1)]
+                + [("Dracula", "2027-01-01", 1250), ("Dracula", "2027-01-05", 1150)])</pre><p>Emma's 990 occurs twice, at the beginning and at the end. A simple <code>GROUP BY cents</code> would throw both together. In pandas, the trick is <code>(s != s.shift()).cumsum()</code>. The same pattern finds series of victories, sick days in a row, and downtimes of a server.</p></div></details></div></div></details></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Rules belong into the database as well</li><li>Run it twice, same result: that's how you can sleep at night</li><li>LAG looks at the row before</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/collect-and-clean.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Collect and clean</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/report-and-export.html"><span>Report and export</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

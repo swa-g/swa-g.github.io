@@ -1,0 +1,757 @@
+# File formats
+=== text-tables | CSV and its relatives | Tables as text, in the real world | 35+10 | list
+In Python Fundamentals you read tidy CSV files. Real ones come from a Slovenian bank, an old measuring device and a colleague's Excel, and each looks different. This lesson makes you ready for all of them.
+
+[[goals: Recognise the dialect of a CSV file | Handle encodings, decimal commas and missing values | Choose between csv and pandas]]
+
+## There's no such thing as *the* CSV
+CSV stands for "comma-separated values". But in countries that write 3,50 with a comma, Excel separates with semicolons. Others use tabs (TSV) or `|`. Three properties make up a **dialect**: the separator, the quotation mark and the line end.
+
+[[run The same table, three dialects]]
+[[file german.csv]]
+name;price;note
+Tea;4,50;"black; loose"
+Cake;13,00;
+[[file tabs.tsv]]
+name	price	note
+Tea	4.50	black, loose
+Cake	13.00	
+[[start]]
+import csv
+import pandas as pd
+
+with open("german.csv", encoding="utf-8", newline="") as f:
+    for row in csv.DictReader(f, delimiter=";"):
+        print(row)
+
+print(pd.read_csv("german.csv", sep=";", decimal=","))
+print(pd.read_csv("tabs.tsv", sep="\t"))
+[[/run]]
+
+In the first file, there's a semicolon *inside* a value. That's what the quotation marks are for. So never take CSV apart with `split(";")`: it would cut this value in two.
+
+`newline=""` belongs to every `open` for the csv module. Otherwise, there are empty lines between the rows on Windows.
+
+## Find out what you've got
+[[run Look before you read]]
+[[file unknown.txt]]
+# station 7, exported 2027-01-04
+id|temp|time
+1|21.5|08:00
+2|-999|09:00
+3|22.1|10:00
+[[start]]
+import csv
+import pandas as pd
+
+with open("unknown.txt", encoding="utf-8") as f:
+    head = [next(f) for _ in range(3)]
+print(repr(head[1]))
+print("separator:", repr(csv.Sniffer().sniff(head[1] + head[2]).delimiter))
+
+df = pd.read_csv("unknown.txt", sep="|", comment="#", na_values=[-999], parse_dates=["time"], date_format="%H:%M")
+print(df)
+print(df["temp"].mean())
+[[/run]]
+
+`repr` shows what's really in there, tabs and line ends included. And −999 is a popular way of saying "the sensor was off". Without `na_values`, the average temperature would be minus 300 degrees.
+
+| Option of `read_csv` | For
+| `sep`, `decimal`, `thousands` | other dialects
+| `encoding` | `utf-8`, `utf-8-sig`, `cp1250`, …
+| `skiprows`, `comment`, `header=None` | rubbish above the table, no headings
+| `usecols`, `dtype`, `nrows` | only what you need
+| `na_values` | the file's own words for "missing"
+| `dtype={"zip": str}` | keeps the zeros at the front: 01234
+
+[[check: After reading, the postcode "01067" has become 1067. What helps? || Add a zero later | *dtype={"zip": str} when reading | Another separator || Postcodes, phone numbers and IDs aren't numbers. You never calculate with them.]]
+
+## When č turns into Ä
+A file consists of bytes. Which character belongs to which byte is decided by the **encoding**, and the file doesn't say which one it is.
+
+[[run One word, three encodings]]
+word = "Škofja Loka"
+for name in ("utf-8", "cp1250", "utf-16"):
+    print(f"{name:<8}", word.encode(name))
+print(word.encode("utf-8").decode("cp1250"))
+try:
+    word.encode("cp1250").decode("utf-8")
+except UnicodeDecodeError as e:
+    print(e)
+[[/run]]
+
+Two symptoms, two causes. **Strange characters** (Ĺ kofja): the file is UTF-8 and was read as something else. **UnicodeDecodeError**: the file is something older and was read as UTF-8. In Central Europe, that's nearly always `cp1250`, and in Western Europe `cp1252`.
+
+`utf-8-sig` removes an invisible mark (BOM) which Excel puts at the beginning. If your first column is mysteriously called `\ufeffname`, this is the reason. And if *you* write a file for Excel, use `encoding="utf-8-sig"`, and it displays č correctly.
+
+[[predict]]
+import csv, io
+rows = list(csv.reader(io.StringIO('a,"b,c",d')))
+print(len(rows[0]))
+[[opts]]
+4 | *3 | 1 | 2 || The comma inside the quotation marks belongs to the value.
+[[/predict]]
+
+[[myth: I'll just open it in Excel quickly and save it again. || Excel turns 01067 into 1067, and gene names such as MARCH1 into a date. In 2020, a whole committee renamed 27 human genes because of this. Never repair raw data in a spreadsheet.]]
+
+[[deep Writing so that others can read it]]
+[[run Two good habits]]
+import csv, io
+
+out = io.StringIO()
+w = csv.DictWriter(out, fieldnames=["name", "note"], quoting=csv.QUOTE_MINIMAL, lineterminator="\n")
+w.writeheader()
+w.writerow({"name": "Tea", "note": 'she said "good", twice'})
+w.writerow({"name": "Cake", "note": "two\nlines"})
+print(out.getvalue())
+[[/run]]
+
+Quotation marks inside a value are doubled, and even a line break is allowed in quotation marks. The module does all this for you. That's why you shouldn't write CSV with `",".join(…)` either.
+
+There's even a standard for it, RFC 4180: comma, `"`, CRLF, a heading. Whoever keeps to it makes everybody's life easier.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | An export from a bank]]
+Write `read_bank(name)`, which returns a DataFrame with `date` (as a date), `text` and `euros` (as a float). The file uses semicolons, a decimal comma and a dot for thousands. The first two lines aren't part of the table.
+[[file bank.csv]]
+Account 0123
+Period 12/2026
+date;text;euros
+04.12.2026;Rent;-1.250,00
+15.12.2026;Salary;2.431,50
+[[start]]
+import pandas as pd
+
+def read_bank(name):
+    return pd.DataFrame({"date": [], "text": [], "euros": []})
+[[tests]]
+read_bank("bank.csv")["euros"].tolist() == [-1250.0, 2431.5]
+str(read_bank("bank.csv")["date"].iloc[0].date()) == "2026-12-04"
+list(read_bank("bank.csv").columns) == ["date", "text", "euros"]
+[[sol]]
+import pandas as pd
+
+def read_bank(name):
+    return pd.read_csv(name, sep=";", skiprows=2, decimal=",", thousands=".", parse_dates=["date"], date_format="%d.%m.%Y")
+---
+Without `date_format`, 04.12. might be read as the 12th of April. State the format whenever you know it.
+[[/try]]
+
+[[try Core | Which encoding?]]
+Write `read_any(data)`, which turns bytes into text: try `utf-8-sig` first, and if that fails, `cp1250`. Return the pair (text, name of the encoding used).
+[[start]]
+def read_any(data):
+    return data.decode("utf-8"), "utf-8"
+[[tests]]
+read_any("žaba".encode("utf-8")) == ("žaba", "utf-8-sig")
+read_any("žaba".encode("cp1250")) == ("žaba", "cp1250")
+read_any(b"\xef\xbb\xbfname") == ("name", "utf-8-sig")
+[[sol]]
+def read_any(data):
+    for encoding in ("utf-8-sig", "cp1250"):
+        try:
+            return data.decode(encoding), encoding
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace"), "utf-8"
+---
+The order matters. UTF-8 is strict: text in another encoding almost never happens to be valid UTF-8. The other way round, cp1250 accepts nearly everything, including what's wrong.
+[[/try]]
+
+[[sum: Separator, quotation marks, decimal sign: look first, then read | Strange characters or a decode error: the encoding is wrong | Codes such as postcodes are text | Never split CSV by hand, and never repair it in Excel]]
+=== json-and-config | JSON, TOML and settings | Nested data, and files for people | 35+10 | layers
+Tables are flat. But an order contains several items, and a game has levels with enemies with weapons. For nested data there's **JSON**, which every language can read. And for settings that *people* edit, there are friendlier formats.
+
+[[goals: Save and load what JSON doesn't know by itself | Write many records as JSON Lines | Choose a format for settings]]
+
+## What JSON can do, and what it can't
+| Python | JSON | Back in Python
+| `dict`, `list`, `str`, `int`, `float`, `True`, `None` | object, list, text, number, `true`, `null` | the same
+| `tuple` | list | a **list**
+| keys such as `1` | text `"1"` | a **text**
+| dates, sets, `Decimal`, your own classes | – | TypeError
+
+[[run There and back isn't always the same]]
+import json
+
+data = {1: (2, 3), "ok": True, "name": "Žiga"}
+text = json.dumps(data, ensure_ascii=False)
+print(text)
+print(json.loads(text))
+try:
+    json.dumps({"when": __import__("datetime").date(2027, 1, 4)})
+except TypeError as e:
+    print("TypeError:", e)
+[[/run]]
+
+`ensure_ascii=False` keeps Ž as Ž. Without it you get `\u017d`, which is correct too, but hard to read.
+
+## Dates and your own classes
+Tell `dumps` what to do with unknown things, by giving it a function:
+
+[[run A translator for both directions]]
+import json
+from dataclasses import asdict, dataclass, is_dataclass
+from datetime import date
+from decimal import Decimal
+
+@dataclass
+class Invoice:
+    number: int
+    day: date
+    total: Decimal
+
+def unknown(x):
+    if is_dataclass(x): return asdict(x)
+    if isinstance(x, date): return x.isoformat()
+    if isinstance(x, Decimal): return str(x)
+    raise TypeError(f"can't store a {type(x).__name__}")
+
+text = json.dumps(Invoice(7, date(2027, 1, 4), Decimal("19.90")), default=unknown, indent=2)
+print(text)
+
+raw = json.loads(text)
+back = Invoice(raw["number"], date.fromisoformat(raw["day"]), Decimal(raw["total"]))
+print(back)
+[[/run]]
+
+On the way there, everything can be done automatically. On the way back, *you* have to say what the text "2027-01-04" is, because JSON has forgotten it. Libraries such as **pydantic** do this with type hints (more in Chapter 7).
+
+Dates always as ISO text, `2027-01-04`. Then they can be sorted as texts, and nobody confuses day and month.
+
+[[check: Why is the amount stored as the text "19.90" and not as the number 19.9? || Numbers aren't allowed | *So that it stays exact: JSON numbers are usually read as binary floats | It's shorter || Many payment services do it this way, or they use whole cents.]]
+
+## Many records: JSON Lines
+A log with a million entries as *one* JSON list? You'd have to read everything in order to see the first one, and to add an entry, you'd have to write everything again. The remedy: one JSON object per **line**.
+
+[[run Append and read line by line]]
+import json
+
+events = [{"user": "ana", "what": "login"}, {"user": "bor", "what": "buy", "euros": 12}]
+with open("events.jsonl", "a", encoding="utf-8") as f:
+    for e in events:
+        f.write(json.dumps(e) + "\n")
+
+with open("events.jsonl", encoding="utf-8") as f:
+    for line in f:                       # never more than one line in memory
+        e = json.loads(line)
+        if e.get("euros", 0) > 10:
+            print(e["user"], e["euros"])
+[[/run]]
+
+pandas reads it with `pd.read_json("events.jsonl", lines=True)`.
+
+## Settings: for people
+JSON has no comments, and one comma too many breaks it. That's bad for files that people write. Python's own choice is **TOML**:
+
+[[run Settings in TOML]]
+[[file settings.toml]]
+# How the shop is run
+title = "Tea house"
+open = 2027-02-01
+
+[mail]
+server = "mail.example.com"
+port = 587
+
+[branches]
+Koper = { seats = 24 }
+Celje = { seats = 40, terrace = true }
+[[start]]
+import tomllib
+
+with open("settings.toml", "rb") as f:          # note: "rb"
+    s = tomllib.load(f)
+print(s["title"], "opens on", s["open"], type(s["open"]).__name__)
+print(s["mail"]["port"] + 1)
+print(sum(b["seats"] for b in s["branches"].values()), "seats")
+[[/run]]
+
+| Format | Strengths | Where you meet it
+| **TOML** | clear, comments, dates | `pyproject.toml`
+| **INI** | very simple, all values are texts | old programs, `configparser`
+| **YAML** | little punctuation, but full of traps | Docker, GitHub Actions
+| **.env** | `NAME=value`, for secrets | web projects
+
+The most famous trap of YAML: the country code for Norway, `NO`, is read as False in older versions. And never use `yaml.load` for foreign files, always `yaml.safe_load`, since the former can execute code.
+
+[[predict]]
+import json
+print(json.loads(json.dumps({"a": (1, 2)}))["a"])
+[[opts]]
+(1, 2) | *[1, 2] | "(1, 2)" | An error || JSON knows only lists.
+[[/predict]]
+
+[[myth: JSON is just how Python prints a dictionary. || Nearly, and that's what makes it dangerous. JSON needs double quotation marks, true and null in small letters, and no comma at the end. Never use eval to read it, always json.loads.]]
+
+[[deep Save without losing anything]]
+What if the power fails in the middle of writing? Then the old file is gone and the new one is half finished. So write into a *second* file, and rename it at the end. Renaming is a single step: it's either done or not.
+
+[[run Safely replaced]]
+import json, os, tempfile
+
+def save(path, data):
+    folder = os.path.dirname(os.path.abspath(path))
+    with tempfile.NamedTemporaryFile("w", dir=folder, delete=False, encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(f.name, path)
+
+save("state.json", {"level": 3})
+save("state.json", {"level": 4})
+print(open("state.json").read(), os.listdir("."))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | Merge settings]]
+Write `merge(base, mine)`, which returns a new dictionary: values in `mine` win, but nested dictionaries are merged and not replaced. The originals stay as they are.
+[[start]]
+def merge(base, mine):
+    return {**base, **mine}
+
+BASE = {"title": "Shop", "mail": {"port": 25, "server": "a"}}
+[[tests]]
+merge(BASE, {"mail": {"port": 587}}) == {"title": "Shop", "mail": {"port": 587, "server": "a"}}
+merge(BASE, {"title": "Tea"})["title"] == "Tea"
+merge(BASE, {"mail": None})["mail"] is None
+BASE["mail"]["port"] == 25
+[[sol]]
+def merge(base, mine):
+    result = dict(base)
+    for key, value in mine.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            value = merge(base[key], value)
+        result[key] = value
+    return result
+
+BASE = {"title": "Shop", "mail": {"port": 25, "server": "a"}}
+---
+Every larger program does this: sensible defaults, then the user's file on top, and then the options on the command line.
+[[/try]]
+
+[[try Core | A robust log reader]]
+In a JSON Lines file, a line is sometimes damaged because the program crashed while writing. Write `read_events(name)`: a list of the good entries, and the list of the numbers of the bad lines (counted from 1). Empty lines are skipped silently.
+[[file log.jsonl]]
+{"id": 1}
+
+{"id": 2, "text": "bro
+{"id": 3}
+[1, 2]
+[[start]]
+import json
+
+def read_events(name):
+    return [], []
+[[tests]]
+read_events("log.jsonl") == ([{"id": 1}, {"id": 3}], [3, 5])
+[[sol]]
+import json
+
+def read_events(name):
+    good, bad = [], []
+    with open(name, encoding="utf-8") as f:
+        for number, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+                if not isinstance(entry, dict):
+                    raise ValueError("not an object")
+                good.append(entry)
+            except ValueError:
+                bad.append(number)
+    return good, bad
+---
+`json.JSONDecodeError` is a kind of `ValueError`, so a single `except` catches both. And the other million lines survive one damaged one: another advantage of JSON Lines.
+[[/try]]
+
+[[sum: JSON for nested data between programs, and TOML for settings written by people | Dates as ISO text, amounts as text or cents | JSON Lines for long logs: one object per line | Write into a second file, then rename]]
+=== xml | XML | The language of documents and authorities | 35+10 | tree
+Invoices to authorities, podcasts, maps, Word documents, drawings in SVG, bank transfers in the EU: behind all of them is **XML**. It's older and wordier than JSON, but it can do things that JSON can't. Sooner or later, you'll get such a file.
+
+[[goals: Read an XML file as a tree | Search with paths and namespaces | Create XML correctly]]
+
+## A tree of elements
+[[run A list of books]]
+[[file books.xml]]
+<?xml version="1.0" encoding="UTF-8"?>
+<library city="Koper">
+  <book id="b1" lang="en">
+    <title>Emma</title>
+    <author>Jane Austen</author>
+    <price currency="EUR">9.90</price>
+  </book>
+  <book id="b2" lang="sl">
+    <title>Martin Krpan</title>
+    <author>Fran Levstik</author>
+  </book>
+</library>
+[[start]]
+import xml.etree.ElementTree as ET
+
+root = ET.parse("books.xml").getroot()
+print(root.tag, root.attrib)
+for book in root:
+    print(book.get("id"), "|", book.find("title").text, "|", book.findtext("price", default="no price"))
+[[/run]]
+
+Each **element** has four things:
+
+- a name: `tag`
+- attributes: `attrib`, a dictionary of texts, or `get("id")`
+- text: `text`
+- children: simply go through them with `for`
+
+You know this from HTML in the browser. Compared with HTML, XML is strict: every element has to be closed, and capital letters matter. For that, you may invent the names yourself.
+
+*Attribute or child element?* There's no rule, and that's a nuisance. As a guide: content goes into elements, and information *about* the content (id, language, unit) into attributes.
+
+## Search
+| Path | Finds
+| `book` | children called book
+| `book/title` | the title in each of them
+| `.//price` | every price, at any depth
+| `book[@lang='sl']` | only books with this attribute
+| `book[price]` | only books that have a price
+
+[[run From XML to a table]]
+[[file books.xml]]
+<library city="Koper"><book id="b1" lang="en"><title>Emma</title><price currency="EUR">9.90</price></book><book id="b2" lang="sl"><title>Martin Krpan</title></book><book id="b3" lang="en"><title>Dracula</title><price currency="EUR">7.50</price></book></library>
+[[start]]
+import xml.etree.ElementTree as ET
+import pandas as pd
+
+root = ET.parse("books.xml").getroot()
+print([b.findtext("title") for b in root.findall("book[@lang='en']")])
+print(sum(float(p.text) for p in root.iterfind(".//price")))
+
+rows = [{"id": b.get("id"), "title": b.findtext("title"), "price": b.findtext("price")} for b in root.iter("book")]
+df = pd.DataFrame(rows).astype({"price": float})
+print(df)
+[[/run]]
+
+In XML, everything is text. You have to convert numbers yourself. (`pd.read_xml` can do simple cases in one line, and needs the package `lxml`.)
+
+[[check: `root.find("title")` returns None, although there are titles in the file. Why? || The file is damaged | *find looks only among the direct children. A title is one level further down | Capital letters || `root.find("book/title")` or `root.find(".//title")` finds the first one.]]
+
+## Namespaces: the strange addresses
+Real files often look like this, and then `find("item")` finds nothing:
+
+[[run A podcast feed]]
+[[file feed.xml]]
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0"><channel><title>Tea talk</title>
+<item><title>Green tea</title><itunes:duration>31:05</itunes:duration></item>
+<item><title>Black tea</title><itunes:duration>28:40</itunes:duration></item></channel></rss>
+[[start]]
+import xml.etree.ElementTree as ET
+
+root = ET.parse("feed.xml").getroot()
+print([e.tag for e in root.find("channel/item")])
+
+ns = {"it": "http://www.itunes.com/dtds/podcast-1.0.dtd"}
+for item in root.iterfind(".//item"):
+    print(item.findtext("title"), item.findtext("it:duration", namespaces=ns))
+[[/run]]
+
+A **namespace** says who invented a name, so that Apple's `duration` can't be confused with another one. The address is only a unique name, and nothing is ever fetched from there. In Python, it stands in curly brackets in front of the tag. With a dictionary `ns`, you give it a short name. If `find` finds nothing in a foreign file, first print `root[0].tag`.
+
+## Write
+[[run Build, don't glue]]
+import xml.etree.ElementTree as ET
+
+root = ET.Element("order", number="17")
+for name, n in [("Tea & cake", 2), ("Cup <large>", 1)]:
+    item = ET.SubElement(root, "item", count=str(n))
+    item.text = name
+ET.indent(root)
+print(ET.tostring(root, encoding="unicode"))
+[[/run]]
+
+Look at the output: `&` has become `&amp;`, and `<` has become `&lt;`. With f-strings, you'd have created a broken file here. To save it: `ET.ElementTree(root).write("order.xml", encoding="utf-8", xml_declaration=True)`.
+
+[[predict]]
+import xml.etree.ElementTree as ET
+r = ET.fromstring("<a><b>1</b><c><b>2</b></c></a>")
+print(len(r.findall("b")), len(r.findall(".//b")))
+[[opts]]
+2 2 | *1 2 | 1 1 | 2 1 || Without .// only the direct children count.
+[[/predict]]
+
+[[myth: XML is dead, because everything uses JSON now. || For new interfaces on the web, JSON has won. But every .docx and .xlsx, every SVG image, every e-invoice and every European bank transfer contains XML. It's the better choice for documents in which text and markup are mixed.]]
+
+[[deep Careful with foreign XML]]
+XML can define abbreviations, so-called entities, which contain other entities. In this way, a file of 1 kB can grow to several gigabytes in memory while it's being read. The attack is called "billion laughs". Current versions of Python's parser limit this. For files from strangers, the package `defusedxml` is recommended in addition.
+
+And two tools for larger tasks: **lxml** has the same interface, is faster, and can do full XPath. **XSD** files describe exactly what a document must look like, and lxml checks that. Authorities usually supply one with their format.
+[[/deep]]
+
+## Exercises
+[[try Warm-up | A route for the bicycle]]
+GPS devices save routes as GPX, which is XML. Write `heights(name)`, which returns the heights (`ele`) of all the points as a list of floats.
+[[file tour.gpx]]
+<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>To the castle</name><trkseg>
+<trkpt lat="46.050" lon="14.507"><ele>298.0</ele></trkpt><trkpt lat="46.049" lon="14.508"><ele>331.5</ele></trkpt><trkpt lat="46.048" lon="14.509"><ele>376.0</ele></trkpt>
+</trkseg></trk></gpx>
+[[start]]
+import xml.etree.ElementTree as ET
+
+def heights(name):
+    root = ET.parse(name).getroot()
+    return [float(e.text) for e in root.findall("ele")]
+[[tests]]
+heights("tour.gpx") == [298.0, 331.5, 376.0]
+[[sol]]
+import xml.etree.ElementTree as ET
+
+def heights(name):
+    root = ET.parse(name).getroot()
+    ns = {"g": "http://www.topografix.com/GPX/1/1"}
+    return [float(e.text) for e in root.iterfind(".//g:ele", ns)]
+---
+`xmlns="…"` without a short name makes the namespace valid for *all* the elements. Two things were missing: the namespace and the `.//`.
+[[/try]]
+
+[[try Core | From records to XML]]
+Write `to_xml(rows, root="rows", item="row")`, which turns a list of dictionaries into XML text without indentation. Each key becomes an element. Values that are None are left out.
+[[start]]
+import xml.etree.ElementTree as ET
+
+def to_xml(rows, root="rows", item="row"):
+    return "<rows></rows>"
+[[tests]]
+to_xml([{"a": 1, "b": "x<y"}, {"a": 2, "b": None}]) == "<rows><row><a>1</a><b>x&lt;y</b></row><row><a>2</a></row></rows>"
+to_xml([], root="books") == "<books />"
+[[sol]]
+import xml.etree.ElementTree as ET
+
+def to_xml(rows, root="rows", item="row"):
+    top = ET.Element(root)
+    for row in rows:
+        element = ET.SubElement(top, item)
+        for key, value in row.items():
+            if value is not None:
+                ET.SubElement(element, key).text = str(value)
+    return ET.tostring(top, encoding="unicode")
+---
+You'll need this function again in the project. One thing to note: a key such as "first name" with a space would give invalid XML.
+[[/try]]
+
+[[sum: An element has a tag, attributes, text and children | find looks one level down, and .// at any depth | If nothing's found, think of the namespace | Build XML with ElementTree, and never with f-strings]]
+=== binary-formats | Excel, ZIP, pickle and Parquet | Files that aren't text | 35+10 | box
+Open an `.xlsx` in a text editor, and you see gibberish. Many formats store bytes that only a program can read, because it's smaller, faster, or can hold more. This lesson shows which ones you need and how to choose.
+
+[[goals: Read and write Excel files | Pack and compress files | Explain the danger of pickle | Choose the right format for a task]]
+
+## Excel
+[[run Write and read a workbook]]
+import openpyxl                       # pandas uses it for .xlsx
+import pandas as pd
+
+sales = pd.DataFrame({"month": ["Jan", "Feb"], "euros": [1200.5, 980.0]})
+staff = pd.DataFrame({"name": ["Ana", "Bor"]})
+with pd.ExcelWriter("report.xlsx") as book:
+    sales.to_excel(book, sheet_name="Sales", index=False)
+    staff.to_excel(book, sheet_name="Staff", index=False)
+
+print(pd.read_excel("report.xlsx", sheet_name="Sales"))
+print(list(pd.read_excel("report.xlsx", sheet_name=None)))      # None: all the sheets, as a dictionary
+[[/run]]
+
+With `openpyxl` directly, you can reach single cells, colours and formulas: `book["Sales"]["B4"] = "=SUM(B2:B3)"`.
+
+And what is an `.xlsx` inside? You know both parts already:
+
+[[run Look behind the curtain]]
+import openpyxl, zipfile
+import pandas as pd
+
+pd.DataFrame({"a": [1, 2]}).to_excel("small.xlsx", index=False)
+with zipfile.ZipFile("small.xlsx") as z:
+    print(z.namelist()[:6])
+    print(z.read("xl/worksheets/sheet1.xml")[:200].decode(), "…")
+[[/run]]
+
+It's a ZIP file full of XML. Word and PowerPoint files are built in the same way, and so are Python's own packages, as you'll see in Chapter 7.
+
+## Pack and compress
+[[run ZIP and gzip]]
+import gzip, zipfile
+from pathlib import Path
+
+Path("log.txt").write_text("all is well\n" * 5000)
+with zipfile.ZipFile("backup.zip", "w", zipfile.ZIP_DEFLATED) as z:       # several files
+    z.write("log.txt")
+    z.writestr("note.txt", "made by Python")
+with gzip.open("log.txt.gz", "wt") as f:                                  # exactly one file
+    f.write(Path("log.txt").read_text())
+for name in ("log.txt", "backup.zip", "log.txt.gz"):
+    print(f"{name:<11} {Path(name).stat().st_size:>6} bytes")
+
+import pandas as pd
+pd.DataFrame({"x": range(3)}).to_csv("t.csv.gz", index=False)             # pandas recognises .gz by itself
+print(pd.read_csv("t.csv.gz")["x"].sum())
+[[/run]]
+
+When unpacking foreign ZIP files, note that names in them may look like `../../secret`. `extractall` in Python handles this, but for `tarfile` you should pass `filter="data"` (the default since Python 3.14).
+
+## pickle: convenient and dangerous
+`pickle` stores nearly any Python object, as it is:
+
+[[run It works. Too well.]]
+import pickle
+from datetime import date
+
+data = {"when": date(2027, 1, 4), "what": {1, 2, 3}}
+print(pickle.loads(pickle.dumps(data)) == data)
+
+class Trap:
+    def __reduce__(self):                           # "to restore me, call this function"
+        return print, ("This runs while you're loading the file!",)
+
+pickle.loads(pickle.dumps(Trap()))
+[[/run]]
+
+Instead of `print`, there could be a command that deletes your files. **Never open a pickle from somebody else.** And even your own may become unreadable after a year, if the class has changed in the meantime. So use it only for short storage, such as caches.
+
+[[check: A website offers data for download as data.pkl. What do you do? || Load it in a hurry | *Ask for CSV, JSON or Parquet | Rename it || Opening a pickle means running somebody else's program.]]
+
+## Large tables: Parquet and NumPy's own
+| | CSV | Parquet
+| Types (dates, categories) | get lost | are kept
+| Size of 10 million rows | 600 MB | 80 MB, for instance
+| Read only 2 of 50 columns | everything must be read | only these two
+| Open in an editor | yes | no
+
+**Parquet** stores the table column by column, and compresses each one by itself. It's the standard for large data. pandas needs the package `pyarrow` for it: `df.to_parquet("t.parquet")`, `pd.read_parquet("t.parquet", columns=["price"])`.
+
+For arrays, NumPy has a format of its own:
+
+[[run Save arrays]]
+import numpy as np
+from pathlib import Path
+
+a = np.random.default_rng(0).normal(size=(300, 200))
+np.save("a.npy", a)
+np.savez_compressed("both.npz", measurements=a, rounded=a.round(1))
+np.savetxt("a.csv", a, delimiter=",")
+for name in ("a.npy", "both.npz", "a.csv"):
+    print(f"{name:<9} {Path(name).stat().st_size / 1000:.0f} kB")
+with np.load("both.npz") as z:
+    print(z.files, (z["measurements"] == a).all())
+[[/run]]
+
+## Which one should I take?
+| Your situation | Format
+| a table for somebody with Excel | `.xlsx`, or CSV with `utf-8-sig`
+| a table for any program | CSV
+| nested data, web | JSON
+| long log, one entry after the other | JSON Lines
+| settings written by people | TOML
+| prescribed by an authority, documents | XML
+| a large table for yourself and for analysis | Parquet
+| arrays of numbers | `.npy`, `.npz`
+| many questions, several programs, changes | SQLite
+| a cache for five minutes | pickle
+
+If in doubt: take the simplest format that somebody can still open in twenty years.
+
+[[myth: Binary formats are always smaller than text. || A list of small numbers, such as 1, 2, 3, takes 2 bytes each as text, and 8 as float64. And compressed text is often surprisingly small. Measure it with your own data.]]
+
+[[deep Recognise a file by its first bytes]]
+The ending of a file can lie. Most binary formats begin with a fixed mark, the **magic number**:
+
+[[run Who are you really?]]
+MARKS = {b"PK\x03\x04": "ZIP (also docx, xlsx, whl)", b"\x1f\x8b": "gzip", b"\x89PNG": "PNG", b"%PDF": "PDF", b"SQLite format 3": "SQLite", b"\x93NUMPY": "NumPy", b"PAR1": "Parquet"}
+
+def kind(name):
+    with open(name, "rb") as f:
+        head = f.read(16)
+    return next((what for mark, what in MARKS.items() if head.startswith(mark)), "unknown")
+
+import numpy as np, sqlite3, zipfile
+np.save("data.txt.npy", np.zeros(3))
+with zipfile.ZipFile("photo.jpg", "w") as z:
+    z.writestr("a", "b")
+con = sqlite3.connect("x.db"); con.execute("CREATE TABLE t (a)"); con.close()
+for name in ("data.txt.npy", "photo.jpg", "x.db"):
+    print(name, "->", kind(name))
+[[/run]]
+[[/deep]]
+
+## Exercises
+[[try Warm-up | What takes up the space?]]
+Write `contents(name)` for a ZIP file: a list of (name, size in bytes) of all the files in it, the largest first. The sizes are the unpacked ones (`file_size` in `infolist()`).
+[[start]]
+import zipfile
+
+def contents(name):
+    return []
+
+with zipfile.ZipFile("t.zip", "w") as z:
+    z.writestr("a.txt", "x" * 10)
+    z.writestr("b.txt", "x" * 500)
+    z.writestr("c.txt", "")
+[[tests]]
+contents("t.zip") == [("b.txt", 500), ("a.txt", 10), ("c.txt", 0)]
+[[sol]]
+import zipfile
+
+def contents(name):
+    with zipfile.ZipFile(name) as z:
+        return sorted(((i.filename, i.file_size) for i in z.infolist()), key=lambda p: -p[1])
+
+with zipfile.ZipFile("t.zip", "w") as z:
+    z.writestr("a.txt", "x" * 10)
+    z.writestr("b.txt", "x" * 500)
+    z.writestr("c.txt", "")
+[[/try]]
+
+[[try Core | All the sheets in one table]]
+A workbook has one sheet per month, all with the same columns. Write `all_months(name)`, which returns one DataFrame with an additional first column `month` (the name of the sheet), and a fresh index.
+[[start]]
+import openpyxl
+import pandas as pd
+
+def all_months(name):
+    return pd.read_excel(name)
+
+with pd.ExcelWriter("year.xlsx") as b:
+    pd.DataFrame({"item": ["tea", "cup"], "n": [3, 1]}).to_excel(b, sheet_name="Jan", index=False)
+    pd.DataFrame({"item": ["tea"], "n": [7]}).to_excel(b, sheet_name="Feb", index=False)
+[[tests]]
+all_months("year.xlsx").values.tolist() == [["Jan", "tea", 3], ["Jan", "cup", 1], ["Feb", "tea", 7]]
+list(all_months("year.xlsx").columns) == ["month", "item", "n"]
+all_months("year.xlsx").index.tolist() == [0, 1, 2]
+[[sol]]
+import openpyxl
+import pandas as pd
+
+def all_months(name):
+    sheets = pd.read_excel(name, sheet_name=None)
+    return pd.concat(sheets, names=["month"]).reset_index(level="month").reset_index(drop=True)
+
+with pd.ExcelWriter("year.xlsx") as b:
+    pd.DataFrame({"item": ["tea", "cup"], "n": [3, 1]}).to_excel(b, sheet_name="Jan", index=False)
+    pd.DataFrame({"item": ["tea"], "n": [7]}).to_excel(b, sheet_name="Feb", index=False)
+---
+`concat` takes a dictionary and makes its keys a level of the index. Somebody in every office does this by hand once a month.
+[[/try]]
+
+[[sum: An .xlsx is a ZIP file full of XML | Never open a pickle that isn't yours | Parquet for large tables, .npz for arrays | The simplest format that does the job is the best one]]
+=== checkpoint-5 | Checkpoint | Questions on the whole chapter | 10+5 | flag
+Which file, which format, which trap?
+
+[[quiz]]
+A CSV from Slovenia contains 3,50 as a price. Which options do you need? || encoding and nrows | *sep=";" and decimal="," | header=None | none || The comma is needed for the decimals, so the separator is usually a semicolon.
+You read "Ĺ kofja Loka". What happened? || The file is damaged | *UTF-8 was read as an older encoding | It's another language | The separator is wrong || Read it with encoding="utf-8".
+What does JSON turn a tuple into? || A tuple | *A list | A text | An error || JSON knows only one kind of sequence.
+Which format suits a log with millions of entries? || One large JSON list | *JSON Lines | XML | Excel || Append line by line, and read line by line.
+Which format does Python use for a project's settings? || YAML | INI | *TOML | XML || pyproject.toml
+`root.find("price")` returns None, though there are prices. Two possible reasons? || Too many prices | *They're further down, or they have a namespace | The file is too large | It's JSON || Use .// and a dictionary for the namespaces.
+Why don't you build XML with f-strings? || It's slow | *Characters such as & and < would break the file | It isn't allowed | It gets too long || ElementTree replaces them.
+What's an .xlsx file? || A secret format | *A ZIP file with XML in it | A database | A CSV with colours || Just look inside with zipfile.
+What's wrong with a pickle from the internet? || It's too large | *Loading it can run any code | It loses dates | Nothing || Only open your own.
++ Ten million rows, and you need 2 of 50 columns. Which format? || CSV | JSON | *Parquet | Excel || It's stored by column.
++ How do you replace a file so that a power cut can't destroy it? || Write faster | *Write into a second file, then rename | Make it read-only | Twice || Renaming is a single step.
+[[/quiz]]

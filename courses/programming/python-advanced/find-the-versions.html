@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How pip finds a solution, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="Versions, conflicts, backtracking.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/find-the-versions.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="find-the-versions">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="pip-and-environments" class=""></i><i data-stop="inside-a-wheel" class=""></i><i data-stop="find-the-versions" class="now opt"></i><i data-stop="build-and-publish" class=""></i><i data-stop="compiled-code" class="opt"></i><i data-stop="everyday-tools" class=""></i><i data-stop="checkpoint-7" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/inside-a-wheel.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/build-and-publish.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 7: Packages: pip, wheels and everyday tools<span class="optl"> · optional</span></small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>How pip finds a solution</h1>
+<p class="lead">"ResolutionImpossible". Nobody likes to see this message, and few understand it. You want A and B, A needs C in version 1, and B needs C in version 2. In practice, there are 80 packages with 50 versions each. How does one find a combination in which everything fits? And why does it sometimes take minutes?</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Describe choosing versions as a search problem</li><li>Build a resolver with backtracking</li><li>Resolve a conflict in your own project</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#the-task">The task</a></li><li><a href="#why-it-can-take-long">Why it can take long</a></li><li><a href="#when-it-happens-to-you">When it happens to you</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="the-task">The task</h2>
+<p>For each package needed, choose <b>one</b> version, so that all the conditions are satisfied. That's hard in the strict sense: the problem is NP-complete, as difficult as Sudoku in any size, or planning timetables. Nobody knows a method that's always quick. In everyday life it usually works all the same, because most conditions are loose.</p>
+<div class="widget"><h3>A small resolver</h3><div class="py" data-key="find-the-versions-1"><script type="application/json">{"code": "from packaging.specifiers import SpecifierSet\nfrom packaging.version import Version\n\nINDEX = {                                       # package → version → what it needs\n    \"app\":  {\"1.0\": {\"web\": \">=2\", \"plot\": \">=1\"}},\n    \"web\":  {\"2.0\": {\"core\": \"<2\"}, \"3.0\": {\"core\": \">=2\"}},\n    \"plot\": {\"1.0\": {\"core\": \"<2\"}, \"1.1\": {\"core\": \"<2\"}},\n    \"core\": {\"1.0\": {}, \"1.5\": {}, \"2.0\": {}},\n}\ntries = 0\n\ndef solve(todo, chosen):\n    \"\"\"todo: list of (package, condition). Returns a complete choice, or None.\"\"\"\n    global tries\n    if not todo:\n        return chosen\n    (name, condition), *rest = todo\n    if name in chosen:                                      # already decided: does it fit?\n        return solve(rest, chosen) if chosen[name] in SpecifierSet(condition) else None\n    for v in sorted(INDEX[name], key=Version, reverse=True):  # the newest first\n        if v in SpecifierSet(condition):\n            tries += 1\n            print(\"  \" * len(chosen) + f\"try {name} {v}\")\n            found = solve(rest + list(INDEX[name][v].items()), chosen | {name: v})\n            if found:\n                return found\n    return None                                             # nothing fits: go back a step\n\nprint(solve([(\"app\", \"\")], {}), \"after\", tries, \"tries\")"}</script><noscript><pre>from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+
+INDEX = {                                       # package → version → what it needs
+    &quot;app&quot;:  {&quot;1.0&quot;: {&quot;web&quot;: &quot;&gt;=2&quot;, &quot;plot&quot;: &quot;&gt;=1&quot;}},
+    &quot;web&quot;:  {&quot;2.0&quot;: {&quot;core&quot;: &quot;&lt;2&quot;}, &quot;3.0&quot;: {&quot;core&quot;: &quot;&gt;=2&quot;}},
+    &quot;plot&quot;: {&quot;1.0&quot;: {&quot;core&quot;: &quot;&lt;2&quot;}, &quot;1.1&quot;: {&quot;core&quot;: &quot;&lt;2&quot;}},
+    &quot;core&quot;: {&quot;1.0&quot;: {}, &quot;1.5&quot;: {}, &quot;2.0&quot;: {}},
+}
+tries = 0
+
+def solve(todo, chosen):
+    &quot;&quot;&quot;todo: list of (package, condition). Returns a complete choice, or None.&quot;&quot;&quot;
+    global tries
+    if not todo:
+        return chosen
+    (name, condition), *rest = todo
+    if name in chosen:                                      # already decided: does it fit?
+        return solve(rest, chosen) if chosen[name] in SpecifierSet(condition) else None
+    for v in sorted(INDEX[name], key=Version, reverse=True):  # the newest first
+        if v in SpecifierSet(condition):
+            tries += 1
+            print(&quot;  &quot; * len(chosen) + f&quot;try {name} {v}&quot;)
+            found = solve(rest + list(INDEX[name][v].items()), chosen | {name: v})
+            if found:
+                return found
+    return None                                             # nothing fits: go back a step
+
+print(solve([(&quot;app&quot;, &quot;&quot;)], {}), &quot;after&quot;, tries, &quot;tries&quot;)</pre></noscript></div></div>
+<p>Look at the indentation: first, the newest <code>web 3.0</code> is chosen. Only much later does it turn out that <code>plot</code> can't get along with it. So go back, and take <code>web 2.0</code>. This is <b>backtracking</b>, as in the Sudoku solver of the Algorithms course.</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Which version of web is installed, and why not the newest?</p><div class="opts"><button type="button">3.0, always the newest</button><button type="button">2.0, because web 3.0 needs core 2, and no plot can get along with that</button><button type="button">2.0, because it's more stable</button></div><p class="why" aria-live="polite" hidden>The resolver looks for the newest combination that fits, and not for the newest of each.</p></div>
+<h2 id="why-it-can-take-long">Why it can take long</h2>
+<p>If the conflict is found only at the very end, then all the combinations before it are tried out. With 10 packages of 10 versions, that's 10¹⁰. Two things help:</p>
+<ol class="steps"><li><b>Choose the hardest first</b>: the package with the fewest possible versions. Then conflicts come early.</li><li><b>Learn from conflicts</b>: if <code>web 3</code> and <code>plot 1</code> can <i>never</i> go together, note it, and never try it again. That's the method PubGrub, which uv uses. It can also explain at the end <i>why</i> there's no solution.</li></ol>
+<div class="widget"><h3>Count what the order does</h3><div class="py" data-key="find-the-versions-2"><script type="application/json">{"code": "from packaging.specifiers import SpecifierSet\nfrom packaging.version import Version\n\nINDEX = {f\"p{i}\": {f\"{v}.0\": {} for v in range(1, 6)} for i in range(5)}\nINDEX[\"x\"] = {\"1.0\": {\"p0\": \"==1.0\"}}                      # only one version, and it wants an old p0\nWANT = {**{f\"p{i}\": \"\" for i in range(5)}, \"x\": \"\"}\n\ndef solve(wanted, chosen, clever, count):\n    open_ = [n for n in wanted if n not in chosen]\n    if not open_:\n        return chosen\n    def options(n): return [v for v in INDEX[n] if all(v in SpecifierSet(c) for c in wanted[n])]\n    name = min(open_, key=lambda n: len(options(n))) if clever else open_[0]\n    for v in sorted(options(name), key=Version, reverse=True):\n        count[0] += 1\n        more = {n: list(c) for n, c in wanted.items()}\n        for n, c in INDEX[name][v].items():\n            more.setdefault(n, []).append(c)\n        if all(n not in chosen or chosen[n] in SpecifierSet(\",\".join(more[n])) for n in more):\n            if found := solve(more, chosen | {name: v}, clever, count):\n                return found\n\nfor clever in (False, True):\n    count = [0]\n    result = solve({n: [c] for n, c in WANT.items()}, {}, clever, count)\n    print(\"hardest first\" if clever else \"in order     \", count[0], \"tries, p0 =\", result[\"p0\"])"}</script><noscript><pre>from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+
+INDEX = {f&quot;p{i}&quot;: {f&quot;{v}.0&quot;: {} for v in range(1, 6)} for i in range(5)}
+INDEX[&quot;x&quot;] = {&quot;1.0&quot;: {&quot;p0&quot;: &quot;==1.0&quot;}}                      # only one version, and it wants an old p0
+WANT = {**{f&quot;p{i}&quot;: &quot;&quot; for i in range(5)}, &quot;x&quot;: &quot;&quot;}
+
+def solve(wanted, chosen, clever, count):
+    open_ = [n for n in wanted if n not in chosen]
+    if not open_:
+        return chosen
+    def options(n): return [v for v in INDEX[n] if all(v in SpecifierSet(c) for c in wanted[n])]
+    name = min(open_, key=lambda n: len(options(n))) if clever else open_[0]
+    for v in sorted(options(name), key=Version, reverse=True):
+        count[0] += 1
+        more = {n: list(c) for n, c in wanted.items()}
+        for n, c in INDEX[name][v].items():
+            more.setdefault(n, []).append(c)
+        if all(n not in chosen or chosen[n] in SpecifierSet(&quot;,&quot;.join(more[n])) for n in more):
+            if found := solve(more, chosen | {name: v}, clever, count):
+                return found
+
+for clever in (False, True):
+    count = [0]
+    result = solve({n: [c] for n, c in WANT.items()}, {}, clever, count)
+    print(&quot;hardest first&quot; if clever else &quot;in order     &quot;, count[0], &quot;tries, p0 =&quot;, result[&quot;p0&quot;])</pre></noscript></div></div>
+<p>In order, <code>p0</code> is chosen first, and wrongly. Then all the combinations of <code>p1</code> to <code>p4</code> are tried out, although they have nothing to do with it.</p>
+<h2 id="when-it-happens-to-you">When it happens to you</h2>
+<ol class="steps"><li><b>Read the message from the bottom.</b> It names the two packages that don't get along.</li><li>Is one of your own conditions too strict? <code>==</code> in <code>pyproject.toml</code> is the most frequent cause.</li><li><code>uv tree --invert --package core</code> shows who needs <code>core</code>, and in which version.</li><li>Is there a newer version of the one that's in the way? If not, an older one of the other?</li><li>If all else fails: two programs in two environments. Nobody says that they have to live in one.</li></ol>
+<p><code>uv add "web&gt;=2" --resolution lowest-direct</code> is a good test for library authors: does it really run with the oldest version you allow? Most <code>&gt;=</code> conditions have never been tried out.</p>
+<details class="deep"><summary><span><em>Go deeper</em> Why not simply install both?</span></summary><div><p>In JavaScript, npm may install two versions of a package at the same time, each in the folder of the one who needs it. Why not in Python? Because <code>sys.modules</code> has one entry per name: <code>import core</code> has to be the same everywhere. And because objects travel. If <code>web</code> creates a date from core 1 and passes it to <code>plot</code> with core 2, <code>isinstance</code> would suddenly be False.</p>
+<p>Each way has its price: npm projects get along with conflicts, and have 1,200 packages in <code>node_modules</code>.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Core</small><h3>Does it all fit?</h3><p>Write <code>valid(choice, wanted, index)</code>, which checks a finished choice: all <code>wanted</code> are there and fit, and for each chosen package everything that it needs is there and fits. And nothing superfluous is in it.</p><div class="py" data-key="find-the-versions-3"><script type="application/json">{"code": "from packaging.specifiers import SpecifierSet\n\nINDEX = {\"a\": {\"1\": {\"c\": \"<2\"}, \"2\": {\"c\": \">=2\"}}, \"b\": {\"1\": {\"c\": \"<2\"}}, \"c\": {\"1\": {}, \"2\": {}}}\n\ndef valid(choice, wanted, index):\n    return True", "tests": "valid({\"a\": \"1\", \"b\": \"1\", \"c\": \"1\"}, {\"a\": \"\", \"b\": \"\"}, INDEX) == True\nvalid({\"a\": \"2\", \"b\": \"1\", \"c\": \"2\"}, {\"a\": \"\", \"b\": \"\"}, INDEX) == False\nvalid({\"a\": \"1\"}, {\"a\": \"\"}, INDEX) == False\nvalid({\"a\": \"1\", \"b\": \"1\", \"c\": \"1\"}, {\"a\": \"\"}, INDEX) == False"}</script><noscript><pre>from packaging.specifiers import SpecifierSet
+
+INDEX = {&quot;a&quot;: {&quot;1&quot;: {&quot;c&quot;: &quot;&lt;2&quot;}, &quot;2&quot;: {&quot;c&quot;: &quot;&gt;=2&quot;}}, &quot;b&quot;: {&quot;1&quot;: {&quot;c&quot;: &quot;&lt;2&quot;}}, &quot;c&quot;: {&quot;1&quot;: {}, &quot;2&quot;: {}}}
+
+def valid(choice, wanted, index):
+    return True</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from packaging.specifiers import SpecifierSet
+
+INDEX = {"a": {"1": {"c": "&lt;2"}, "2": {"c": "&gt;=2"}}, "b": {"1": {"c": "&lt;2"}}, "c": {"1": {}, "2": {}}}
+
+def valid(choice, wanted, index):
+    todo, seen = list(wanted.items()), set()
+    while todo:
+        name, condition = todo.pop()
+        if choice.get(name) is None or choice[name] not in SpecifierSet(condition):
+            return False
+        if name not in seen:
+            seen.add(name)
+            todo += index[name][choice[name]].items()
+    return seen == set(choice)</pre><p>Checking is quick, and finding is hard. That's the nature of NP problems. With this function, you can test a resolver with random indexes: each solution it finds has to be valid.</p></div></details></div>
+<details class="deep"><summary><span><em>Go deeper</em> A challenge: Explain the conflict</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Explain the conflict</h3><p>Write <code>blame(name, choice, index)</code>: who needs the package, and how? Return a sorted list of texts such as <code>a 1 needs c&lt;2</code>. And <code>conflict(name, versions, demands)</code>: <code>demands</code> is a dictionary who → condition. Return the <b>smallest</b> group (as a sorted list; if there are several, the first alphabetically) whose conditions together aren't satisfied by any of the <code>versions</code>, or <code>[]</code> if there's no conflict.</p><div class="py" data-key="find-the-versions-4"><script type="application/json">{"code": "from itertools import combinations\nfrom packaging.specifiers import SpecifierSet\n\ndef blame(name, choice, index):\n    return []\n\ndef conflict(name, versions, demands):\n    return []", "tests": "blame(\"c\", {\"a\": \"1\", \"b\": \"1\", \"c\": \"1\"}, {\"a\": {\"1\": {\"c\": \"<2\"}}, \"b\": {\"1\": {\"c\": \">=1\"}}, \"c\": {\"1\": {}}}) == [\"a 1 needs c<2\", \"b 1 needs c>=1\"]\nconflict(\"c\", [\"1\", \"2\", \"3\"], {\"a\": \"<3\", \"b\": \">=3\", \"d\": \">=1\"}) == [\"a\", \"b\"]\nconflict(\"c\", [\"1\", \"2\"], {\"a\": \"<3\", \"d\": \">=1\"}) == []\nconflict(\"c\", [\"1\", \"2\"], {\"a\": \">5\", \"b\": \"<2\"}) == [\"a\"]\nconflict(\"c\", [\"1\", \"2\", \"3\"], {\"x\": \"!=1\", \"y\": \"!=2\", \"z\": \"!=3\"}) == [\"x\", \"y\", \"z\"]"}</script><noscript><pre>from itertools import combinations
+from packaging.specifiers import SpecifierSet
+
+def blame(name, choice, index):
+    return []
+
+def conflict(name, versions, demands):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">from itertools import combinations
+from packaging.specifiers import SpecifierSet
+
+def blame(name, choice, index):
+    return sorted(f"{who} {v} needs {name}{index[who][v][name]}" for who, v in choice.items() if name in index[who][v])
+
+def conflict(name, versions, demands):
+    for size in range(1, len(demands) + 1):
+        for group in combinations(sorted(demands), size):
+            if not any(all(v in SpecifierSet(demands[w]) for w in group) for v in versions):
+                return list(group)
+    return []</pre><p>The smallest group is the best explanation: "a and b don't get along" helps, and a list of all 40 demands doesn't. In logic, this is called a <i>minimal unsatisfiable core</i>.</p></div></details></div></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>Choosing versions is a search with conditions, and NP-complete</li><li>Backtracking: try the newest, and go back at a conflict</li><li>The hardest first, and learn from conflicts</li><li>In Python, there's one version per environment</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/inside-a-wheel.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Inside a wheel</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/build-and-publish.html"><span>Build and publish</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>

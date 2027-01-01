@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Let machines check, Python Advanced | Swarnendu Ghosh</title>
+  <meta name="description" content="ruff, mypy, pytest, and a linter of your own.">
+  <meta name="author" content="Swarnendu Ghosh">
+  <!-- Built by _courses/build.py. Unlisted: not linked from the site and kept out of search engines. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://swarnendughosh.com/courses/programming/python-advanced/tools-for-quality.html">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.ico?v=6" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=6">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      try { t = localStorage.getItem("theme"); } catch (e) {}
+      if (t === "light") t = "noon"; else if (t === "dark") t = "night";
+      if (t !== "sunrise" && t !== "noon" && t !== "sunset" && t !== "night") t = (function (h) { return h >= 20 || h < 4 ? "night" : h < 10 ? "sunrise" : h < 16 ? "noon" : "sunset"; })(new Date().getHours());
+      d.setAttribute("data-palette", t); d.setAttribute("data-theme", t === "night" ? "dark" : "light");
+      try { d.setAttribute("data-mode", localStorage.getItem("courseMode") === "deep" ? "deep" : "light"); } catch (e) { d.setAttribute("data-mode", "light"); }
+      try { d.setAttribute("data-code", localStorage.getItem("courseCode") === "py" ? "py" : "c"); } catch (e) { d.setAttribute("data-code", "c"); }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/courses.css?v=28">
+</head>
+<body data-course="python-advanced" data-stop="tools-for-quality">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="Swarnendu Ghosh, home"><span class="mark" aria-hidden="true"></span>Swarnendu Ghosh</a>
+      <div class="nav-right">
+        <nav class="nav-links c-nav" aria-label="Primary"><a href="/courses/">Courses</a></nav>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="c-lesson">
+    <div class="wrap lesson">
+      <div class="l-top"><nav class="crumbs" aria-label="Breadcrumb"><a href="/courses/programming/python-advanced/">Python Advanced</a></nav><div class="segs" aria-hidden="true"><i data-stop="structure-a-project" class=""></i><i data-stop="architecture-check" class="opt"></i><i data-stop="settings-and-logging" class=""></i><i data-stop="plugins" class="opt"></i><i data-stop="tools-for-quality" class="now "></i><i data-stop="old-code" class="opt"></i><i data-stop="working-together" class=""></i><i data-stop="checkpoint-8" class=""></i></div><div class="hop"><a class="icon-btn" data-go="prev" href="/courses/programming/python-advanced/plugins.html" aria-label="Previous lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><a class="icon-btn" data-go="next" href="/courses/programming/python-advanced/old-code.html" aria-label="Next lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div>
+      <div class="l-mode"><small>Chapter 8: Keeping a large project in order</small><div class="mode" role="group" aria-label="How much to show"><button type="button" data-mode-set="light">Light Mode</button><button type="button" data-mode-set="deep">Deep Mode</button></div></div>
+      <h1>Let machines check</h1>
+<p class="lead">In a team of five, nobody can keep an eye on every line. And nobody wants to argue about spaces. So leave everything to machines that a machine can check. People are left with what matters: is the idea good?</p>
+<div class="goals"><div><h2>After this lesson you can</h2><ul><li>Name the tools that check a project and what each finds</li><li>Set them up so that they run by themselves</li><li>Write a check of your own with ast</li></ul></div><nav aria-label="In this lesson"><h2>In this lesson</h2><ol><li><a href="#four-tools-four-questions">Four tools, four questions</a></li><li><a href="#build-your-own-linter">Build your own linter</a></li><li><a href="#so-that-nobody-forgets">So that nobody forgets</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#in-depth">In depth</a><ul class="do"><li><a href="#deep-1">Random tests that find the smallest example</a></li><li><a href="#deep-2">Test the tests: mutations</a></li><li><a href="#deep-3">Problems for this lesson</a></li></ul></li><li><a href="#key-points">Key points</a></li></ol></nav></div>
+<h2 id="four-tools-four-questions">Four tools, four questions</h2>
+<div class="scroll"><table><thead><tr><th>Tool</th><th>Question</th><th>Finds, for example</th></tr></thead><tbody><tr><td><b>ruff format</b></td><td>does it look uniform?</td><td>(corrects it at once)</td></tr><tr><td><b>ruff check</b></td><td>does it contain known mistakes?</td><td>unused imports, <code>except:</code> without a type, <code>def f(x=[])</code></td></tr><tr><td><b>mypy</b> or <b>pyright</b></td><td>do the types fit together?</td><td>None where a text is expected</td></tr><tr><td><b>pytest</b></td><td>does it do what it should?</td><td>wrong results</td></tr></tbody></table></div>
+<pre class="pycode"># pyproject.toml
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]     # errors, unused, imports, bugbear, modernise, simplify
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+addopts = "-q --strict-markers"
+testpaths = ["tests"]</pre>
+<p>In an old project with 2,000 complaints, don't switch everything on at once. Begin with a few rules, or only for new files, and tighten it bit by bit.</p>
+<h2 id="build-your-own-linter">Build your own linter</h2>
+<p>How does ruff find an unused import? It doesn't run your program. It reads it as a <b>tree</b>, with the module <code>ast</code>:</p>
+<div class="widget"><h3>Three rules in thirty lines</h3><div class="py" data-key="tools-for-quality-1"><script type="application/json">{"code": "import ast\n\nCODE = '''\nimport os\nimport json as j\nfrom math import pi, sin\n\ndef area(r, seen=[]):\n    try:\n        return pi * r ** 2\n    except:\n        return None\n'''\n\ndef check(code):\n    tree = ast.parse(code)\n    imported, used = {}, set()\n    for node in ast.walk(tree):\n        if isinstance(node, (ast.Import, ast.ImportFrom)):\n            for a in node.names:\n                imported[(a.asname or a.name).split(\".\")[0]] = node.lineno\n        elif isinstance(node, ast.Name):\n            used.add(node.id)\n        elif isinstance(node, ast.ExceptHandler) and node.type is None:\n            yield node.lineno, \"except without a type also swallows typing errors and Ctrl+C\"\n        elif isinstance(node, ast.FunctionDef):\n            for d in node.args.defaults:\n                if isinstance(d, (ast.List, ast.Dict, ast.Set)):\n                    yield d.lineno, f\"{node.name}: a changeable default value is shared by all calls\"\n    for name, line in imported.items():\n        if name not in used:\n            yield line, f\"{name} is imported but never used\"\n\nfor line, text in sorted(check(CODE)):\n    print(f\"line {line}: {text}\")"}</script><noscript><pre>import ast
+
+CODE = &#x27;&#x27;&#x27;
+import os
+import json as j
+from math import pi, sin
+
+def area(r, seen=[]):
+    try:
+        return pi * r ** 2
+    except:
+        return None
+&#x27;&#x27;&#x27;
+
+def check(code):
+    tree = ast.parse(code)
+    imported, used = {}, set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for a in node.names:
+                imported[(a.asname or a.name).split(&quot;.&quot;)[0]] = node.lineno
+        elif isinstance(node, ast.Name):
+            used.add(node.id)
+        elif isinstance(node, ast.ExceptHandler) and node.type is None:
+            yield node.lineno, &quot;except without a type also swallows typing errors and Ctrl+C&quot;
+        elif isinstance(node, ast.FunctionDef):
+            for d in node.args.defaults:
+                if isinstance(d, (ast.List, ast.Dict, ast.Set)):
+                    yield d.lineno, f&quot;{node.name}: a changeable default value is shared by all calls&quot;
+    for name, line in imported.items():
+        if name not in used:
+            yield line, f&quot;{name} is imported but never used&quot;
+
+for line, text in sorted(check(CODE)):
+    print(f&quot;line {line}: {text}&quot;)</pre></noscript></div></div>
+<p>That's how real linters work, only with 900 rules, and in Rust instead of Python. And a small one of your own is worth it if your project has special rules: "nobody imports the database directly in <code>core</code>".</p>
+<div class="check" data-a="1"><p><b>Quick check.</b> Why does a linter find the unused import, even though the program runs without errors?</p><div class="opts"><button type="button">It runs the program several times</button><button type="button">It looks at the structure of the code, and not at what happens while running</button><button type="button">It guesses</button></div><p class="why" aria-live="polite" hidden>That's called static analysis. So it also sees the branches that hardly ever run.</p></div>
+<h2 id="so-that-nobody-forgets">So that nobody forgets</h2>
+<p>Checks that somebody has to start by hand aren't started. Three nets, from fine to coarse:</p>
+<ol class="steps"><li><b>In the editor</b>: while typing, a red line.</li><li><b>Before each commit</b>: <code>pre-commit</code> or a Git hook runs ruff. It takes a second.</li><li><b>On the server (CI)</b>: with each push, everything in a fresh environment, types and all tests included. Only what's green may be merged.</li></ol>
+<pre class="pycode plain"># .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.0
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format</pre>
+<p>And <i>one</i> command for everything, which every newcomer finds at once: <code>make check</code>, <code>just check</code> or <code>uv run nox</code>.</p>
+<div class="check" data-a="1"><p><b>What does it print?</b> Decide before you choose.</p><pre class="pycode">import ast
+tree = ast.parse("x = f(1) + g(2)")
+print(sum(isinstance(n, ast.Call) for n in ast.walk(tree)))</pre><div class="opts"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">0</button></div><p class="why" aria-live="polite" hidden>f(1) and g(2). The + is a BinOp.</p></div>
+<div class="myth"><p><b>Common mistake:</b> “100 percent test coverage means no mistakes.”</p><p>Coverage counts which lines were run, and not whether anybody looked at the result. A test without an assert also gives 100 percent. It's good for finding gaps, and bad as a goal.</p></div>
+<details class="deep"><summary><span><em>Go deeper</em> Complexity can be measured</span></summary><div><p>A rough measure of how hard a function is to understand: the number of ways through it. Each <code>if</code>, <code>for</code>, <code>while</code>, <code>except</code>, <code>and</code> and <code>or</code> adds one (<b>cyclomatic complexity</b>, Thomas McCabe, 1976).</p>
+<div class="widget"><h3>Which function needs care?</h3><div class="py" data-key="tools-for-quality-2"><script type="application/json">{"code": "import ast\n\ndef ways(function):\n    n = 1\n    for node in ast.walk(function):\n        n += isinstance(node, (ast.If, ast.For, ast.While, ast.ExceptHandler, ast.IfExp, ast.comprehension))\n        if isinstance(node, ast.BoolOp):\n            n += len(node.values) - 1\n    return n\n\nCODE = '''\ndef simple(x): return x + 1\ndef busy(a, b):\n    if a and b:\n        for i in range(a):\n            if i % 2: b += i\n            elif b > 100: break\n    return b\n'''\nfor f in ast.parse(CODE).body:\n    print(f\"{f.name}: {ways(f)} ways\")"}</script><noscript><pre>import ast
+
+def ways(function):
+    n = 1
+    for node in ast.walk(function):
+        n += isinstance(node, (ast.If, ast.For, ast.While, ast.ExceptHandler, ast.IfExp, ast.comprehension))
+        if isinstance(node, ast.BoolOp):
+            n += len(node.values) - 1
+    return n
+
+CODE = &#x27;&#x27;&#x27;
+def simple(x): return x + 1
+def busy(a, b):
+    if a and b:
+        for i in range(a):
+            if i % 2: b += i
+            elif b &gt; 100: break
+    return b
+&#x27;&#x27;&#x27;
+for f in ast.parse(CODE).body:
+    print(f&quot;{f.name}: {ways(f)} ways&quot;)</pre></noscript></div></div>
+<p>From about 10 on, it's worth dividing. ruff reports it with the rule <code>C901</code>. But don't divide only for the sake of the number. Three functions that can only be understood together aren't an improvement.</p></div></details>
+<h2 id="exercises">Exercises</h2>
+<div class="ex"><small class="lvl">Warm-up</small><h3>Undocumented</h3><p>Write <code>undocumented(code)</code>: the names of all public functions and classes at the top level (without <code>_</code> in front) that have no docstring, in the order of the code. <code>ast.get_docstring(node)</code> helps.</p><div class="py" data-key="tools-for-quality-3"><script type="application/json">{"code": "import ast\n\ndef undocumented(code):\n    return []", "tests": "undocumented('def a():\\n    \"\"\"Yes.\"\"\"\\ndef b(): pass\\ndef _c(): pass\\nclass D: pass') == [\"b\", \"D\"]\nundocumented(\"x = 1\") == []"}</script><noscript><pre>import ast
+
+def undocumented(code):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import ast
+
+def undocumented(code):
+    return [n.name for n in ast.parse(code).body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and not n.name.startswith("_") and ast.get_docstring(n) is None]</pre></div></details></div>
+<div class="ex"><small class="lvl">Core</small><h3>Forgotten print</h3><p>Write <code>forgotten(code)</code>: the line numbers of all calls of <code>print</code> or <code>breakpoint</code> that are <i>inside a function</i>. At the top level, they're allowed.</p><div class="py" data-key="tools-for-quality-4"><script type="application/json">{"code": "import ast\n\ndef forgotten(code):\n    return []", "tests": "forgotten(\"print(1)\\ndef f():\\n    print(2)\\n    return 3\\ndef g():\\n    if 1:\\n        breakpoint()\") == [3, 7]\nforgotten(\"def f():\\n    log.print(1)\") == []"}</script><noscript><pre>import ast
+
+def forgotten(code):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import ast
+
+def forgotten(code):
+    lines = set()
+    for f in ast.walk(ast.parse(code)):
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for n in ast.walk(f):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("print", "breakpoint"):
+                    lines.add(n.lineno)
+    return sorted(lines)</pre><p>A set, because nested functions would otherwise be counted twice. ruff has this rule as <code>T20</code>.</p></div></details></div>
+<h2 id="in-depth">In depth</h2>
+<details class="deep" id="deep-1"><summary><span><em>Go deeper</em> Random tests that find the smallest example</span></summary><div><p>In your converter, you tested with random tables. If such a test fails with a list of 37 numbers, you don't know much. So good tools <b>shrink</b> the example as long as it still fails:</p>
+<div class="widget"><h3>From 30 numbers to 2</h3><div class="py" data-key="tools-for-quality-5"><script type="application/json">{"code": "import random\n\ndef my_sort(a):                                   # contains a mistake\n    return sorted(set(a))\n\ndef holds(a):\n    return my_sort(a) == sorted(a)\n\ndef shrink(a):\n    while True:\n        smaller = [a[:i] + a[i + 1:] for i in range(len(a))]                          # leave one out\n        smaller += [a[:i] + [v // 2] + a[i + 1:] for i, v in enumerate(a) if v]       # make one smaller\n        nexts = [s for s in smaller if not holds(s)]\n        if not nexts:\n            return a\n        a = min(nexts, key=lambda s: (len(s), sum(s)))\n\nrandom.seed(4)\nfor attempt in range(1000):\n    a = [random.randrange(100) for _ in range(random.randrange(40))]\n    if not holds(a):\n        print(\"fails with\", len(a), \"numbers:\", a[:8], \"…\")\n        print(\"smallest example:\", shrink(a))\n        break"}</script><noscript><pre>import random
+
+def my_sort(a):                                   # contains a mistake
+    return sorted(set(a))
+
+def holds(a):
+    return my_sort(a) == sorted(a)
+
+def shrink(a):
+    while True:
+        smaller = [a[:i] + a[i + 1:] for i in range(len(a))]                          # leave one out
+        smaller += [a[:i] + [v // 2] + a[i + 1:] for i, v in enumerate(a) if v]       # make one smaller
+        nexts = [s for s in smaller if not holds(s)]
+        if not nexts:
+            return a
+        a = min(nexts, key=lambda s: (len(s), sum(s)))
+
+random.seed(4)
+for attempt in range(1000):
+    a = [random.randrange(100) for _ in range(random.randrange(40))]
+    if not holds(a):
+        print(&quot;fails with&quot;, len(a), &quot;numbers:&quot;, a[:8], &quot;…&quot;)
+        print(&quot;smallest example:&quot;, shrink(a))
+        break</pre></noscript></div></div>
+<p><code>[0, 0]</code>: the mistake has something to do with equal values, and you see it at once. <b>Hypothesis</b> does this for all types of data: <code>@given(st.lists(st.integers()))</code>. Good properties to test: there and back, twice is the same as once, the result is a permutation, compare with a slow but simple version.</p></div></details>
+<details class="deep" id="deep-2"><summary><span><em>Go deeper</em> Test the tests: mutations</span></summary><div><p>Do your tests notice a mistake? Put one in on purpose, and see whether a test fails. <b>Mutation testing</b> does this automatically:</p>
+<div class="widget"><h3>Who survives?</h3><div class="py" data-key="tools-for-quality-6"><script type="application/json">{"code": "import ast\n\nCODE = \"def fee(days):\\n    if days > 7:\\n        return 5 + days * 2\\n    return 0\\n\"\nSWAP = {ast.Gt: ast.GtE, ast.Add: ast.Sub, ast.Mult: ast.Add}\n\ndef tests(fee):\n    return fee(10) == 25 and fee(3) == 0                # good enough?\n\ndef mutants(code):\n    for i, node in enumerate(ast.walk(ast.parse(code))):\n        tree = ast.parse(code)\n        target = list(ast.walk(tree))[i]\n        if isinstance(target, ast.Compare) and type(target.ops[0]) in SWAP:\n            target.ops[0] = SWAP[type(target.ops[0])]()\n        elif isinstance(target, ast.BinOp) and type(target.op) in SWAP:\n            target.op = SWAP[type(target.op)]()\n        else:\n            continue\n        yield ast.unparse(tree)\n\nfor code in mutants(CODE):\n    space = {}\n    exec(code, space)\n    line = next(a for a, b in zip(code.split(\"\\n\"), ast.unparse(ast.parse(CODE)).split(\"\\n\")) if a != b)\n    print(\"SURVIVED\" if tests(space[\"fee\"]) else \"caught  \", line.strip())"}</script><noscript><pre>import ast
+
+CODE = &quot;def fee(days):\n    if days &gt; 7:\n        return 5 + days * 2\n    return 0\n&quot;
+SWAP = {ast.Gt: ast.GtE, ast.Add: ast.Sub, ast.Mult: ast.Add}
+
+def tests(fee):
+    return fee(10) == 25 and fee(3) == 0                # good enough?
+
+def mutants(code):
+    for i, node in enumerate(ast.walk(ast.parse(code))):
+        tree = ast.parse(code)
+        target = list(ast.walk(tree))[i]
+        if isinstance(target, ast.Compare) and type(target.ops[0]) in SWAP:
+            target.ops[0] = SWAP[type(target.ops[0])]()
+        elif isinstance(target, ast.BinOp) and type(target.op) in SWAP:
+            target.op = SWAP[type(target.op)]()
+        else:
+            continue
+        yield ast.unparse(tree)
+
+for code in mutants(CODE):
+    space = {}
+    exec(code, space)
+    line = next(a for a, b in zip(code.split(&quot;\n&quot;), ast.unparse(ast.parse(CODE)).split(&quot;\n&quot;)) if a != b)
+    print(&quot;SURVIVED&quot; if tests(space[&quot;fee&quot;]) else &quot;caught  &quot;, line.strip())</pre></noscript></div></div>
+<p><code>days &gt;= 7</code> survives: nobody tests the border. So a test <code>fee(7) == 0</code> is missing. The coverage was 100 percent all along. Tools: <code>mutmut</code> and <code>cosmic-ray</code>.</p></div></details>
+<details class="deep" id="deep-3"><summary><span><em>Go deeper</em> Problems for this lesson</span></summary><div><div class="ex"><small class="lvl">Core</small><h3>Compare by name</h3><p>A rule in your project: no comparing with <code>==</code> to <code>None</code>, <code>True</code> or <code>False</code> (<code>is</code> is right). Write <code>bad_compare(code)</code>: the line numbers, sorted.</p><div class="py" data-key="tools-for-quality-7"><script type="application/json">{"code": "import ast\n\ndef bad_compare(code):\n    return []", "tests": "bad_compare(\"a == None\\nb is None\\nc != True\\nd == 0\\nNone == e\") == [1, 3, 5]"}</script><noscript><pre>import ast
+
+def bad_compare(code):
+    return []</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import ast
+
+def bad_compare(code):
+    def special(node):
+        return isinstance(node, ast.Constant) and (node.value is None or isinstance(node.value, bool))
+    return sorted(n.lineno for n in ast.walk(ast.parse(code)) if isinstance(n, ast.Compare)
+                  and any(isinstance(op, (ast.Eq, ast.NotEq)) for op in n.ops)
+                  and any(map(special, [n.left, *n.comparators])))</pre><p>ruff knows these as E711 and E712. With NumPy and pandas, <code>mask == True</code> can be meant seriously, so a linter also needs a way to make an exception: <code># noqa: E712</code>.</p></div></details></div>
+<details class="deep" id="deep-4"><summary><span><em>Go deeper</em> A challenge: Repair it automatically</span></summary><div><div class="ex"><small class="lvl">Challenge</small><h3>Repair it automatically</h3><p>Write <code>modernise(code)</code>, which rewrites <code>"...".format(name)</code> with simple, positional <code>{}</code> into an f-string, if the arguments are simple names. Use <code>ast.NodeTransformer</code> and <code>ast.unparse</code>. Everything else stays.</p><div class="py" data-key="tools-for-quality-8"><script type="application/json">{"code": "import ast\n\ndef modernise(code):\n    return code", "tests": "modernise(\"x = 'Hi {}, you are {}!'.format(name, age)\") == \"x = f'Hi {name}, you are {age}!'\"\nmodernise(\"y = 'a {} b'.format(f(1))\") == \"y = 'a {} b'.format(f(1))\"\nmodernise(\"z = text.format(a)\") == \"z = text.format(a)\""}</script><noscript><pre>import ast
+
+def modernise(code):
+    return code</pre></noscript></div><details><summary>Show solution</summary><div><pre class="pycode">import ast
+
+class Format(ast.NodeTransformer):
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        f = node.func
+        if not (isinstance(f, ast.Attribute) and f.attr == "format" and isinstance(f.value, ast.Constant)
+                and isinstance(f.value.value, str) and not node.keywords
+                and all(isinstance(a, ast.Name) for a in node.args)):
+            return node
+        pieces = f.value.value.split("{}")
+        if len(pieces) != len(node.args) + 1 or any("{" in p or "}" in p for p in pieces):
+            return node
+        values = []
+        for i, piece in enumerate(pieces):
+            if piece:
+                values.append(ast.Constant(piece))
+            if i &lt; len(node.args):
+                values.append(ast.FormattedValue(node.args[i], -1))
+        return ast.JoinedStr(values)
+
+def modernise(code):
+    return ast.unparse(Format().visit(ast.parse(code)))</pre><p><code>ast.unparse</code> loses comments and formatting. For real changes across a large project, take <b>LibCST</b>, which keeps both, or the finished rule UP032 of ruff. In case of doubt, leave it alone: a repair tool that's wrong once in a hundred cases isn't used any more.</p></div></details></div></div></details></div></details>
+<div class="summary"><h2 id="key-points">Key points</h2><ul><li>ruff for form and known mistakes, mypy for types, pytest for behaviour</li><li>Automatic in the editor, before the commit, and on the server</li><li>Linters read the code as a tree, with ast</li><li>Coverage shows gaps, and not quality</li></ul></div>
+      <div class="finish"><a class="btn" data-go="prev" href="/courses/programming/python-advanced/plugins.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Extendable from outside</span></a><a class="btn primary" data-finish href="/courses/programming/python-advanced/">Finish and drive on</a><a class="btn" data-go="next" data-finish href="/courses/programming/python-advanced/old-code.html"><span>Changing old code without fear</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+    </div>
+  </main>
+  <footer><div class="wrap"><div class="row"><span>© 2027 Swarnendu Ghosh</span></div></div></footer>
+  <script src="/assets/blog.js"></script>
+  <script src="/courses/programming/python-advanced/outline.js?v=28"></script>
+  <script src="/assets/course-widgets.js?v=28"></script>
+  <script src="/assets/courses.js?v=28"></script>
+  <script src="/assets/course-python.js?v=28"></script>
+</body>
+</html>
